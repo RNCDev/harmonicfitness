@@ -5,7 +5,8 @@ shouldn't go into the private backup), or wherever HARMONICFITNESS_MODELS points
 Hugging Face's cache there for every download and load. models/ may be a symlink to a shared place.
 
 `adopt` moves HarmonicFitness's pinned models out of Hugging Face's usual cache (~/.cache/huggingface/hub)
-rather than downloading them again. Only HarmonicFitness's repos move. A cache with shared blobs keeps a
+rather than downloading them again. Since 0.93.0 there are none: Phonon and the take checker are plain folders
+(tools/voices.py), and a cache folder of a model no longer used (Pocket's, before 0.93.0) is listed as such. Only HarmonicFitness's repos move. A cache with shared blobs keeps a
 repo's files in the cache's own blobs/ folder, linked from the repo by relative paths; those blobs move
 with the repo, so the links still resolve, and a blob another repo also uses is copied instead. On the
 same disk a move is a rename, so it's instant.
@@ -25,10 +26,10 @@ from paths import show  # noqa: E402
 
 
 def pinned():
-    """[(repo, revision)] for every Hugging Face cache model HarmonicFitness renders with (the take checker is a plain
-    folder, voices.CHECK_DIR)."""
-    import voices
-    return list(dict.fromkeys(voices.LOCAL_MODELS.values()))
+    """[(repo, revision)] for every Hugging Face cache model HarmonicFitness renders with: none now. Phonon
+    (voices.PHONON_DIR) and the take checker (voices.CHECK_DIR) are plain folders fetched at their pins, so
+    adopt never moves a cache copy of either (ptts's own cache, say) that nothing here reads."""
+    return []
 
 
 def folder(hub, repo):
@@ -160,6 +161,9 @@ def main(argv=None):
         if os.path.isdir(folder(where, repo)):
             state = "complete" if complete(where, repo, rev) else "partial"
             print(f"  {repo}: {state}")
+    if os.path.isdir(voices.PHONON_DIR):
+        state = "complete" if voices.phonon_present() else "partial (./harmonicfitness setup fetches the rest)"
+        print(f"  {voices.PHONON_REPO} (the local voice): {state}, {size(voices.PHONON_DIR) / 1e9:.2f} GB")
     if os.path.isdir(voices.CHECK_DIR):
         print(f"  {voices.CHECK_MODEL[0]} (the take checker): {size(voices.CHECK_DIR) / 1e9:.1f} GB")
     unused = sorted(d for d in os.listdir(where) if d.startswith("models--") and os.path.join(where, d) not in ours)
