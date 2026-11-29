@@ -20,7 +20,7 @@ Google's Antigravity should work too, but it hasn't been tried end to end yet. T
 
 - **A Mac or a Windows PC.** Setup runs on their own computer, not on a phone or in a plain chat.
 - **The voice, either way:**
-  - **Free, on their computer:** on an Apple Silicon Mac or a Windows or Linux PC, after a one-time download of about 4 GB.
+  - **Free, on their computer:** on a Mac or a Windows or Linux PC, after a one-time download of about 2.6 GB.
   - **A web coach, on any computer:** a pay-as-you-go key from a voice service, about $0.30 a workout on Fish Audio. Setup walks them through it, and the key goes from their clipboard straight into a private file, never into the chat.
 - **A few steps:** four questions, picking a coach by ear, then a ten-minute first workout (on the free route, after the download).
 

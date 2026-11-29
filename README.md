@@ -35,7 +35,7 @@ Setup asks four questions (your name, experience, equipment, injuries), lets you
 
 - **A Mac or a Windows PC.** Linux runs with Claude Code (the tests run there), though local voices there are not yet tried by hand. On Windows, `./harmonicfitness` runs in Git Bash, which comes with [Git for Windows](https://git-scm.com/download/win); Claude Code needs it anyway. Codex has been tried end to end on a Mac, not yet on Windows.
 - **A voice**, one of two kinds:
-  - **On your own computer** (an Apple Silicon Mac, or a Windows or Linux PC, with or without an NVIDIA card): free and private, after a one-time download of about 4 GB (the voice engine, Pocket TTS, and the speech recognizer that checks every line). A 30-minute workout renders in about five minutes on a Mac, ten to fifteen on a PC's processor. The readiness check wants at least 6 GB free. You choose from ten coaches that ship with harmonicfitness.
+  - **On your own computer** (a Mac, Apple Silicon or Intel, or a Windows or Linux PC, on the processor alone): free and private, after a one-time download of about 2.6 GB (the voice, Phonon, about 65 MB, and the speech recognizer that checks every line, about 2.5 GB). A 30-minute workout renders in a few minutes on a Mac, about ten on an ordinary PC. The readiness check wants at least 6 GB free. You choose from ten coaches that ship with harmonicfitness.
   - **A web coach**, on any computer: a voice service with a pay-as-you-go key of your own, no subscription. The assistant suggests Fish Audio (about $0.30 a workout, no minimum) and walks you through getting the key.
 - **No programming, and no GitHub account** (that's only for a private backup of your profile).
 - **With ChatGPT,** turn off "Improve the model for everyone" (Settings, Data Controls) if you'd rather your health notes weren't used for training. Codex reminds you before the first workout.
@@ -104,13 +104,12 @@ cd me && git init && git add -A && git commit -m "My harmonicfitness" && gh repo
 
 A coach is a person's name, how they talk and how they sound. Thirty-one stock coaches ship with it, so you can start at once: **ten local coaches** for a voice on your computer and **eighteen ready-made web coaches** (twelve on OpenRouter, six on Gemini), each with a 45-second sample to choose by ear, and **one stock web coach each** for Fish Audio, ElevenLabs and Inworld, designed in your account the first time it's used. `./harmonicfitness coaches list` names them all. A coach of your own is a web coach, kept in `me/coaches/`; keep several if you like.
 - **A web coach** is an original voice a service designs from your description and saves in your account. You hear candidates from every service you have a key for, pick by ear, and name the ones you keep.
-- **A local coach** is one of the ten: a voice designed once for HarmonicFitness, with its counts and cues recorded and checked by ear, spoken on your computer by Pocket TTS. It sounds the same in every workout.
+- **A local coach** is one of the ten: one of Phonon's own American voices, picked by ear, with its counts and cues recorded and checked by ear, spoken on your computer by Phonon 31M. It sounds the same in every workout.
 
 | Where the voice comes from | Engine or service | Cost | Notes |
 |---|---|---|---|
-| Apple Silicon Mac | Pocket TTS on the processor | Free | About 0.15 times the length of the speech on an M5 |
-| Windows or Linux with an NVIDIA card | Pocket TTS on CUDA | Free | About 0.3 times on an RTX 2080 Super; Linux not yet tried by hand |
-| Windows or Linux, processor only | Pocket TTS on the processor | Free | About 0.43 times |
+| Apple Silicon Mac | Phonon 31M on the processor | Free | About 16 times faster than real time |
+| Intel Mac, or a Windows or Linux PC (x64 or Arm) | Phonon 31M on the processor | Free | About 0.17 times the length of the speech for the voice alone and 0.31 with the take check, on a two-processor server; Windows and Linux not yet tried by hand |
 | Fish Audio | A designed voice, saved as a private model | About $0.30 a workout | Prepaid credit, no minimum; about $0.01 a design |
 | Gemini | A designed voice | About $0.27 a workout through 2026, about $0.54 from 2027 | A Google AI Studio key; its free tier uses requests for training |
 | Inworld | A designed voice, in your workspace | About $0.50 a workout | On-Demand plan, prepaid credit |
@@ -125,7 +124,7 @@ HarmonicFitness is not medical advice. It programs conservatively around the inj
 
 ## Coaches and consent
 
-A web coach's voice is designed from a written description, never copied from a recording, and HarmonicFitness never offers voices that imitate real people or characters. The ten local coaches are original voices too, designed from descriptions (`coaches/roster.toml`); you can't bring a recording to clone.
+A web coach's voice is designed from a written description, never copied from a recording, and HarmonicFitness never offers voices that imitate real people or characters. The ten local coaches are voices from Phonon's own catalog, none of them a real person you could name (`coaches/roster.toml`); you can't bring a recording to clone.
 
 ## For developers
 
@@ -144,4 +143,4 @@ HarmonicFitness follows [Semantic Versioning](https://semver.org) and is pre-1.0
 
 ## License
 
-MIT, see [LICENSE](LICENSE). `tools/char_weight.py` is vendored from [OmniVoice](https://github.com/k2-fsa/OmniVoice) under the Apache License 2.0, with its header kept. The local voice is [Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) by Kyutai (CC-BY 4.0), downloaded, not distributed here, and used as is; each local coach's `pocket.safetensors` is a voice state made with Kyutai's Pocket TTS from an original voice designed with [Qwen3-TTS VoiceDesign](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign) (Apache 2.0), no real person's voice. The take checker is [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY 4.0), in [istupakov's ONNX conversion](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).
+MIT, see [LICENSE](LICENSE). `tools/char_weight.py` is vendored from [OmniVoice](https://github.com/k2-fsa/OmniVoice) under the Apache License 2.0, with its header kept. The local voice is [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) by Gradium (Apache 2.0), built on Kyutai's Pocket TTS and Mimi, run through the `ptts` runtime, downloaded and not distributed here, and used as is; each local coach's `voice.safetensors` is one of the voices in [Phonon's voice catalog](https://huggingface.co/gradium/phonon-voices), copied unchanged. The take checker is [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) (NVIDIA, CC-BY 4.0), in [istupakov's ONNX conversion](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx).

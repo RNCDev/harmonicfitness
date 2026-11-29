@@ -24,7 +24,7 @@ Rules that always hold:
 - During a session, write only inside `me/`.
 
 On ChatGPT's Codex:
-- This project's rule (`.codex/rules/harmonicfitness.rules`) runs `./harmonicfitness` outside the sandbox, since it needs downloads, the Mac's GPU for a local voice, git's settings for the privacy hook, and `me/.env` for a web coach's key (HarmonicFitness reads it; you never do). If one fails with "Operation not permitted" or a GPU message, run it again outside the sandbox.
+- This project's rule (`.codex/rules/harmonicfitness.rules`) runs `./harmonicfitness` outside the sandbox, since it needs downloads, git's settings for the privacy hook, and `me/.env` for a web coach's key (HarmonicFitness reads it; you never do). If one fails with "Operation not permitted", run it again outside the sandbox.
 - Once, before the first workout, say plainly: ChatGPT may use what it reads here, including the listener's health notes, to improve its models unless "Improve the model for everyone" is off (Settings, Data Controls).
 
 On Google's Antigravity (not yet tried end to end):

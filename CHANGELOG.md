@@ -2,6 +2,32 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.93.0] - 2026-11-29
+
+### Changed
+- **The local voice is Phonon 31M, not Pocket TTS.** Phonon (Gradium, Apache 2.0, built on Kyutai's Pocket TTS and Mimi) runs through the `ptts` 0.8.0 runtime, with no PyTorch, from the public `gradium/phonon-31m-en` (8-bit, about 65 MB, pinned) in `models/phonon-31m-en/`: fetched with no login and no Authorization header, each file checked by SHA-256.
+  - **Local voices now run on every computer with a `ptts` wheel:** Apple Silicon and Intel Macs, Windows x64 and Arm, Linux x86_64 and aarch64. An Intel Mac could not run them before.
+  - **The download is much smaller:** about 65 MB for the voice, against about 0.4 GB for Pocket plus PyTorch, and the Parakeet take checker (about 2.5 GB) is unchanged.
+  - **One setup extra, `local`,** replaces `cpu` and `cuda`; `setup` rewrites an older marker to `local`.
+  - **Speed:** about 16 times faster than real time on an Apple Silicon Mac. Measured on Fly's performance-2x (2 CPUs, 2026-11-29): 0.17 s of compute per second of speech and 158 MB for the voice alone; with the take check, a whole render takes 0.31 s per second of speech and peaks at 3.5 GB.
+- **Ten new stock local coaches,** cast from Phonon's US catalog voices by ear, all neutral American: Coach Jess, Amy, Zoey, Tina and Harper (women), and Coach Jake, Danny, Chris, Mike and Russell (men). Coach Mike is the stand-in. The old ten are aliases that find them: Andy (and Demo) is Mike, Marcus is Danny, Theo is Jake, Sam is Russell, Callum is Chris, Maya is Jess, Claire is Tina, Rosa is Harper, Helen is Zoey and Kate is Amy, so a log line or a last coach still resolves. A listener's own coach of the same name wins over a stock coach and its alias.
+- **Pace and cues:** speech runs at `duration_delta` 0.4 (`voices.SLOW`), and counts and cues are lone clips at 0.0, one per beat. The go cue is "Go." with a full stop (an exclamation mark came out high-pitched); rest and hold are "Rest," and "Hold," with a comma (a full stop added a syllable); Coach Tina's ten is "Ten,". A take is not reproducible from its seed, so a chosen count or cue is kept as its WAV, and the coach maker keeps what was heard.
+- **A build with nothing that speaks here** still takes a web coach, never a local one that can't run.
+- **The smoke test's opening is ten words shorter,** so it fits the slower coaches.
+
+### Removed
+- **Pocket TTS and PyTorch,** with the old ten coaches' clips, `pocket.safetensors` and Qwen3 design tools (`coachmaker/design.py`, `design_worker.py`, `export_pocket.py`, `pick.py`, `rekey_pace.py`).
+- **`build --model`** (a local coach's model is the one pinned in `tools/voices.py`).
+
+### Docs
+- `CLAUDE.md`, `README.md`, `knowledge/voices.md`, `knowledge/tts-rules.md`, `docs/`, the `setup` and `coach` skills and `SHARE-HARMONIC.md` name Phonon, the ten coaches and the new download size; the Codex rule no longer says a local voice needs the Mac's GPU.
+
+### For forks
+- **Setup:** the `cpu` and `cuda` extras are one `local` extra. `./harmonicfitness setup` rewrites `.venv/.harmonicfitness-extra`; run it again, then `./harmonicfitness setup --local` to fetch Phonon. PyTorch and `pocket-tts` leave `uv.lock`; the old `models/` Pocket folder can be deleted (`./harmonicfitness models` lists it).
+- **Coaches:** the ten stock local coaches are replaced and the old names are aliases. A local coach of your own is not supported (as since 0.15.0). A stock local `persona.md` now reads `[local] engine = "phonon"`, `voice_id` and `slow`, with `voice.safetensors` in place of `clip.wav` and `pocket.safetensors`.
+- **Code:** `build --model` and `BuildOptions.model` are gone. `engines.public_only`, `torch_device`, `cuda_available` and the Pocket pins (`voices.POCKET_*`, `GATED_POCKET`, `BACKEND`) are gone. `counts.folder` takes the coach's folder, not its clip. `Persona.has_clip` and `clip` (and `clip_words`) are replaced by `has_voice` and `voice_file`. The local voice dict has no `generate` key.
+- **Clip cache:** every local clip is voiced again once: the cache key holds the voice's identity and runtime.
+
 ## [0.92.1] - 2026-11-26
 
 ### Fixed

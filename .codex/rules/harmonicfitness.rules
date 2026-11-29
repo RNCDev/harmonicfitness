@@ -1,6 +1,5 @@
 # ChatGPT's Codex: HarmonicFitness's own commands run outside the sandbox, as .claude/settings.json allows them
-# in Claude Code. They need what the sandbox withholds: uv's cache and downloads, the Mac's GPU for a local
-# voice, git's settings for the privacy hook, and me/.env for a web coach's key (which Codex itself never
+# in Claude Code. They need what the sandbox withholds: uv's cache and downloads, git's settings for the privacy hook, and me/.env for a web coach's key (which Codex itself never
 # reads; AGENTS.md says so).
 prefix_rule(
     pattern = ["./harmonicfitness"],
