@@ -1,6 +1,6 @@
 """Coaches: the ten local coaches HarmonicFitness ships, and the listener's own web coaches.
 
-    coaches/coach-maya-local/      (in the engine: one of the ten, chosen, never made by the listener)
+    coaches/coach-jess-local/      (in the engine: one of the ten, chosen, never made by the listener)
       persona.md          settings (name, aliases, description, [voice], [character]); coaches/roster.toml makes it
       voice.safetensors   its Phonon voice file, which every build speaks with
       cues/               its recorded counts and cues ([count 5 go], [cue rest]: tools/counts.py)
@@ -47,7 +47,7 @@ def slug(name):
 
 def folder_for(name, where, folder=None):
     """Where coach `name` lives: the folder of a coach already called that, else a new <slug>-<where>, where
-    `where` is "local" or the web coach's service (coach-maya-fish, coach-sam-local)."""
+    `where` is "local" or the web coach's service (coach-maya-fish, coach-mike-local)."""
     base = folder or paths.PERSONAS
     found = find(name, all(base))
     return found.folder if found else os.path.join(base, f"{slug(name)}-{where}")
@@ -199,8 +199,10 @@ def persona_dirs(folder):
 
 
 def find(name, pool):
-    """The coach in `pool` that `name` means (a folder name, a name or an alias, in any case), or None."""
-    return next((p for p in pool if _match(p, name)), None)
+    """The coach in `pool` that `name` means (a folder name, a name or an alias, in any case), or None. A name
+    wins over an alias: a listener's own Coach Maya stays theirs, though a stock coach answers to that old name."""
+    return next((p for p in pool if _match(p, name, aliases=False)), None) \
+        or next((p for p in pool if _match(p, name)), None)
 
 
 def load_all(folder):
@@ -224,10 +226,10 @@ def all(folder=None):
     return sorted(found, key=lambda p: p.name.lower())
 
 
-def _match(p, name):
+def _match(p, name, aliases=True):
     want = name.strip().lower()
     return (want in (p.slug, p.name.lower()) or slug(name) in (p.slug, slug(p.name))   # coach-maya finds coach-maya-fish
-            or want in (a.lower() for a in p.aliases))
+            or (aliases and want in (a.lower() for a in p.aliases)))
 
 
 class UnknownCoach(errors.UsageError):

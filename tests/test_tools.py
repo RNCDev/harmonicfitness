@@ -1031,7 +1031,7 @@ class WebBuild(BuildCase):
             got = json.loads(get_cost("--coach", "Coach Reed", "--json")[1])   # pending: the design is added
             self.assertTrue(got["pending_design"])
             self.assertEqual(got["design_usd"], cloud.services()["fish"]["design_usd"])
-        self.assertEqual(get_cost("--coach", "Coach Andy")[0], cli.USAGE)   # a local coach
+        self.assertEqual(get_cost("--coach", "Coach Mike")[0], cli.USAGE)   # a local coach
         self.add_web_coach()
         with mock.patch.dict(os.environ, {"FISH_AUDIO_API_KEY": "test-key"}):
             code, text = get_cost("--coach", "Coach Reed", "--json")
@@ -1051,7 +1051,7 @@ class WebBuild(BuildCase):
 
     def test_a_pending_coach_is_made_once(self):
         # no coach named: the keyed service's default is made, once across two builds, in me/, never in the stock
-        stock = os.path.join(self.tmp.name, "stock")   # only the real stock: Coach Andy and the web defaults
+        stock = os.path.join(self.tmp.name, "stock")   # only the real stock: Coach Mike and the web defaults
         shutil.copytree(paths.SHIPPED, stock, ignore=shutil.ignore_patterns("coach-julius", "coach-solo"))
         self.stack.enter_context(mock.patch.object(paths, "SHIPPED", stock))
         inworld = self.fake_service("inworld")

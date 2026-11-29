@@ -777,7 +777,7 @@ class Turn(JobsCase):
                                                                  tool_call_id=f"c{next(n)}")])
                     with mock.patch.object(agent, "LIMITS", UsageLimits(request_limit=3)), \
                             mock.patch.object(worker.engine, "run",
-                                              return_value=worker.engine.Result(0, "Coach Andy\n", "")):
+                                              return_value=worker.engine.Result(0, "Coach Mike\n", "")):
                         job, conv = self.run_turn(uk, forever, cid, line="and again")
                     self.assertEqual(self.state(job), ("failed", message))
                     self.assertEqual(conv.state, "failed")

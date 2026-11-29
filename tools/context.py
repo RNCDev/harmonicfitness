@@ -24,12 +24,12 @@ older schema stops the tools with the command that brings it up to date, `./harm
     ./harmonicfitness deliver               # existing delivery folders, one per line
     ./harmonicfitness check                 # every file's format, and lines not filled in yet
     ./harmonicfitness log-session --draft me/workouts/<stem>/<stem>.draft.txt \\
-        --coach "Coach Andy" --format straight-sets --topics "serial: news, a story" \\
+        --coach "Coach Mike" --format straight-sets --topics "serial: news, a story" \\
         --loads "goblet squat = twenties, three down; seated row = fifteens" --rpe "goblet squat = 7"
                                       # the date, length and kit come from the draft's menu; the draft
                                       # must have been built as it stands, and a session is logged once
     ./harmonicfitness log-session --date 2026-10-21 --minutes 25 --kit Home \\
-        --coach "Coach Andy" --movements "goblet squat, seated row" --topics "..."   # without a draft
+        --coach "Coach Mike" --movements "goblet squat, seated row" --topics "..."   # without a draft
 """
 import argparse
 import glob

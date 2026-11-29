@@ -18,6 +18,8 @@ import personas  # noqa: E402
 import routes  # noqa: E402
 import sessionlog  # noqa: E402
 
+STAND_IN = "coach-mike-local"   # the local stand-in: the stock coach a build takes when none was ever chosen
+
 
 def _usable_here(p):
     """Whether stand-in `p` can speak on this computer: a web coach's service has a key, a local coach's
@@ -31,7 +33,7 @@ def default(folder=None):
     """The coach a build uses when none is named: the one used last (from the log), stopping if that one
     is archived, and passing over a stand-in used last for a coach of the listener's own that can speak here; else the
     first that isn't a stand-in; else the first stand-in that can speak here (web ones whose service has a
-    key, in service order, then local ones); else the first."""
+    key, in service order, then local ones, STAND_IN first); else the first."""
     found = personas.all(folder)
     if not found:
         return None
@@ -53,7 +55,8 @@ def default(folder=None):
     own = next((p for p in found if not p.placeholder and not p.shipped), None)
     if own is not None:
         return own
-    order = lambda p: (not p.is_web, cloud.SERVICES.index(p.service) if p.service in cloud.SERVICES else 99)
+    order = lambda p: (not p.is_web, cloud.SERVICES.index(p.service) if p.service in cloud.SERVICES else 99,
+                       p.slug != STAND_IN)
     ordered = sorted(found, key=order)
     if paths.WEB:   # the web client has no local voice: a web stand-in, whose key the app adds
         return next((p for p in ordered if p.is_web and _usable_here(p)),

@@ -2,6 +2,7 @@
 the listener's own coaches merged, and migrate's coaches step. No models: Phonon's voice files are checked as
 files, never loaded."""
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -24,6 +25,7 @@ import counts  # noqa: E402
 import draft  # noqa: E402
 import helpers  # noqa: E402
 import errors  # noqa: E402
+import keys  # noqa: E402
 import paths  # noqa: E402
 import personas  # noqa: E402
 import voices  # noqa: E402
@@ -53,35 +55,39 @@ class ShippedCoaches(unittest.TestCase):
     """The real coaches/ folder: ten local coaches made by tools/coachmaker/, three web coaches to make, and eighteen
     ready-made web coaches on OpenRouter and Gemini."""
 
-    @unittest.expectedFailure   # until Task 4
     def test_every_local_coach_is_complete(self):
-        slugs = [c["slug"] for c in roster()["coach"]]
-        self.assertEqual(len(slugs), 10)
-        for slug in slugs:
+        """Each of the roster's ten: its persona (from the roster, tools/coachmaker/persona.py) on Phonon with the
+        roster's voice, and that voice's file as the roster's SHA-256 names it."""
+        coaches = roster()["coach"]
+        self.assertEqual(len(coaches), 10)
+        for c in coaches:
+            folder = os.path.join(REAL, f"coach-{c['slug']}-local")
+            with self.subTest(coach=c["slug"]):
+                p = personas.load(folder)
+                self.assertEqual((p.kind, p.name, p.settings.get("gender")), ("local", c["name"], c["gender"]))
+                self.assertEqual(p.table("local").get("voice_id"), c["voice_id"])
+                self.assertEqual(p.aliases, c.get("aliases", []))
+                self.assertTrue(p.character, "how the coach talks")
+                with open(p.voice_file, "rb") as f:
+                    self.assertEqual(hashlib.sha256(f.read()).hexdigest(), c["sha256"])
+
+    @unittest.expectedFailure   # until Task 5
+    def test_cues_pace_and_sample(self):
+        for slug in [c["slug"] for c in roster()["coach"]]:
             folder = os.path.join(REAL, f"coach-{slug}-local")
             with self.subTest(coach=slug):
                 p = personas.load(folder)
-                self.assertEqual((p.kind, p.table("local").get("engine")), ("local", "pocket"))
-                self.assertTrue(p.character, "how the coach talks")
-                with open(os.path.join(folder, "clip.txt"), encoding="utf-8") as f:
-                    self.assertTrue(f.read().strip())
-                self.assertGreater(os.path.getsize(os.path.join(folder, "clip.wav")), 1000)
                 # its sample is on the media bucket, listed with its size and hash, never in git
                 self.assertGreater(SAMPLES["samples"][f"coach-{slug}-local"]["bytes"], 100_000)
                 self.assertFalse(os.path.exists(os.path.join(folder, "sample.mp3")) and _tracked(folder))
-                with open(os.path.join(folder, "pocket.safetensors"), "rb") as f:   # a safetensors header
-                    n = struct.unpack("<Q", f.read(8))[0]
-                    self.assertIsInstance(json.loads(f.read(n)), dict)
                 with open(os.path.join(folder, "pace.json"), encoding="utf-8") as f:
                     pace = json.load(f)
-                self.assertTrue(any(k.endswith(f"|pocket|{voices.POCKET_REPO}") and r.get("shipped")
-                                    and r["seconds"] > 0 for k, r in pace.items()), pace)
                 key, _ = personas.clip_key(p)
-                self.assertIn(f"{key}|pocket|{voices.POCKET_REPO}", pace)   # measured from this very clip
-                have = counts.table(os.path.join(folder, "cues"))
+                row = pace.get(f"{key}|phonon|{voices.PHONON_REPO}") or {}   # measured from this very voice
+                self.assertTrue(row.get("shipped") and row.get("seconds", 0) >= voices.MIN_MEASURED, pace)
+                have = counts.table(counts.folder(folder))
                 self.assertEqual(set(have), set(draft.NUMBER_WORDS) | set(draft.CUE_NAMES))
 
-    @unittest.expectedFailure   # until Task 4
     def test_local_coaches_are_phonon(self):
         for slug in [c["slug"] for c in roster()["coach"]]:
             folder = os.path.join(REAL, f"coach-{slug}-local")
@@ -96,12 +102,53 @@ class ShippedCoaches(unittest.TestCase):
 
     def test_the_fixture_copies_are_in_step(self):
         for slug in WEB + ("coach-mike-local",):
-            for name in ("persona.md", "clip.txt"):
-                real = os.path.join(REAL, slug, name)
-                if not os.path.exists(real):
-                    continue
-                with open(real, encoding="utf-8") as a, open(os.path.join(FIXTURE, slug, name), encoding="utf-8") as b:
-                    self.assertEqual(a.read(), b.read(), f"{slug}/{name}")
+            with open(os.path.join(REAL, slug, "persona.md"), encoding="utf-8") as a, \
+                    open(os.path.join(FIXTURE, slug, "persona.md"), encoding="utf-8") as b:
+                self.assertEqual(a.read(), b.read(), f"{slug}/persona.md")
+
+
+# the stock local coaches before 0.93.0, and the new coach each name now finds (a log or a "last coach" still resolves)
+OLD_NAMES = {"Coach Andy": "Coach Mike", "Coach Demo": "Coach Mike", "Coach Marcus": "Coach Danny",
+             "Coach Theo": "Coach Jake", "Coach Sam": "Coach Russell", "Coach Callum": "Coach Chris",
+             "Coach Maya": "Coach Jess", "Coach Claire": "Coach Tina", "Coach Rosa": "Coach Harper",
+             "Coach Helen": "Coach Zoey", "Coach Kate": "Coach Amy"}
+
+
+class RealStock(unittest.TestCase):
+    """The real stock coaches, in an empty context folder: the old names find the new coaches, and with nothing chosen
+    a build takes Coach Mike."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        stack = helpers.home(os.path.join(self.tmp.name, "me"))
+        stack.__enter__()
+        self.addCleanup(stack.__exit__, None, None, None)
+        for patch in (mock.patch.object(paths, "SHIPPED", REAL), mock.patch.object(paths, "WEB", False),
+                      mock.patch.object(paths, "REMOTE", False)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_old_stock_names_resolve(self):
+        for old, new in OLD_NAMES.items():
+            with self.subTest(old=old):
+                self.assertEqual(personas.lookup(old).name, new)
+        # no history and no keys, on a computer where local voices run: the stand-in rule itself picks Mike
+        no_keys = {var: "" for var in keys.SERVICE_VARS.values()}
+        with mock.patch.dict(os.environ, {**no_keys, "HARMONICFITNESS_FAKE_LOCAL_ENGINE": "1"}), \
+                mock.patch.object(coachpick.routes, "computer", return_value={"local": "yes", "local_hw": "fast"}), \
+                mock.patch.object(coachpick.sessionlog, "sessions", return_value=[]):
+            self.assertEqual(coachpick.default().name, "Coach Mike")
+
+    def test_an_own_coach_keeps_an_old_stock_name(self):
+        """A listener's own coach called Coach Maya is still theirs, though Coach Jess answers to that name too."""
+        folder = os.path.join(paths.PERSONAS, "coach-maya-gemini")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "persona.md"), "w", encoding="utf-8") as f:
+            f.write(context.persona_text({"name": "Coach Maya", "kind": "web", "service": "gemini",
+                                          "voice_id": "g1"}, ""))
+        self.assertEqual(personas.lookup("Coach Maya").slug, "coach-maya-gemini")
+        self.assertEqual(personas.lookup("Coach Andy").name, "Coach Mike")
 
 
 class StockAndOwn(unittest.TestCase):

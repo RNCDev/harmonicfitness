@@ -16,7 +16,7 @@ me/coaches/.
     ./harmonicfitness coaches forget-audition 2026-10-25-1      # close an audition (Gemini's unkept voices deleted)
     ./harmonicfitness coaches make "Coach Reed"                 # a pending default: design and save its voice (builds do)
     ./harmonicfitness coaches sample "Coach Maya"               # speak your own coach's 45-second sample again
-    ./harmonicfitness coaches sample-file "Coach Andy"          # a sample to play: a stock one fetched from the bucket once
+    ./harmonicfitness coaches sample-file "Coach Mike"          # a sample to play: a stock one fetched from the bucket once
     ./harmonicfitness coaches archive "Coach Julius"            # out of the list, still found for old log lines
     ./harmonicfitness coaches last                              # the coach a build uses when none is named
     ./harmonicfitness coaches measured "Coach Maya" --route local   # exit 0 measured, 1 estimated, 64 unknown
