@@ -129,8 +129,9 @@ def measure(chosen):
 
 def top_up(slug, out, summary):
     """Every coach's pace is measured with MEASURE_DRAFTS' lines too, spoken at the coach's slow only to be measured
-    (none of it ships): a sample's five lines are too few takes to set a pace by (Zoey's sample read 4 to 7 percent
-    faster than her demo renders, 2026-11-29). Measures them afresh each time. Changes `summary`; returns True."""
+    (none of it ships): a sample's five lines are too few takes to set a pace by (Zoey's and Chris's samples read
+    about 5 percent faster than their demo renders, pooled, 2026-11-29). Measures them afresh each time. Changes
+    `summary`; returns True."""
     p = summary["pace"]
     if p.get("topped_up"):   # measured with the extra lines before: start again from the sample's own
         p["weight"], p["seconds"] = p.pop("sample_weight"), p.pop("sample_seconds")

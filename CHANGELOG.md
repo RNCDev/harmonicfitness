@@ -14,7 +14,7 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 - **Pace and cues:** speech runs at `duration_delta` 0.4 (`voices.SLOW`), and counts and cues are lone clips at 0.0, one per beat. The go cue is "Go." with a full stop (an exclamation mark came out high-pitched); rest and hold are "Rest," and "Hold," with a comma (a full stop added a syllable); Coach Tina's ten is "Ten,". A take is not reproducible from its seed, so a chosen count or cue is kept as its WAV, and the coach maker keeps what was heard.
 - **A build with nothing that speaks here** still takes a web coach, never a local one that can't run.
 - **The smoke test's opening is ten words shorter,** so it fits the slower coaches.
-- **Each stock local coach's pace is measured from about three minutes of speech:** its sample's takes with the lines of the smoke test and `knowledge/pace-sample.draft.txt`, spoken only to be measured. The sample's five lines alone read up to 5 percent faster than the demo renders did (Coach Zoey 12.10 weighted characters a second, her renders about 11.5).
+- **Each stock local coach's pace is measured from about three minutes of speech:** its sample's takes with the lines of the smoke test and `knowledge/pace-sample.draft.txt`, spoken only to be measured. The sample's five lines alone read about 5 percent faster than the demo renders did, pooled per coach (Coach Zoey 12.10 weighted characters a second, her renders 11.50; Coach Chris 12.76, his 12.15).
 
 ### Removed
 - **Pocket TTS and PyTorch,** with the old ten coaches' clips, `pocket.safetensors` and Qwen3 design tools (`coachmaker/design.py`, `design_worker.py`, `export_pocket.py`, `pick.py`, `rekey_pace.py`).
