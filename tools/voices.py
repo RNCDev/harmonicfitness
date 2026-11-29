@@ -1,15 +1,16 @@
 """Voices: how long a coach will speak, the local model it renders with, and its download.
 
-A local coach (tools/personas.py) is one of the ten shipped in coaches/: a clip, its words and the Pocket TTS
-voice state made from it; a voice here is that coach on one engine, as the dict render.py takes.
+A local coach (tools/personas.py) is one of the ten shipped in coaches/, speaking from its Phonon voice file; a
+voice here is that coach on one engine, as the dict render.py takes.
 
-Pocket TTS and the cloud voices decide a clip's length as they speak, so the prediction is the voice's
+Phonon and the cloud voices decide a clip's length as they speak, so the prediction is the voice's
 measured rate (weighted characters per second, recorded by each render into the coach's pace.json, one entry
 per engine and model) applied to the text. It is an estimate, typically within a few percent over a whole
 segment; render.py absorbs the difference in the next segments' spare time. A shipped coach's pace.json comes
 measured, from its sample; a coach no render has measured yet is seeded from the other coaches' rates. The
 character weights are vendored in char_weight.py. Each render also records this computer's render speed.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -24,8 +25,6 @@ import locks  # noqa: E402
 import paths  # noqa: E402
 from paths import show  # noqa: E402
 
-# Every local voice runs on PyTorch: an Apple Silicon Mac's processor, a PC's processor or an NVIDIA card.
-BACKEND = "torch"
 # Phonon 31M (Gradium's ptts runtime): the local voice. A coach speaks from a voice file (voice.safetensors, one
 # speaker_wavs tensor, made once by the maintainer from the catalog voice in [local] voice_id), so no clip is
 # cloned at build time. The voice files belong to this model and its voices catalog.
@@ -35,19 +34,16 @@ PHONON_REVISION = "8f7a37c94a4c58b04c8287300c53f11d2e208eae"
 PHONON_QUANT = "q8"
 PHONON_VOICES = ("gradium/phonon-voices", "da6c9ec0d47be8df5c87c730a3aa97187f3229c3")
 SLOW = 0.4      # the default [local] slow: how much slower than its natural pace a coach speaks
-# Pocket TTS (Kyutai, CC-BY-4.0): the public model, which can't clone a clip but loads a coach's saved voice
-# state (pocket.safetensors, made once by the maintainer: tools/coachmaker/export_pocket.py). The voice files
-# belong to this model and language config, so neither moves without exporting all ten again.
-POCKET_VERSION = "4.0.1"
-POCKET_LANGUAGE = "english_2026-10"
-POCKET_REPO = "kyutai/pocket-tts-without-voice-cloning"
-GATED_POCKET = "kyutai/pocket-tts"     # the cloning model: never loaded in a listener's build
 # The local model each engine renders with, pinned to the revision tested; part of every pace and clip key.
 LOCAL_MODELS = {"phonon": (PHONON_REPO, PHONON_REVISION)}
-# The files the language config loads (pocket_tts/config/english_2026-10.yaml), each at its own revision:
-# setup fetches exactly these, and a test checks the installed config still names them.
-POCKET_FILES = [(POCKET_REPO, "languages/english_2026-10/model.safetensors", "a7056f505a4a8ca72d8b5fb1440071d6f1a35739"),
-                (POCKET_REPO, "languages/english_2026-09/tokenizer.json", "00eac05ed3d16bdc3f6b5d598874019c34a89214")]
+# The model's folder as ptts loads it: these files at the pinned revision, fetched by download() through net with
+# no login, into a plain folder in models/, so a render loads it from disk and never asks Hugging Face. A file
+# Hugging Face stores as LFS is checked against its SHA-256 (its LFS id at the pin); the others have none.
+PHONON_DIR = os.path.join(paths.MODELS, "phonon-31m-en")
+PHONON_FILES = {"config.json": None,
+                "model.q8.gguf": "a7d9aad2cd6dc66473f24a08bc6d2939030ef4d751ef82349361fbef3272dbae",
+                "tokenizer.json": None,
+                "default-voice.safetensors": "dc537478eaadc1a5257fcda2e3501ab81e14c111a5d95a5838f350db2afd0f1a"}
 # The speech recognizer that checks each local take (tools/verify.py): Parakeet TDT 0.6B v3 through ONNX, on
 # the processor, the same on every computer. Kept as a plain folder in models/, since
 # onnxruntime won't load weights through the Hugging Face cache's links.
@@ -55,13 +51,13 @@ CHECK_MODEL = ("istupakov/parakeet-tdt-0.6b-v3-onnx", "8f23f0c03c8761650bdb5b40a
 CHECK_FILES = ["config.json", "vocab.txt", "nemo128.onnx", "encoder-model.onnx", "encoder-model.onnx.data",
                "decoder_joint-model.onnx"]
 CHECK_DIR = os.path.join(paths.MODELS, "parakeet-tdt-0.6b-v3-onnx")
-# Held by download() for its whole run (setup fetches Pocket first, then the checker), so a build that needs the
+# Held by download() for its whole run (setup fetches Phonon first, then the checker), so a build that needs the
 # checker meanwhile waits for that download rather than fetching the same files a second time alongside it.
 CHECK_LOCK = os.path.join(paths.MODELS, ".take-checker.lock")
 # The line a web service's voice design speaks (tools/audition.py's auditions, tools/coachmake.py's make).
 DESIGN_LINE = ("Okay, set your feet. Chest up, elbows in, and press. Good. Stay with it, two more. "
                "Breathe out as you drive. That's the pace we want.")
-SIZES_GB = {POCKET_REPO: 0.4, PHONON_REPO: 0.07, CHECK_MODEL[0]: 2.5}   # download sizes, for the message
+SIZES_GB = {PHONON_REPO: 0.07, CHECK_MODEL[0]: 2.5}   # download sizes, for the message
 EDGE = 0.08              # render.py trims engine silence to 40 ms at each end
 MIN_MEASURED = 30.0      # seconds of rendered speech before a voice's rate counts as measured
 DEFAULT_PACE = 14.5      # weighted chars/s for a new voice when no voice has been measured yet
@@ -124,7 +120,7 @@ def speed_key(v):
     is a short hash of its name, so pace.json (backed up) never holds the hostname."""
     import platform
     computer = hashlib.sha256((platform.node() or "this computer").encode("utf-8")).hexdigest()[:8]
-    return f"{computer}|{v.get('device') or v.get('backend') or 'torch'}"
+    return f"{computer}|{v.get('device') or v.get('backend') or 'phonon'}"
 
 
 def _write_rates(path, data):
@@ -291,6 +287,11 @@ def clip_seconds(text, v, rate=None):
     return weight(text) / (rate if rate is not None else pace(v)[0]) + EDGE
 
 
+def phonon_present():
+    """Whether every file of the local voice's model is in models/."""
+    return all(os.path.exists(os.path.join(PHONON_DIR, f)) for f in PHONON_FILES)
+
+
 def checker_present():
     """Whether every file of the take checker is in models/."""
     return all(os.path.exists(os.path.join(CHECK_DIR, f)) for f in CHECK_FILES)
@@ -308,24 +309,69 @@ def checker_downloading():
     return False
 
 
-def download(v=None):
-    """Fetch the local voice's model files, then the take checker, at their pinned revisions, into models/. Files
-    already there aren't fetched again. One download at a time (CHECK_LOCK): a build that needs the checker waits
-    for this one to finish, and every take is checked."""
-    from huggingface_hub import hf_hub_download, snapshot_download
+LOGIN_VARS = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH")
+
+
+@contextlib.contextmanager
+def _no_login():
+    """While the models download: no Hugging Face login in the environment, and Hugging Face's home under models/,
+    so a login saved on this computer (an expired one failed a public download) is never read or sent."""
+    saved = {k: os.environ.get(k) for k in LOGIN_VARS + ("HF_HOME",)}
+    for k in LOGIN_VARS:
+        os.environ.pop(k, None)
+    os.environ["HF_HOME"] = os.path.join(paths.MODELS, ".huggingface")
+    try:
+        yield
+    finally:
+        for k, value in saved.items():
+            if value is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = value
+
+
+def _fetch(url):
+    """The file at `url`, through net (a redirect only to another web address: Hugging Face serves weights from its
+    CDN). No headers are sent, so no login."""
+    import net
+    with net.opener("web").open(url, timeout=120) as r:
+        return r.read()
+
+
+def _fetch_phonon():
+    """The model's files at the pin into PHONON_DIR; a file already there isn't fetched again, and each is written
+    whole (fileio.atomic_write), so a torn download never counts as present."""
+    import fileio
+    for name, sha256 in PHONON_FILES.items():
+        dest = os.path.join(PHONON_DIR, name)
+        if os.path.exists(dest):
+            continue
+        url = f"https://huggingface.co/{PHONON_REPO}/resolve/{PHONON_REVISION}/{name}"
+        body = _fetch(url)
+        if sha256 and hashlib.sha256(body).hexdigest() != sha256:
+            raise errors.EngineError(f"{url} doesn't match the SHA-256 pinned for it in tools/voices.py.")
+        fileio.atomic_write(dest, body)
+
+
+def download(checker=True):
+    """Fetch the local voice's model files, then (with `checker`) the take checker, at their pinned revisions, into
+    models/, with no login sent (_no_login). Files already there aren't fetched again. One download at a time
+    (CHECK_LOCK): a build that needs either waits for this one to finish, and every take is checked."""
     os.makedirs(paths.MODELS, exist_ok=True)
-    with open(CHECK_LOCK, "a", encoding="utf-8") as lock:   # one download at a time, and builds know it's running
+    with open(CHECK_LOCK, "a", encoding="utf-8") as lock, _no_login():   # one at a time; builds know it's running
         locks.acquire(lock)
         try:
-            print(f"Pocket TTS ({POCKET_REPO}, about {SIZES_GB[POCKET_REPO]} GB)", flush=True)
-            for repo, filename, rev in POCKET_FILES:
-                hf_hub_download(repo, filename, revision=rev)
+            if not phonon_present():
+                print(f"Phonon ({PHONON_REPO}, about {SIZES_GB[PHONON_REPO]} GB)", flush=True)
+                _fetch_phonon()
+            if not checker:
+                return
+            from huggingface_hub import snapshot_download
             if checker_present():
                 print(f"The take checker ({CHECK_MODEL[0]})", flush=True)
             else:
                 print(f"The take checker ({CHECK_MODEL[0]}, about {SIZES_GB[CHECK_MODEL[0]]} GB)", flush=True)
             snapshot_download(CHECK_MODEL[0], revision=CHECK_MODEL[1], local_dir=CHECK_DIR,
-                              allow_patterns=CHECK_FILES)
+                              allow_patterns=CHECK_FILES, token=False)
         finally:
             locks.release(lock)
-

@@ -52,7 +52,7 @@ def local_installed():
     if os.environ.get("HARMONICFITNESS_FAKE_LOCAL_ENGINE"):   # test-only: as if the local engine were installed
         return os.environ["HARMONICFITNESS_FAKE_LOCAL_ENGINE"] == "1"
     try:
-        return importlib.util.find_spec("pocket_tts") is not None
+        return importlib.util.find_spec("ptts") is not None
     except (ImportError, ValueError):
         return False
 

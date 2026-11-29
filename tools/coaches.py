@@ -2,7 +2,7 @@
 right; measure and tune them.
 
 A coach is a persona folder (tools/personas.py): a person's name, how they talk, and how they sound. The ten
-local coaches ship in coaches/ (a clip, its Pocket TTS voice file, recorded counts and cues; each one's sample is on
+local coaches ship in coaches/ (a Phonon voice file, recorded counts and cues; each one's sample is on
 the media bucket, coaches/samples.json); they're chosen, not made. A web coach is a voice of a service's, with the
 listener's key (Fish Audio, ElevenLabs, Gemini, Inworld, OpenRouter): ready-made, or designed and saved, kept in
 me/coaches/.
@@ -161,7 +161,7 @@ def listing_lines(coaches, note=None):
     lines = []
     for c in coaches:
         mark = "*" if c["default"] else " "
-        where = f"web · {c['service_name']}" if c["kind"] == "web" else "local · pocket"
+        where = f"web · {c['service_name']}" if c["kind"] == "web" else "local · phonon"
         words = c["notes"] + [(c["description"] or "")[:60]]
         lines.append((f"{mark} {c['name']:22} {where:22} " + " ".join(x for x in words if x)).rstrip())
     lines.append(note or "* the coach a build uses when none is named (the one used last; your own over a stand-in)")
@@ -207,7 +207,7 @@ def main(argv=None):
     s.add_argument("coach")
     s.add_argument("setting", help="for example elevenlabs.model, or description")
     s.add_argument("value")
-    sub.add_parser("download", help="fetch the local voice (Pocket TTS) and the take checker (setup does it)")
+    sub.add_parser("download", help="fetch the local voice (Phonon) and the take checker (setup does it)")
     sf = sub.add_parser("sample-file", help="a coach's 45-second sample as a file to play: a stock coach's fetched "
                                           "once from the media bucket, a coach of your own's own sample.mp3")
     sf.add_argument("coach")

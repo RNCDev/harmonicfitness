@@ -51,7 +51,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.cues = make_cues(os.path.join(self.tmp.name, "cues"))
-        self.voice = {"engine": "pocket", "key": "x", "name": "Coach Test", "cues": self.cues}
+        self.voice = {"engine": "phonon", "key": "x", "name": "Coach Test", "cues": self.cues}
         self.pace = mock.patch("voices.pace", return_value=(10.0, True))
         self.pace.start()
 

@@ -235,7 +235,7 @@ EXPECTED = {
         ('pace_file', '<home>/workouts/.audio-cache/voice-pace.json'),
         ('pace_seed', '<shipped>/coach-mike-local/pace.json'),
         ('cues', None),
-    ], '24eb815db6469cd44ea8cf3a.pcm'),
+    ], '5ec96fd5ae63fca32be55254.pcm'),
     'web': ([
         ('name', 'Coach Pin'),
         ('persona', 'coach-pin-fish'),

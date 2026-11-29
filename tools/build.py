@@ -253,7 +253,6 @@ class BuildOptions:
     no_chime: bool = False
     no_check: bool = False
     verbose: bool = False
-    model: Optional[str] = None
     max_chars: Optional[int] = None
     today: Optional[dt.date] = None
 
@@ -603,7 +602,7 @@ def render_and_deliver(b, segments, voice, out_dir, smoke):
     with log_to(b.log, opts.name, b.build_id, opts.verbose):   # model loading is chatty: it goes to the log,
         drift = render.run(segments, voice, mp3, seed=opts.seed,  # shown on any failure but drift
                            tolerance=opts.tolerance, no_chime=opts.no_chime, draft_path=opts.draft,
-                           draft_sha256=b.draft_sha256, model=opts.model, check=not opts.no_check,
+                           draft_sha256=b.draft_sha256, check=not opts.no_check,
                            build_id=b.build_id, max_chars=opts.max_chars, bed=profile_bed(), quiet=quiet)
     for n, label, secs, before in quiet:   # the lint checked predicted silences; these are the real ones
         b.say(f"warning: segment {n} ({label}) holds {secs:.0f}s of silence as rendered"
@@ -678,7 +677,6 @@ def main(argv=None):
     ap.add_argument("--max-chars", type=cli.positive_int, default=None,
                     help="a web voice's allowance: stop, before anything is sent, if the script is over this many "
                          "characters (the profile's cloud_max_chars still applies); a local voice ignores it")
-    ap.add_argument("--model", default=None, help="try another model repo for a local coach's engine")
     args = ap.parse_args(argv)
     return run_build(BuildOptions.from_args(args)).code   # each line is printed as it's said
 

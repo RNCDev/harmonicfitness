@@ -78,7 +78,7 @@ class Persona:
 
     @property
     def placeholder(self):
-        """A stand-in coach (Coach Andy), used until the listener makes their own."""
+        """A stand-in coach, used until the listener makes their own."""
         return bool(self.settings.get("placeholder"))
 
     @property
@@ -330,6 +330,9 @@ def _local(p):
                          "archives older ones). A voice of your own is a web coach: the coach skill makes one.")
     if not p.has_voice:
         raise errors.CoachError(f"{p.name} has no voice file ({show(p.voice_file)}): update HarmonicFitness (git pull).")
+    if not local.get("voice_id"):
+        raise errors.CoachError(f"{p.name} names no voice ([local] voice_id in {show(p.path)}): update HarmonicFitness "
+                                "(git pull).")
     model, revision = voices.LOCAL_MODELS[engine]
     key, _ = clip_key(p)
     return voice.LocalVoice(

@@ -17,7 +17,7 @@ MIN_BYTES = 2 * int(0.05 * SR)   # a cached clip shorter than 50 ms of 16-bit au
 
 def clip_cache(voice, seed):
     """cache_path(text): where a line's clip is cached. Everything that changes how a clip sounds goes in
-    its key, so changing a setting (or upgrading pocket-tts) re-renders instead of silently reusing old
+    its key, so changing a setting (or upgrading ptts) re-renders instead of silently reusing old
     clips; the coach's name and any API key don't, so a renamed coach keeps its clips. A web service that hears
     the neighboring paragraphs (ElevenLabs) isn't keyed on them, deliberately: an edit would re-render, and
     re-bill, both neighbors of every changed paragraph, for a slightly different join."""

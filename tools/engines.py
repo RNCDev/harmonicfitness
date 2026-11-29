@@ -1,13 +1,12 @@
 """The voice engine: load a coach's voice and speak a line with it.
 
-Everything that depends on another library's internals lives here, so an upgrade breaks in one place: Kyutai's
-Pocket TTS (pocket_tts) on PyTorch, and the take check's recognizer (onnx_asr). render.py calls speaker(),
-listener(), runtime() and release(), and nothing else touches pocket_tts, torch or onnx_asr.
+Everything that depends on another library's internals lives here, so an upgrade breaks in one place: Gradium's
+ptts runtime (Phonon 31M, in Rust, no PyTorch), and the take check's recognizer (onnx_asr). render.py calls
+speaker(), listener(), runtime() and release(), and nothing else touches ptts or onnx_asr.
 
-Pocket runs the public model (voices.POCKET_REPO), which can't clone a clip but loads a coach's saved voice
-state (pocket.safetensors). Pocket tries the gated cloning model first and falls back to the public one only
-when that fails, so a listener with a Hugging Face login that accepted the gated model's terms would get it
-silently; public_only() makes that first try fail, and speaker() refuses a model that can clone anyway.
+Phonon loads from a folder on disk (voices.PHONON_DIR, which voices.download() fills at the pinned revision with
+no login sent), never from an hf:// address, so a saved Hugging Face login, expired or not, plays no part in a
+render. A coach speaks from its own voice file (voice.safetensors), registered under its [local] voice_id.
 """
 import contextlib
 import io
@@ -44,8 +43,10 @@ def runtime(voice):
     """What speaks the voice, with versions, for the clip cache key and the build record."""
     if voice.get("backend") == "cloud":
         return f"{voice['service']} {voice['model']}"
-    return (f"pocket-tts {_version('pocket-tts')} {voice.get('language') or voices.POCKET_LANGUAGE} "
-            f"torch {_version('torch')} {voice.get('device') or 'cpu'}")
+    revision = voice.get("revision") or voices.PHONON_REVISION
+    slow = voices.SLOW if voice.get("slow") is None else voice["slow"]
+    return (f"ptts {_version('ptts')} {voice.get('model') or voices.PHONON_REPO}@{revision[:7]} "
+            f"{voice.get('quant') or voices.PHONON_QUANT} slow={slow}")
 
 
 def trim(a):
@@ -58,87 +59,54 @@ def trim(a):
     return a[max(loud[0] - keep, 0):loud[-1] + keep]
 
 
+def pcm16(a):
+    """Float samples to 16-bit mono PCM, as they are."""
+    import numpy as np
+    return (np.clip(np.asarray(a, dtype=np.float32).reshape(-1), -1.0, 1.0) * 32767).astype("<i2").tobytes()
+
+
 def to_pcm(a):
     """Float samples to 16-bit mono PCM, with the engine's edge silence trimmed."""
     import numpy as np
-    return (np.clip(trim(np.asarray(a, dtype=np.float32).reshape(-1)), -1.0, 1.0) * 32767).astype("<i2").tobytes()
+    return pcm16(trim(np.asarray(a, dtype=np.float32).reshape(-1)))
 
 
-def cuda_available():
-    """Whether PyTorch sees an NVIDIA card; False where PyTorch isn't installed."""
-    try:
-        import torch
-        return bool(torch.cuda.is_available())
-    except Exception:
-        return False
-
-
-def torch_device(cuda_available):
-    """Where PyTorch renders: the NVIDIA card when it can see one, else the processor. HARMONICFITNESS_DEVICE=cpu or
-    cuda overrides."""
-    forced = os.environ.get("HARMONICFITNESS_DEVICE", "").strip().lower()
-    if forced in ("cpu", "cuda"):
-        return forced
-    return "cuda" if cuda_available else "cpu"
-
-
-@contextlib.contextmanager
-def public_only(module=None):
-    """While Pocket loads, refuse its request for the gated model's files, so it takes the public model whatever
-    login this computer has."""
-    if module is None:
-        import pocket_tts.models.tts_model as module
-    original = module.download_if_necessary
-    gated = f"hf://{voices.GATED_POCKET}/"
-
-    def public(path, *args, **kwargs):
-        if str(path).startswith(gated):
-            raise PermissionError("harmonicfitness uses the public Pocket TTS model only")
-        return original(path, *args, **kwargs)
-
-    module.download_if_necessary = public
-    try:
-        yield
-    finally:
-        module.download_if_necessary = original
-
-
-def speaker(voice):
-    """Load the coach's voice and return say(text, seed) -> 16-bit mono PCM at SR."""
+def speaker(voice, trimmed=True):
+    """Load the coach's voice and return say(text, seed) -> 16-bit mono PCM at SR, its edge silence trimmed
+    unless `trimmed` is False (the coach tools judge untrimmed takes)."""
     if voice.get("backend") == "cloud":
         import cloud
         return cloud.speaker(voice)
     try:
-        import torch
-        from pocket_tts import TTSModel
+        import ptts
     except ImportError as e:
-        raise errors.EngineError("The local voice (Pocket TTS on PyTorch) isn't installed in this environment yet: "
+        raise errors.EngineError("The local voice (Phonon) isn't installed in this environment yet: "
                                  "./harmonicfitness setup --local installs it (if it's running now, wait for it to "
                                  "finish).") from e
-    found = _version("pocket-tts")
-    if found and found != voices.POCKET_VERSION:
-        raise errors.EngineError(f"pocket-tts {found} is installed; the coaches' voice files are made for "
-                         f"{voices.POCKET_VERSION}. Run ./harmonicfitness setup to restore the locked version.")
-    device = voice.get("device") or torch_device(torch.cuda.is_available())
+    found = _version("ptts")
+    if found and found != voices.PHONON_VERSION:
+        raise errors.EngineError(f"ptts {found} is installed; the coaches' voice files are made for "
+                                 f"{voices.PHONON_VERSION}. Run ./harmonicfitness setup to restore the locked version.")
+    if not voices.phonon_present():   # fetched here, or, while setup is fetching it, waited for (download's lock)
+        try:
+            voices.download(checker=False)
+        except Exception as e:
+            raise load_error("Phonon", voices.PHONON_REPO, e, "./harmonicfitness setup downloads it ahead of time") from e
+    voice_id = voice["voice_id"]
     try:
-        with public_only(), contextlib.redirect_stdout(io.StringIO()):
-            model = TTSModel.load_model(language=voice.get("language") or voices.POCKET_LANGUAGE)
+        with contextlib.redirect_stdout(io.StringIO()):
+            tts = ptts.TTS(voices.PHONON_DIR, lang="en", quant=voice.get("quant") or voices.PHONON_QUANT)
+            tts.add_voice(voice_id, voice["voice_file"])
     except Exception as e:
-        raise load_error("Pocket TTS", voices.POCKET_REPO, e, "./harmonicfitness setup downloads it ahead of time") from e
-    if model.has_voice_cloning:
-        raise errors.EngineError("Pocket TTS loaded its gated cloning model, not the public one HarmonicFitness uses. "
-                         "Run ./harmonicfitness setup again, then retry.")
-    if model.sample_rate != SR:
-        raise errors.EngineError(f"Pocket TTS returned {model.sample_rate} Hz audio; expected {SR}")
-    if device == "cuda":
-        model = model.to("cuda")
-    state = model.get_state_for_audio_prompt(voice["voice_state"])
+        raise load_error("Phonon", voices.PHONON_DIR, e, "./harmonicfitness setup downloads it ahead of time") from e
+    if tts.sample_rate != SR:
+        raise errors.EngineError(f"Phonon returned {tts.sample_rate} Hz audio; expected {SR}")
+    slow = float(voices.SLOW if voice.get("slow") is None else voice["slow"])
+    finish = to_pcm if trimmed else pcm16
 
     def say(text, seed):
-        torch.manual_seed(seed)   # seeds the GPU too
-        with contextlib.redirect_stdout(io.StringIO()):   # no inference_mode: Pocket's own threads
-            audio = model.generate_audio(state, text)          # don't inherit torch.inference_mode)
-        return to_pcm(audio.float().cpu().numpy())
+        tts.set_conditions({"duration_delta": slow})
+        return finish(tts.synth(text, voice=voice_id, seed=seed))
     return say
 
 
@@ -200,8 +168,3 @@ def release():
     don't run with the model still loaded."""
     import gc
     gc.collect()
-    if "torch" in sys.modules:
-        try:
-            sys.modules["torch"].cuda.empty_cache()
-        except Exception:
-            pass

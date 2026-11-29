@@ -29,7 +29,7 @@ class WorkedExamples(unittest.TestCase):
     def test_each_example_lints_clean_and_claims_nothing_seen(self):
         found = examples()
         self.assertGreaterEqual(len(found), 4)
-        voice = {"name": "x", "key": "x", "engine": "pocket", "model": "m"}
+        voice = {"name": "x", "key": "x", "engine": "phonon", "model": "m"}
         for text in found:
             segs = draft.parse(text)
             with self.subTest(label=segs[0]["label"]), mock.patch("voices.pace", return_value=(14.5, True)):

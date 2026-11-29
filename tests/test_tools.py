@@ -249,7 +249,7 @@ class ParseAndLint(unittest.TestCase):
     def test_a_web_voice_s_lint_says_what_it_sends_and_a_local_one_doesn_t(self):
         segs = parse("@@ 20 | A\nHello there, and welcome in.\n")
         web = {"name": "x", "key": "x", "engine": "gemini", "model": "m", "backend": "cloud"}
-        local = {"name": "x", "key": "x", "engine": "pocket", "model": "m"}
+        local = {"name": "x", "key": "x", "engine": "phonon", "model": "m"}
         with mock.patch("voices.pace", return_value=(14.5, False)):
             sent = tts_build.lint(segs, web)
             kept = tts_build.lint(segs, local)
@@ -358,67 +358,148 @@ class Assemble(unittest.TestCase):
         self.assertEqual(quiet, [])
 
 
-class PublicPocket(unittest.TestCase):
-    """Pocket TTS takes the public model whatever login the computer has (engines.public_only, speaker)."""
+class PhononEngine(unittest.TestCase):
+    """The local voice: Phonon 31M through ptts, loaded from models/ with no login, its pace and seed set per take
+    (engines.speaker, voices.download)."""
+    VOICE = {"name": "x", "engine": "phonon", "backend": "phonon", "route": "local", "model": voices.PHONON_REPO,
+             "revision": voices.PHONON_REVISION, "quant": "q8", "voice_file": "/coach/voice.safetensors",
+             "voice_id": "v1", "slow": 0.4, "key": "k"}
 
-    def test_the_gated_model_a_cloning_model_and_another_version_are_refused(self):
-        try:   # imported once, before any test patches sys.modules (PyTorch can't be imported twice)
-            import torch  # noqa: F401
-        except ImportError:
-            self.skipTest("PyTorch isn't installed here")
+    def fake_ptts(self, calls, sample_rate=engines.SR):
+        import numpy as np
+
+        class TTS:
+            def __init__(self, model, **kwargs):
+                calls.append(("TTS", model, kwargs))
+                self.sample_rate = sample_rate
+
+            def add_voice(self, name, path):
+                calls.append(("add_voice", name, path))
+
+            def set_conditions(self, conditions):
+                calls.append(("set_conditions", dict(conditions)))
+
+            def synth(self, text, *, voice=None, seed=None):
+                calls.append(("synth", text, voice, seed))
+                return np.zeros(2400, np.float32)
+        return mock.MagicMock(TTS=TTS, __version__=voices.PHONON_VERSION)
+
+    def speaker(self, calls, voice=None, **env):
+        with mock.patch.dict(sys.modules, {"ptts": self.fake_ptts(calls)}), \
+                mock.patch.dict(os.environ, env), \
+                mock.patch.object(engines, "_version", return_value=voices.PHONON_VERSION), \
+                mock.patch.object(voices, "phonon_present", return_value=True):
+            return engines.speaker(dict(voice or self.VOICE))
+
+    def test_no_saved_login_sent(self):
         calls = []
+        self.speaker(calls, HF_TOKEN="expired")
+        made = [c for c in calls if c[0] == "TTS"]
+        self.assertEqual(len(made), 1)
+        self.assertEqual(made[0][1], voices.PHONON_DIR)   # a folder on disk, never hf://
+        self.assertFalse(str(made[0][1]).startswith("hf://"))
+        self.assertEqual(made[0][2].get("quant"), voices.PHONON_QUANT)
+        self.assertIn(("add_voice", "v1", "/coach/voice.safetensors"), calls)
 
-        class Module:
-            @staticmethod
-            def download_if_necessary(path):
-                calls.append(path)
-                return "/cache/" + path.rsplit("/", 1)[-1]
-        original = Module.download_if_necessary
-        gated = "hf://kyutai/pocket-tts/languages/english_2026-10/model.safetensors@db04f0e"
-        public = "hf://kyutai/pocket-tts-without-voice-cloning/languages/english_2026-10/model.safetensors@a7056f5"
-        with engines.public_only(Module):
-            with self.assertRaises(PermissionError):
-                Module.download_if_necessary(gated)
-            self.assertEqual(Module.download_if_necessary(public), "/cache/model.safetensors@a7056f5")
-        self.assertEqual(calls, [public])   # the gated path never reached the download
-        self.assertIs(Module.download_if_necessary, original)   # restored afterwards
+        # the download: every request made with no login in the environment, Hugging Face's home under models/
+        import hashlib
+        seen = []
 
-        class Model:
-            has_voice_cloning = True
-            sample_rate = engines.SR
+        def login():
+            return {k: os.environ.get(k) for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_HOME")}
 
-        class TTSModel:
-            @staticmethod
-            def load_model(language=None):
-                return Model()
-        voice = {"name": "x", "backend": "torch", "device": "cpu", "voice_state": "x.safetensors"}
-        with mock.patch.dict(sys.modules, {"pocket_tts": mock.MagicMock(TTSModel=TTSModel)}), \
-                mock.patch.object(engines, "public_only", contextlib.nullcontext), \
-                mock.patch.object(engines, "_version", return_value=voices.POCKET_VERSION):
-            with self.assertRaises(errors.PROBLEMS) as e:
-                engines.speaker(voice)
-        self.assertIn("gated", str(e.exception.code))
-        with mock.patch.dict(sys.modules, {"pocket_tts": mock.MagicMock()}), \
-                mock.patch.object(engines, "_version", return_value="9.9.9"):
-            with self.assertRaises(errors.PROBLEMS) as e:
-                engines.speaker(voice)
-        self.assertIn(voices.POCKET_VERSION, str(e.exception.code))
+        def fetch(url):
+            seen.append((url, login()))
+            return url.rsplit("/", 1)[-1].encode()
 
-    def test_the_model_pins(self):
+        def snapshot_download(repo, **kwargs):
+            seen.append((repo, login(), kwargs.get("token")))
+        with tempfile.TemporaryDirectory() as d:
+            files = {name: hashlib.sha256(name.encode()).hexdigest() for name in voices.PHONON_FILES}
+            with mock.patch.dict(os.environ, {"HF_TOKEN": "expired", "HUGGING_FACE_HUB_TOKEN": "expired"}), \
+                    mock.patch.object(paths, "MODELS", d), \
+                    mock.patch.object(voices, "PHONON_DIR", os.path.join(d, "phonon-31m-en")), \
+                    mock.patch.object(voices, "PHONON_FILES", files), \
+                    mock.patch.object(voices, "CHECK_DIR", os.path.join(d, "checker")), \
+                    mock.patch.object(voices, "CHECK_LOCK", os.path.join(d, ".lock")), \
+                    mock.patch.object(voices, "_fetch", fetch), \
+                    mock.patch.dict(sys.modules, {"huggingface_hub": mock.MagicMock(
+                        snapshot_download=snapshot_download, hf_hub_download=mock.MagicMock(
+                            side_effect=AssertionError("no hub download for Phonon")))}), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                voices.download()
+                self.assertTrue(voices.phonon_present())
+                self.assertEqual(os.environ["HF_TOKEN"], "expired")   # put back afterwards
+            urls = [s[0] for s in seen if s[0].startswith("https://")]
+            self.assertEqual(sorted(u.rsplit("/", 1)[-1] for u in urls), sorted(files))
+            for url in urls:
+                self.assertIn(f"/{voices.PHONON_REPO}/resolve/{voices.PHONON_REVISION}/", url)
+            self.assertEqual(len(seen), len(files) + 1)   # and the take checker
+            self.assertIs(seen[-1][2], False)            # which is told to send no token either
+            for _, env, *_ in seen:
+                self.assertIsNone(env["HF_TOKEN"])
+                self.assertIsNone(env["HUGGING_FACE_HUB_TOKEN"])
+                self.assertTrue(os.path.abspath(env["HF_HOME"]).startswith(os.path.abspath(d) + os.sep), env)
+
+    def test_say_sets_slow_and_seed(self):
+        calls = []
+        say = self.speaker(calls)
+        del calls[:]
+        pcm = say("Rest.", 7)
+        self.assertEqual([c[0] for c in calls], ["set_conditions", "synth"])
+        self.assertEqual(calls[0][1], {"duration_delta": self.VOICE["slow"]})
+        self.assertEqual(calls[1][1:], ("Rest.", "v1", 7))
+        self.assertIsInstance(pcm, bytes)
+        self.assertEqual(len(pcm), 4800)   # 2400 samples, 16-bit
+
+    def test_another_installed_version_and_a_missing_runtime_are_refused(self):
+        with mock.patch.dict(sys.modules, {"ptts": self.fake_ptts([])}), \
+                mock.patch.object(engines, "_version", return_value="9.9.9"), \
+                mock.patch.object(voices, "phonon_present", return_value=True):
+            with self.assertRaises(errors.EngineError) as e:
+                engines.speaker(dict(self.VOICE))
+        self.assertIn(voices.PHONON_VERSION, str(e.exception.code))
+        with mock.patch.dict(sys.modules, {"ptts": None}):
+            with self.assertRaises(errors.EngineError) as e:
+                engines.speaker(dict(self.VOICE))
+        self.assertIn("setup --local", str(e.exception.code))
+        with mock.patch.dict(sys.modules, {"ptts": self.fake_ptts([], sample_rate=44100)}), \
+                mock.patch.object(engines, "_version", return_value=voices.PHONON_VERSION), \
+                mock.patch.object(voices, "phonon_present", return_value=True):
+            with self.assertRaises(errors.EngineError):
+                engines.speaker(dict(self.VOICE))
+
+    def test_cache_key_changes_with_slow_and_voice(self):
+        with mock.patch.object(engines, "_version", return_value=voices.PHONON_VERSION):
+            slow4, slow5 = (engines.runtime(dict(self.VOICE, slow=s)) for s in (0.4, 0.5))
+        self.assertNotEqual(slow4, slow5)
+        with tempfile.TemporaryDirectory() as d:
+            folder = os.path.join(d, "coach-x-local")
+            os.makedirs(folder)
+
+            def key(voice_bytes, slow):
+                with open(os.path.join(folder, "voice.safetensors"), "wb") as f:
+                    f.write(voice_bytes)
+                return personas.clip_key(personas.Persona("coach-x-local", folder, {"local": {"slow": slow}}, ""))[0]
+            first = key(b"one voice", 0.4)
+            self.assertNotEqual(first, key(b"one voice", 0.5))
+            self.assertNotEqual(first, key(b"another voice", 0.4))
+        for value in (slow4, slow5, first):
+            self.assertNotIn("pocket", value.lower())
+
+    def test_the_lock_pins_the_take_checker(self):
         with open(os.path.join(ROOT, "uv.lock"), encoding="utf-8") as f:
             lock = f.read()
-        m = re.search(r'name = "pocket-tts"\nversion = "([^"]+)"', lock)
-        self.assertEqual(m.group(1), voices.POCKET_VERSION)
         self.assertRegex(lock, r'name = "onnx-asr"\nversion = "0\.12\.0"')
         self.assertNotIn('name = "mlx-audio"', lock)
-        try:
-            import pocket_tts.utils.config as config
-        except ImportError:
-            return   # pocket-tts isn't installed here: the lock's pin is checked above
-        with open(os.path.join(config.CONFIGS_DIR, voices.POCKET_LANGUAGE + ".yaml"), encoding="utf-8") as f:
-            text = f.read()
-        named = {"hf://" + m for m in re.findall(r"hf://(kyutai/pocket-tts-without-voice-cloning/[^\s'\"]+)", text)}
-        self.assertEqual(named, {f"hf://{repo}/{name}@{rev}" for repo, name, rev in voices.POCKET_FILES})
+
+    def test_a_shipped_coach_with_no_voice_id_is_refused(self):
+        p = personas.lookup("Coach Julius")
+        bare = personas.Persona(p.slug, p.folder, dict(p.settings, local={"engine": "phonon"}), p.prose)
+        self.assertTrue(bare.shipped and bare.has_voice)
+        with self.assertRaises(errors.CoachError) as e:
+            personas.voice_for(bare, "local")
+        self.assertIn("voice_id", str(e.exception.code))
 
 
 class Log(unittest.TestCase):

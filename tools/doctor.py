@@ -15,18 +15,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cli  # noqa: E402
 import errors  # noqa: E402
 import paths  # noqa: E402
-from machine import facts, hub_dir  # noqa: E402  (the computer's facts: tools/machine.py)
+from machine import facts  # noqa: E402  (the computer's facts: tools/machine.py)
 
 
 def _model_lines():
-    """The local voice (Pocket TTS) and the take checker: downloaded or not."""
+    """The local voice (Phonon) and the take checker: downloaded or not."""
     import voices
-    lines = []
-    for repo, filename, rev in voices.POCKET_FILES:
-        here = os.path.exists(os.path.join(hub_dir(), "models--" + repo.replace("/", "--"), "snapshots", rev,
-                                           filename))
-        lines.append(f"  {repo}/{filename}: " + ("downloaded" if here else
-                                                  f"not downloaded (about {voices.SIZES_GB[repo]} GB in all)"))
+    repo = voices.PHONON_REPO
+    lines = [f"  {repo} (the local voice, in {paths.show(voices.PHONON_DIR)}): "
+             + ("downloaded" if voices.phonon_present() else
+                f"not downloaded (about {voices.SIZES_GB[repo]} GB; ./harmonicfitness setup --local fetches it)")]
     if voices.checker_present():
         state = "downloaded"
     elif voices.checker_downloading():

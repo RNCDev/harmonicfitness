@@ -1,8 +1,8 @@
 """Render a segmented workout draft to one MP3, voicing each paragraph in-process.
 
 Runs in the project's own environment, .venv (./harmonicfitness setup makes it; ./harmonicfitness
-runs it there). Each local coach speaks with Pocket TTS from its saved voice state, on the processor or
-an NVIDIA card (tools/engines.py), and its counts and cues are its recorded clips (tools/counts.py); a web
+runs it there). Each local coach speaks with Phonon from its voice file, on the processor (tools/engines.py),
+and its counts and cues are its recorded clips (tools/counts.py); a web
 coach speaks by its saved voice on its own service (tools/cloud.py). A soft chime opens each segment after the first, a [chime]
 marker rings it inside a segment, and a three-note tone marks the end of the
 workout. A segment's spare seconds widen its paragraph breaks and then it ends
@@ -155,7 +155,7 @@ def build_record(draft_path, draft_sha256, out, voice, seed, clips_total, clips_
     return {"out": show(os.path.abspath(out)), "engine_version": engine_version(), "draft": show(os.path.abspath(draft_path)),
             "draft_sha256": draft_sha256, "voice": voice["name"], "voice_key": voice["key"],
             "engine": voice["engine"], "model": voice["model"], "revision": voice["revision"],
-            "backend": voice.get("backend", "torch"), "runtime": engines.runtime(voice),
+            "backend": voice.get("backend"), "runtime": engines.runtime(voice),
             "ffmpeg": ffmpeg_version(), "seed": seed,
             "clips_total": clips_total, "clips_rendered": clips_rendered,
             "planned_s": round(planned, 2), "actual_s": round(actual, 2), "drift": round(drift, 4),
@@ -163,15 +163,10 @@ def build_record(draft_path, draft_sha256, out, voice, seed, clips_total, clips_
             "started_at": dt.datetime.fromtimestamp(started).astimezone().isoformat(timespec="seconds")}
 
 
-def prepare_voice(voice, model=None, seed=42):
+def prepare_voice(voice, seed=42):
     """The voice as this render uses it, and cache_path(text), where a line's clip is cached. A damaged pace
-    file stops the render now, not after it; `model` (--model) files the measured rate under that model; the
-    processor's clips sound a little different, so they get their own key."""
+    file stops the render now, not after it."""
     check_pace_file(voice.get("pace_file"))
-    if model:
-        voice["model"], voice["revision"] = model, None
-    if voice.get("backend") == "torch":
-        voice["device"] = engines.torch_device(engines.cuda_available())
     return voice, clip_cache(voice, seed)
 
 
@@ -237,7 +232,7 @@ class Ears:
 
 class Hearing:
     """Hears each new local take on a worker thread while the engine renders the next, so the take check after
-    the render has only its retakes left. The recognizer runs on the processor (ONNX), Pocket on its own
+    the render has only its retakes left. The recognizer runs on the processor (ONNX), Phonon on its own
     threads; both release the interpreter while they work. A failure here (the recognizer won't load) is kept
     quiet: the take check then hears those clips itself, and says what went wrong."""
     def __init__(self, cache_path):
@@ -540,7 +535,7 @@ def drift_message(drift, tolerance):
 
 
 def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL_TOLERANCE, no_chime=False,
-        model=None, check=True, build_id=None, max_chars=None, bed=False, quiet=None):
+        check=True, build_id=None, max_chars=None, bed=False, quiet=None):
     """Render parsed `segments` with `voice` to `out` (.mp3, .m4a or .wav): the clips not cached yet (on the
     voice's service, or the local engine, under the render lock), the layout on the plan's clock, the pulse bed
     when `bed` (settings.toml), the loudness pass, the encode, and the build record. Each silence the laid-out
@@ -550,7 +545,7 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
     checked the draft against its menu: this renders what it's given."""
     preflight(out)
     started = time.time()
-    voice, cache_path = prepare_voice(voice, model, seed)
+    voice, cache_path = prepare_voice(voice, seed)
     engine = voice["engine"]
     clips = spoken_clips(segments, voice)
     with render_lock(paths.CACHE):
@@ -655,7 +650,7 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
 
 def clips(voice, segments, seed=42):
     """--clips-only: render and cache the draft's clips once (local only), no timing check, no MP3."""
-    voice, cache_path = prepare_voice(voice, None, seed)
+    voice, cache_path = prepare_voice(voice, seed)
     with render_lock(paths.CACHE):
         todo = list(dict.fromkeys(t for t in spoken_clips(segments, voice) if not cached(cache_path(t))))
         if todo:
@@ -663,7 +658,7 @@ def clips(voice, segments, seed=42):
     print(f"Clips cached for {len(segments)} segment(s); the full build reuses them.")
 
 
-FOLLOW_CHECK_GB = 12   # memory a computer needs to keep the recognizer loaded beside Pocket while a draft is written
+FOLLOW_CHECK_GB = 12   # memory a computer needs to keep the recognizer loaded beside Phonon while a draft is written
 
 
 def follow_checks(check=True):
@@ -686,7 +681,7 @@ def follow(voice, draft_path, seed=42, idle=FOLLOW_IDLE, check=True):
     it checked. Stops when another render asks for the lock (the full build, which then renders what's left),
     or after `idle` seconds with nothing new."""
     check = follow_checks(check)
-    voice, cache_path = prepare_voice(voice, None, seed)
+    voice, cache_path = prepare_voice(voice, seed)
     stop = stop_file(paths.CACHE)
     with render_lock(paths.CACHE, follow=True):
         if os.path.exists(stop):   # left by a render-ahead that ended before it saw it
