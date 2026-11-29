@@ -295,13 +295,15 @@ def check(home_files=None):
 def check_coaches(folder=None):
     """[Issue] for the coaches in me/coaches/ (not the archive or auditions): a persona.md the tools can't read,
     a local coach of the listener's own (no longer rendered), a web coach with no voice (a note while one is
-    pending), and how-they-talk lines still showing the template's [hint]."""
+    pending), a coach named as a stock coach is (which hides that coach's name), and how-they-talk lines still
+    showing the template's [hint]."""
     import personas
     folder = folder or paths.PERSONAS
     found = personas.persona_dirs(folder)
     if not found:
         return []   # the ten shipped coaches are always there to choose from
     out = []
+    stock = {} if folder != paths.PERSONAS else {p.name.lower(): p for p in personas.load_all(paths.SHIPPED)}
     for slug in found:
         path = os.path.join(folder, slug, "persona.md")
         try:
@@ -335,6 +337,11 @@ def check_coaches(folder=None):
             out.append(Issue(path, 0, f"{p.settings.get('name') or slug} is a local coach of your own, which "
                                       "harmonicfitness 0.15.0 no longer renders: ./harmonicfitness migrate archives it (the ten "
                                       "shipped coaches and web coaches remain)"))
+        taken = stock.get(str(p.settings.get("name") or "").strip().lower())
+        if taken is not None:
+            also = f" (its old names, {', '.join(taken.aliases)}, still find it)" if taken.aliases else ""
+            out.append(Issue(path, 0, f"{taken.name} is also a coach HarmonicFitness ships: yours hides it by that "
+                                      f"name{also}; rename yours to choose both", note=True))
         if p.settings.get("placeholder"):
             out.append(Issue(path, 0, f"{p.settings.get('name') or slug} is a stand-in coach: say \"I want a new "
                                       "coach\" to make your own", note=True))

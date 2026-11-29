@@ -7,7 +7,7 @@
       pace.json           its pace, measured from its sample (this computer's renders add to it in voice-pace.json)
       sample.mp3          45 seconds of it, for choosing
 
-    me/coaches/coach-jess-gemini/ (the listener's own: a web coach)
+    me/coaches/coach-robin-gemini/ (the listener's own: a web coach)
 
 render.py gets a voice dict from voice_for(): a local coach's voice file, the pinned Phonon model and the
 coach's pace file. A local coach renders only locally.
@@ -198,11 +198,14 @@ def persona_dirs(folder):
                   if not d.startswith(".") and os.path.exists(os.path.join(folder, d, "persona.md")))
 
 
-def find(name, pool):
+def find(name, pool, hidden=()):
     """The coach in `pool` that `name` means (a folder name, a name or an alias, in any case), or None. A name
-    wins over an alias: a listener's own Coach Maya stays theirs, though a stock coach answers to that old name."""
+    wins over an alias: a listener's own Coach Maya stays theirs, though a stock coach answers to that old name.
+    `hidden` (shadowed()) is reached by its aliases alone, last: a stock coach whose name a listener's own coach
+    took still answers to its old names, so a log naming one stays on that free local coach."""
     return next((p for p in pool if _match(p, name, aliases=False)), None) \
-        or next((p for p in pool if _match(p, name)), None)
+        or next((p for p in pool if _match(p, name)), None) \
+        or next((p for p in hidden if name.strip().lower() in (a.lower() for a in p.aliases)), None)
 
 
 def load_all(folder):
@@ -226,6 +229,15 @@ def all(folder=None):
     return sorted(found, key=lambda p: p.name.lower())
 
 
+def shadowed(folder=None):
+    """The stock coaches a coach of the listener's own hides by taking its name (all() leaves them out), found
+    only by their old-name aliases (find's `hidden`). None when another folder is named."""
+    if folder is not None:
+        return []
+    names = {p.name.lower() for p in load_all(paths.PERSONAS)}
+    return [p for p in load_all(paths.SHIPPED) if p.name.lower() in names]
+
+
 def _match(p, name, aliases=True):
     want = name.strip().lower()
     return (want in (p.slug, p.name.lower()) or slug(name) in (p.slug, slug(p.name))   # coach-maya finds coach-maya-fish
@@ -240,7 +252,7 @@ def lookup(name, folder=None, archived=False):
     """A coach by folder name, name or alias, in any case; with `archived`, the archive too (for names read
     from the log). Stops with the coaches there are on a miss."""
     found = all(folder)
-    p = find(name, found)
+    p = find(name, found, shadowed(folder))
     if p is not None:
         return p
     old = find(name, all(_archive(folder)))

@@ -40,7 +40,7 @@ A web coach's `persona.md`:
 ```toml
 +++
 schema = 5
-name = "Coach Jess"
+name = "Coach Robin"
 aliases = []
 kind = "web"
 service = "inworld"              # fish | elevenlabs | gemini | inworld | openrouter
@@ -77,11 +77,11 @@ The `coach` skill runs it: **keys, describe, audition, approve and name, the sta
 1. **Keys.** `./harmonicfitness keys` says which services have a key (never the key). Each key is the listener's own, pay-as-you-go: no subscription anywhere.
 2. **Describe.** Claude writes the narrative, a file in `persona.md`'s format with `[voice]` and `[character]`, to `me/coaches/.auditions/<slug>.md`.
 3. **Audition.** `./harmonicfitness coaches audition <narrative>` designs on every keyed service at once (asking Fish Audio for two candidates, ElevenLabs three, Gemini one, Inworld two, OpenRouter three stock voices; a service may return fewer, as Inworld once did live), each saying the coaching line below, and lands them in `me/coaches/.auditions/<date>-<n>/` as `<service>-<k>.wav` and `.mp3`, lettered A, B, C... in that service order, with each one's approximate cost a workout. A service that fails is one line; the others still land. `--services fish,gemini` auditions only those. Nothing is saved at Fish Audio, ElevenLabs, Inworld or OpenRouter; Gemini stores each voice as it designs it (it has to), and is named "harmonicfitness audition <id> <letter>" there.
-4. **Approve and name.** `./harmonicfitness coaches keep <audition>/<letter> --name "Coach Jess"` saves the voice at its service as "harmonicfitness Coach Jess" (Fish Audio a private model, ElevenLabs a voice in the account, Inworld a published voice; Gemini's is already stored; OpenRouter's stock voice needs nothing saved), and writes the coach's folder with the candidate as `sample.mp3` and a pace estimated from it, then speaks the 45-second sample every stock coach says in the new voice (`tools/coachsample.py`, about 500 characters) over it, so their own coach is heard as long as a stock one. Several candidates from one audition can each become a coach. `./harmonicfitness coaches forget-audition <audition>` then closes it: Gemini's voices not kept are deleted, and the folder is removed.
+4. **Approve and name.** `./harmonicfitness coaches keep <audition>/<letter> --name "Coach Robin"` saves the voice at its service as "harmonicfitness Coach Robin" (Fish Audio a private model, ElevenLabs a voice in the account, Inworld a published voice; Gemini's is already stored; OpenRouter's stock voice needs nothing saved), and writes the coach's folder with the candidate as `sample.mp3` and a pace estimated from it, then speaks the 45-second sample every stock coach says in the new voice (`tools/coachsample.py`, about 500 characters) over it, so their own coach is heard as long as a stock one. Several candidates from one audition can each become a coach. `./harmonicfitness coaches forget-audition <audition>` then closes it: Gemini's voices not kept are deleted, and the folder is removed.
 5. **The stable.** A workout uses a coach by name.
 
 - **How they talk** is an edit to `[character]` or the notes: no audition, no cost.
-- **How they sound** is a new audition on that coach's own service, from an edited `[voice]`: `./harmonicfitness coaches audition --coach "Coach Jess"`, then `keep <audition>/<letter> --name "Coach Jess"`, which replaces the voice and `sample.mp3` and clears the old voice's pace. `--replace-old` also deletes the old voice at the service (ask the listener first).
+- **How they sound** is a new audition on that coach's own service, from an edited `[voice]`: `./harmonicfitness coaches audition --coach "Coach Robin"`, then `keep <audition>/<letter> --name "Coach Robin"`, which replaces the voice and `sample.mp3` and clears the old voice's pace. `--replace-old` also deletes the old voice at the service (ask the listener first).
 - A coach stays on the service that made it. The same description can make a second coach elsewhere.
 - Never a voice that imitates a real person or a character. Fish Audio's public library is skipped for that reason: only 58 of its voices carry a license flag, and its most popular ones imitate celebrities and game announcers.
 

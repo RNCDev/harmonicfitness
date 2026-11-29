@@ -172,6 +172,23 @@ class RealStock(unittest.TestCase):
         self.assertEqual(personas.lookup("Coach Maya").slug, "coach-maya-gemini")
         self.assertEqual(personas.lookup("Coach Andy").name, "Coach Mike")
 
+    def test_an_own_coach_on_a_stock_name_leaves_its_old_names(self):
+        """A listener's own web Coach Jess hides the stock Coach Jess by name, but a log naming Coach Maya (Jess's old
+        name) stays on the free local coach, never the paid web one; check says so."""
+        folder = os.path.join(paths.PERSONAS, "coach-jess-gemini")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "persona.md"), "w", encoding="utf-8") as f:
+            f.write(context.persona_text({"name": "Coach Jess", "kind": "web", "service": "gemini",
+                                          "voice_id": "g1"}, ""))
+        self.assertEqual(personas.lookup("Coach Jess").slug, "coach-jess-gemini")
+        self.assertEqual(personas.lookup("Coach Maya").slug, "coach-jess-local")
+        with mock.patch.object(coachpick.sessionlog, "sessions",
+                               return_value=[mock.Mock(voice="Coach Maya")]):
+            self.assertEqual(coachpick.default().slug, "coach-jess-local")
+        import check
+        notes = [i for i in check.check_coaches() if "ships" in i.message]
+        self.assertEqual(len(notes), 1, notes)
+
 
 class StockAndOwn(unittest.TestCase):
     """personas.all() merges the stock coaches with the listener's own; a coach of their own wins a name."""
