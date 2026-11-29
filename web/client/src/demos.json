@@ -1,21 +1,21 @@
 {
- "version": 1,
- "built": "2026-11-04",
- "engine": "0.63.0",
+ "version": 2,
+ "built": "2026-11-29",
+ "engine": "0.93.0",
  "demos": [
   {
    "slug": "jo",
    "order": 1,
    "name": "Jo",
    "ask": "Thirty minutes, hotel room, nothing to lift. My left knee's cranky after the flight.",
-   "coach": "Coach Priya",
+   "coach": "Coach Tina",
    "minutes": 30,
    "shows": "A one-sided limit in a hotel room: the left knee named with its stop signs, the chair and towel put to work, a space-history number to start.",
    "story": "number",
    "moments": [
     {
      "at": "0:00",
-     "label": "Priya introduces herself, and the left knee is named"
+     "label": "Tina introduces herself, and the left knee is named"
     },
     {
      "at": "0:56",
@@ -40,14 +40,14 @@
     ],
     "changed": "The left knee stays light: no jumping or deep bends, the right leg alone does the lunges, and the hips and glutes work for the left knee."
    },
-   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/jo.mp3"
+   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/jo.mp3"
   },
   {
    "slug": "ben",
    "order": 2,
    "name": "Ben",
    "ask": "First time doing anything like this. Twenty-five minutes, I've only got a chair.",
-   "coach": "Coach Bea",
+   "coach": "Coach Zoey",
    "minutes": 25,
    "shows": "A novice with one chair: a movement set up step by step before the go, then a cooking myth checked in the rest.",
    "story": "myth_or_fact",
@@ -57,7 +57,7 @@
      "label": "Feet, hands, then the move: a chair becomes a box squat"
     },
     {
-     "at": "1:25",
+     "at": "1:16",
      "label": "Myth or fact: searing doesn't seal in the juices"
     }
    ],
@@ -78,14 +78,14 @@
     ],
     "changed": ""
    },
-   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/ben.mp3"
+   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/ben.mp3"
   },
   {
    "slug": "lena",
    "order": 3,
    "name": "Lena",
    "ask": "Push me. Dumbbells, forty-five minutes. I want to be wrecked.",
-   "coach": "Coach Desmond",
+   "coach": "Coach Chris",
    "minutes": 45,
    "shows": "An advanced lifter's hardest set: the weight in pounds, short cues and counts with no chatter, then how a mountaineer trained in the rest.",
    "story": "how_they_trained",
@@ -95,7 +95,7 @@
      "label": "The hardest set: the fifties, eight a side"
     },
     {
-     "at": "1:01",
+     "at": "1:00",
      "label": "How Alex Honnold trained for Freerider"
     }
    ],
@@ -116,24 +116,24 @@
     ],
     "changed": ""
    },
-   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/lena.mp3"
+   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/lena.mp3"
   },
   {
    "slug": "ravi",
    "order": 4,
    "name": "Ravi",
    "ask": "Forty minutes in the park, bodyweight, and tell me something I don't know.",
-   "coach": "Coach Bea",
+   "coach": "Coach Zoey",
    "minutes": 40,
    "shows": "Bodyweight in a park: a story told through steady timed work and picked up again in the rest, a serial on the history of maps.",
    "story": "serial",
    "moments": [
     {
      "at": "0:00",
-     "label": "Bea picks the story back up mid-walk"
+     "label": "Zoey picks the story back up mid-walk"
     },
     {
-     "at": "1:27",
+     "at": "1:25",
      "label": "Gone in a week, and a best guess saved for later"
     }
    ],
@@ -154,14 +154,14 @@
     ],
     "changed": ""
    },
-   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/ravi.mp3"
+   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/ravi.mp3"
   },
   {
    "slug": "mo",
    "order": 5,
    "name": "Mo",
    "ask": "Quick one before work. Thirty minutes, I've got a kettlebell.",
-   "coach": "Coach Desmond",
+   "coach": "Coach Chris",
    "minutes": 30,
    "shows": "Kettlebells in kilos before work: a brain teaser asked in one rest, a short set, and the answer in the next rest.",
    "story": "brain_teaser",
@@ -171,11 +171,11 @@
      "label": "The cup teaser"
     },
     {
-     "at": "0:49",
+     "at": "0:48",
      "label": "Twenty-four kilos, ten rows"
     },
     {
-     "at": "1:25",
+     "at": "1:24",
      "label": "The answer: count the losers"
     }
    ],
@@ -197,14 +197,14 @@
     ],
     "changed": ""
    },
-   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/mo.mp3"
+   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/mo.mp3"
   },
   {
    "slug": "ines",
    "order": 6,
    "name": "Ines",
    "ask": "My lower back's been tight all week. Something gentle, thirty-five minutes. I've got bands and a mat.",
-   "coach": "Coach Priya",
+   "coach": "Coach Tina",
    "minutes": 35,
    "shows": "A delicate lower back and a novice's mobility session: slow band work with the breath, a bird's profile, and a calm close.",
    "story": "profile",
@@ -214,11 +214,11 @@
      "label": "The breath leads the band, and a five-month-old godwit"
     },
     {
-     "at": "1:21",
+     "at": "1:15",
      "label": "Long exhale breathing"
     },
     {
-     "at": "2:09",
+     "at": "2:00",
      "label": "How hard did that feel?"
     }
    ],
@@ -240,14 +240,14 @@
     ],
     "changed": "The lower back kept light: nothing fast or heavy, a brace before every rep, and a roll to the side to get up from the floor."
    },
-   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/ines.mp3"
+   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/ines.mp3"
   },
   {
    "slug": "frank",
    "order": 7,
    "name": "Frank",
    "ask": "Right shoulder's still healing. Legs and core only, forty minutes.",
-   "coach": "Coach Priya",
+   "coach": "Coach Tina",
    "minutes": 40,
    "shows": "An off-limits shoulder after surgery: the right shoulder named and the surgeon's rule quoted as theirs, then legs work that never asks for that arm.",
    "story": "explainer",
@@ -257,7 +257,7 @@
      "label": "The right shoulder named, and the surgeon's rule quoted"
     },
     {
-     "at": "1:11",
+     "at": "1:09",
      "label": "Left hand only, and how the X-1 got through the sound barrier"
     }
    ],
@@ -279,7 +279,7 @@
     ],
     "changed": "The right arm sits out everything, getting down to the floor and up included, so the legs and core do all the work."
    },
-   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/frank.mp3"
+   "audio": "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/frank.mp3"
   }
  ]
 }
