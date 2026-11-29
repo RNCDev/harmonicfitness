@@ -338,7 +338,7 @@ def check_coaches(folder=None):
                                       "harmonicfitness 0.15.0 no longer renders: ./harmonicfitness migrate archives it (the ten "
                                       "shipped coaches and web coaches remain)"))
         taken = stock.get(str(p.settings.get("name") or "").strip().lower())
-        if taken is not None:
+        if taken is not None and not taken.placeholder:   # a stock web coach's made copy is meant to win
             also = f" (its old names, {', '.join(taken.aliases)}, still find it)" if taken.aliases else ""
             out.append(Issue(path, 0, f"{taken.name} is also a coach HarmonicFitness ships: yours hides it by that "
                                       f"name{also}; rename yours to choose both", note=True))

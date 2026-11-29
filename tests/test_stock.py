@@ -213,6 +213,8 @@ class StockAndOwn(unittest.TestCase):
         reed = personas.lookup("Coach Reed")
         self.assertEqual((reed.voice_id, reed.shipped), ("v1", False))
         self.assertEqual([p.name for p in personas.all()].count("Coach Reed"), 1)
+        import check   # a stock web coach's made copy is meant to win: no note
+        self.assertEqual([i for i in check.check_coaches() if "ships" in i.message], [])
         self.assertTrue(personas.lookup("Coach Julius").shipped)
 
     def test_a_stock_coach_cant_be_archived(self):
