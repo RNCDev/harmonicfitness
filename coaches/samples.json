@@ -1,29 +1,29 @@
 {
  "url": "https://harmonicfitness-media.fly.storage.tigris.dev",
  "samples": {
+  "coach-amy-local": {
+   "bytes": 569737,
+   "sha256": "807c46d0b40a3f488b36f2428c6cdbdb65525a0f6f5d1999dad015618ad03e27"
+  },
   "coach-ana-openrouter": {
    "bytes": 569736,
    "sha256": "a7bd6cbbde3720e13973d76b27c86006f2699d57e2d74f8f68743d853fcad17f"
-  },
-  "coach-andy-local": {
-   "bytes": 569738,
-   "sha256": "0a83870e35e2eec97d2274cacdef6c5910c07285a14cfe8a0c6cb28a7ed1e2f4"
   },
   "coach-ben-openrouter": {
    "bytes": 569736,
    "sha256": "6625ed5039c38e3f460a73072bf9d85698e11e21dbbb6bbd3e5b40887015aba8"
   },
-  "coach-callum-local": {
-   "bytes": 569740,
-   "sha256": "6fdc1bc61d5f714e8108838094e381a2178f132a1acaf105c15760080e51ae13"
-  },
-  "coach-claire-local": {
-   "bytes": 569740,
-   "sha256": "269d1806bf86012c2ceb2ef964cbcd6dbc625466a35035c783fda42d5ee1bc12"
+  "coach-chris-local": {
+   "bytes": 569739,
+   "sha256": "87d0944df9d9754e0889991a0668cb5b9a25a4c3818a8df262981a10e8974a4b"
   },
   "coach-cole-openrouter": {
    "bytes": 569737,
    "sha256": "4594b370ba66ddde2cb1efb677dab04641d768d6e99753dca3f5477bb431b03c"
+  },
+  "coach-danny-local": {
+   "bytes": 569739,
+   "sha256": "5f1225cd4b698412b1205e1702ef45b6477c0b79b6880aa523b868b77850827d"
   },
   "coach-dev-openrouter": {
    "bytes": 569736,
@@ -53,9 +53,9 @@
    "bytes": 569737,
    "sha256": "b4aa8f26574538c72f89ff20a01272a531b70ec75e81d3f490ed41bc1bbf2421"
   },
-  "coach-helen-local": {
-   "bytes": 569739,
-   "sha256": "4b2bb953833ebcce41b37fe47f3577d9d066fe4512e0b75232972cc16c31e714"
+  "coach-harper-local": {
+   "bytes": 569740,
+   "sha256": "7992e87a73314cc43f79c2eba9364d6c047e2d5a1f2f328e2031fdfc8d93a642"
   },
   "coach-hugh-openrouter": {
    "bytes": 569737,
@@ -64,6 +64,14 @@
   "coach-ivy-openrouter": {
    "bytes": 569736,
    "sha256": "e5bc5cd205dfa009d1bb7f57500abbae6fa390c0125f0138e1ef3b53ba3cc572"
+  },
+  "coach-jake-local": {
+   "bytes": 569738,
+   "sha256": "3ee71c0be0886c04f84c811852095cab8babf0c41101657d899bd50abf5eee8c"
+  },
+  "coach-jess-local": {
+   "bytes": 569738,
+   "sha256": "d9c368f760683f96d6f1b2cc7c6f6167c0d17a627056dcc2a317d9b0bf5304a0"
   },
   "coach-jo-openrouter": {
    "bytes": 569735,
@@ -77,10 +85,6 @@
    "bytes": 569738,
    "sha256": "305cd1c5c3cb513d30a479c084e123ce70b77fbb3d784bef4b9468b4e937c1f9"
   },
-  "coach-kate-local": {
-   "bytes": 569738,
-   "sha256": "3284309b4fc0d22ecf60035b67ad36da74ffdb243601f3d6f09f073e5b89340f"
-  },
   "coach-leah-openrouter": {
    "bytes": 569738,
    "sha256": "3b5542d8d2e19fe42b46a2264b9b067e3e757fb2d5b7df40bd9aecc6596925cb"
@@ -93,13 +97,9 @@
    "bytes": 569737,
    "sha256": "87e905edcfac9072899aa1f0f1d77c9a2f4d2f8abd2720022d9a7948f53ab53f"
   },
-  "coach-marcus-local": {
-   "bytes": 569740,
-   "sha256": "6748b140a8fbc146925cd84bf25c3cf54413741fcd929290a349b0d7ea19ef5a"
-  },
-  "coach-maya-local": {
+  "coach-mike-local": {
    "bytes": 569738,
-   "sha256": "b6ccb9cb53855043ffdf001929d17439d0c47dba8db00f65797ab0c830081e58"
+   "sha256": "4b142a9b9f248c5295a0abcb33fbd8fc3ef53fee8bf2125ec5b31374e44267b8"
   },
   "coach-miles-gemini": {
    "bytes": 569739,
@@ -117,10 +117,6 @@
    "bytes": 569737,
    "sha256": "c652b2eb2c9ece1770d7329ec076273806bf050707aeecfc7626f2ffc1a53fcd"
   },
-  "coach-rosa-local": {
-   "bytes": 569738,
-   "sha256": "464504a7dd25033197a66cabb1e3b5d51d6635d4d906f6cf7ed07b397f3d5343"
-  },
   "coach-rowan-openrouter": {
    "bytes": 569739,
    "sha256": "1470260fa243d938cb34a6ff7fef9a392ed56ed930554e56b9482f1a6dcd484a"
@@ -129,13 +125,13 @@
    "bytes": 569738,
    "sha256": "658773fc3e0da8039adabfcaa7ab2e4ae19991203a14bb5180367f05cbb2a88c"
   },
+  "coach-russell-local": {
+   "bytes": 569741,
+   "sha256": "43a7ee3c512fa9614335ce6e8272f4cf8086ca5ee51e5d20c034f48f65fd5d98"
+  },
   "coach-ruth-openrouter": {
    "bytes": 569737,
    "sha256": "7823e8d0070ea384888ccb6e81924f5745ea18ffc5318d7d965f16a051c7f847"
-  },
-  "coach-sam-local": {
-   "bytes": 569737,
-   "sha256": "2a5c0c42881b89bff24aa2d77fb1fc2d1fdd6db5d6a63d527e8ab049f5b23312"
   },
   "coach-seth-openrouter": {
    "bytes": 569737,
@@ -149,9 +145,9 @@
    "bytes": 569738,
    "sha256": "bf1caa669f4e805ccac703a3f61ce9e0f30d32ec89a129ee50b68892de03d140"
   },
-  "coach-theo-local": {
+  "coach-tina-local": {
    "bytes": 569738,
-   "sha256": "3dada4e86e585456645758ab09ae66854aa55f7dc913b053496aef14ca36aaa2"
+   "sha256": "6856f618cf7de0a50e7bf3593b3858ff5c37d2c36b64e4507f4d50a0c4c5c03d"
   },
   "coach-wade-gemini": {
    "bytes": 569738,
@@ -160,6 +156,10 @@
   "coach-zoe-openrouter": {
    "bytes": 569736,
    "sha256": "378a71f79a8926846e2bb76b861242b99d4efb38c05450ce8281c0e5bd565bc5"
+  },
+  "coach-zoey-local": {
+   "bytes": 569738,
+   "sha256": "4259de8202b63efe0c65b13d668feaed22bfc9524d7226357042ce1e824e74f9"
   }
  }
 }

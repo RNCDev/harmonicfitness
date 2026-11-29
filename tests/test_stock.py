@@ -75,11 +75,16 @@ class ShippedCoaches(unittest.TestCase):
         for slug in [c["slug"] for c in roster()["coach"]]:
             yield slug, os.path.join(REAL, f"coach-{slug}-local")
 
-    @unittest.expectedFailure   # until Task 5B
     def test_every_local_coach_has_its_sample(self):
         for slug, folder in self.local_coaches():
-            with self.subTest(coach=slug):   # on the media bucket, listed with its size and hash, never in git
-                self.assertGreater(SAMPLES["samples"].get(f"coach-{slug}-local", {}).get("bytes", 0), 100_000)
+            with self.subTest(coach=slug):   # on the media bucket, listed with its size and hash
+                entry = SAMPLES["samples"].get(f"coach-{slug}-local", {})
+                self.assertGreater(entry.get("bytes", 0), 100_000)
+                self.assertRegex(entry.get("sha256", ""), "^[0-9a-f]{64}$")
+
+    def test_no_sample_is_tracked_in_git(self):
+        for slug, folder in self.local_coaches():
+            with self.subTest(coach=slug):   # a sample lives on the media bucket, never in git
                 self.assertFalse(os.path.exists(os.path.join(folder, "sample.mp3")) and _tracked(folder))
 
     def test_cues_and_pace(self):
