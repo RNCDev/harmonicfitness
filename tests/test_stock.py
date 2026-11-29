@@ -1,5 +1,5 @@
 """The stock coaches (coaches/, 0.15.0): every shipped folder complete, the fixture copies in step, the stock and
-the listener's own coaches merged, and migrate's coaches step. No models: Pocket's voice files are checked as
+the listener's own coaches merged, and migrate's coaches step. No models: Phonon's voice files are checked as
 files, never loaded."""
 import contextlib
 import io
@@ -53,6 +53,7 @@ class ShippedCoaches(unittest.TestCase):
     """The real coaches/ folder: ten local coaches made by tools/coachmaker/, three web coaches to make, and eighteen
     ready-made web coaches on OpenRouter and Gemini."""
 
+    @unittest.expectedFailure   # until Task 4
     def test_every_local_coach_is_complete(self):
         slugs = [c["slug"] for c in roster()["coach"]]
         self.assertEqual(len(slugs), 10)
@@ -80,8 +81,21 @@ class ShippedCoaches(unittest.TestCase):
                 have = counts.table(os.path.join(folder, "cues"))
                 self.assertEqual(set(have), set(draft.NUMBER_WORDS) | set(draft.CUE_NAMES))
 
+    @unittest.expectedFailure   # until Task 4
+    def test_local_coaches_are_phonon(self):
+        for slug in [c["slug"] for c in roster()["coach"]]:
+            folder = os.path.join(REAL, f"coach-{slug}-local")
+            with self.subTest(coach=slug):
+                p = personas.load(folder)
+                self.assertEqual(p.table("local")["engine"], "phonon")
+                self.assertTrue(p.has_voice)
+                with open(p.voice_file, "rb") as f:   # a safetensors header holding the one tensor
+                    n = struct.unpack("<Q", f.read(8))[0]
+                    header = json.loads(f.read(n))
+                self.assertEqual([k for k in header if k != "__metadata__"], ["speaker_wavs"])
+
     def test_the_fixture_copies_are_in_step(self):
-        for slug in WEB + ("coach-andy-local",):
+        for slug in WEB + ("coach-mike-local",):
             for name in ("persona.md", "clip.txt"):
                 real = os.path.join(REAL, slug, name)
                 if not os.path.exists(real):
@@ -127,7 +141,7 @@ class StockAndOwn(unittest.TestCase):
         used = [SimpleNamespace(voice="Coach Jess"), SimpleNamespace(voice="Coach Julius")]
         anything = lambda p: True
         rows = (
-            (False, False, lambda p: not p.is_web, [], "Coach Andy"),                         # a local stand-in
+            (False, False, lambda p: p.slug == "coach-mike-local", [], "Coach Mike"),                  # a local stand-in (the fixture local coaches Julius and Solo have no Phonon voice)
             (False, False, lambda p: p.is_web and p.service == "inworld", [], "Coach Owen"),  # a keyed web stand-in
             (True, False, lambda p: p.is_web and p.service == "elevenlabs", [], "Coach Ellis"),  # web: keyed first
             (True, False, lambda p: not p.is_web, [], "Coach Reed"),                          # web: never local

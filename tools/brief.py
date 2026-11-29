@@ -539,7 +539,7 @@ def _counts_line(voice_name: Optional[str]) -> List[str]:
         return []
     how = ("`[count 5]` (five down to one) or `[count 3 go]` (then the cue; the cues are go, rest, switch, "
            "switch sides, stop and hold), and a cue said alone as `[cue rest]`")
-    if not coach.is_web and coach.has_clip and counts.folder(coach.clip):
+    if not coach.is_web and coach.has_voice and counts.folder(coach.folder):
         return [f"- Counts: write a countdown as {how}. {coach.name} plays recorded counts a second apart; a "
                 "countdown in words is refused (knowledge/tts-rules.md, Markers)."]
     return [f"- Counts: write a countdown as {how}. {coach.name} has no recorded counts, so the voice says it "

@@ -109,7 +109,7 @@ def pick(preferences, persona=None, override=None, facts=None, need_key=True):
         if ok:
             return "local"
         lines = [reason]
-        if persona.has_clip and routes.computer(facts).get("local") == "no":   # name the way to a coach that speaks here
+        if persona.has_voice and routes.computer(facts).get("local") == "no":   # name the way to a coach that speaks here
             lines.append(f"{persona.name} is a local coach, and local voices don't run here. The way out: "
                          + routes.way_out())
         raise errors.RouteUnavailable(f"No audio route works on this computer for {persona.name}:\n  " + "\n  ".join(lines))

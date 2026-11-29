@@ -1,4 +1,4 @@
-"""The voice a build speaks with, in its two shapes: a local coach's (LocalVoice, Pocket TTS from its voice file)
+"""The voice a build speaks with, in its two shapes: a local coach's (LocalVoice, Phonon from its voice file)
 and a web coach's (WebVoice, a voice saved at a service). personas.voice_for and cloud.voice_for build one and
 hand on as_dict(), the voice dict the lint, render, engines and records read; its keys and their order are the
 contract (the clip cache key and the build record are made from it), so a field here is a key there, in order.
@@ -16,11 +16,10 @@ class LocalVoice:
     route: str
     model: str
     revision: Optional[str]
-    language: str
-    generate: dict = field(default_factory=dict)
-    voice_state: str
-    ref_audio: str
-    ref_text: str
+    quant: str
+    voice_file: str
+    voice_id: Optional[str]
+    slow: float
     key: str
     pace_file: str
     pace_seed: Optional[str]

@@ -75,8 +75,8 @@ def usable(route, persona=None, facts=None):
             return False, f"local: {f.get('local_reason') or 'local voices do not run on this computer.'}"
         if not installed:
             return False, "local: the local engine isn't installed yet: ./harmonicfitness setup --local"
-        if persona is not None and not persona.has_clip:
-            return False, f"local: {persona.name} has no clip of their own."
+        if persona is not None and not persona.has_voice:
+            return False, f"local: {persona.name} has no voice file of their own."
         return True, ""
     if persona is not None and not persona.is_web:
         return False, (f"{route}: {persona.name} is a local coach, and a local coach renders only locally "

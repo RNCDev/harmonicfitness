@@ -1,6 +1,6 @@
 """A coach's recorded counts and cues: what a draft's [count 5 go] and [cue rest] play.
 
-A shipped coach keeps them in cues/ beside its clip: one WAV per number (ten.wav ... one.wav) and per cue
+A shipped coach keeps them in cues/ in its folder: one WAV per number (ten.wav ... one.wav) and per cue
 (go.wav, switch-sides.wav ...), 24 kHz mono 16-bit, already leveled, and cues.toml listing each one's words
 and seed (tools/coachmaker/cues.py makes them once, by ear). The lint reads each WAV's length and the render
 its audio, and both lay them out by draft.mark_pieces, so the prediction is exact. Nothing about a count is
@@ -18,9 +18,9 @@ import errors
 FILE = "cues.toml"
 
 
-def folder(clip):
-    """The cues/ folder beside a coach's clip, or None when it has no recorded counts."""
-    d = os.path.join(os.path.dirname(os.path.abspath(clip)), "cues")
+def folder(coach_folder):
+    """The cues/ folder in a coach's own folder, or None when it has no recorded counts."""
+    d = os.path.join(os.path.abspath(coach_folder), "cues")
     return d if os.path.isfile(os.path.join(d, FILE)) else None
 
 

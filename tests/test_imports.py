@@ -199,7 +199,7 @@ def shapes(d):
         with open(os.path.join(made, "persona.md"), "w", encoding="utf-8") as f:
             f.write(context.persona_text({"name": "Coach Pin", "kind": "web", "service": "fish",
                                           "voice_id": "voice_pin1", "settings": {"speed": 1.0}}, "Notes.\n"))
-        cases = {"local": (personas.lookup("Coach Andy"), "local", False),
+        cases = {"local": (personas.lookup("Coach Mike"), "local", False),
                  "web": (personas.lookup("Coach Pin"), "fish", False),
                  "web pending": (personas.lookup("Coach Reed"), "fish", True)}
         for kind, (p, route, pending) in cases.items():
@@ -220,23 +220,22 @@ def rel(value, home):
 
 EXPECTED = {
     'local': ([
-        ('name', 'Coach Andy'),
-        ('persona', 'coach-andy-local'),
-        ('engine', 'pocket'),
-        ('backend', 'torch'),
+        ('name', 'Coach Mike'),
+        ('persona', 'coach-mike-local'),
+        ('engine', 'phonon'),
+        ('backend', 'phonon'),
         ('route', 'local'),
-        ('model', 'kyutai/pocket-tts-without-voice-cloning'),
-        ('revision', 'a7056f505a4a8ca72d8b5fb1440071d6f1a35739'),
-        ('language', 'english_2026-10'),
-        ('generate', {}),
-        ('voice_state', '<shipped>/coach-andy-local/pocket.safetensors'),
-        ('ref_audio', '<shipped>/coach-andy-local/clip.wav'),
-        ('ref_text', "Alright, let's get to work. Set your feet about shoulder width, chest up, and breathe in. Lower down slow, two, three, and drive back up. Good. That's exactly the pace we want. Four more, stay with me. Last one, and rest. Shake it out, take a sip of water. Next we switch sides, left leg forward for thirty seconds, and we'll go again."),
-        ('key', 'c2f08b6a5189'),
+        ('model', 'gradium/phonon-31m-en'),
+        ('revision', '8f7a37c94a4c58b04c8287300c53f11d2e208eae'),
+        ('quant', 'q8'),
+        ('voice_file', '<shipped>/coach-mike-local/voice.safetensors'),
+        ('voice_id', '0zLApsZfVLLNaEGl'),
+        ('slow', 0.4),
+        ('key', '65253afdc2e9'),
         ('pace_file', '<home>/workouts/.audio-cache/voice-pace.json'),
-        ('pace_seed', '<shipped>/coach-andy-local/pace.json'),
+        ('pace_seed', '<shipped>/coach-mike-local/pace.json'),
         ('cues', None),
-    ], '6cee77b0899219493239da02.pcm'),
+    ], '24eb815db6469cd44ea8cf3a.pcm'),
     'web': ([
         ('name', 'Coach Pin'),
         ('persona', 'coach-pin-fish'),

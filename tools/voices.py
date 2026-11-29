@@ -26,6 +26,15 @@ from paths import show  # noqa: E402
 
 # Every local voice runs on PyTorch: an Apple Silicon Mac's processor, a PC's processor or an NVIDIA card.
 BACKEND = "torch"
+# Phonon 31M (Gradium's ptts runtime): the local voice. A coach speaks from a voice file (voice.safetensors, one
+# speaker_wavs tensor, made once by the maintainer from the catalog voice in [local] voice_id), so no clip is
+# cloned at build time. The voice files belong to this model and its voices catalog.
+PHONON_VERSION = "0.8.0"
+PHONON_REPO = "gradium/phonon-31m-en"
+PHONON_REVISION = "8f7a37c94a4c58b04c8287300c53f11d2e208eae"
+PHONON_QUANT = "q8"
+PHONON_VOICES = ("gradium/phonon-voices", "da6c9ec0d47be8df5c87c730a3aa97187f3229c3")
+SLOW = 0.4      # the default [local] slow: how much slower than its natural pace a coach speaks
 # Pocket TTS (Kyutai, CC-BY-4.0): the public model, which can't clone a clip but loads a coach's saved voice
 # state (pocket.safetensors, made once by the maintainer: tools/coachmaker/export_pocket.py). The voice files
 # belong to this model and language config, so neither moves without exporting all ten again.
@@ -34,7 +43,7 @@ POCKET_LANGUAGE = "english_2026-10"
 POCKET_REPO = "kyutai/pocket-tts-without-voice-cloning"
 GATED_POCKET = "kyutai/pocket-tts"     # the cloning model: never loaded in a listener's build
 # The local model each engine renders with, pinned to the revision tested; part of every pace and clip key.
-LOCAL_MODELS = {"pocket": (POCKET_REPO, "a7056f505a4a8ca72d8b5fb1440071d6f1a35739")}
+LOCAL_MODELS = {"phonon": (PHONON_REPO, PHONON_REVISION)}
 # The files the language config loads (pocket_tts/config/english_2026-10.yaml), each at its own revision:
 # setup fetches exactly these, and a test checks the installed config still names them.
 POCKET_FILES = [(POCKET_REPO, "languages/english_2026-10/model.safetensors", "a7056f505a4a8ca72d8b5fb1440071d6f1a35739"),
@@ -52,7 +61,7 @@ CHECK_LOCK = os.path.join(paths.MODELS, ".take-checker.lock")
 # The line a web service's voice design speaks (tools/audition.py's auditions, tools/coachmake.py's make).
 DESIGN_LINE = ("Okay, set your feet. Chest up, elbows in, and press. Good. Stay with it, two more. "
                "Breathe out as you drive. That's the pace we want.")
-SIZES_GB = {POCKET_REPO: 0.4, CHECK_MODEL[0]: 2.5}   # download sizes, for the message
+SIZES_GB = {POCKET_REPO: 0.4, PHONON_REPO: 0.07, CHECK_MODEL[0]: 2.5}   # download sizes, for the message
 EDGE = 0.08              # render.py trims engine silence to 40 ms at each end
 MIN_MEASURED = 30.0      # seconds of rendered speech before a voice's rate counts as measured
 DEFAULT_PACE = 14.5      # weighted chars/s for a new voice when no voice has been measured yet

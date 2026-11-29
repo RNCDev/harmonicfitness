@@ -1,14 +1,16 @@
 +++
 schema = 5
 kind = "local"
-name = "Coach Andy"
-aliases = ["Coach Demo"]
+name = "Coach Mike"
+aliases = ["Coach Andy", "Coach Demo"]
 gender = "man"
 description = "Mid-40s, seasoned trainer. Low, warm baritone, American. Calm authority, light humor."
 
 # One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
 [local]
-engine = "pocket"
+engine = "phonon"
+voice_id = "0zLApsZfVLLNaEGl"
+slow = 0.4
 
 [voice]
 who = "Mid-40s, seasoned trainer"

@@ -48,7 +48,7 @@ for slug in sys.argv[2:]:
                 break
         chosen[text] = render.level(pcms[(i, best[0])])
         report.append({"line": text, "seed": best[0], "ok": best[1]["ok"], "errors": best[1]["errors"], "heard": best[1]["heard"]})
-    voice = {"name": name, "cues": counts.folder(folder + "/clip.wav")}
+    voice = {"name": name, "cues": counts.folder(folder)}
     pcm, rows, drift = render.assemble(segs, lambda t: chosen[t], bell=render.chime(), tail=render.end_tone(),
                                        mark=lambda t: counts.pcm(t, voice))
     mp3 = os.path.join(OUT, f"{slug}-sample.mp3")

@@ -179,7 +179,7 @@ def _route_lines(f, home):
         lines.append("  No coach yet: the coach skill makes one (\"I want a new coach\").")
     if f.get("local") == "experimental":
         measured = None
-        if coach is not None and coach.has_clip:
+        if coach is not None and coach.has_voice:
             try:
                 measured = voices.speed(personas.voice_for(coach, "local"))
             except errors.PROBLEMS:

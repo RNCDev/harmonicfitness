@@ -2,15 +2,14 @@
 
     coaches/coach-maya-local/      (in the engine: one of the ten, chosen, never made by the listener)
       persona.md          settings (name, aliases, description, [voice], [character]); coaches/roster.toml makes it
-      clip.wav, clip.txt  the voice it was made from, and its words
-      pocket.safetensors  its Pocket TTS voice state, which every build speaks with
+      voice.safetensors   its Phonon voice file, which every build speaks with
       cues/               its recorded counts and cues ([count 5 go], [cue rest]: tools/counts.py)
       pace.json           its pace, measured from its sample (this computer's renders add to it in voice-pace.json)
       sample.mp3          45 seconds of it, for choosing
 
     me/coaches/coach-jess-gemini/ (the listener's own: a web coach)
 
-render.py gets a voice dict from voice_for(): a local coach's voice state, the pinned Pocket model and the
+render.py gets a voice dict from voice_for(): a local coach's voice file, the pinned Phonon model and the
 coach's pace file. A local coach renders only locally.
 
 A web coach (kind = "web") has no clip: a voice a service designed and saved (service, voice_id, model,
@@ -35,7 +34,7 @@ import voices  # noqa: E402
 from paths import show  # noqa: E402
 import errors  # noqa: E402
 
-LOCAL_ENGINES = ("pocket",)
+LOCAL_ENGINES = ("phonon",)
 VOICE_PARTS = (("who", ""), ("sound", ""), ("energy", ""), ("pace", "Pace: "), ("avoid", "Avoid: "))
 
 
@@ -83,16 +82,13 @@ class Persona:
         return bool(self.settings.get("placeholder"))
 
     @property
-    def clip(self):
-        return os.path.join(self.folder, "clip.wav")
+    def voice_file(self):
+        """A local coach's Phonon voice, made once by the maintainer (tools/coachmaker/)."""
+        return os.path.join(self.folder, "voice.safetensors")
 
     @property
-    def clip_words(self):
-        return os.path.join(self.folder, "clip.txt")
-
-    @property
-    def has_clip(self):
-        return os.path.exists(self.clip) and os.path.exists(self.clip_words)
+    def has_voice(self):
+        return os.path.exists(self.voice_file)
 
     @property
     def shipped(self):
@@ -104,11 +100,6 @@ class Persona:
         """Where what's made for this coach is written: its own folder, or for a stock web coach
         me/coaches/<slug>/ (the voice made in the listener's account), which then wins over the stock copy."""
         return os.path.join(paths.PERSONAS, self.slug) if self.shipped else self.folder
-
-    @property
-    def voice_state(self):
-        """A local coach's Pocket TTS voice, made once from its clip (tools/coachmaker/export_pocket.py)."""
-        return os.path.join(self.folder, "pocket.safetensors")
 
     @property
     def pace_file(self):
@@ -294,23 +285,25 @@ def voice_description(voice):
     return " ".join(f"{label}{text}." for label, text in parts if text)
 
 
-_clip_keys = {}   # per process: (path, size, mtime) of each file -> (key, words)
+_clip_keys = {}   # per process: (path, size, mtime) of the voice file, and its slow -> key
+
+
+def slow(p):
+    """How much slower than its natural pace a local coach speaks: its [local] slow, else voices.SLOW."""
+    value = p.table("local").get("slow")
+    return float(voices.SLOW if value is None else value)
 
 
 def clip_key(p):
-    """A local coach's identity in every pace and cache key: its clip, the clip's words and the voice file
-    it speaks from (pocket.safetensors), so a remade voice renders afresh. Kept per process while the
-    three files are unchanged, since every voice_for asks."""
-    files = (p.clip, p.clip_words, p.voice_state)
-    stamp = tuple((f, st.st_size, st.st_mtime_ns) for f in files for st in [os.stat(f)])
+    """A local coach's identity in every pace and cache key: the voice file it speaks from (voice.safetensors)
+    and its slow, so a remade voice, or a changed pace, renders afresh. Returned as (key, None), the shape the
+    voice dict's key has always had. Kept per process while the file is unchanged, since every voice_for asks."""
+    st = os.stat(p.voice_file)
+    stamp = (p.voice_file, st.st_size, st.st_mtime_ns, slow(p))
     if stamp not in _clip_keys:
-        def digest(path):
-            with open(path, "rb") as f:
-                return hashlib.sha256(f.read()).hexdigest()
-        with open(p.clip_words, encoding="utf-8") as t:
-            words = t.read().strip()
-        raw = f"{digest(p.clip)}|{words}|{digest(p.voice_state)}"
-        _clip_keys[stamp] = hashlib.sha256(raw.encode()).hexdigest()[:12], words
+        with open(p.voice_file, "rb") as f:
+            raw = f.read() + f"|slow={slow(p)}".encode()
+        _clip_keys[stamp] = hashlib.sha256(raw).hexdigest()[:12], None
     return _clip_keys[stamp]
 
 
@@ -323,24 +316,24 @@ def voice_for(p, route, pending=False):
     if route != "local":
         raise errors.CoachError(f"{p.name} is a local coach: a local coach renders only locally, not on {route}. "
                          "A web coach (the coach skill makes one) speaks through a web service.")
-    if not p.has_clip and p.shipped:
-        raise errors.CoachError(f"{p.name} is missing its clip ({show(p.clip)}): update HarmonicFitness (git pull).")
+    if not p.has_voice and p.shipped:
+        raise errors.CoachError(f"{p.name} is missing its voice file ({show(p.voice_file)}): update HarmonicFitness (git pull).")
     return _local(p)
 
 
 def _local(p):
     local = p.table("local")
-    engine = local.get("engine") or "pocket"
+    engine = local.get("engine") or "phonon"
     if engine not in LOCAL_ENGINES or not p.shipped:
         raise errors.CoachError(f"{p.name} is a local coach of your own ({show(p.folder)}), and since HarmonicFitness 0.15.0 "
                          "local coaches are the ten it ships (./harmonicfitness coaches lists them; ./harmonicfitness migrate "
                          "archives older ones). A voice of your own is a web coach: the coach skill makes one.")
-    if not os.path.exists(p.voice_state):
-        raise errors.CoachError(f"{p.name} has no voice file ({show(p.voice_state)}): update HarmonicFitness (git pull).")
+    if not p.has_voice:
+        raise errors.CoachError(f"{p.name} has no voice file ({show(p.voice_file)}): update HarmonicFitness (git pull).")
     model, revision = voices.LOCAL_MODELS[engine]
-    key, words = clip_key(p)
+    key, _ = clip_key(p)
     return voice.LocalVoice(
-        name=p.name, persona=p.slug, engine=engine, backend=voices.BACKEND, route="local", model=model,
-        revision=revision, language=voices.POCKET_LANGUAGE, generate={}, voice_state=p.voice_state,
-        ref_audio=p.clip, ref_text=words, key=key, pace_file=p.pace_file,
-        pace_seed=p.shipped_pace if p.shipped else None, cues=counts.folder(p.clip)).as_dict()
+        name=p.name, persona=p.slug, engine=engine, backend="phonon", route="local", model=model,
+        revision=revision, quant=voices.PHONON_QUANT, voice_file=p.voice_file, voice_id=local.get("voice_id"),
+        slow=slow(p), key=key, pace_file=p.pace_file,
+        pace_seed=p.shipped_pace if p.shipped else None, cues=counts.folder(p.folder)).as_dict()

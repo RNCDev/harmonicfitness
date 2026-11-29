@@ -6,7 +6,7 @@ aliases = ["Qwen3 Coach", "Coach G"]
 description = "A coach for the tests."
 
 [local]
-engine = "pocket"
+engine = "phonon"
 +++
 ## How this coach talks
 - Tone: calm and focused.

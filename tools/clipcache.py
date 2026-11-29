@@ -21,7 +21,7 @@ def clip_cache(voice, seed):
     clips; the coach's name and any API key don't, so a renamed coach keeps its clips. A web service that hears
     the neighboring paragraphs (ElevenLabs) isn't keyed on them, deliberately: an edit would re-render, and
     re-bill, both neighbors of every changed paragraph, for a slightly different join."""
-    settings = (f"{voice['model']}@{voice['revision'] or 'latest'}|{json.dumps(voice['generate'], sort_keys=True)}|"
+    settings = (f"{voice['model']}@{voice['revision'] or 'latest'}|{json.dumps(voice.get('generate') or {}, sort_keys=True)}|"
                 f"trim {TRIM_DB} {TRIM_KEEP}|{engines.runtime(voice)}")
 
     def cache_path(text):

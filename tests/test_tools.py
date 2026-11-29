@@ -411,7 +411,6 @@ class PublicPocket(unittest.TestCase):
         self.assertEqual(m.group(1), voices.POCKET_VERSION)
         self.assertRegex(lock, r'name = "onnx-asr"\nversion = "0\.12\.0"')
         self.assertNotIn('name = "mlx-audio"', lock)
-        self.assertEqual(voices.LOCAL_MODELS["pocket"], (voices.POCKET_REPO, voices.POCKET_FILES[0][2]))
         try:
             import pocket_tts.utils.config as config
         except ImportError:

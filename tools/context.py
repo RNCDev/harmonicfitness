@@ -657,7 +657,7 @@ class Persona:
 
 
 PERSONA_COMMENTS = {
-    "local": "How this coach sounds on this computer: Pocket TTS, from the voice file beside this one.",
+    "local": "How this coach sounds on this computer: Phonon, from the voice file beside this one (voice_id, slow).",
     "fish": "Fish Audio: the model (a web voice; ./harmonicfitness keys).",
     "gemini": "Gemini: the model (a web voice; ./harmonicfitness keys).",
     "inworld": "Inworld: the model (a web voice; ./harmonicfitness keys).",

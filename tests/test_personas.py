@@ -1,5 +1,5 @@
-"""Coaches as persona folders (me/coaches/<slug>/, and the stock ones): clip, settings, pace and service voices.
-No models: the fixture coach is half a second of a tone (tests/fixtures/stock/coach-test)."""
+"""Coaches as persona folders (me/coaches/<slug>/, and the stock ones): voice file, settings, pace and service voices.
+No models: the fixture coach holds a tiny voice file (tests/fixtures/stock/coach-test)."""
 import json
 import os
 import shutil
@@ -26,9 +26,7 @@ def persona_home(d, *extra):
     for name, settings in extra:
         slug = personas.slug(name)
         os.makedirs(os.path.join(folder, slug))
-        shutil.copy(os.path.join(FIXTURE, "coach-test", "clip.wav"), os.path.join(folder, slug, "clip.wav"))
-        with open(os.path.join(folder, slug, "clip.txt"), "w", encoding="utf-8") as f:
-            f.write("Hello.\n")
+        shutil.copy(os.path.join(FIXTURE, "coach-test", "voice.safetensors"), os.path.join(folder, slug, "voice.safetensors"))
         with open(os.path.join(folder, slug, "persona.md"), "w", encoding="utf-8") as f:
             f.write(context.persona_text(dict({"name": name}, **settings), "## How this coach talks\n"))
     return folder
