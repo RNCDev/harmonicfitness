@@ -449,6 +449,49 @@ class PhononEngine(unittest.TestCase):
             self.assertEqual(len(hub), 1)              # the take checker
             self.assertIs(hub[0].get("token"), False)  # told to send no token
 
+    def test_a_damaged_model_file_is_fetched_again(self):
+        """A Phonon file on disk whose SHA-256 isn't the pin's (damaged, or torn by another tool) is fetched afresh
+        by the next download (setup); the good ones are left alone."""
+        import hashlib
+        import net
+        requests = []
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        class Opener:
+            def open(self, req, timeout=None):
+                requests.append(req.full_url.rsplit("/", 1)[-1])
+                return Answer(req.full_url.rsplit("/", 1)[-1].encode())
+
+        with tempfile.TemporaryDirectory() as d:
+            folder = os.path.join(d, "phonon-31m-en")
+            os.makedirs(folder)
+            files = {name: hashlib.sha256(name.encode()).hexdigest() for name in voices.PHONON_FILES}
+            for name in files:
+                with open(os.path.join(folder, name), "wb") as f:
+                    f.write(name.encode())
+            damaged = sorted(files)[0]
+            with open(os.path.join(folder, damaged), "wb") as f:
+                f.write(b"torn")
+            with mock.patch.object(paths, "MODELS", d), mock.patch.object(voices, "PHONON_DIR", folder), \
+                    mock.patch.object(voices, "PHONON_FILES", files), \
+                    mock.patch.object(voices, "CHECK_LOCK", os.path.join(d, ".lock")), \
+                    mock.patch.object(net, "opener", return_value=Opener()), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                voices.download(checker=False)
+            self.assertEqual(requests, [damaged])
+            with open(os.path.join(folder, damaged), "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), files[damaged])
+
+    def test_every_model_file_has_a_pinned_hash(self):
+        for name, sha256 in voices.PHONON_FILES.items():
+            self.assertRegex(sha256 or "", "^[0-9a-f]{64}$", name)
+
     def test_say_sets_slow_and_seed(self):
         calls = []
         say = self.speaker(calls)

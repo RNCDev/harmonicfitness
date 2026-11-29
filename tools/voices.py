@@ -36,12 +36,13 @@ SLOW = 0.4      # the default [local] slow: how much slower than its natural pac
 # The local model each engine renders with, pinned to the revision tested; part of every pace and clip key.
 LOCAL_MODELS = {"phonon": (PHONON_REPO, PHONON_REVISION)}
 # The model's folder as ptts loads it: these files at the pinned revision, fetched by download() through net with
-# no login, into a plain folder in models/, so a render loads it from disk and never asks Hugging Face. A file
-# Hugging Face stores as LFS is checked against its SHA-256 (its LFS id at the pin); the others have none.
+# no login, into a plain folder in models/, so a render loads it from disk and never asks Hugging Face. Every file
+# is checked against its SHA-256 at the pin, as fetched and again by each download() (setup), which fetches a
+# damaged one afresh.
 PHONON_DIR = os.path.join(paths.MODELS, "phonon-31m-en")
-PHONON_FILES = {"config.json": None,
+PHONON_FILES = {"config.json": "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ecfd40490aae39ae85",
                 "model.q8.gguf": "a7d9aad2cd6dc66473f24a08bc6d2939030ef4d751ef82349361fbef3272dbae",
-                "tokenizer.json": None,
+                "tokenizer.json": "691a00068fa7b989f2f3e5ae5daa2d1a5bb319f2d5360deafcfb19a8bb6e7936",
                 "default-voice.safetensors": "dc537478eaadc1a5257fcda2e3501ab81e14c111a5d95a5838f350db2afd0f1a"}
 # The speech recognizer that checks each local take (tools/verify.py): Parakeet TDT 0.6B v3 through ONNX, on
 # the processor, the same on every computer. Kept as a plain folder in models/, since
@@ -318,25 +319,38 @@ def _fetch(url):
         return r.read()
 
 
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
 def _fetch_phonon():
-    """The model's files at the pin into PHONON_DIR; a file already there isn't fetched again, and each is written
-    whole (fileio.atomic_write), so a torn download never counts as present."""
+    """The model's files at the pin into PHONON_DIR; a file already there is fetched again only if its SHA-256 isn't
+    the pinned one (damaged), and each is written whole (fileio.atomic_write), so a torn download never counts as
+    present."""
     import fileio
+    told = False
     for name, sha256 in PHONON_FILES.items():
         dest = os.path.join(PHONON_DIR, name)
-        if os.path.exists(dest):
+        if os.path.exists(dest) and _sha256(dest) == sha256:
             continue
+        if not told:
+            print(f"Phonon ({PHONON_REPO}, about {SIZES_GB[PHONON_REPO]} GB)", flush=True)
+            told = True
         url = f"https://huggingface.co/{PHONON_REPO}/resolve/{PHONON_REVISION}/{name}"
         body = _fetch(url)
-        if sha256 and hashlib.sha256(body).hexdigest() != sha256:
+        if hashlib.sha256(body).hexdigest() != sha256:
             raise errors.EngineError(f"{url} doesn't match the SHA-256 pinned for it in tools/voices.py.")
         fileio.atomic_write(dest, body)
 
 
 def download(checker=True):
     """Fetch the local voice's model files, then (with `checker`) the take checker, at their pinned revisions, into
-    models/, with no login sent. Files already there aren't fetched again. One download at a time
-    (CHECK_LOCK): a build that needs either waits for this one to finish, and every take is checked."""
+    models/, with no login sent. Files already there aren't fetched again, unless a Phonon file is damaged (its
+    SHA-256 isn't the pin's). One download at a time (CHECK_LOCK): a build that needs either waits for this one to finish, and every take is checked."""
     os.makedirs(paths.MODELS, exist_ok=True)
     with open(CHECK_LOCK, "a", encoding="utf-8") as lock:   # one download at a time, and builds know it's running
         locks.acquire(lock)
@@ -348,9 +362,7 @@ def download(checker=True):
 
 def _download(checker):
     """download()'s work, under its lock. The checker's download is told to send no token (token=False)."""
-    if not phonon_present():
-        print(f"Phonon ({PHONON_REPO}, about {SIZES_GB[PHONON_REPO]} GB)", flush=True)
-        _fetch_phonon()
+    _fetch_phonon()   # every file checked against its pin; a missing or damaged one fetched
     if not checker:
         return
     from huggingface_hub import snapshot_download
