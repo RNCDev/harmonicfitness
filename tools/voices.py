@@ -358,20 +358,26 @@ def download(checker=True):
     models/, with no login sent (_no_login). Files already there aren't fetched again. One download at a time
     (CHECK_LOCK): a build that needs either waits for this one to finish, and every take is checked."""
     os.makedirs(paths.MODELS, exist_ok=True)
-    with open(CHECK_LOCK, "a", encoding="utf-8") as lock, _no_login():   # one at a time; builds know it's running
+    with open(CHECK_LOCK, "a", encoding="utf-8") as lock:   # one download at a time, and builds know it's running
         locks.acquire(lock)
         try:
-            if not phonon_present():
-                print(f"Phonon ({PHONON_REPO}, about {SIZES_GB[PHONON_REPO]} GB)", flush=True)
-                _fetch_phonon()
-            if not checker:
-                return
-            from huggingface_hub import snapshot_download
-            if checker_present():
-                print(f"The take checker ({CHECK_MODEL[0]})", flush=True)
-            else:
-                print(f"The take checker ({CHECK_MODEL[0]}, about {SIZES_GB[CHECK_MODEL[0]]} GB)", flush=True)
-            snapshot_download(CHECK_MODEL[0], revision=CHECK_MODEL[1], local_dir=CHECK_DIR,
-                              allow_patterns=CHECK_FILES, token=False)
+            with _no_login():
+                _download(checker)
         finally:
             locks.release(lock)
+
+
+def _download(checker):
+    """download()'s work, under its lock and with no login."""
+    if not phonon_present():
+        print(f"Phonon ({PHONON_REPO}, about {SIZES_GB[PHONON_REPO]} GB)", flush=True)
+        _fetch_phonon()
+    if not checker:
+        return
+    from huggingface_hub import snapshot_download
+    if checker_present():
+        print(f"The take checker ({CHECK_MODEL[0]})", flush=True)
+    else:
+        print(f"The take checker ({CHECK_MODEL[0]}, about {SIZES_GB[CHECK_MODEL[0]]} GB)", flush=True)
+    snapshot_download(CHECK_MODEL[0], revision=CHECK_MODEL[1], local_dir=CHECK_DIR,
+                      allow_patterns=CHECK_FILES, token=False)
