@@ -75,32 +75,29 @@ class ShippedCoaches(unittest.TestCase):
         for slug in [c["slug"] for c in roster()["coach"]]:
             yield slug, os.path.join(REAL, f"coach-{slug}-local")
 
-    @unittest.expectedFailure   # until Task 5
+    @unittest.expectedFailure   # until Task 5B
     def test_every_local_coach_has_its_sample(self):
         for slug, folder in self.local_coaches():
             with self.subTest(coach=slug):   # on the media bucket, listed with its size and hash, never in git
                 self.assertGreater(SAMPLES["samples"].get(f"coach-{slug}-local", {}).get("bytes", 0), 100_000)
                 self.assertFalse(os.path.exists(os.path.join(folder, "sample.mp3")) and _tracked(folder))
 
-    @unittest.expectedFailure   # until Task 5
-    def test_every_local_coach_has_its_pace(self):
-        for slug, folder in self.local_coaches():
-            with self.subTest(coach=slug):
-                path = os.path.join(folder, "pace.json")
-                self.assertTrue(os.path.exists(path), path)
-                with open(path, encoding="utf-8") as f:
-                    pace = json.load(f)
-                key, _ = personas.clip_key(personas.load(folder))
-                row = pace.get(f"{key}|phonon|{voices.PHONON_REPO}") or {}   # measured from this very voice
-                self.assertTrue(row.get("shipped") and row.get("seconds", 0) >= voices.MIN_MEASURED, pace)
-
-    @unittest.expectedFailure   # until Task 5
-    def test_every_local_coach_has_its_cues(self):
+    @unittest.expectedFailure   # until Task 5B
+    def test_cues_and_pace(self):
+        """Each local coach's recorded counts and cues, every clip a draft's counts and cues name, and its pace
+        measured from its sample in this very voice, on Phonon."""
         for slug, folder in self.local_coaches():
             with self.subTest(coach=slug):
                 cues = counts.folder(folder)
                 self.assertTrue(cues, f"{slug} has no cues/")
                 self.assertEqual(set(counts.table(cues)), set(draft.NUMBER_WORDS) | set(draft.CUE_NAMES))
+                path = os.path.join(folder, "pace.json")
+                self.assertTrue(os.path.exists(path), path)
+                with open(path, encoding="utf-8") as f:
+                    pace = json.load(f)
+                key, _ = personas.clip_key(personas.load(folder))
+                row = pace.get(f"{key}|phonon|{voices.PHONON_REPO}") or {}
+                self.assertTrue(row.get("shipped") and row.get("seconds", 0) >= voices.MIN_MEASURED, pace)
 
     def test_local_coaches_are_phonon(self):
         for slug in [c["slug"] for c in roster()["coach"]]:

@@ -1,8 +1,8 @@
 """Transcribe WAVs for the coach tools with the take checker's recognizer: Parakeet TDT 0.6B v3 through ONNX, on
 the processor, the same on a Mac and a PC (engines.listener, in the engine's own environment).
 
-Not the 110M Parakeet: on the ten coaches' Pocket takes (2026-10-26) it heard about twice as many lines wrong
-as the 0.6B, and reported cues as dropped that the 0.6B heard said."""
+Not the 110M Parakeet: on the stock coaches' takes (2026-10-26) it heard about twice as many lines wrong as the
+0.6B, and reported cues as dropped that the 0.6B heard said."""
 import os
 import sys
 

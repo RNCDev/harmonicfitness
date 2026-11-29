@@ -1,31 +1,33 @@
 """Each shipped coach's count and cue clips (maintainer only; not a listener command).
 
-  .venv/bin/python tools/coachmaker/cues.py make andy marcus ...    (no names: every coach in the roster)
+  .venv/bin/python tools/coachmaker/cues.py make mike jess ...       (no names: every coach in the roster)
   .venv/bin/python tools/coachmaker/cues.py make --no-render ...     (score the takes already made)
-  .venv/bin/python tools/coachmaker/cues.py make theo --seeds 50-57   (another batch of takes)
-  .venv/bin/python tools/coachmaker/cues.py make theo --singles       (the countdown from lone numbers)
-  .venv/bin/python tools/coachmaker/cues.py keep andy marcus ...    (approved: copy into coaches/<coach>/cues/)
-  .venv/bin/python tools/coachmaker/cues.py keep maya go=45         (keep, with another seed for one clip)
+  .venv/bin/python tools/coachmaker/cues.py make mike --seeds 50-57  (another batch of takes)
+  .venv/bin/python tools/coachmaker/cues.py keep mike jess ...       (approved: copy into coaches/<coach>/cues/)
 
 A draft's `[count 5 go]` plays five, four, three, two, one and then "go", one a second, and `[cue rest]` one
-cue alone (knowledge/tts-rules.md, Counts and cues). Those are clips each coach ships, made
-here once on Pocket from the coach's pocket.safetensors, through the public model as a listener runs it:
+cue alone (knowledge/tts-rules.md, Counts and cues). Those are clips each coach ships, made here once on Phonon
+from the coach's voice.safetensors, as a listener's build loads it, but at an even pace (duration_delta
+COUNT_SLOW, not the coach's slow), so every number fits its one-second beat:
 
-- The counts come from one countdown, "Ten. Nine. ... One.", so they keep a counting voice and "one" sounds
-  like the end. Each take is cut at its nine gaps into ten clips. A take passes when it splits into exactly
-  ten (breaths dropped), every number is MIN_PIECE to MAX_COUNT seconds, and the recognizer hears the ten numbers in order with
-  the pieces laid on the beat, as a workout plays them. (Heard as one fast list, the recognizer often drops
-  the last few numbers that are there: 2026-10-27, three coaches.)
-- Each cue is said alone ("Go!", "Rest."...). A take passes when the recognizer hears it and it's under
-  MAX_CUE seconds.
+- Each number is said alone ("Ten." ... "One."). A take passes when it's MIN_PIECE to MAX_COUNT seconds and the
+  recognizer, hearing it trimmed and padded with silence, hears that number and nothing else, or, failing that,
+  hears it right laid on the beat between its neighbours of the same seed, as a workout plays it: alone, the
+  multilingual recognizer heard every "Nine." as "Nein" (or in Cyrillic), and in a count as "nine" (2026-11-29).
+- Each cue is said alone ("Go.", "Rest,", "Switch."...). A take passes when the recognizer, hearing it as it ships
+  (trimmed, padded with silence), hears just the cue, and it's MIN_PIECE to MAX_CUE seconds. "Go." keeps its
+  full stop: "Go!" came out high in every voice (2026-11-29, by ear). "Rest" and "Hold" end on a comma: with a
+  full stop Phonon trails a syllable after them ("Rest-ance", "Hold on"), which failed every take of "Rest." in
+  four coaches and of "Hold." in one; with the comma nearly every take is heard as the word alone (2026-11-29).
 
 Every clip gets SEEDS takes. Of the passing ones, the tool keeps the one nearest the coach's typical length
-for that clip (a rushed or dragged take stands out on a beat), and builds a demo of the chosen clips on the
-beat, as a build will lay them: .cache/design/cues/<coach>/demo.mp3, with .cache/design/cues/report.json.
-The ear approves each coach's demo; `keep` then copies the chosen clips (trimmed, leveled as a build levels
-a clip) to coaches/<coach>/cues/ with cues.toml (each clip's words, seed and length).
+for that clip (a rushed or dragged take stands out on a beat). A take is kept as audio, never as a seed: Phonon
+gives a different take for the same seed on each run. `make` stages the chosen clips, trimmed and leveled as a
+build levels a clip, in .cache/design/cues/<coach>/cues/ with cues.toml (each clip's words, the take it came
+from and its length), and lays those same clips on the beat as a build will: .cache/design/cues/<coach>/demo.mp3,
+with .cache/design/cues/report.json. The ear approves each coach's demo; `keep` then copies the staged folder,
+byte for byte, to coaches/<coach>/cues/.
 """
-import json
 import os
 import subprocess
 import sys
@@ -35,6 +37,7 @@ sys.path.insert(0, TOOLS)
 sys.path.insert(0, os.path.join(TOOLS, "coachmaker"))
 import asr  # noqa: E402
 import common  # noqa: E402
+import fileio  # noqa: E402
 import render  # noqa: E402
 import verify  # noqa: E402
 import wav  # noqa: E402
@@ -44,20 +47,22 @@ COACHES = common.COACHES
 WORK = os.path.join(ROOT, ".cache", "design", "cues")
 SEEDS = list(range(42, 50))
 NUMBERS = ["ten", "nine", "eight", "seven", "six", "five", "four", "three", "two", "one"]
-COUNTDOWN = "Ten. Nine. Eight. Seven. Six. Five. Four. Three. Two. One."
-CUES = {"go": "Go!", "rest": "Rest.", "switch": "Switch.", "switch-sides": "Switch sides.", "stop": "Stop.",
-        "hold": "Hold."}
+CUES = {"go": "Go.", "rest": "Rest,", "switch": "Switch.", "switch-sides": "Switch sides.", "stop": "Stop.",
+        "hold": "Hold,"}
+CLIPS = [f"n-{w}" for w in NUMBERS] + list(CUES)
+COUNT_SLOW = 0.0     # the duration_delta counts and cues are said at: the voice's natural, even pace
 MIN_PIECE = 0.15     # seconds: anything shorter is a click, not a number
 MAX_COUNT = 0.8      # a number longer than this crowds a one-second beat
 MAX_CUE = 1.2
 BEAT = 1.0
-GAP_DB = 30.0        # a gap is a run of frames this far under the take's loudest
-MIN_GAP = 0.06       # seconds of quiet that count as a gap between numbers
-BREATH_DB = 8.0      # a voiced stretch this far under the others' median is a breath, not a number
+GAP_DB = 30.0        # a cue's trim: only what's this far under its loudest is cut
 KEEP = 0.03          # seconds of quiet kept at each end of a clip
-SOFT_DB = 50.0       # a number's own trim: only what's this far under its loudest is silence
-EDGE_REACH = 0.08    # seconds a lone word's trim reaches into its soft edges
+SOFT_DB = 50.0       # a number's soft edges: what's within this of its loudest still belongs to it
+EDGE_REACH = 0.08    # seconds a lone number's trim reaches into its soft edges
 FRAME = 0.01
+HEAD = ("# The coach's count and cue clips (tools/coachmaker/cues.py): Phonon, from voice.safetensors, at an even\n"
+        "# pace. Each number and cue said alone, trimmed and leveled as a build levels a clip. A seed names the take\n"
+        "# a clip came from; it doesn't recreate it.\n\n")
 
 
 def frames(a):
@@ -77,30 +82,10 @@ def trim(a, below=GAP_DB):
     return a[max(0, loud[0] * f - k): min(len(a), (loud[-1] + 1) * f + k)]
 
 
-def _runs(db):
-    """Voiced stretches: runs of loud frames between gaps of MIN_GAP or more, as [start, end] frames."""
-    loud = db >= db.max() - GAP_DB
-    runs, start, quiet = [], None, 0
-    for i, v in enumerate(list(loud) + [False] * (int(MIN_GAP / FRAME) + 1)):
-        if v:
-            if start is None:
-                start = i
-            quiet = 0
-        elif start is not None:
-            quiet += 1
-            if quiet * FRAME >= MIN_GAP:
-                runs.append([start, i - quiet + 1])
-                start, quiet = None, 0
-    return runs
-
-
-def _join(runs, i):
-    runs[i:i + 2] = [[runs[i][0], runs[i + 1][1]]]
-
-
 def trim_single(a):
-    """A lone word's trim: Pocket leaves a quiet tail after one (about 35 dB under it, which the recognizer
-    hears as words), so cut at GAP_DB, then reach out up to EDGE_REACH into soft edges still above SOFT_DB."""
+    """A lone number's trim: cut at GAP_DB, so a quiet tail after the word (which the recognizer can hear as
+    words) goes, then reach out up to EDGE_REACH into soft edges still above SOFT_DB (the s of "six" and
+    "seven", the t of "eight" sit far under the vowel, and a tight cut clips them)."""
     import numpy as np
     db = frames(a)
     if not len(db):
@@ -119,55 +104,6 @@ def trim_single(a):
     return a[max(0, s_ * f - k): min(len(a), e * f + k)]
 
 
-def split_countdown(a, way="breaths"):
-    """The ten numbers, or None. Three ways to cut, because Pocket's countdowns differ: "gaps" cuts at the nine
-    longest gaps; "breaths" drops a breath (a stretch BREATH_DB under the others' median, as Pocket sometimes
-    breathes mid count) and joins the closest pair while there are more than ten; "fragments" also joins a
-    fragment too short to be a number (the "ks" of "six", after its stop) to its word first. The recognizer,
-    hearing the pieces on the beat, decides which cut is right (choose)."""
-    import numpy as np
-    a = trim(a)
-    db = frames(a)
-    runs = _runs(db)
-    if not runs:
-        return None
-    if way == "gaps":
-        gaps = sorted(((runs[i + 1][0] - runs[i][1], i) for i in range(len(runs) - 1)), reverse=True)
-        if len(gaps) < 9:
-            return None
-        keep = sorted(i for _, i in gaps[:9])
-        bounds, s_ = [], runs[0][0]
-        for i in keep:
-            bounds.append([s_, runs[i][1]])
-            s_ = runs[i + 1][0]
-        bounds.append([s_, runs[-1][1]])
-        runs = bounds
-    else:
-        level = [float(np.mean(db[s_:e])) for s_, e in runs]
-        floor = float(np.median(level)) - BREATH_DB
-        runs = [r for r, lv in zip(runs, level) if lv >= floor]
-        if way == "fragments":
-            short = int(MIN_PIECE / FRAME)
-            while len(runs) > 1 and any(e - s_ < short for s_, e in runs):
-                i = next(j for j, (s_, e) in enumerate(runs) if e - s_ < short)
-                before = runs[i][0] - runs[i - 1][1] if i > 0 else None
-                after = runs[i + 1][0] - runs[i][1] if i + 1 < len(runs) else None
-                _join(runs, i - 1 if after is None or (before is not None and before <= after) else i)
-        while len(runs) > 10:
-            gaps = [runs[i + 1][0] - runs[i][1] for i in range(len(runs) - 1)]
-            _join(runs, gaps.index(min(gaps)))
-    if len(runs) != 10:
-        return None
-    # Cut halfway through each gap, then trim only true silence: a number's soft edges (the s of "six" and
-    # "seven", the t of "eight") sit far under its vowel, and a tight cut clips them (2026-10-27, by ear).
-    f = int(FRAME * verify.SR)
-    cuts = [0] + [(runs[i][1] + runs[i + 1][0]) // 2 * f for i in range(9)] + [len(a)]
-    return [trim(a[cuts[i]:cuts[i + 1]], SOFT_DB) for i in range(10)]
-
-
-WAYS = ("breaths", "gaps", "fragments")
-
-
 def pcm(a):
     import numpy as np
     return (np.clip(a, -1, 1) * 32767).astype("<i2").tobytes()
@@ -178,296 +114,212 @@ def load(path):
     return np.frombuffer(common.pcm_24k(path), dtype="<i2").astype(np.float32) / 32768
 
 
-def render_takes(slug, singles=False):
+def take_paths(slug):
+    """{(clip, seed): the take's WAV} for every clip and seed, made or not."""
     out = os.path.join(WORK, slug, "takes")
-    lines = ([{"id": f"n-{w}", "text": w.capitalize() + "."} for w in NUMBERS] if singles else
-             [{"id": "countdown", "text": COUNTDOWN}] + [{"id": k, "text": t} for k, t in CUES.items()])
-    common.speak(slug, lines, SEEDS, out)
-    ids = [l["id"] for l in lines]
-    return {(k, s): os.path.join(out, str(s), k + ".wav") for k in ids for s in SEEDS}
+    return {(k, s_): os.path.join(out, str(s_), k + ".wav") for k in CLIPS for s_ in SEEDS}
 
 
-def on_beat(pieces):
-    import numpy as np
-    beat = int(BEAT * verify.SR)
-    out = np.zeros(beat * (len(pieces) + 1), dtype=np.float32)
-    for i, p in enumerate(pieces):
-        out[beat // 2 + i * beat: beat // 2 + i * beat + len(p[:beat])] += p[:beat]
-    return out
+def render_takes(slug):
+    lines = [{"id": f"n-{w}", "text": w.capitalize() + "."} for w in NUMBERS] + \
+            [{"id": k, "text": t} for k, t in CUES.items()]
+    common.speak(slug, lines, SEEDS, os.path.join(WORK, slug, "takes"), slow=COUNT_SLOW)
+    return take_paths(slug)
 
 
-def beat_takes(slug, takes):
-    """Each countdown take, cut each way that gives ten, laid on the beat as a WAV: {(take path, way): WAV}."""
-    out = {}
-    for s_ in SEEDS:
-        path = takes["countdown", s_]
-        if not os.path.exists(path):
-            continue
-        a = load(path)
-        for way in WAYS:
-            pieces = split_countdown(a, way)
-            if not pieces:
-                continue
-            dest = path.replace(".wav", f"-beat-{way}.wav")
-            wav.write_wav(dest, pcm(on_beat(pieces)), verify.SR)
-            out[path, way] = dest
-    return out
+def trimmed(k, path):
+    """A take as it would ship: a number's trim or a cue's."""
+    return trim_single(load(path)) if k.startswith("n-") else trim(load(path))
 
 
-def choose(slug, takes, heard, beats):
-    """{clip name: (seed, pieces or None, why)} and the candidates' numbers."""
-    import numpy as np
-    sr = verify.SR
-    passing = {}
-    # The countdown.
-    ok = []
-    for s in SEEDS:
-        path = takes["countdown", s]
-        if not os.path.exists(path):
-            continue
-        for way in WAYS:
-            if verify.words(heard.get(beats.get((path, way), "")) or "") != NUMBERS:
-                continue
-            pieces = split_countdown(load(path), way)
-            lens = [len(p) / sr for p in pieces]
-            if all(MIN_PIECE <= x <= MAX_COUNT for x in lens):
-                ok.append((s, way, pieces, lens))
-                break
-    if not ok:   # none confirmed: the first take that cuts into ten, for the ear to judge (marked unverified)
-        for s in SEEDS:
-            path = takes["countdown", s]
-            for way in WAYS:
-                pieces = split_countdown(load(path), way) if os.path.exists(path) else None
-                if pieces:
-                    passing["countdown"] = {"seed": s, "way": way, "pieces": pieces, "passing": 0, "unverified": True,
-                                            "seconds": [round(len(p) / sr, 2) for p in pieces]}
-                    break
-            if "countdown" in passing:
-                break
-    if ok:
-        typical = np.median([x for *_, ls in ok for x in ls])
-        s, way, pieces, lens = min(ok, key=lambda o: np.mean([abs(x - typical) for x in o[3]]))
-        passing["countdown"] = {"seed": s, "way": way, "pieces": pieces, "seconds": [round(x, 2) for x in lens],
-                                "passing": len(ok)}
-    # The cues.
-    for k, text in CUES.items():
-        ok = []
-        for s in SEEDS:
-            path = takes[k, s]
-            if not os.path.exists(path):
-                continue
-            a = trim(load(path))
-            v = verify.score(text, heard.get(path) or "")
-            if not v["errors"] and not v["missed_cues"] and MIN_PIECE <= len(a) / sr <= MAX_CUE:
-                ok.append((s, a))
-        if ok:
-            typical = np.median([len(a) for _, a in ok])
-            s, a = min(ok, key=lambda o: abs(len(o[1]) - typical))
-            passing[k] = {"seed": s, "audio": a, "seconds": round(len(a) / sr, 2), "passing": len(ok)}
-    return passing
-
-
-def padded(slug, takes):
-    """Each lone number's take, trimmed and padded with silence, for the recognizer: {take: WAV}."""
+def padded(takes):
+    """Each take, trimmed as it would ship and padded with silence, for the recognizer: {take: WAV}."""
     import numpy as np
     out = {}
     for (k, s_), path in takes.items():
-        if not k.startswith("n-") or not os.path.exists(path):
+        if not os.path.exists(path):
             continue
-        a = trim_single(load(path))
         dest = path.replace(".wav", "-pad.wav")
-        wav.write_wav(dest, pcm(np.concatenate([np.zeros(verify.SR // 2, np.float32), a,
+        wav.write_wav(dest, pcm(np.concatenate([np.zeros(verify.SR // 2, np.float32), trimmed(k, path),
                                                  np.zeros(verify.SR // 2, np.float32)])), verify.SR)
         out[path] = dest
     return out
 
 
-def choose_singles(takes, heard, pads):
-    """The countdown from lone numbers: for each, the takes heard as that number and MIN_PIECE to MAX_COUNT
-    long, and of those the one nearest the typical length. {"seeds": {word: seed}, "pieces": [...]} or None."""
+def in_count(takes):
+    """Each number's take laid on the beat between its neighbours of the same seed, for the recognizer:
+    {take: (WAV, the words it should be heard as)}."""
     import numpy as np
-    seeds, pieces = {}, []
+    beat = int(BEAT * verify.SR)
+    out = {}
+    for i, w in enumerate(NUMBERS):
+        for s_ in SEEDS:
+            words = NUMBERS[max(i - 1, 0): i + 2]
+            paths = [takes.get((f"n-{x}", s_)) for x in words]
+            if not all(p and os.path.exists(p) for p in paths):
+                continue
+            a = np.zeros(beat * (len(words) + 1), dtype=np.float32)
+            for j, p in enumerate(paths):
+                piece = trim_single(load(p))[:beat]
+                a[beat // 2 + j * beat: beat // 2 + j * beat + len(piece)] += piece
+            dest = paths[words.index(w)].replace(".wav", "-count.wav")
+            wav.write_wav(dest, pcm(a), verify.SR)
+            out[paths[words.index(w)]] = (dest, words)
+    return out
+
+
+def _nearest_typical(ok):
+    import numpy as np
+    typical = np.median([len(a) for _, a in ok])
+    return min(ok, key=lambda o: abs(len(o[1]) - typical))
+
+
+def choose(takes, heard, pads, counted):
+    """{clip: {"seed", "audio", "passing"}} for each clip with a passing take, and {clip: what was heard} for
+    each clip none of whose takes passed."""
+    sr = verify.SR
+    got, failed = {}, {}
     for w in NUMBERS:
-        ok = []
+        ok, said = [], []
         for s_ in SEEDS:
             path = takes.get((f"n-{w}", s_))
             if not path or not os.path.exists(path):
                 continue
             a = trim_single(load(path))
-            if verify.words(heard.get(pads.get(path, "")) or "") == [w] and MIN_PIECE <= len(a) / verify.SR <= MAX_COUNT:
+            h = heard.get(pads.get(path, "")) or ""
+            wav_, words = counted.get(path, ("", None))
+            said.append(h)
+            right = verify.words(h) == [w] or (words and verify.words(heard.get(wav_) or "") == words)
+            if right and MIN_PIECE <= len(a) / sr <= MAX_COUNT:
                 ok.append((s_, a))
-        if not ok:
-            return {"seeds": seeds, "pieces": None, "missing": w}
-        typical = np.median([len(a) for _, a in ok])
-        s_, a = min(ok, key=lambda o: abs(len(o[1]) - typical))
-        seeds[w] = s_
-        pieces.append(a)
-    return {"seeds": seeds, "pieces": pieces}
+        if ok:
+            s_, a = _nearest_typical(ok)
+            got[f"n-{w}"] = {"seed": s_, "audio": a, "passing": len(ok)}
+        else:
+            failed[f"n-{w}"] = said
+    for k, text in CUES.items():
+        ok, said = [], []
+        for s_ in SEEDS:
+            path = takes.get((k, s_))
+            if not path or not os.path.exists(path):
+                continue
+            a = trim(load(path))
+            h = heard.get(pads.get(path, "")) or ""
+            said.append(h)
+            v = verify.score(text, h)
+            if not v["errors"] and not v["missed_cues"] and MIN_PIECE <= len(a) / sr <= MAX_CUE:
+                ok.append((s_, a))
+        if ok:
+            s_, a = _nearest_typical(ok)
+            got[k] = {"seed": s_, "audio": a, "passing": len(ok)}
+        else:
+            failed[k] = said
+    return got, failed
 
 
-def demo(slug, got):
-    """Ten down to one on the beat; three, two, one, go; then each other cue alone, as a build lays them."""
+def stage(slug, got):
+    """The chosen clips, leveled, as coaches/<coach>/cues/ will hold them: .cache/design/cues/<coach>/cues/ with
+    cues.toml. Returns {clip: leveled 16-bit PCM}, the very bytes written, for the demo."""
+    import tomllib
+    dest = os.path.join(WORK, slug, "cues")
+    leveled, rows = {}, []
+    for k in CLIPS:
+        data = render.level(pcm(got[k]["audio"]))
+        leveled[k] = data
+        name = k[2:] if k.startswith("n-") else k
+        fileio.atomic_write(os.path.join(dest, name + ".wav"), wav.wav_bytes(data, verify.SR))
+        seconds = round(len(data) / 2 / verify.SR, 2)
+        if k.startswith("n-"):
+            rows.append(f'[count.{name}]\nwords = "{name.capitalize()}."\nseed = {got[k]["seed"]}\n'
+                        f'seconds = {seconds}\n')
+        else:
+            rows.append(f'[cue.{k.replace("-", "_")}]\nfile = "{k}.wav"\nwords = "{CUES[k]}"\n'
+                        f'seed = {got[k]["seed"]}\nseconds = {seconds}\n')
+    text = HEAD + "\n".join(rows)
+    tomllib.loads(text)
+    fileio.atomic_write(os.path.join(dest, "cues.toml"), text)
+    return leveled
+
+
+def demo(slug, clips):
+    """Ten down to one on the beat; three, two, one, go; five down to rest; then each other cue alone, as a
+    build lays them, from `clips` ({clip: leveled 16-bit PCM})."""
     import numpy as np
     sr = verify.SR
     beat = int(BEAT * sr)
 
-    def lev(a):
-        return np.frombuffer(render.level(pcm(a)), dtype="<i2").astype(np.float32) / 32768
+    def a(k):
+        return np.frombuffer(clips[k], dtype="<i2").astype(np.float32) / 32768
 
     parts = []
 
-    def count(pieces, then=None):
-        seq = [lev(p) for p in pieces] + ([lev(then)] if then is not None else [])
-        out = np.zeros(beat * len(seq), dtype=np.float32)
+    def count(words, then=None):
+        seq = [a(f"n-{w}") for w in words if f"n-{w}" in clips] + ([a(then)] if then in clips else [])
+        out = np.zeros(beat * max(len(seq), 1), dtype=np.float32)
         for i, p in enumerate(seq):
-            out[i * beat: i * beat + len(p)] += p[: beat]
+            out[i * beat: i * beat + len(p[:beat])] += p[:beat]
         parts.append(out)
         parts.append(np.zeros(int(1.5 * sr), dtype=np.float32))
 
-    if "countdown" in got:
-        p = got["countdown"]["pieces"]
-        count(p)
-        if "go" in got:
-            count(p[-3:], got["go"]["audio"])
-        if "rest" in got:
-            count(p[-5:], got["rest"]["audio"])
+    count(NUMBERS)
+    count(NUMBERS[-3:], "go")
+    count(NUMBERS[-5:], "rest")
     for k in ("switch", "switch-sides", "stop", "hold"):
-        if k in got:
-            parts.append(lev(got[k]["audio"]))
+        if k in clips:
+            parts.append(a(k))
             parts.append(np.zeros(int(1.2 * sr), dtype=np.float32))
-    wav = os.path.join(WORK, slug, "demo.wav")
-    import wav as wavfile
-    wavfile.write_wav(wav, pcm(np.concatenate(parts) if parts else np.zeros(sr, dtype=np.float32)), sr)
+    path = os.path.join(WORK, slug, "demo.wav")
+    wav.write_wav(path, pcm(np.concatenate(parts)), sr)
     import ffmpeg as ffmpeg_tool
     mp3 = os.path.join(WORK, slug, "demo.mp3")
-    subprocess.run([ffmpeg_tool.exe(), "-y", "-v", "error", "-i", wav, "-c:a", "libmp3lame", "-b:a", "128k", mp3],
+    subprocess.run([ffmpeg_tool.exe(), "-y", "-v", "error", "-i", path, "-c:a", "libmp3lame", "-b:a", "128k", mp3],
                    check=True)
     return mp3
 
 
-def make(slugs, rerender=True, singles=False):
+def make(slugs, rerender=True):
+    import shutil
     report_path = os.path.join(WORK, "report.json")
-    try:
-        with open(report_path, encoding="utf-8") as f:
-            report = json.load(f)
-    except (OSError, ValueError):
-        report = {}
+    report = fileio.read_json(report_path) if os.path.exists(report_path) else {}
     for slug in slugs:
         if rerender:
-            print(f"{slug}: {len(SEEDS)} takes of each clip on Pocket", flush=True)
-            takes = render_takes(slug, singles)
+            print(f"{slug}: {len(SEEDS)} takes of each clip on Phonon", flush=True)
+            takes = render_takes(slug)
         else:
-            takes = {(k, s_): os.path.join(WORK, slug, "takes", str(s_), k + ".wav") for k in ["countdown", *CUES]
-                     for s_ in SEEDS}
-        if singles:
-            make_singles(slug, takes if rerender else None, report)
-            with open(report_path, "w", encoding="utf-8") as f:
-                json.dump(report, f, indent=1)
-            continue
-        beats = beat_takes(slug, takes)
-        heard = asr.transcribe([p for p in takes.values() if os.path.exists(p) and "countdown" not in p]
-                               + list(beats.values()))
-        got = choose(slug, takes, heard, beats)
-        missing = [k for k in ["countdown", *CUES] if k not in got or got[k].get("unverified")]
+            takes = take_paths(slug)
+        pads, counted = padded(takes), in_count(takes)
+        heard = asr.transcribe(list(pads.values()) + [w for w, _ in counted.values()])
+        got, failed = choose(takes, heard, pads, counted)
+        staged = os.path.join(WORK, slug, "cues")
+        shutil.rmtree(staged, ignore_errors=True)   # never a stale stage for keep to copy
+        if failed:
+            clips = {k: render.level(pcm(v["audio"])) for k, v in got.items()}
+        else:
+            clips = stage(slug, got)
         report[slug] = {"chosen": {k: v["seed"] for k, v in got.items()},
-                        "countdown_way": got.get("countdown", {}).get("way"),
-                        "countdown_unverified": bool(got.get("countdown", {}).get("unverified")),
-                        "passing": {k: v["passing"] for k, v in got.items()},
-                        "seconds": {k: v["seconds"] for k, v in got.items()},
-                        "missing": missing, "demo": demo(slug, got)}
-        print(f"  chosen {report[slug]['chosen']}" + (f"; no take passed: {', '.join(missing)}" if missing else ""),
-              flush=True)
-        with open(report_path, "w", encoding="utf-8") as f:
-            json.dump(report, f, indent=1)
+                        "passing": {k: got[k]["passing"] if k in got else 0 for k in CLIPS},
+                        "seconds": {k: round(len(clips[k]) / 2 / verify.SR, 2) for k in got},
+                        "missing": sorted(failed), "heard_when_missing": failed,
+                        "staged": None if failed else staged, "demo": demo(slug, clips)}
+        print(f"  {slug}: chosen {report[slug]['chosen']}" +
+              (f"; no take passed: {', '.join(sorted(failed))}" if failed else ""), flush=True)
+        fileio.write_json(report_path, report)
     return 0
 
 
-def make_singles(slug, takes, report):
-    """The countdown from lone numbers (for a coach whose one-take countdown won't cut cleanly); the coach's
-    cues stay as they were made. The demo is rebuilt with them."""
-    if takes is None:
-        takes = {(f"n-{w}", s_): os.path.join(WORK, slug, "takes", str(s_), f"n-{w}.wav") for w in NUMBERS for s_ in SEEDS}
-    pads = padded(slug, takes)
-    heard = asr.transcribe(list(pads.values()))
-    got = choose_singles(takes, heard, pads)
-    r = report.setdefault(slug, {"chosen": {}, "passing": {}, "seconds": {}, "missing": []})
-    if got["pieces"] is None:
-        print(f"  {slug}: no take of \"{got['missing']}\" passed", flush=True)
-        r["missing"] = sorted(set(r.get("missing", [])) | {"countdown"})
-        return
-    r["count_seeds"] = got["seeds"]
-    r["countdown_way"] = "singles"
-    r["countdown_unverified"] = False
-    r["chosen"]["countdown"] = "singles"
-    r["missing"] = [k for k in r.get("missing", []) if k != "countdown"]
-    r["seconds"]["countdown"] = [round(len(p) / verify.SR, 2) for p in got["pieces"]]
-    cue_got = {}
-    for k in CUES:
-        if k in r["chosen"]:
-            path = os.path.join(WORK, slug, "takes", str(r["chosen"][k]), k + ".wav")
-            cue_got[k] = {"audio": trim(load(path))}
-    r["demo"] = demo(slug, {"countdown": {"pieces": got["pieces"]}, **cue_got})
-    print(f"  {slug}: countdown from lone numbers, seeds {got['seeds']}", flush=True)
-
-
-def keep(argv):
-    import tomllib
-    with open(os.path.join(WORK, "report.json"), encoding="utf-8") as f:
-        report = json.load(f)
-    slug, over = None, {}
-    groups = []
-    for a in argv:
-        if "=" in a and slug:
-            k, s = a.split("=", 1)
-            over.setdefault(slug, {})[k] = int(s)
-        else:
-            slug = a
-            groups.append(a)
-    for slug in groups:
-        r = report.get(slug)
-        if not r:
-            raise SystemExit(f"No cues made for {slug} yet: run make first.")
-        chosen = dict(r["chosen"], **over.get(slug, {}))
-        missing = [k for k in ["countdown", *CUES] if k not in chosen]
-        if missing:
-            raise SystemExit(f"{slug} has no take for {', '.join(missing)}: make again, or name a seed (k=seed).")
-        takes = {(k, s_): os.path.join(WORK, slug, "takes", str(s_), k + ".wav") for k, s_ in chosen.items()}
+def keep(slugs):
+    """Copy each coach's staged clips, as heard in its demo, to coaches/<coach>/cues/."""
+    for slug in slugs:
+        src = os.path.join(WORK, slug, "cues")
+        if not os.path.isfile(os.path.join(src, "cues.toml")):
+            raise SystemExit(f"{slug} has no complete set of clips staged: run make (again) first.")
         dest = os.path.join(COACHES, f"coach-{slug}-local", "cues")
-        os.makedirs(dest, exist_ok=True)
-        rows = []
-        import wave
-
-        def write(name, a):
-            with wave.open(os.path.join(dest, name + ".wav"), "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(verify.SR)
-                data = render.level(pcm(a))
-                w.writeframes(data)
-            return round(len(data) / 2 / verify.SR, 2)
-
-        if r.get("countdown_way") == "singles":
-            pieces = [trim_single(load(os.path.join(WORK, slug, "takes", str(r["count_seeds"][w]), f"n-{w}.wav")))
-                      for w in NUMBERS]
-        else:
-            pieces = split_countdown(load(takes["countdown", chosen["countdown"]]), r.get("countdown_way") or "breaths")
-        if not pieces:
-            raise SystemExit(f"{slug}: countdown take {chosen['countdown']} doesn't split into ten.")
-        for word, p in zip(NUMBERS, pieces):
-            seed = r["count_seeds"][word] if r.get("countdown_way") == "singles" else chosen["countdown"]
-            rows.append(f'[count.{word}]\nwords = "{word.capitalize()}."\nseed = {seed}\n'
-                        f'seconds = {write(word, p)}\n')
-        for k, text in CUES.items():
-            a = trim(load(takes[k, chosen[k]]))
-            rows.append(f'[cue.{k.replace("-", "_")}]\nfile = "{k}.wav"\nwords = "{text}"\nseed = {chosen[k]}\n'
-                        f'seconds = {write(k, a)}\n')
-        head = ("# The coach's count and cue clips (tools/coachmaker/cues.py): Pocket, the public model, from\n"
-                "# pocket.safetensors. Counts come from one countdown take, cut at its gaps. Leveled as a build\n"
-                "# levels a clip.\n\n")
-        text = head + "\n".join(rows)
-        tomllib.loads(text)
-        with open(os.path.join(dest, "cues.toml"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
+        names = sorted(os.listdir(src))
+        for name in names:
+            fileio.atomic_copy(os.path.join(src, name), os.path.join(dest, name))
+        for name in os.listdir(dest):
+            if name not in names:
+                os.remove(os.path.join(dest, name))
         print(f"{slug}: kept {len(NUMBERS)} counts and {len(CUES)} cues in {os.path.relpath(dest, ROOT)}")
     return 0
 
@@ -475,8 +327,7 @@ def keep(argv):
 def main(argv):
     global SEEDS
     rerender = "--no-render" not in argv
-    singles = "--singles" in argv
-    argv = [a for a in argv if a not in ("--no-render", "--singles")]
+    argv = [a for a in argv if a != "--no-render"]
     if "--seeds" in argv:   # another batch of takes: --seeds 50-57
         i = argv.index("--seeds")
         lo, hi = (int(x) for x in argv[i + 1].split("-"))
@@ -488,7 +339,7 @@ def main(argv):
     with open(os.path.join(COACHES, "roster.toml"), "rb") as f:
         roster = tomllib.load(f)
     rest = argv[1:] or [c["slug"] for c in roster["coach"]]
-    return make(rest, rerender, singles) if argv[0] == "make" else keep(rest)
+    return make(rest, rerender) if argv[0] == "make" else keep(rest)
 
 
 if __name__ == "__main__":

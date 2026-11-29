@@ -36,11 +36,14 @@ def write_wav(path, pcm):
     wav.write_wav(path, pcm, SR)
 
 
-def speak(slug, lines, seeds, out):
+def speak(slug, lines, seeds, out, slow=None):
     """The engine speaks each line of `lines` ([{"id", "text"}]) in each seed, in coach `slug`'s voice as a build
-    loads it (its voice file, voice_id and slow): out/<seed>/<id>.wav, untrimmed."""
+    loads it (its voice file, voice_id and slow, or `slow` when given): out/<seed>/<id>.wav, untrimmed."""
     import personas
-    say = engines.speaker(personas.voice_for(personas.load(folder(slug)), "local"), trimmed=False)
+    voice = personas.voice_for(personas.load(folder(slug)), "local")
+    if slow is not None:
+        voice = dict(voice, slow=slow)
+    say = engines.speaker(voice, trimmed=False)
     for seed in seeds:
         for line in lines:
             write_wav(os.path.join(out, str(seed), line["id"] + ".wav"), say(line["text"], seed))
