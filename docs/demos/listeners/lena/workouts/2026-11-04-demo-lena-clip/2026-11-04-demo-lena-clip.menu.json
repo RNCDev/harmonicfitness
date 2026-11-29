@@ -1,6 +1,6 @@
 {
  "format": 2,
- "date": "2026-11-04",
+ "date": "2026-11-29",
  "health_sha256": "eeaf815afa37d2c0ce78b61973c132ff98ca1ed44fd085e0469d2132de458e00",
  "request": {
   "goal": "strength",
@@ -329,6 +329,16 @@
    ]
   },
   {
+   "id": "staggered-stance-row",
+   "name": "staggered-stance row",
+   "aliases": [
+    "hand-on-thigh row",
+    "staggered stance dumbbell row",
+    "staggered stance kettlebell row",
+    "unsupported single-arm row"
+   ]
+  },
+  {
    "id": "bent-over-row",
    "name": "bent-over row",
    "aliases": [
@@ -371,6 +381,15 @@
     "y t w raises",
     "prone y t w",
     "y t w"
+   ]
+  },
+  {
+   "id": "reverse-snow-angel",
+   "name": "reverse snow angel",
+   "aliases": [
+    "reverse snow angels",
+    "prone snow angel",
+    "face-down snow angel"
    ]
   },
   {

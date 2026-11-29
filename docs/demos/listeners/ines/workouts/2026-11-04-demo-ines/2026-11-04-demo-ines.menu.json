@@ -1,6 +1,6 @@
 {
  "format": 2,
- "date": "2026-11-04",
+ "date": "2026-11-29",
  "health_sha256": "f0d3aa55585c1b8866bb430fa42413e1ed75fe74dd06fe16fd01526324c9baa4",
  "request": {
   "goal": "mobility",
@@ -108,6 +108,15 @@
    ]
   },
   {
+   "id": "reverse-snow-angel",
+   "name": "reverse snow angel",
+   "aliases": [
+    "reverse snow angels",
+    "prone snow angel",
+    "face-down snow angel"
+   ]
+  },
+  {
    "id": "dead-bug",
    "name": "dead bug",
    "aliases": [
@@ -185,6 +194,16 @@
    "aliases": [
     "one-arm band row",
     "single-arm banded row"
+   ]
+  },
+  {
+   "id": "band-lat-pulldown",
+   "name": "band lat pulldown",
+   "aliases": [
+    "kneeling band pulldown",
+    "banded lat pulldown",
+    "resistance band lat pulldown",
+    "kneeling band lat pulldown"
    ]
   },
   {

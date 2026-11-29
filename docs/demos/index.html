@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Demo Clips</title>
-<meta name="description" content="The plan for the home page's demo clips: seven invented listeners, seven asks, three ElevenLabs coaches, and how to build and re-make them.">
+<meta name="description" content="The plan for the home page's demo clips: seven invented listeners, seven asks, three local coaches, and how to build and re-make them.">
 <link rel="icon" href="../../assets/brand/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -24,10 +24,11 @@
 <h1>Demo clips</h1>
 <p class="lede">Seven clips of about two minutes, so someone can hear what HarmonicFitness does before they set anything
 up. Each is the chosen segments of a full workout of twenty-five to forty-five minutes, written by the engine for an
-invented listener from one ask in their own words, and spoken by an ElevenLabs coach.</p>
-<span class="status">Built 2026-11-04 · on the bucket · on the sign-in page since 0.65.0</span>
-<p class="sub follow">The clips and <code>demos.json</code> are at
-<code>https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/</code>, publicly readable.</p>
+invented listener from one ask in their own words, and spoken by one of the stock local coaches, on this computer.</p>
+<span class="status">Version 2 built 2026-11-29 on engine 0.93.0 · on the sign-in page since 0.65.0</span>
+<p class="sub follow">The clips and <code>demos.json</code> go to
+<code>https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/</code>, publicly readable (version 1, on
+ElevenLabs, is at <code>demos/v1/</code>).</p>
 
 <!-- 1. the seven -->
 <h2>The seven</h2>
@@ -36,13 +37,13 @@ each one's check-in answers, brief flags, the segments the writer arranges for t
 <div class="table-wrap seven"><table>
   <thead><tr><th>#</th><th>Listener</th><th>The ask</th><th>Coach</th><th>The clip</th></tr></thead>
   <tbody>
-    <tr><td>1</td><td>Jo</td><td class="ask">“Thirty minutes, hotel room, nothing to lift. My left knee's cranky after the flight.”</td><td>Priya</td><td>The opening, the left knee named with its stop signs, the chair and towel put to work, and a space-history number through the warm-up</td></tr>
-    <tr><td>2</td><td>Ben</td><td class="ask">“First time doing anything like this. Twenty-five minutes, I've only got a chair.”</td><td>Bea</td><td>A movement set up step by step for a beginner, its first set, and a cooking myth checked in the rest</td></tr>
-    <tr><td>3</td><td>Lena</td><td class="ask">“Push me. Dumbbells, forty-five minutes. I want to be wrecked.”</td><td>Desmond</td><td>The hardest set: the weight in pounds, short cues and counts, then how a mountaineer trained in the rest</td></tr>
-    <tr><td>4</td><td>Ravi</td><td class="ask">“Forty minutes in the park, bodyweight, and tell me something I don't know.”</td><td>Bea</td><td>A serial on the history of maps, told through steady work and picked up in the rest</td></tr>
-    <tr><td>5</td><td>Mo</td><td class="ask">“Quick one before work. Thirty minutes, I've got a kettlebell.”</td><td>Desmond</td><td>A brain teaser asked in one rest, a kettlebell set in kilos, the answer in the next rest</td></tr>
-    <tr><td>6</td><td>Ines</td><td class="ask">“My lower back's been tight all week. Something gentle, thirty-five minutes. I've got bands and a mat.”</td><td>Priya</td><td>Slow band work with the breath, a bird's profile, then the cool-down and sign-off</td></tr>
-    <tr><td>7</td><td>Frank</td><td class="ask">“Right shoulder's still healing. Legs and core only, forty minutes.”</td><td>Priya</td><td>The right shoulder named, the surgeon's rule quoted as theirs, then legs work that never asks for that arm, with an aviation explainer</td></tr>
+    <tr><td>1</td><td>Jo</td><td class="ask">“Thirty minutes, hotel room, nothing to lift. My left knee's cranky after the flight.”</td><td>Tina</td><td>The opening, the left knee named with its stop signs, the chair and towel put to work, and a space-history number through the warm-up</td></tr>
+    <tr><td>2</td><td>Ben</td><td class="ask">“First time doing anything like this. Twenty-five minutes, I've only got a chair.”</td><td>Zoey</td><td>A movement set up step by step for a beginner, its first set, and a cooking myth checked in the rest</td></tr>
+    <tr><td>3</td><td>Lena</td><td class="ask">“Push me. Dumbbells, forty-five minutes. I want to be wrecked.”</td><td>Chris</td><td>The hardest set: the weight in pounds, short cues and counts, then how a mountaineer trained in the rest</td></tr>
+    <tr><td>4</td><td>Ravi</td><td class="ask">“Forty minutes in the park, bodyweight, and tell me something I don't know.”</td><td>Zoey</td><td>A serial on the history of maps, told through steady work and picked up in the rest</td></tr>
+    <tr><td>5</td><td>Mo</td><td class="ask">“Quick one before work. Thirty minutes, I've got a kettlebell.”</td><td>Chris</td><td>A brain teaser asked in one rest, a kettlebell set in kilos, the answer in the next rest</td></tr>
+    <tr><td>6</td><td>Ines</td><td class="ask">“My lower back's been tight all week. Something gentle, thirty-five minutes. I've got bands and a mat.”</td><td>Tina</td><td>Slow band work with the breath, a bird's profile, then the cool-down and sign-off</td></tr>
+    <tr><td>7</td><td>Frank</td><td class="ask">“Right shoulder's still healing. Legs and core only, forty minutes.”</td><td>Tina</td><td>The right shoulder named, the surgeon's rule quoted as theirs, then legs work that never asks for that arm, with an aviation explainer</td></tr>
   </tbody>
 </table></div>
 
@@ -60,15 +61,16 @@ each one's check-in answers, brief flags, the segments the writer arranges for t
   </tbody>
 </table></div>
 
-<p class="sub follow">Three coaches, each one of ElevenLabs's own stock voices, chosen by ear:</p>
+<p class="sub follow">Three of the ten stock local coaches (<code>coaches/</code>), spoken on this computer by Phonon
+31M, each with its own recorded counts and cues and a measured pace:</p>
 <ul class="sub">
-  <li><b>Priya</b>, the voice Lily (British, warm; a physio who coaches): the three limits, Jo, Ines and Frank.</li>
-  <li><b>Desmond</b>, the voice Charlie (Australian, deep; driving): the strength sessions, Lena and Mo.</li>
-  <li><b>Bea</b>, the voice Matilda (American, warm; patient, a storyteller): the beginner and the stories, Ben and Ravi.</li>
+  <li><b>Tina</b> (a low, grounded alto; plain-spoken, to the point): the three limits, Jo, Ines and Frank.</li>
+  <li><b>Chris</b> (a resonant voice with real range; decisive): the strength sessions, Lena and Mo.</li>
+  <li><b>Zoey</b> (an even, settled voice; kind, never rushed): the beginner and the stories, Ben and Ravi.</li>
 </ul>
-<p class="sub">All three speak with <code>eleven_v4</code>, ElevenLabs's more natural model, never the turbo one. A stock
-voice has the same ID on every account and takes no voice slot, so nothing is designed. Designed voices were tried first
-and turned down by ear, tinny and breathy, even on ElevenLabs's newer design model.</p>
+<p class="sub">Nothing is installed, keyed or billed. Version 1 (2026-11-04) was spoken by ElevenLabs's stock voices as
+Priya, Desmond and Bea; version 2 (2026-11-29) is the same scripts on the local coaches, with only the coach's own name
+changed and lines trimmed or split to fit their slower pace.</p>
 
 <!-- 2. the card -->
 <h2>The card</h2>
@@ -77,7 +79,7 @@ computer and on tap on a phone, because phones have no hover. Try one: hover, or
 <div class="cards">
   <div class="demo" tabindex="0">
     <div class="play"><span class="btn" aria-hidden="true"></span>
-      <div><b>Jo</b> with Coach Priya<div class="meta">Two minutes from a thirty-minute session</div></div></div>
+      <div><b>Jo</b> with Coach Tina<div class="meta">Two minutes from a thirty-minute session</div></div></div>
     <p class="ask">Thirty minutes, hotel room, nothing to lift. My left knee's cranky after the flight.</p>
     <div class="hint">Hover or tap to see who asked</div>
     <div class="profile">
@@ -97,7 +99,7 @@ computer and on tap on a phone, because phones have no hover. Try one: hover, or
   </div>
   <div class="demo" tabindex="0">
     <div class="play"><span class="btn" aria-hidden="true"></span>
-      <div><b>Frank</b> with Coach Priya<div class="meta">Two minutes from a forty-minute session</div></div></div>
+      <div><b>Frank</b> with Coach Tina<div class="meta">Two minutes from a forty-minute session</div></div></div>
     <p class="ask">Right shoulder's still healing. Legs and core only, forty minutes.</p>
     <div class="hint">Hover or tap to see who asked</div>
     <div class="profile">
@@ -116,9 +118,8 @@ listening. Every card also says, in one line, that its listener is invented.</p>
 
 <!-- 3. how a clip is made -->
 <h2>How a clip is made</h2>
-<p class="sub">The whole workout is written and linted, which costs nothing. Only the clip's segments are rendered: about
-ten thousand characters for the seven, around eighty cents on <code>eleven_v4</code>, instead of a hundred and seventy
-thousand for the full workouts.</p>
+<p class="sub">The whole workout is written and linted; only the clip's segments are rendered, on this computer, so
+nothing is billed.</p>
 <ol class="steps">
   <li><b>Write the whole workout.</b><p>The workout skill, as that listener, from the brief. The writer arranges it so
     the clip's segments (<code>[demo.clip] segments</code>) fall together, add up to about two minutes and make sense
@@ -141,7 +142,7 @@ listener here is invented, and each file says so on its first line.</p>
   index.html            <i>this page</i>
   demos.toml            <i>the seven: ask, check-in answers, brief flags, coach, the clip, the card</i>
   ready.toml            <i>the five ready-made workouts, recorded whole (<code>./harmonicfitness ready</code>)</i>
-  coaches/<i>&lt;name&gt;</i>.md      <i>Priya, Desmond and Bea, each a stock voice by its ID</i>
+  coaches/<i>&lt;name&gt;</i>.md      <i>Priya, Desmond and Bea, ElevenLabs stock voices by ID: the ready-made workouts' coaches (ready.toml)</i>
   listeners/<i>&lt;slug&gt;</i>/      <i>one invented listener each (and <code>ready-*</code>, one per ready-made workout), with its own context folder</i>
     profile.md  training.md  content.md  health.md  log.md  settings.toml
     workouts/           <i>research, the brief and menu, the full draft and the clip's draft</i>
@@ -164,14 +165,10 @@ root, so it spares these files, as it spares <code>docs/x/log.md</code> in its t
 <!-- 5. before building -->
 <h2>Before building</h2>
 <ol class="steps">
-  <li><b>A paid ElevenLabs plan.</b><p>The home page is public, so the plan's terms must cover commercial use of the
-    audio. Stock voices take no voice slot.</p></li>
-  <li><b>The key in <code>me/.env</code>.</b><p>Nothing to copy. <code>demos run</code> points the engine at it through
-    <code>HARMONICFITNESS_KEYS</code>, so a demo listener's folder needs no key file of its own and only the engine reads
-    the key. <code>./harmonicfitness keys</code> shows ElevenLabs set.</p></li>
-  <li><b>About ten thousand characters,</b> plus a 45-second sample a demo (about a cent each). The skill says what it
-    will spend and waits for a yes before anything is billed.</li>
-  <li><b>The Fly bucket</b> the clips are stored in, named in <code>demos.toml</code> (<code>bucket</code>).</li>
+  <li><b>The local voice.</b><p><code>./harmonicfitness doctor</code> shows it ready on this computer. No key and no
+    plan: nothing is billed.</p></li>
+  <li><b>The Fly bucket</b> the clips are stored in, named in <code>demos.toml</code> (<code>bucket</code>), and its keys
+    in the shell for the upload only.</li>
 </ol>
 
 <!-- 6. build -->
@@ -181,21 +178,21 @@ Every command for a demo listener goes through <code>demos run</code>, which set
 one command.</p>
 <ol class="steps">
   <li><b>The listener's folder.</b><p><code>docs/demos/listeners/&lt;slug&gt;/</code> is the demo's own context folder,
-    never <code>me/</code>, which is the real listener's. <code>demos home</code> installs its coach there from
-    <code>docs/demos/coaches/</code>, held to <code>eleven_v4</code>, and the coach's sample records its pace, for the
-    lint. What the engine generates in the folder is git-ignored.</p>
-    <pre class="cmd">./harmonicfitness demos home jo
-./harmonicfitness demos run jo coaches sample "Coach Priya"</pre></li>
+    never <code>me/</code>, which is the real listener's. A stock local coach needs nothing installed there: it ships
+    with its pace measured (<code>demos home</code> says so, and installs a ready-made workout's web coach from
+    <code>docs/demos/coaches/</code>, held to <code>eleven_v4</code>). What the engine generates in the folder is
+    git-ignored.</p>
+    <pre class="cmd">./harmonicfitness demos home jo</pre></li>
   <li><b>The whole workout, written and linted.</b>
-    <pre class="cmd">./harmonicfitness demos run jo brief --goal general --minutes 30 --preset hotel-room --coach "Coach Priya" \
+    <pre class="cmd">./harmonicfitness demos run jo brief --goal general --minutes 30 --preset hotel-room --coach "Coach Tina" \
   --save docs/demos/listeners/jo/workouts/&lt;stem&gt;/&lt;stem&gt;.draft.txt
-./harmonicfitness demos run jo build "&lt;draft&gt;" "Demo jo" --lint-only --coach "Coach Priya"</pre></li>
+./harmonicfitness demos run jo build "&lt;draft&gt;" "Demo jo" --lint-only --coach "Coach Tina"</pre></li>
   <li><b>The clip, cut and rendered.</b>
     <pre class="cmd">./harmonicfitness demos excerpt "&lt;draft&gt;"                 <i># the segments, numbered</i>
 ./harmonicfitness demos excerpt "&lt;draft&gt;" --from 1 --to 2
-./harmonicfitness demos run jo build "&lt;clip draft&gt;" "Demo jo v1" --coach "Coach Priya"</pre></li>
+./harmonicfitness demos run jo build "&lt;clip draft&gt;" "Demo jo v2" --coach "Coach Tina"</pre></li>
   <li><b>Listened to, published, recorded.</b><p>If it falls flat, rewrite those segments, lint, cut and build again: only
-    changed paragraphs are billed again. Then <code>from</code>, <code>to</code>, <code>moments</code> and
+    changed paragraphs are rendered again. Then <code>from</code>, <code>to</code>, <code>moments</code> and
     <code>changed</code> go into <code>demos.toml</code>.</p>
     <pre class="cmd">./harmonicfitness demos publish jo "&lt;clip MP3&gt;"     <i># to docs/demos/clips/jo.mp3, then the bucket</i>
 ./harmonicfitness demos upload                         <i># clips and demos.json to the bucket</i>
@@ -208,7 +205,7 @@ one command.</p>
   workouts on the right, with Sign in and Make an account in the header (<code>web/client/src/zones/Demos.tsx</code>).</p>
 <ul class="sub">
   <li><b>One ask at a time, as the app's own request.</b> Each demo reads as the two lines a listener sends
-    ("Hey, coach Priya, I'd like a 30-minute full-body workout in a hotel room, right now. Go easy on my left knee
+    ("Hey, coach Tina, I'd like a 30-minute full-body workout in a hotel room, right now. Go easy on my left knee
     today."), the fixed words in coral and the blanks in cream, from <code>[demo.request]</code>. A blank keeps the
     comma or full stop after it, so neither starts a line. Above it, who asked and what they're into; under it, what
     changed for an injury, or which workout the clip is from.</li>
@@ -224,11 +221,10 @@ one command.</p>
 <ol class="steps">
   <li><b>Raise <code>version</code></b> in <code>demos.toml</code>, and clear <code>from</code>, <code>to</code>,
     <code>moments</code> and <code>changed</code>.</li>
-  <li><b>Read the asks, the clips and the writing rules again.</b><p>Change any that no longer show something new, and
-    check <code>model</code> against <code>knowledge/services.toml</code>.</p></li>
-  <li><b>Keep the three coaches.</b><p>Their stock voice IDs are in <code>docs/demos/coaches/</code>, the same on any
-    account. If ElevenLabs retires one, have a few stock voices speak the same coaching line on <code>eleven_v4</code>
-    and choose by ear.</p></li>
+  <li><b>Read the asks, the clips and the writing rules again.</b><p>Change any that no longer show something new.</p></li>
+  <li><b>Keep the three coaches.</b><p>Tina, Chris and Zoey ship in <code>coaches/</code>. If one is remade or
+    retired, choose another stock local coach by ear (<code>coaches sample-file</code>) and lint every draft again with
+    it: each voice has its own pace.</p></li>
   <li><b>Ask to “re-make the demos”.</b><p>Each demo's last scripts are kept in its <code>workouts/</code>, a starting
     point for the next ones.</p></li>
   <li><b>Run <code>./harmonicfitness demos web</code></b> and ship the engine: the sign-in page builds with its

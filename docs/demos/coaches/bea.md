@@ -9,8 +9,9 @@ voice_id = "XrExE9yKIg1WjnnlVkGX"
 model = "eleven_v4"
 made = "2026-11-04"
 
-# A demo coach (docs/demos/): ElevenLabs's stock voice Matilda, the same voice ID on every account, so nothing
-# is designed; demos home installs it in each demo it coaches. Chosen by ear on 2026-11-04 over designed voices.
+# A ready-made workout's coach (docs/demos/ready.toml), and the demos' until version 2 moved them to local coaches:
+# ElevenLabs's stock voice Matilda, the same voice ID on every account, so nothing is designed; demos home installs it in
+# each workout it coaches. Chosen by ear on 2026-11-04 over designed voices.
 
 [voice]
 who = "A woman in her mid-fifties who has taught community fitness classes for twenty years"

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "date": "2026-11-04",
+ "date": "2026-11-29",
  "health_sha256": "eeaf815afa37d2c0ce78b61973c132ff98ca1ed44fd085e0469d2132de458e00",
  "request": {
   "goal": "general",
@@ -120,6 +120,15 @@
     "y t w raises",
     "prone y t w",
     "y t w"
+   ]
+  },
+  {
+   "id": "reverse-snow-angel",
+   "name": "reverse snow angel",
+   "aliases": [
+    "reverse snow angels",
+    "prone snow angel",
+    "face-down snow angel"
    ]
   },
   {

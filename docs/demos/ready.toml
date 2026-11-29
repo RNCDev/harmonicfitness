@@ -21,7 +21,7 @@ minutes = 30
 kit = "a sturdy chair, a towel, and a little floor space"
 brief = "--minutes 30 --kit home --avoid impact --level novice"   # each workout adds its --goal (and --target)
 # Each [[workout]]: its invented ask (what the session answers, and what the review judges it against), the formats
-# its stories lean on, the coach (a demo coach's stock voice), and the card the app shows.
+# its stories lean on, the coach (an ElevenLabs stock voice, docs/demos/coaches/), and the card the app shows.
 check_in = "Normal: nothing sore, medium energy."   # every ready-made workout's, since it's made for no one
 
 # Given to the writer for every ready-made workout, beside the workout skill's rules: these play for years, for

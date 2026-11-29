@@ -3,8 +3,9 @@ workout is, of which two minutes are rendered and published. docs/demos/index.ht
 the seven, and the `demos` skill the steps.
 
     ./harmonicfitness demos                                   # the seven, and how far each has got
-    ./harmonicfitness demos home jo                           # ready docs/demos/listeners/jo/: its coach installed
-                                                              # from docs/demos/coaches/, held to the set's model
+    ./harmonicfitness demos home jo                           # ready docs/demos/listeners/jo/: nothing to install for
+                                                              # a stock local coach; a web one (a ready-made workout's)
+                                                              # from docs/demos/coaches/, held to eleven_v4
     ./harmonicfitness demos run jo brief --goal general ...   # any command, as that listener
     ./harmonicfitness demos excerpt <full draft>              # its segments, numbered
     ./harmonicfitness demos excerpt <full draft> --from 3 --to 4   # those segments as a draft of their own, with
@@ -18,7 +19,8 @@ A demo listener's context folder is docs/demos/listeners/<slug>/ itself: invente
 engine, never in me/ (the real listener's). Its profile files, research, briefs, menus and drafts are committed; what
 the engine generates there (audio caches, logs, MP3s, build records, the installed coach) is git-ignored. It has no
 key file: `run` points the engine at the listener's own (paths.ENV_FILE, as this process sees it) through
-HARMONICFITNESS_KEYS, so the key is read only by the engine and never copied. Each coach is one of the service's
+HARMONICFITNESS_KEYS, so the key is read only by the engine and never copied. Each demo's coach is one of the
+stock local coaches (coaches/), spoken on this computer for nothing; a ready-made workout's is one of ElevenLabs's
 stock voices, named by its voice ID in docs/demos/coaches/<name>.md, so nothing is designed.
 """
 import os
@@ -41,6 +43,7 @@ CLIP_SECONDS = (90, 150)   # a clip's segments add up to about two minutes: shor
 # Commands a demo listener doesn't run: this one, the shell-only ones, and the ones that act on me/ as a whole.
 NOT_AS_A_DEMO = ("demos", "setup", "doctor", "test", "backup", "pull", "sync")
 ONE_SIDE = ("left", "right")
+WEB_MODEL = "eleven_v4"   # a web demo coach (ElevenLabs's stock voices) speaks with its more natural model, never eleven_v4_turbo
 
 
 def manifest(path=None):
@@ -90,6 +93,13 @@ def _made(p):
     return p is not None and p.is_web and not p.pending and bool(p.voice_id)
 
 
+def _local_stock(name):
+    """The stock local coach called `name` (coaches/), or None: it speaks on this computer as it ships, with its own
+    counts, cues and pace, so a demo installs nothing for it."""
+    p = personas.find(name, personas.load_all(paths.SHIPPED))
+    return p if p is not None and not p.is_web else None
+
+
 def _stock_coach(d):
     """The demo's coach file (docs/demos/<coach_file>) as a persona when it names a voice (voice_id: one of the
     service's own stock voices, the same on every account), else None (a coach to audition)."""
@@ -102,14 +112,17 @@ def _stock_coach(d):
 
 
 def make_home(slug, report=print):
-    """Ready demo `slug`'s folder (docs/demos/listeners/<slug>/): its coach installed from its coach file, a stock
-    voice (nothing designed), and held to the manifest's model. Returns the folder."""
+    """Ready demo `slug`'s folder (docs/demos/listeners/<slug>/). A stock local coach needs nothing installed; a web
+    one is installed from its coach file, a stock voice (nothing designed), and held to WEB_MODEL. Returns the folder."""
     m = manifest()
     d = demo(slug, m)
     dst = home_of(slug)
     if not os.path.isfile(os.path.join(dst, "profile.md")):
         raise errors.ContextError(f"No listener folder at {show(dst)} for demo \"{slug}\".")
     coach = d.get("coach", "")
+    if _local_stock(coach) is not None and _coach_in(dst, coach) is None:
+        report(f"{coach} is a stock local coach, spoken on this computer: nothing to install.")
+        return dst
     here = _coach_in(dst, coach)
     if not _made(here):
         stock = _stock_coach(d)
@@ -122,11 +135,10 @@ def make_home(slug, report=print):
         report(f"Installed {coach} from docs/demos/{d['coach_file']}: a stock voice, nothing designed. Its sample and pace: "
                f"./harmonicfitness demos run {slug} coaches sample \"{coach}\".")
         here = _coach_in(dst, coach)
-    model = m.get("model")
-    if model and here.model != model:
-        settings = dict(here.settings, model=model)
+    if here.is_web and here.service == "elevenlabs" and here.model != WEB_MODEL:
+        settings = dict(here.settings, model=WEB_MODEL)
         fileio.atomic_write(here.path, context.persona_text(settings, here.prose))
-        report(f"{coach} speaks with {model} in this demo.")
+        report(f"{coach} speaks with {WEB_MODEL} in this demo.")
     return dst
 
 
@@ -321,7 +333,7 @@ def status(m=None):
         steps = []
         if os.path.exists(os.path.join(folder, "profile.md")):
             steps.append("folder")
-            if _made(_coach_in(folder, d.get("coach", ""))):
+            if _made(_coach_in(folder, d.get("coach", ""))) or _local_stock(d.get("coach", "")) is not None:
                 steps.append("coach")
             work = os.path.join(folder, "workouts")
             if os.path.isdir(work) and any(n.endswith("-clip") for n in os.listdir(work)):
@@ -348,7 +360,7 @@ def main(argv=None):
                                         "as that listener, with the listener's own key file.")
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("list", help="the seven, and how far each has got (the default)")
-    h = sub.add_parser("home", help="ready docs/demos/listeners/<slug>/: install its stock-voice coach, held to the set's model")
+    h = sub.add_parser("home", help="ready docs/demos/listeners/<slug>/: a web coach installed from its stock voice, held to eleven_v4 (a local coach needs nothing)")
     h.add_argument("slug")
     sub.add_parser("run", help="run a command as a demo listener: demos run <slug> <command> [options]")
     e = sub.add_parser("excerpt", help="a full draft's segments, numbered; with --from and --to, those as a draft of their own")
