@@ -33,7 +33,7 @@ def default(folder=None):
     """The coach a build uses when none is named: the one used last (from the log), stopping if that one
     is archived, and passing over a stand-in used last for a coach of the listener's own that can speak here; else the
     first that isn't a stand-in; else the first stand-in that can speak here (web ones whose service has a
-    key, in service order, then local ones, STAND_IN first); else the first."""
+    key, in service order, then local ones, STAND_IN first); else the first web coach; else the first."""
     found = personas.all(folder)
     if not found:
         return None
@@ -61,7 +61,9 @@ def default(folder=None):
     if paths.WEB:   # the web client has no local voice: a web stand-in, whose key the app adds
         return next((p for p in ordered if p.is_web and _usable_here(p)),
                     next((p for p in ordered if p.is_web), found[0]))
-    return next((p for p in ordered if _usable_here(p)), found[0])
+    # nothing speaks here: the first web coach, whose pace a lint or a brief can use with no key (a local one can't
+    # be used at all where the local engine doesn't run)
+    return next((p for p in ordered if _usable_here(p)), next((p for p in found if p.is_web), found[0]))
 
 
 def coach(name=None):

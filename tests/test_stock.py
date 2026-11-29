@@ -71,22 +71,36 @@ class ShippedCoaches(unittest.TestCase):
                 with open(p.voice_file, "rb") as f:
                     self.assertEqual(hashlib.sha256(f.read()).hexdigest(), c["sha256"])
 
-    @unittest.expectedFailure   # until Task 5
-    def test_cues_pace_and_sample(self):
+    def local_coaches(self):
         for slug in [c["slug"] for c in roster()["coach"]]:
-            folder = os.path.join(REAL, f"coach-{slug}-local")
-            with self.subTest(coach=slug):
-                p = personas.load(folder)
-                # its sample is on the media bucket, listed with its size and hash, never in git
-                self.assertGreater(SAMPLES["samples"][f"coach-{slug}-local"]["bytes"], 100_000)
+            yield slug, os.path.join(REAL, f"coach-{slug}-local")
+
+    @unittest.expectedFailure   # until Task 5
+    def test_every_local_coach_has_its_sample(self):
+        for slug, folder in self.local_coaches():
+            with self.subTest(coach=slug):   # on the media bucket, listed with its size and hash, never in git
+                self.assertGreater(SAMPLES["samples"].get(f"coach-{slug}-local", {}).get("bytes", 0), 100_000)
                 self.assertFalse(os.path.exists(os.path.join(folder, "sample.mp3")) and _tracked(folder))
-                with open(os.path.join(folder, "pace.json"), encoding="utf-8") as f:
+
+    @unittest.expectedFailure   # until Task 5
+    def test_every_local_coach_has_its_pace(self):
+        for slug, folder in self.local_coaches():
+            with self.subTest(coach=slug):
+                path = os.path.join(folder, "pace.json")
+                self.assertTrue(os.path.exists(path), path)
+                with open(path, encoding="utf-8") as f:
                     pace = json.load(f)
-                key, _ = personas.clip_key(p)
+                key, _ = personas.clip_key(personas.load(folder))
                 row = pace.get(f"{key}|phonon|{voices.PHONON_REPO}") or {}   # measured from this very voice
                 self.assertTrue(row.get("shipped") and row.get("seconds", 0) >= voices.MIN_MEASURED, pace)
-                have = counts.table(counts.folder(folder))
-                self.assertEqual(set(have), set(draft.NUMBER_WORDS) | set(draft.CUE_NAMES))
+
+    @unittest.expectedFailure   # until Task 5
+    def test_every_local_coach_has_its_cues(self):
+        for slug, folder in self.local_coaches():
+            with self.subTest(coach=slug):
+                cues = counts.folder(folder)
+                self.assertTrue(cues, f"{slug} has no cues/")
+                self.assertEqual(set(counts.table(cues)), set(draft.NUMBER_WORDS) | set(draft.CUE_NAMES))
 
     def test_local_coaches_are_phonon(self):
         for slug in [c["slug"] for c in roster()["coach"]]:
@@ -139,6 +153,13 @@ class RealStock(unittest.TestCase):
                 mock.patch.object(coachpick.routes, "computer", return_value={"local": "yes", "local_hw": "fast"}), \
                 mock.patch.object(coachpick.sessionlog, "sessions", return_value=[]):
             self.assertEqual(coachpick.default().name, "Coach Mike")
+        # where nothing can speak (no local engine, no keys), a web coach, so a lint or a brief still finds a route
+        with mock.patch.dict(os.environ, {**no_keys, "HARMONICFITNESS_FAKE_LOCAL_ENGINE": "0"}), \
+                mock.patch.object(coachpick.routes, "computer", return_value={"local": "yes", "local_hw": "fast"}), \
+                mock.patch.object(coachpick.sessionlog, "sessions", return_value=[]):
+            p = coachpick.default()
+            self.assertTrue(p.is_web, p.name)
+            self.assertEqual(coachpick.pick(["local"], p, need_key=False), p.service)
 
     def test_an_own_coach_keeps_an_old_stock_name(self):
         """A listener's own coach called Coach Maya is still theirs, though Coach Jess answers to that name too."""
