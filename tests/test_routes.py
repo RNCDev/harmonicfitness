@@ -20,7 +20,7 @@ import personas  # noqa: E402
 import routes  # noqa: E402
 
 MAC = {"local": "fast", "local_engine": "mlx", "local_reason": ""}
-PC_NO_GPU = {"local": "experimental", "local_engine": "cpu", "local_reason": ""}
+PC_NO_GPU = {"local": "fast", "local_engine": "local", "local_reason": ""}
 INTEL_MAC = {"local": "no", "local_engine": "", "local_reason": "Neither MLX nor current PyTorch runs on an Intel Mac."}
 
 

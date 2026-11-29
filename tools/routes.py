@@ -71,7 +71,7 @@ def usable(route, persona=None, facts=None):
             return False, f"local: {persona.name} is a web coach, which speaks only through {persona.service}."
         f = computer(facts)
         installed = local_installed()
-        if f.get("local") == "no" and not (installed and f.get("local_hw") in ("fast", "experimental")):
+        if f.get("local") == "no" and not (installed and f.get("local_hw") == "fast"):
             return False, f"local: {f.get('local_reason') or 'local voices do not run on this computer.'}"
         if not installed:
             return False, "local: the local engine isn't installed yet: ./harmonicfitness setup --local"
