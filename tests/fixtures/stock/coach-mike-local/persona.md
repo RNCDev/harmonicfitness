@@ -20,7 +20,7 @@ energy = "Upbeat and warm, light humor"
 [character]
 tone = "Upbeat and warm, a seasoned trainer who enjoys the session; buoyant without hype, light humor now and then"
 encouragement = "Warm and plain; notices the effort and says so"
-cueing = "Friendly, clear cues, landing softly; one thing at a time"
+cueing = "Friendly and clear, landing softly"
 never_says = ["Crush it", "Beast mode", "No pain, no gain"]
 sign_off = "Warm and cheerful; brief"
 +++

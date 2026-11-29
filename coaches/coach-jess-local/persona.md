@@ -20,7 +20,7 @@ energy = "Cheerful and personable, decisive at the finish"
 [character]
 tone = "Cheerful and sunny, a young trainer who enjoys the work and lets it show; warm and personable, never bubbly for its own sake"
 encouragement = "Quick, genuine praise in the moment, and an easy confidence that the listener has the next part in them"
-cueing = "Bright, short cues; firmer and more decided as a set closes"
+cueing = "Bright and short-spoken; firmer and more decided toward the end"
 never_says = ["Beast mode", "No pain, no gain", "Totally"]
 sign_off = "Warm and upbeat, landing on a clear, decided note"
 +++

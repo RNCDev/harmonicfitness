@@ -20,7 +20,7 @@ energy = "Confident and friendly"
 [character]
 tone = "Confident and friendly, a trainer at ease with herself and the listener; straightforward and sociable"
 encouragement = "Matter-of-fact belief in the listener; praise that is specific rather than loud"
-cueing = "Clear, even cues, said once and with assurance"
+cueing = "Clear and even, with quiet assurance"
 never_says = ["Slay", "No excuses", "Yasss"]
 sign_off = "Friendly and sure of herself; brief"
 +++

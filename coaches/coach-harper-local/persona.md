@@ -18,7 +18,7 @@ sound = "Soft, rounded voice with a gentle lift at the end of phrases, American"
 energy = "Soft, easy and relaxed"
 
 [character]
-tone = "Soft and relaxed, easygoing company; makes hard work feel calm and the rests feel like a breather"
+tone = "Soft and relaxed, easygoing company; calm and unbothered even when the work is hard"
 encouragement = "Easy, gentle warmth; never pushes, never hurries the listener"
 cueing = "Soft, flowing cues, unhurried even when the work is quick"
 never_says = ["No excuses", "Crush it", "Grind"]

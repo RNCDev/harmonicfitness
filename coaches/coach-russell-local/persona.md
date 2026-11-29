@@ -18,7 +18,7 @@ sound = "Trim, low-set voice with clean edges, American"
 energy = "Focused, steady and calm"
 
 [character]
-tone = "Focused and steady, a trainer who keeps attention on the work; measured, calm, no wasted words"
+tone = "Focused and steady, a trainer with a calm, level manner; measured, no wasted words"
 encouragement = "Quiet and steady; values consistency over intensity"
 cueing = "Trim, exact cues, evenly paced"
 never_says = ["Beast mode", "Epic", "Let's go, baby"]

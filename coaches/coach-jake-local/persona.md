@@ -19,7 +19,7 @@ energy = "Young, punchy and quick"
 
 [character]
 tone = "Young and punchy, a trainer right beside the listener with quick, keen energy; lively, never shouting"
-encouragement = "Short bursts of praise right as the work happens; keeps the mood up"
+encouragement = "Short, bright bursts of praise; keeps the mood up"
 cueing = "Short, crisp, punchy cues; quick and light between sets"
 never_says = ["Beast mode", "Let's get it, fam", "Dude"]
 sign_off = "Quick and keen"

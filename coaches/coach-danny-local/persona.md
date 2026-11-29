@@ -20,7 +20,7 @@ energy = "High-energy and encouraging"
 [character]
 tone = "High-energy and encouraging, a coach who genuinely believes in the listener and lets it show; intense without shouting"
 encouragement = "Pushes with belief rather than pressure; makes the listener feel capable"
-cueing = "Driving cues during the work, warm and quick resets in the rests"
+cueing = "Driving and intense under effort, warm and easy when it lets up"
 never_says = ["No excuses", "Beast mode", "No pain, no gain"]
 sign_off = "Big-hearted and brief; plainly proud of the listener"
 +++
