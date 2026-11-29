@@ -12,7 +12,9 @@ picks the first take heard right; render.assemble lays the lines out with the co
 render measures it (the lines' weighted characters over their trimmed seconds, less the edges), keyed by the
 coach's voice: <key>|phonon|<model>. A sample with less speech than voices.MIN_MEASURED is measured with the
 smoke test's lines too (knowledge/smoke-test.draft.txt), spoken at the coach's slow only to be measured; the
-sample stays as it is. `measure` does that for a sample already made. Nothing in coaches/ changes.
+sample stays as it is. `measure` does that for a sample already made. Nothing in coaches/ changes. A topped-up
+pace is measured partly from the smoke draft, so when that draft is rewritten, a coach that was topped up needs
+`measure` again (which measures the smoke lines afresh) and `keep`.
 
 `keep` copies an approved sample to coaches/coach-<coach>-local/sample.mp3 (where upload_samples.py finds it) and
 writes the coach's pace.json from its summary, as the shipped measure. It renders nothing: the sample and the pace
@@ -117,7 +119,11 @@ def top_up(slug, out, summary):
     """A sample with less speech than voices.MIN_MEASURED: its pace is measured with the smoke test's lines too,
     spoken at the coach's slow only to be measured (none of it ships). Changes `summary`; True when it did."""
     p = summary["pace"]
-    if p["seconds"] >= voices.MIN_MEASURED or p.get("topped_up"):
+    if p.get("topped_up"):   # measured with the smoke lines before: measure them afresh
+        p["weight"], p["seconds"] = p.pop("sample_weight"), p.pop("sample_seconds")
+        for k in ("smoke_weight", "smoke_seconds", "smoke_all_ok", "topped_up"):
+            p.pop(k, None)
+    if p["seconds"] >= voices.MIN_MEASURED:
         return False
     with open(SMOKE, encoding="utf-8") as f:
         _, lines = spoken_lines(f.read())
