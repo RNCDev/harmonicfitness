@@ -10,7 +10,6 @@ segment; render.py absorbs the difference in the next segments' spare time. A sh
 measured, from its sample; a coach no render has measured yet is seeded from the other coaches' rates. The
 character weights are vendored in char_weight.py. Each render also records this computer's render speed.
 """
-import contextlib
 import hashlib
 import json
 import os
@@ -309,32 +308,13 @@ def checker_downloading():
     return False
 
 
-LOGIN_VARS = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_TOKEN_PATH")
-
-
-@contextlib.contextmanager
-def _no_login():
-    """While the models download: no Hugging Face login in the environment, and Hugging Face's home under models/,
-    so a login saved on this computer (an expired one failed a public download) is never read or sent."""
-    saved = {k: os.environ.get(k) for k in LOGIN_VARS + ("HF_HOME",)}
-    for k in LOGIN_VARS:
-        os.environ.pop(k, None)
-    os.environ["HF_HOME"] = os.path.join(paths.MODELS, ".huggingface")
-    try:
-        yield
-    finally:
-        for k, value in saved.items():
-            if value is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = value
-
-
 def _fetch(url):
     """The file at `url`, through net (a redirect only to another web address: Hugging Face serves weights from its
-    CDN). No headers are sent, so no login."""
+    CDN), sent with no Authorization header, so a login saved on this computer (an expired one failed a public
+    download) is never read or sent."""
+    import urllib.request
     import net
-    with net.opener("web").open(url, timeout=120) as r:
+    with net.opener("web").open(urllib.request.Request(url), timeout=120) as r:
         return r.read()
 
 
@@ -355,20 +335,19 @@ def _fetch_phonon():
 
 def download(checker=True):
     """Fetch the local voice's model files, then (with `checker`) the take checker, at their pinned revisions, into
-    models/, with no login sent (_no_login). Files already there aren't fetched again. One download at a time
+    models/, with no login sent. Files already there aren't fetched again. One download at a time
     (CHECK_LOCK): a build that needs either waits for this one to finish, and every take is checked."""
     os.makedirs(paths.MODELS, exist_ok=True)
     with open(CHECK_LOCK, "a", encoding="utf-8") as lock:   # one download at a time, and builds know it's running
         locks.acquire(lock)
         try:
-            with _no_login():
-                _download(checker)
+            _download(checker)
         finally:
             locks.release(lock)
 
 
 def _download(checker):
-    """download()'s work, under its lock and with no login."""
+    """download()'s work, under its lock. The checker's download is told to send no token (token=False)."""
     if not phonon_present():
         print(f"Phonon ({PHONON_REPO}, about {SIZES_GB[PHONON_REPO]} GB)", flush=True)
         _fetch_phonon()

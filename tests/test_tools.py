@@ -401,19 +401,25 @@ class PhononEngine(unittest.TestCase):
         self.assertEqual(made[0][2].get("quant"), voices.PHONON_QUANT)
         self.assertIn(("add_voice", "v1", "/coach/voice.safetensors"), calls)
 
-        # the download: every request made with no login in the environment, Hugging Face's home under models/
+        # the download: with a login in the environment, no request carries one, and the checker is told to send none
         import hashlib
-        seen = []
+        import net
+        requests, hub = [], []
 
-        def login():
-            return {k: os.environ.get(k) for k in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HF_HOME")}
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
 
-        def fetch(url):
-            seen.append((url, login()))
-            return url.rsplit("/", 1)[-1].encode()
+            def __exit__(self, *exc):
+                return False
+
+        class Opener:
+            def open(self, req, timeout=None):
+                requests.append(req)
+                return Answer(req.full_url.rsplit("/", 1)[-1].encode())
 
         def snapshot_download(repo, **kwargs):
-            seen.append((repo, login(), kwargs.get("token")))
+            hub.append(kwargs)
         with tempfile.TemporaryDirectory() as d:
             files = {name: hashlib.sha256(name.encode()).hexdigest() for name in voices.PHONON_FILES}
             with mock.patch.dict(os.environ, {"HF_TOKEN": "expired", "HUGGING_FACE_HUB_TOKEN": "expired"}), \
@@ -422,24 +428,19 @@ class PhononEngine(unittest.TestCase):
                     mock.patch.object(voices, "PHONON_FILES", files), \
                     mock.patch.object(voices, "CHECK_DIR", os.path.join(d, "checker")), \
                     mock.patch.object(voices, "CHECK_LOCK", os.path.join(d, ".lock")), \
-                    mock.patch.object(voices, "_fetch", fetch), \
+                    mock.patch.object(net, "opener", return_value=Opener()), \
                     mock.patch.dict(sys.modules, {"huggingface_hub": mock.MagicMock(
                         snapshot_download=snapshot_download, hf_hub_download=mock.MagicMock(
                             side_effect=AssertionError("no hub download for Phonon")))}), \
                     contextlib.redirect_stdout(io.StringIO()):
                 voices.download()
                 self.assertTrue(voices.phonon_present())
-                self.assertEqual(os.environ["HF_TOKEN"], "expired")   # put back afterwards
-            urls = [s[0] for s in seen if s[0].startswith("https://")]
-            self.assertEqual(sorted(u.rsplit("/", 1)[-1] for u in urls), sorted(files))
-            for url in urls:
-                self.assertIn(f"/{voices.PHONON_REPO}/resolve/{voices.PHONON_REVISION}/", url)
-            self.assertEqual(len(seen), len(files) + 1)   # and the take checker
-            self.assertIs(seen[-1][2], False)            # which is told to send no token either
-            for _, env, *_ in seen:
-                self.assertIsNone(env["HF_TOKEN"])
-                self.assertIsNone(env["HUGGING_FACE_HUB_TOKEN"])
-                self.assertTrue(os.path.abspath(env["HF_HOME"]).startswith(os.path.abspath(d) + os.sep), env)
+            self.assertEqual(sorted(r.full_url.rsplit("/", 1)[-1] for r in requests), sorted(files))
+            for r in requests:
+                self.assertIn(f"/{voices.PHONON_REPO}/resolve/{voices.PHONON_REVISION}/", r.full_url)
+                self.assertFalse(any(k.lower() == "authorization" for k, _ in r.header_items()), r.header_items())
+            self.assertEqual(len(hub), 1)              # the take checker
+            self.assertIs(hub[0].get("token"), False)  # told to send no token
 
     def test_say_sets_slow_and_seed(self):
         calls = []
