@@ -1,9 +1,9 @@
 {
  "3b849b5f62ee|phonon|gradium/phonon-31m-en": {
   "name": "Coach Amy",
-  "weight": 384.7,
-  "seconds": 33.06,
-  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "weight": 2164.7,
+  "seconds": 182.585,
+  "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
  }
 }

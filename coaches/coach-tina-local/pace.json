@@ -1,9 +1,9 @@
 {
  "602ca617e95f|phonon|gradium/phonon-31m-en": {
   "name": "Coach Tina",
-  "weight": 385.7,
-  "seconds": 32.248,
-  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "weight": 2165.7,
+  "seconds": 182.9,
+  "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
  }
 }

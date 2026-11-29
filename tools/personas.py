@@ -4,7 +4,8 @@
       persona.md          settings (name, aliases, description, [voice], [character]); coaches/roster.toml makes it
       voice.safetensors   its Phonon voice file, which every build speaks with
       cues/               its recorded counts and cues ([count 5 go], [cue rest]: tools/counts.py)
-      pace.json           its pace, measured from its sample (this computer's renders add to it in voice-pace.json)
+      pace.json           its pace, measured from its sample and two drafts' lines (this computer's renders add to
+                          it in voice-pace.json)
       sample.mp3          45 seconds of it, for choosing
 
     me/coaches/coach-robin-gemini/ (the listener's own: a web coach)

@@ -7,7 +7,7 @@ Phonon and the cloud voices decide a clip's length as they speak, so the predict
 measured rate (weighted characters per second, recorded by each render into the coach's pace.json, one entry
 per engine and model) applied to the text. It is an estimate, typically within a few percent over a whole
 segment; render.py absorbs the difference in the next segments' spare time. A shipped coach's pace.json comes
-measured, from its sample; a coach no render has measured yet is seeded from the other coaches' rates. The
+measured, from its sample and two drafts' lines (tools/coachmaker/sample.py); a coach no render has measured yet is seeded from the other coaches' rates. The
 character weights are vendored in char_weight.py. Each render also records this computer's render speed.
 """
 import hashlib

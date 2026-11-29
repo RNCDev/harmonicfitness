@@ -1,9 +1,9 @@
 {
  "8c1c13c6e3ad|phonon|gradium/phonon-31m-en": {
   "name": "Coach Harper",
-  "weight": 387.7,
-  "seconds": 32.738,
-  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "weight": 2167.7,
+  "seconds": 188.718,
+  "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
  }
 }

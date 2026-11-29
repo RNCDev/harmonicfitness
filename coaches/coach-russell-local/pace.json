@@ -1,9 +1,9 @@
 {
  "258d37678ea5|phonon|gradium/phonon-31m-en": {
   "name": "Coach Russell",
-  "weight": 388.7,
-  "seconds": 30.874,
-  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "weight": 2168.7,
+  "seconds": 178.964,
+  "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
  }
 }

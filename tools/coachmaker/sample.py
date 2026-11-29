@@ -2,9 +2,9 @@
 command).
 
   .venv/bin/python tools/coachmaker/sample.py make .cache/design/samples mike jess ...   (no names: every coach)
-  .venv/bin/python tools/coachmaker/sample.py make --no-render .cache/design/samples jess (its takes as heard, with
-                                                                              the coach's counts and cues as now)
-  .venv/bin/python tools/coachmaker/sample.py measure .cache/design/samples jake ...    (top up a short sample's pace)
+  .venv/bin/python tools/coachmaker/sample.py make --no-render .cache/design/samples jess (the sample's own takes
+                       as heard, with the coach's counts and cues as now; the measuring lines are spoken afresh)
+  .venv/bin/python tools/coachmaker/sample.py measure .cache/design/samples jake ...    (its pace, measured afresh)
   .venv/bin/python tools/coachmaker/sample.py keep .cache/design/samples mike jess ...   (approved by ear)
 
 `make` has Phonon speak each line in four seeds, at the coach's own slow, as a build speaks it, and the recognizer
@@ -12,11 +12,11 @@ picks the first take heard right; render.assemble lays the lines out with the co
 (its cues/, else the clips cues.py make staged for it), and render.encode masters it as a build does. It writes
 <folder>/<coach>-sample.mp3, and <folder>/<coach>/summary.json with the pace measured from the chosen takes, as a
 render measures it (the lines' weighted characters over their trimmed seconds, less the edges), keyed by the
-coach's voice: <key>|phonon|<model>. A sample with less speech than voices.MIN_MEASURED is measured with the
-smoke test's lines too (knowledge/smoke-test.draft.txt), spoken at the coach's slow only to be measured; the
-sample stays as it is. `measure` does that for a sample already made. Nothing in coaches/ changes. A topped-up
-pace is measured partly from the smoke draft, so when that draft is rewritten, a coach that was topped up needs
-`measure` again (which measures the smoke lines afresh) and `keep`.
+coach's voice: <key>|phonon|<model>. Every sample's pace is measured with the lines of MEASURE_DRAFTS too (the
+smoke test and knowledge/pace-sample.draft.txt), spoken at the coach's slow only to be measured: the sample's five
+lines alone read several percent faster than real workouts did. The sample stays as it is. `measure` does that
+afresh for a sample already made. Nothing in coaches/ changes. A pace is measured partly from those drafts, so when
+one is rewritten, every coach needs `measure` again and `keep` (pace.json only; no audio changes).
 
 `keep` copies an approved sample to coaches/coach-<coach>-local/sample.mp3 (where upload_samples.py finds it) and
 writes the coach's pace.json from its summary, as the shipped measure. It renders nothing: the sample and the pace
@@ -41,9 +41,12 @@ import voices  # noqa: E402
 SEEDS = [42, 43, 44, 45]
 STAGED_CUES = os.path.join(ROOT, ".cache", "design", "cues")
 SOURCE = "the approved 45-second sample (tools/coachmaker/sample.py)"
-SOURCE_TOPPED = ("the approved 45-second sample, with the smoke test's lines spoken only to measure it "
-                 "(tools/coachmaker/sample.py)")
+SOURCE_TOPPED = ("the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to "
+                 "measure it (tools/coachmaker/sample.py)")
 SMOKE = os.path.join(ROOT, "knowledge", "smoke-test.draft.txt")
+# The drafts whose lines every shipped pace is measured with, besides the sample's: the smoke test and the coaching
+# that knowledge/pace-sample.draft.txt mixes as drafts do (stories, setups, cues), about 150 s of speech in all.
+MEASURE_DRAFTS = {"smoke": SMOKE, "pace-sample": os.path.join(ROOT, "knowledge", "pace-sample.draft.txt")}
 
 
 def pace_key(folder):
@@ -125,26 +128,31 @@ def measure(chosen):
 
 
 def top_up(slug, out, summary):
-    """A sample with less speech than voices.MIN_MEASURED: its pace is measured with the smoke test's lines too,
-    spoken at the coach's slow only to be measured (none of it ships). Changes `summary`; True when it did."""
+    """Every coach's pace is measured with MEASURE_DRAFTS' lines too, spoken at the coach's slow only to be measured
+    (none of it ships): a sample's five lines are too few takes to set a pace by (Zoey's sample read 4 to 7 percent
+    faster than her demo renders, 2026-11-29). Measures them afresh each time. Changes `summary`; returns True."""
     p = summary["pace"]
-    if p.get("topped_up"):   # measured with the smoke lines before: measure them afresh
+    if p.get("topped_up"):   # measured with the extra lines before: start again from the sample's own
         p["weight"], p["seconds"] = p.pop("sample_weight"), p.pop("sample_seconds")
-        for k in ("smoke_weight", "smoke_seconds", "smoke_all_ok", "topped_up"):
-            p.pop(k, None)
-    if p["seconds"] >= voices.MIN_MEASURED:
-        return False
-    with open(SMOKE, encoding="utf-8") as f:
-        _, lines = spoken_lines(f.read())
-    chosen, report = best_takes(slug, lines, os.path.join(out, slug, "smoke"))
-    weight, seconds = measure(chosen)
-    p.update({"sample_weight": p["weight"], "sample_seconds": p["seconds"], "smoke_weight": weight,
-              "smoke_seconds": seconds, "smoke_all_ok": all(r["ok"] for r in report), "topped_up": True})
-    p["weight"], p["seconds"] = round(p["weight"] + weight, 3), round(p["seconds"] + seconds, 3)
+    for k in ("smoke_weight", "smoke_seconds", "smoke_all_ok", "topped_up", "measured_with"):
+        p.pop(k, None)
+    summary.pop("smoke_lines", None)
+    p.update({"sample_weight": p["weight"], "sample_seconds": p["seconds"], "measured_with": {}, "topped_up": True})
+    summary["measure_lines"] = {}
+    for name, path in MEASURE_DRAFTS.items():
+        with open(path, encoding="utf-8") as f:
+            _, lines = spoken_lines(f.read())
+        chosen, report = best_takes(slug, lines, os.path.join(out, slug, name))
+        weight, seconds = measure(chosen)
+        p["measured_with"][name] = {"weight": weight, "seconds": seconds, "rate": round(weight / seconds, 3),
+                                    "all_ok": all(r["ok"] for r in report)}
+        p["weight"], p["seconds"] = round(p["weight"] + weight, 3), round(p["seconds"] + seconds, 3)
+        summary["measure_lines"][name] = report
     p["rate"] = round(p["weight"] / p["seconds"], 3)
-    summary["smoke_lines"] = report
-    print(f"  {slug}: {p['sample_seconds']} s of speech in the sample, under {voices.MIN_MEASURED}: with the smoke "
-          f"test's lines, {p['seconds']} s, rate {p['rate']}", flush=True)
+    print(f"  {slug}: the sample's {p['sample_seconds']} s of speech (rate "
+          f"{round(p['sample_weight'] / p['sample_seconds'], 3)}), with "
+          + ", ".join(f"{n} {m['seconds']} s (rate {m['rate']})" for n, m in p["measured_with"].items())
+          + f": {p['seconds']} s, rate {p['rate']}", flush=True)
     return True
 
 
@@ -188,10 +196,8 @@ def measure_more(out, slug, name):
             summary = json.load(f)
     except (OSError, ValueError):
         raise SystemExit(f"{slug} has no sample made in {out}: run sample.py make {out} {slug} first.")
-    if top_up(slug, out, summary):
-        fileio.write_json(path, summary)
-    else:
-        print(f"  {slug}: {summary['pace']['seconds']} s of speech measured; nothing to add", flush=True)
+    top_up(slug, out, summary)
+    fileio.write_json(path, summary)
 
 
 def keep(out, slug, name):

@@ -89,7 +89,7 @@ class ShippedCoaches(unittest.TestCase):
 
     def test_cues_and_pace(self):
         """Each local coach's recorded counts and cues, every clip a draft's counts and cues name, and its pace
-        measured from its sample in this very voice, on Phonon."""
+        measured in this very voice, on Phonon."""
         for slug, folder in self.local_coaches():
             with self.subTest(coach=slug):
                 cues = counts.folder(folder)
