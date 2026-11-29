@@ -2,6 +2,8 @@
 command).
 
   .venv/bin/python tools/coachmaker/sample.py make .cache/design/samples mike jess ...   (no names: every coach)
+  .venv/bin/python tools/coachmaker/sample.py make --no-render .cache/design/samples jess (its takes as heard, with
+                                                                              the coach's counts and cues as now)
   .venv/bin/python tools/coachmaker/sample.py measure .cache/design/samples jake ...    (top up a short sample's pace)
   .venv/bin/python tools/coachmaker/sample.py keep .cache/design/samples mike jess ...   (approved by ear)
 
@@ -67,15 +69,22 @@ def cue_folder(slug, folder):
     return counts.folder(folder) or counts.folder(os.path.join(STAGED_CUES, slug))
 
 
-def best_takes(slug, lines, work):
+def best_takes(slug, lines, work, speak=True):
     """Each line spoken in SEEDS at the coach's slow, trimmed as a build trims a clip, and the first take the
-    recognizer hears right (else the one with fewest errors): ({line: trimmed PCM}, [verdicts])."""
+    recognizer hears right (else the one with fewest errors): ({line: trimmed PCM}, [verdicts]). With `render`
+    off, the takes already in `work` (a sample's own, as heard) are scored again, and none is spoken."""
     import numpy as np
     import asr
     import engines
     import verify
     import wav
-    common.speak(slug, [{"id": f"l{i}", "text": t} for i, t in enumerate(lines)], SEEDS, work)
+    if speak:
+        common.speak(slug, [{"id": f"l{i}", "text": t} for i, t in enumerate(lines)], SEEDS, work)
+    else:
+        gone = [f"{s}/l{i}.wav" for s in SEEDS for i in range(len(lines))
+                if not os.path.isfile(os.path.join(work, str(s), f"l{i}.wav"))]
+        if gone:
+            raise SystemExit(f"{slug}'s takes aren't all in {work} ({', '.join(gone[:3])}...): make it with renders.")
     pcms, wavs = {}, {}
     for i in range(len(lines)):
         for s in SEEDS:
@@ -139,7 +148,7 @@ def top_up(slug, out, summary):
     return True
 
 
-def make(out, slug, name):
+def make(out, slug, name, speak=True):
     import render
     from coachsample import DRAFT   # every stock sample says the same script
     folder = common.folder(slug)
@@ -149,7 +158,7 @@ def make(out, slug, name):
     segs, lines = spoken_lines(DRAFT.format(name=name))
     work = os.path.join(out, slug)
     os.makedirs(work, exist_ok=True)
-    raw, report = best_takes(slug, lines, work)
+    raw, report = best_takes(slug, lines, work, speak)
     chosen = {t: render.level(c) for t, c in raw.items()}   # leveled as a build's clip
     voice = {"name": name, "cues": cues}
     pcm, rows, drift = render.assemble(segs, lambda t: chosen[t], bell=render.chime(), tail=render.end_tone(),
@@ -211,13 +220,18 @@ def keep(out, slug, name):
 
 
 def main(argv):
+    speak = "--no-render" not in argv
+    argv = [a for a in argv if a != "--no-render"]
     if len(argv) < 2 or argv[0] not in ("make", "measure", "keep"):
         raise SystemExit(__doc__)
     with open(os.path.join(common.COACHES, "roster.toml"), "rb") as f:
         roster = {c["slug"]: c for c in tomllib.load(f)["coach"]}
     out, slugs = argv[1], argv[2:] or list(roster)
     for slug in slugs:
-        {"make": make, "measure": measure_more, "keep": keep}[argv[0]](out, slug, roster[slug]["name"])
+        if argv[0] == "make":
+            make(out, slug, roster[slug]["name"], speak)
+        else:
+            {"measure": measure_more, "keep": keep}[argv[0]](out, slug, roster[slug]["name"])
     return 0
 
 

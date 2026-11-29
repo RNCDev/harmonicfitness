@@ -9,8 +9,8 @@ seconds = 0.44
 
 [count.nine]
 words = "Nine."
-seed = 42
-seconds = 0.58
+seed = 46
+seconds = 0.56
 
 [count.eight]
 words = "Eight."
@@ -24,8 +24,8 @@ seconds = 0.58
 
 [count.six]
 words = "Six."
-seed = 44
-seconds = 0.6
+seed = 49
+seconds = 0.59
 
 [count.five]
 words = "Five."

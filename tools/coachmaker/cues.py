@@ -25,7 +25,8 @@ COUNT_SLOW, not the coach's slow), so every number fits its one-second beat:
   four coaches and of "Hold." in one; with the comma nearly every take is heard as the word alone (2026-11-29).
 
 Every clip gets SEEDS takes. Of the passing ones, the tool keeps the one nearest the coach's typical length
-for that clip (a rushed or dragged take stands out on a beat). A take is kept as audio, never as a seed: Phonon
+for that clip (a rushed or dragged take stands out on a beat), choosing among a number's takes heard alone when
+any were, and among those heard right only in a count only when none were. A take is kept as audio, never as a seed: Phonon
 gives a different take for the same seed on each run. `make` stages the chosen clips, trimmed and leveled as a
 build levels a clip, in .cache/design/cues/<coach>/cues/ with cues.toml (each clip's words, the take it came
 from and its length), and lays those same clips on the beat as a build will: .cache/design/cues/<coach>/demo.mp3,
@@ -201,10 +202,11 @@ def in_count(takes):
     return out
 
 
-def _nearest_typical(ok):
+def _nearest_typical(ok, among=None):
+    """The take in `among` (else `ok`) nearest the clip's typical length, the median of every passing take in `ok`."""
     import numpy as np
     typical = np.median([len(a) for _, a in ok])
-    return min(ok, key=lambda o: abs(len(o[1]) - typical))
+    return min(among or ok, key=lambda o: abs(len(o[1]) - typical))
 
 
 def choose(takes, heard, pads, counted):
@@ -227,8 +229,8 @@ def choose(takes, heard, pads, counted):
                 ok.append((s_, a))
                 if how == "in context":
                     context.append(s_)
-        if ok:
-            s_, a = _nearest_typical(ok)
+        if ok:   # a take heard alone wins over one heard right only in a count, whatever its length
+            s_, a = _nearest_typical(ok, [o for o in ok if o[0] not in context])
             got[f"n-{w}"] = {"seed": s_, "audio": a, "passing": len(ok), "context_seeds": context,
                              "in_context": s_ in context}
         else:
