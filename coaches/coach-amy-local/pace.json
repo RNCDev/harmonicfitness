@@ -1,0 +1,9 @@
+{
+ "3b849b5f62ee|phonon|gradium/phonon-31m-en": {
+  "name": "Coach Amy",
+  "weight": 384.7,
+  "seconds": 33.06,
+  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "shipped": true
+ }
+}

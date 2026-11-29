@@ -1,0 +1,9 @@
+{
+ "602ca617e95f|phonon|gradium/phonon-31m-en": {
+  "name": "Coach Tina",
+  "weight": 385.7,
+  "seconds": 32.248,
+  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "shipped": true
+ }
+}

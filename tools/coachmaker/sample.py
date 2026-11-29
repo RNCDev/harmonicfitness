@@ -2,6 +2,7 @@
 command).
 
   .venv/bin/python tools/coachmaker/sample.py make .cache/design/samples mike jess ...   (no names: every coach)
+  .venv/bin/python tools/coachmaker/sample.py measure .cache/design/samples jake ...    (top up a short sample's pace)
   .venv/bin/python tools/coachmaker/sample.py keep .cache/design/samples mike jess ...   (approved by ear)
 
 `make` has Phonon speak each line in four seeds, at the coach's own slow, as a build speaks it, and the recognizer
@@ -9,7 +10,9 @@ picks the first take heard right; render.assemble lays the lines out with the co
 (its cues/, else the clips cues.py make staged for it), and render.encode masters it as a build does. It writes
 <folder>/<coach>-sample.mp3, and <folder>/<coach>/summary.json with the pace measured from the chosen takes, as a
 render measures it (the lines' weighted characters over their trimmed seconds, less the edges), keyed by the
-coach's voice: <key>|phonon|<model>. Nothing in coaches/ changes.
+coach's voice: <key>|phonon|<model>. A sample with less speech than voices.MIN_MEASURED is measured with the
+smoke test's lines too (knowledge/smoke-test.draft.txt), spoken at the coach's slow only to be measured; the
+sample stays as it is. `measure` does that for a sample already made. Nothing in coaches/ changes.
 
 `keep` copies an approved sample to coaches/coach-<coach>-local/sample.mp3 (where upload_samples.py finds it) and
 writes the coach's pace.json from its summary, as the shipped measure. It renders nothing: the sample and the pace
@@ -34,6 +37,9 @@ import voices  # noqa: E402
 SEEDS = [42, 43, 44, 45]
 STAGED_CUES = os.path.join(ROOT, ".cache", "design", "cues")
 SOURCE = "the approved 45-second sample (tools/coachmaker/sample.py)"
+SOURCE_TOPPED = ("the approved 45-second sample, with the smoke test's lines spoken only to measure it "
+                 "(tools/coachmaker/sample.py)")
+SMOKE = os.path.join(ROOT, "knowledge", "smoke-test.draft.txt")
 
 
 def pace_key(folder):
@@ -59,25 +65,15 @@ def cue_folder(slug, folder):
     return counts.folder(folder) or counts.folder(os.path.join(STAGED_CUES, slug))
 
 
-def make(out, slug, name):
+def best_takes(slug, lines, work):
+    """Each line spoken in SEEDS at the coach's slow, trimmed as a build trims a clip, and the first take the
+    recognizer hears right (else the one with fewest errors): ({line: trimmed PCM}, [verdicts])."""
     import numpy as np
     import asr
-    import draft
     import engines
-    import render
     import verify
     import wav
-    from coachsample import DRAFT   # every stock sample says the same script
-    folder = common.folder(slug)
-    cues = cue_folder(slug, folder)
-    if not cues:
-        raise SystemExit(f"{slug} has no counts yet: run cues.py make {slug} first.")
-    segs = draft.parse(DRAFT.format(name=name))
-    lines = list(dict.fromkeys(t for seg in segs for para in draft.plan(seg) for t, _ in para if draft.spoken(t)))
-    work = os.path.join(out, slug)
-    os.makedirs(work, exist_ok=True)
     common.speak(slug, [{"id": f"l{i}", "text": t} for i, t in enumerate(lines)], SEEDS, work)
-    # trimmed and leveled as a build's clip; the recognizer hears the trimmed take
     pcms, wavs = {}, {}
     for i in range(len(lines)):
         for s in SEEDS:
@@ -88,7 +84,7 @@ def make(out, slug, name):
             wav.write_wav(p, pcm, 24000)
             pcms[(i, s)], wavs[(i, s)] = pcm, p
     heard = asr.transcribe(list(wavs.values()))
-    chosen, report, trimmed = {}, [], 0.0
+    chosen, report = {}, []
     for i, text in enumerate(lines):
         best = None
         for s in SEEDS:
@@ -98,27 +94,89 @@ def make(out, slug, name):
                 best = (s, v)
             if v["ok"]:
                 break
-        trimmed += len(pcms[(i, best[0])]) / 48000
-        chosen[text] = render.level(pcms[(i, best[0])])
+        chosen[text] = pcms[(i, best[0])]
         report.append({"line": text, "seed": best[0], "ok": best[1]["ok"], "errors": best[1]["errors"],
                        "heard": best[1]["heard"]})
+    return chosen, report
+
+
+def spoken_lines(text):
+    import draft
+    segs = draft.parse(text)
+    return segs, list(dict.fromkeys(t for seg in segs for para in draft.plan(seg) for t, _ in para
+                                    if draft.spoken(t)))
+
+
+def measure(chosen):
+    """The pace of trimmed takes as render.py records a render's speech: (weighted characters, seconds)."""
+    return (round(sum(voices.weight(t) for t in chosen), 3),
+            round(sum(len(c) / 48000 for c in chosen.values()) - voices.EDGE * len(chosen), 3))
+
+
+def top_up(slug, out, summary):
+    """A sample with less speech than voices.MIN_MEASURED: its pace is measured with the smoke test's lines too,
+    spoken at the coach's slow only to be measured (none of it ships). Changes `summary`; True when it did."""
+    p = summary["pace"]
+    if p["seconds"] >= voices.MIN_MEASURED or p.get("topped_up"):
+        return False
+    with open(SMOKE, encoding="utf-8") as f:
+        _, lines = spoken_lines(f.read())
+    chosen, report = best_takes(slug, lines, os.path.join(out, slug, "smoke"))
+    weight, seconds = measure(chosen)
+    p.update({"sample_weight": p["weight"], "sample_seconds": p["seconds"], "smoke_weight": weight,
+              "smoke_seconds": seconds, "smoke_all_ok": all(r["ok"] for r in report), "topped_up": True})
+    p["weight"], p["seconds"] = round(p["weight"] + weight, 3), round(p["seconds"] + seconds, 3)
+    p["rate"] = round(p["weight"] / p["seconds"], 3)
+    summary["smoke_lines"] = report
+    print(f"  {slug}: {p['sample_seconds']} s of speech in the sample, under {voices.MIN_MEASURED}: with the smoke "
+          f"test's lines, {p['seconds']} s, rate {p['rate']}", flush=True)
+    return True
+
+
+def make(out, slug, name):
+    import render
+    from coachsample import DRAFT   # every stock sample says the same script
+    folder = common.folder(slug)
+    cues = cue_folder(slug, folder)
+    if not cues:
+        raise SystemExit(f"{slug} has no counts yet: run cues.py make {slug} first.")
+    segs, lines = spoken_lines(DRAFT.format(name=name))
+    work = os.path.join(out, slug)
+    os.makedirs(work, exist_ok=True)
+    raw, report = best_takes(slug, lines, work)
+    chosen = {t: render.level(c) for t, c in raw.items()}   # leveled as a build's clip
     voice = {"name": name, "cues": cues}
     pcm, rows, drift = render.assemble(segs, lambda t: chosen[t], bell=render.chime(), tail=render.end_tone(),
                                        mark=lambda t: counts.pcm(t, voice))
     mp3 = os.path.join(out, f"{slug}-sample.mp3")
     render.encode(bytes(pcm), mp3, f"{name} sample")
-    weight = round(sum(voices.weight(t) for t in lines), 3)
-    seconds = round(trimmed - voices.EDGE * len(lines), 3)   # as render.py records a render's speech
+    weight, seconds = measure(raw)
+    speech = sum(len(c) for c in raw.values()) / 48000
     summary = {"slug": slug, "mp3": mp3, "cues": cues, "cue_hashes": cue_hashes(cues),
                "seconds": round(len(pcm) / 48000, 1), "spoken": round(rows[0][2], 1),
-               "wpm": round(sum(len(t.split()) for t in lines) / trimmed * 60),
+               "wpm": round(sum(len(t.split()) for t in lines) / speech * 60),
                "all_ok": all(r["ok"] for r in report),
                "pace": {"key": pace_key(folder), "weight": weight, "seconds": seconds,
                         "rate": round(weight / seconds, 3)},
                "lines": report}
-    fileio.write_json(os.path.join(work, "summary.json"), summary)
     print(slug, summary["seconds"], "s,", summary["wpm"], "wpm, speech", seconds, "s, rate",
           summary["pace"]["rate"], ", all heard right:", summary["all_ok"], [r["seed"] for r in report], flush=True)
+    top_up(slug, out, summary)
+    fileio.write_json(os.path.join(work, "summary.json"), summary)
+
+
+def measure_more(out, slug, name):
+    """`top_up` for a sample already made and heard, which stays as it is."""
+    path = os.path.join(out, slug, "summary.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            summary = json.load(f)
+    except (OSError, ValueError):
+        raise SystemExit(f"{slug} has no sample made in {out}: run sample.py make {out} {slug} first.")
+    if top_up(slug, out, summary):
+        fileio.write_json(path, summary)
+    else:
+        print(f"  {slug}: {summary['pace']['seconds']} s of speech measured; nothing to add", flush=True)
 
 
 def keep(out, slug, name):
@@ -141,18 +199,19 @@ def keep(out, slug, name):
                          f"make the sample again (sample.py make {out} {slug}).")
     fileio.atomic_copy(summary["mp3"], os.path.join(folder, "sample.mp3"))
     fileio.write_json(os.path.join(folder, "pace.json"), {p["key"]: {
-        "name": name, "weight": p["weight"], "seconds": p["seconds"], "source": SOURCE, "shipped": True}})
+        "name": name, "weight": p["weight"], "seconds": p["seconds"],
+        "source": SOURCE_TOPPED if p.get("topped_up") else SOURCE, "shipped": True}})
     print(f"{slug}: kept sample.mp3 and pace.json ({p['seconds']} s of speech) in {os.path.relpath(folder, ROOT)}")
 
 
 def main(argv):
-    if len(argv) < 2 or argv[0] not in ("make", "keep"):
+    if len(argv) < 2 or argv[0] not in ("make", "measure", "keep"):
         raise SystemExit(__doc__)
     with open(os.path.join(common.COACHES, "roster.toml"), "rb") as f:
         roster = {c["slug"]: c for c in tomllib.load(f)["coach"]}
     out, slugs = argv[1], argv[2:] or list(roster)
     for slug in slugs:
-        (make if argv[0] == "make" else keep)(out, slug, roster[slug]["name"])
+        {"make": make, "measure": measure_more, "keep": keep}[argv[0]](out, slug, roster[slug]["name"])
     return 0
 
 

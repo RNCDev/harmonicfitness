@@ -1,0 +1,9 @@
+{
+ "c92afe116333|phonon|gradium/phonon-31m-en": {
+  "name": "Coach Jake",
+  "weight": 1104.5,
+  "seconds": 79.137,
+  "source": "the approved 45-second sample, with the smoke test's lines spoken only to measure it (tools/coachmaker/sample.py)",
+  "shipped": true
+ }
+}

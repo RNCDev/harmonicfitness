@@ -1,0 +1,89 @@
+# The coach's count and cue clips (tools/coachmaker/cues.py): Phonon, from voice.safetensors, at an even
+# pace. Each number and cue said alone, trimmed and leveled as a build levels a clip. A seed names the take
+# a clip came from; it doesn't recreate it.
+
+[count.ten]
+words = "Ten."
+seed = 45
+seconds = 0.37
+
+[count.nine]
+words = "Nine."
+seed = 42
+seconds = 0.48
+
+[count.eight]
+words = "Eight."
+seed = 42
+seconds = 0.26
+
+[count.seven]
+words = "Seven."
+seed = 43
+seconds = 0.46
+
+[count.six]
+words = "Six."
+seed = 42
+seconds = 0.59
+
+[count.five]
+words = "Five."
+seed = 42
+seconds = 0.33
+
+[count.four]
+words = "Four."
+seed = 42
+seconds = 0.35
+
+[count.three]
+words = "Three."
+seed = 42
+seconds = 0.38
+
+[count.two]
+words = "Two."
+seed = 45
+seconds = 0.31
+
+[count.one]
+words = "One."
+seed = 43
+seconds = 0.36
+
+[cue.go]
+file = "go.wav"
+words = "Go."
+seed = 43
+seconds = 0.28
+
+[cue.rest]
+file = "rest.wav"
+words = "Rest,"
+seed = 43
+seconds = 0.42
+
+[cue.switch]
+file = "switch.wav"
+words = "Switch."
+seed = 42
+seconds = 0.57
+
+[cue.switch_sides]
+file = "switch-sides.wav"
+words = "Switch sides."
+seed = 44
+seconds = 0.93
+
+[cue.stop]
+file = "stop.wav"
+words = "Stop."
+seed = 42
+seconds = 0.4
+
+[cue.hold]
+file = "hold.wav"
+words = "Hold,"
+seed = 43
+seconds = 0.32

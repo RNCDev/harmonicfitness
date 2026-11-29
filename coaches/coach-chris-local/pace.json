@@ -1,0 +1,9 @@
+{
+ "da3481b5ed46|phonon|gradium/phonon-31m-en": {
+  "name": "Coach Chris",
+  "weight": 386.7,
+  "seconds": 30.309,
+  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "shipped": true
+ }
+}

@@ -3,6 +3,7 @@
   .venv/bin/python tools/coachmaker/cues.py make mike jess ...       (no names: every coach in the roster)
   .venv/bin/python tools/coachmaker/cues.py make --no-render ...     (score the takes already made)
   .venv/bin/python tools/coachmaker/cues.py make mike --seeds 50-57  (another batch of takes)
+  .venv/bin/python tools/coachmaker/cues.py make tina --only ten     (new takes of one clip; the rest as made)
   .venv/bin/python tools/coachmaker/cues.py keep mike jess ...       (approved: copy into coaches/<coach>/cues/)
 
 A draft's `[count 5 go]` plays five, four, three, two, one and then "go", one a second, and `[cue rest]` one
@@ -52,6 +53,9 @@ SEEDS = list(range(42, 50))
 NUMBERS = ["ten", "nine", "eight", "seven", "six", "five", "four", "three", "two", "one"]
 CUES = {"go": "Go.", "rest": "Rest,", "switch": "Switch.", "switch-sides": "Switch sides.", "stop": "Stop.",
         "hold": "Hold,"}
+# A coach's own words for a number, where the full stop trails a syllable in that voice: Tina's "Ten." was heard as
+# "Tense" in seven takes of eight, "Ten," in none (2026-11-29; the maintainer chose "Ten," by ear).
+WORDS = {"tina": {"ten": "Ten,"}}
 CLIPS = [f"n-{w}" for w in NUMBERS] + list(CUES)
 COUNT_SLOW = 0.0     # the duration_delta counts and cues are said at: the voice's natural, even pace
 MIN_PIECE = 0.15     # seconds: anything shorter is a click, not a number
@@ -123,9 +127,16 @@ def take_paths(slug):
     return {(k, s_): os.path.join(out, str(s_), k + ".wav") for k in CLIPS for s_ in SEEDS}
 
 
-def render_takes(slug):
-    lines = [{"id": f"n-{w}", "text": w.capitalize() + "."} for w in NUMBERS] + \
+def number_text(slug, w):
+    """What coach `slug` says for number `w`: its own words (WORDS), else "Ten." and so on."""
+    return WORDS.get(slug, {}).get(w, w.capitalize() + ".")
+
+
+def render_takes(slug, only=None):
+    """Takes of every clip, or of the clips named in `only` (the others' takes on disk stay as they are)."""
+    lines = [{"id": f"n-{w}", "text": number_text(slug, w)} for w in NUMBERS] + \
             [{"id": k, "text": t} for k, t in CUES.items()]
+    lines = [line for line in lines if not only or line["id"] in only]
     common.speak(slug, lines, SEEDS, os.path.join(WORK, slug, "takes"), slow=COUNT_SLOW)
     return take_paths(slug)
 
@@ -255,7 +266,7 @@ def stage(slug, got):
         fileio.atomic_write(os.path.join(dest, name + ".wav"), wav.wav_bytes(data, verify.SR))
         seconds = round(len(data) / 2 / verify.SR, 2)
         if k.startswith("n-"):
-            rows.append(f'[count.{name}]\nwords = "{name.capitalize()}."\nseed = {got[k]["seed"]}\n'
+            rows.append(f'[count.{name}]\nwords = "{number_text(slug, name)}"\nseed = {got[k]["seed"]}\n'
                         f'seconds = {seconds}\n')
         else:
             rows.append(f'[cue.{k.replace("-", "_")}]\nfile = "{k}.wav"\nwords = "{CUES[k]}"\n'
@@ -302,14 +313,14 @@ def demo(slug, clips):
     return mp3
 
 
-def make(slugs, rerender=True):
+def make(slugs, rerender=True, only=None):
     import shutil
     report_path = os.path.join(WORK, "report.json")
     report = fileio.read_json(report_path) if os.path.exists(report_path) else {}
     for slug in slugs:
         if rerender:
-            print(f"{slug}: {len(SEEDS)} takes of each clip on Phonon", flush=True)
-            takes = render_takes(slug)
+            print(f"{slug}: {len(SEEDS)} takes of {', '.join(only) if only else 'each clip'} on Phonon", flush=True)
+            takes = render_takes(slug, only)
         else:
             takes = take_paths(slug)
         pads, counted = padded(takes), in_count(takes)
@@ -364,13 +375,18 @@ def main(argv):
         lo, hi = (int(x) for x in argv[i + 1].split("-"))
         SEEDS = list(range(lo, hi + 1))
         del argv[i:i + 2]
+    only = None
+    if "--only" in argv:    # takes of these clips alone, the rest scored from the takes made before: --only ten,go
+        i = argv.index("--only")
+        only = [x if x in CUES else f"n-{x}" for x in argv[i + 1].split(",")]
+        del argv[i:i + 2]
     if not argv or argv[0] not in ("make", "keep"):
         raise SystemExit(__doc__)
     import tomllib
     with open(os.path.join(COACHES, "roster.toml"), "rb") as f:
         roster = tomllib.load(f)
     rest = argv[1:] or [c["slug"] for c in roster["coach"]]
-    return make(rest, rerender) if argv[0] == "make" else keep(rest)
+    return make(rest, rerender, only) if argv[0] == "make" else keep(rest)
 
 
 if __name__ == "__main__":

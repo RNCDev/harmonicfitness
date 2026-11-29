@@ -82,7 +82,6 @@ class ShippedCoaches(unittest.TestCase):
                 self.assertGreater(SAMPLES["samples"].get(f"coach-{slug}-local", {}).get("bytes", 0), 100_000)
                 self.assertFalse(os.path.exists(os.path.join(folder, "sample.mp3")) and _tracked(folder))
 
-    @unittest.expectedFailure   # until Task 5B
     def test_cues_and_pace(self):
         """Each local coach's recorded counts and cues, every clip a draft's counts and cues name, and its pace
         measured from its sample in this very voice, on Phonon."""

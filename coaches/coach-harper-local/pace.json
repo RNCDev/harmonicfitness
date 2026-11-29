@@ -1,0 +1,9 @@
+{
+ "8c1c13c6e3ad|phonon|gradium/phonon-31m-en": {
+  "name": "Coach Harper",
+  "weight": 387.7,
+  "seconds": 32.738,
+  "source": "the approved 45-second sample (tools/coachmaker/sample.py)",
+  "shipped": true
+ }
+}
