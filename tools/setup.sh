@@ -3,7 +3,7 @@
 # hook and the voice models. Safe to rerun; it skips what's already done. Run it as ./harmonicfitness setup.
 #
 #   ./harmonicfitness setup               # environment, me/ from me.example/, and where local voices run
-#                                   # here, the local voice (Pocket TTS) and the take checker
+#                                   # here, the local voice (Phonon) and the take checker
 #   ./harmonicfitness setup --local       # the same, but stop with the reason if local voices can't run here
 #   ./harmonicfitness setup --no-models   # the base environment (keeping a local engine already
 #                                   # installed), me/ and the hook; no models (the setup skill
@@ -17,8 +17,8 @@
 # ./harmonicfitness backup, so a zip download sets up too.
 #
 # The local voice downloads once from Hugging Face (no account or login needed) into models/ (or
-# HARMONICFITNESS_MODELS; ./harmonicfitness models adopt moves one already in ~/.cache/huggingface/hub): about 0.4 GB for
-# Pocket TTS's public model and 2.5 GB for the speech recognizer that checks each take (Parakeet through
+# HARMONICFITNESS_MODELS; ./harmonicfitness models adopt moves one already in ~/.cache/huggingface/hub): about 0.1 GB for
+# Phonon's public model and 2.5 GB for the speech recognizer that checks each take (Parakeet through
 # ONNX), the same on every computer. The voice comes first: a workout can render once it's in, and one built
 # while the checker is still downloading goes unchecked by ear (the build says so). Rendering works offline after that. An existing context folder is
 # brought up to this version's format (./harmonicfitness migrate), backed up first; ./harmonicfitness models then lists
@@ -57,16 +57,15 @@ if [ -z "$UV" ]; then
   exit 1
 fi
 
-# The local voice (Pocket TTS on PyTorch, and the take checker) is an extra, installed where the readiness
-# check says it runs: "cuda" with an NVIDIA card, "cpu" on an Apple Silicon Mac or a PC without one. It's
-# remembered in .venv/.harmonicfitness-extra, since a sync without it would uninstall it.
+# The local voice (Phonon through ptts, and the take checker) is the "local" extra, installed where the readiness
+# check says it runs (any computer with a ptts wheel). It's remembered in .venv/.harmonicfitness-extra, since a sync without it would uninstall it.
 FACTS="$(sh "$HERE/doctor.sh" --facts)"
 fact() { echo "$FACTS" | sed -n "s/^$1=//p"; }
 LOCAL="$(fact local)"; LOCAL_ENGINE="$(fact local_engine)"; LOCAL_REASON="$(fact local_reason)"
 MARKER=".venv/.harmonicfitness-extra"
 INSTALLED="$(cat "$MARKER" 2>/dev/null || true)"
-# Before 0.15.0 a Mac's extra was "mlx" (Chatterbox and Qwen3 on MLX): Pocket on the processor replaces it.
-[ "$INSTALLED" = mlx ] && INSTALLED=cpu
+# Older setups remembered "cpu" or "cuda" (PyTorch's two builds), and before 0.15.0 "mlx": the one "local" extra replaces them.
+[ -z "$INSTALLED" ] || INSTALLED=local
 case "$1" in
   --no-models) WANT="$INSTALLED" ;;   # the base, keeping a local engine already installed
   --local)
@@ -157,7 +156,7 @@ if [ "$1" = "--no-models" ]; then
 elif [ -z "$WANT" ]; then
   echo "   skipped: no local voices on this computer"
 else
-  "$PY" tools/coaches.py download   # Pocket TTS, then the take checker (a build meanwhile renders without it)
+  "$PY" tools/coaches.py download   # Phonon, then the take checker (a build meanwhile renders without it)
 fi
 
 echo

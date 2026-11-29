@@ -391,6 +391,13 @@ class PhononEngine(unittest.TestCase):
                 mock.patch.object(voices, "phonon_present", return_value=True):
             return engines.speaker(dict(voice or self.VOICE))
 
+    def test_version_pin_matches_lock(self):
+        """The version the engine checks at load is the one uv.lock installs."""
+        import tomllib
+        with open(os.path.join(paths.ROOT, "uv.lock"), "rb") as f:
+            locked = {p["name"]: p["version"] for p in tomllib.load(f)["package"]}
+        self.assertEqual(locked.get("ptts"), voices.PHONON_VERSION)
+
     def test_no_saved_login_sent(self):
         calls = []
         self.speaker(calls, HF_TOKEN="expired")

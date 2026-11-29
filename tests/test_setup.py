@@ -46,6 +46,19 @@ class CloudSession(unittest.TestCase):
                 self.assertIn(reason, f["local_reason"])
 
 
+class LocalRunsEverywherePhononHasAWheel(unittest.TestCase):
+    def test_local_runs_on_every_wheel_platform(self):
+        """ptts has a wheel for each of these, so local is on, with no graphics card and with the same engine."""
+        for uname, arch in (("Darwin", "x86_64"), ("Darwin", "arm64"), ("Linux", "x86_64"), ("Linux", "aarch64"),
+                            ("MINGW64_NT-10.0", "x86_64"), ("MINGW64_NT-10.0", "arm64")):
+            with self.subTest(os=uname, arch=arch):
+                f = facts({"OS": uname, "ARCH": arch, "MEM_GB": "16", "DISK_GB": "30", "GPU": ""})
+                self.assertEqual((f["local"], f["local_engine"], f["local_reason"]), ("fast", "local", ""))
+        with self.subTest(os="a system with no wheel"):
+            f = facts({"OS": "FreeBSD", "ARCH": "x86_64", "MEM_GB": "16", "DISK_GB": "30", "GPU": ""})
+            self.assertEqual(f["local"], "no")
+
+
 def _setup_snippet(start, end):
     """The lines of tools/setup.sh from the one starting `start` through the one starting `end`."""
     with open(os.path.join(ROOT, "tools", "setup.sh"), encoding="utf-8") as f:
@@ -68,9 +81,27 @@ class LocalExtra(unittest.TestCase):
         """Below the disk floor the readiness check says local=no; an engine already installed stays."""
         for arg in ("", "--local", "--no-models"):
             with self.subTest(arg=arg):
-                code, out = self.want(arg, "no", "cpu")
+                code, out = self.want(arg, "no", "local")
                 self.assertEqual(code, 0, out)
-                self.assertIn("WANT=cpu", out)
+                self.assertIn("WANT=local", out)
+
+    def test_old_extra_becomes_local(self):
+        """A marker left by an older setup (cpu, cuda, or mlx before 0.15.0) is the one extra now, so an
+        environment synced from it keeps its local engine."""
+        for old in ("cpu", "cuda", "mlx", "local"):
+            with self.subTest(marker=old), tempfile.TemporaryDirectory() as d:
+                os.makedirs(os.path.join(d, ".venv"))
+                with open(os.path.join(d, ".venv", ".harmonicfitness-extra"), "w", encoding="utf-8") as f:
+                    f.write(old + "\n")
+                script = _setup_snippet("MARKER=", '[ -z "$INSTALLED"') + '\necho "INSTALLED=$INSTALLED"\n'
+                out = subprocess.run(["sh", "-c", script], cwd=d, capture_output=True, text=True,
+                                     encoding="utf-8", timeout=30)
+                self.assertEqual(out.stdout.strip(), "INSTALLED=local", out.stderr)
+        with tempfile.TemporaryDirectory() as d:   # no marker: nothing installed stays nothing
+            script = _setup_snippet("MARKER=", '[ -z "$INSTALLED"') + '\necho "INSTALLED=$INSTALLED"\n'
+            out = subprocess.run(["sh", "-c", script], cwd=d, capture_output=True, text=True,
+                                 encoding="utf-8", timeout=30)
+            self.assertEqual(out.stdout.strip(), "INSTALLED=", out.stderr)
 
     def test_a_failed_migration_stops_setup(self):
         """A folder older than this engine reads: migrate refuses it, saying what to do, and setup's stop

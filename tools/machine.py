@@ -23,7 +23,3 @@ def facts():
                                                 "run ./harmonicfitness doctor from Git Bash or a terminal"}
     return dict(line.split("=", 1) for line in out.stdout.splitlines() if "=" in line)
 
-
-def hub_dir():
-    """Where the local voice models are (models/, which tools/paths.py points Hugging Face at)."""
-    return paths.MODELS

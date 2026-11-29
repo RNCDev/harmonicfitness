@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"
 . "$HERE/common.sh"
 MEM_FLOOR=8    # GB of memory for a local voice model (a guess: the models need 3 to 5 GB)
-DISK_FLOOR=6   # GB free for the local engine, its model and the take checker (about 1 to 3 GB of PyTorch, 0.4 GB of model, 2.5 GB of checker)
+DISK_FLOOR=6   # GB free for the local engine, its model and the take checker (about 0.1 GB of engine, 0.1 GB of model, 2.5 GB of checker)
 
 # ---- what the computer is ----------------------------------------------------------------
 UNAME_S="${HARMONICFITNESS_FAKE_OS-$(uname -s 2>/dev/null)}"
@@ -83,18 +83,12 @@ WEB=no; [ "${HARMONICFITNESS_WEB:-}" = 1 ] && WEB=yes
 
 # ---- which local engine, if any ----------------------------------------------------------
 LOCAL=no; LOCAL_ENGINE=""; LOCAL_REASON=""
-# Pocket TTS on PyTorch: the processor on an Apple Silicon Mac or a PC (about a sixth and under half of real
-# time, measured 2026-10-26), or an NVIDIA card.
-if [ "$OS" = mac ] && [ "$ARCH" = arm64 ]; then
-  LOCAL=fast; LOCAL_ENGINE=cpu
-elif [ "$OS" = mac ]; then
-  LOCAL_REASON="PyTorch has no build for an Intel Mac any more, so the local voice can't run here; a cloud voice works here."
-elif { [ "$OS" = windows ] || [ "$OS" = linux ]; } && [ -n "$GPU_NAME" ]; then
-  LOCAL=fast; LOCAL_ENGINE=cuda
-elif { [ "$OS" = linux ] && [ "$ARCH" != other ]; } || { [ "$OS" = windows ] && [ "$ARCH" = x86_64 ]; }; then
-  LOCAL=fast; LOCAL_ENGINE=cpu
+# Phonon 31M through ptts, on the processor: ptts has a wheel for macOS, Windows and Linux on x86_64 and arm64,
+# so every computer that reaches this far runs it. No graphics card is used or needed.
+if [ "$ARCH" != other ] && [ "$OS" != other ]; then
+  LOCAL=fast; LOCAL_ENGINE=local
 else
-  LOCAL_REASON="PyTorch has no build for this system or processor ($UNAME_S, $UNAME_M); a cloud voice works here."
+  LOCAL_REASON="The local voice has no build for this system or processor ($UNAME_S, $UNAME_M); a cloud voice works here."
 fi
 # Claude Code on the web: a cloud machine with no graphics card, whose files last only as long as the
 # session (what's in git aside). Cloud voices only; doctor.py says what to set up there.
@@ -185,8 +179,7 @@ fi
 echo
 echo "Audio here"
 case "$LOCAL" in
-  fast) echo "  Local voices: yes (Pocket TTS), on $( [ "$LOCAL_ENGINE" = cuda ] && echo "the NVIDIA card (CUDA)" || echo "the processor" )" ;;
-  experimental) echo "  Local voices: on the processor (no NVIDIA card): experimental, speed unknown, likely slow" ;;
+  fast) echo "  Local voices: yes (Phonon), on the processor" ;;
   *) echo "  Local voices: no. $LOCAL_REASON" ;;
 esac
 [ "$1" = "--short" ] && exit 0   # setup prints this part; it reports the rest itself

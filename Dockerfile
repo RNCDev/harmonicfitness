@@ -1,6 +1,6 @@
 # The web client's image. Fly (fly.toml) builds it and runs it as two processes,
 # HARMONICFITNESS_ROLE=web and HARMONICFITNESS_ROLE=worker (web/entrypoint.sh). The local voice engine is not installed:
-# only the `web` extra, so a job's engine runs the lint, brief and web voices, never PyTorch.
+# only the `web` extra, so a job's engine runs the lint, brief and web voices, never the `local` extra (ptts and the take checker).
 
 FROM node:20-slim AS client
 WORKDIR /src/web/client
