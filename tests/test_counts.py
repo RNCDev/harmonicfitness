@@ -109,5 +109,64 @@ class Lint(Base):
                     self.assertIn(refused, got[0])
 
 
+class CoachMaker(unittest.TestCase):
+    """The maintainer's count and sample tools (tools/coachmaker/): a number's take is never passed on the number
+    before it, and a sample is kept only with the very counts and cues it was made with."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools",
+                                        "coachmaker"))
+
+    def test_a_number_never_passes_on_its_left_neighbour(self):
+        import cues
+        for w in cues.NUMBERS:
+            with self.subTest(number=w):
+                before = cues.NUMBERS.index(w) - 1
+                self.assertNotIn(cues.NUMBERS[before] if before >= 0 else None, cues.context_words(w))
+                self.assertEqual(cues.context_words(w)[0], w)
+        self.assertEqual(cues.context_words("one"), ["one", "go"])
+        self.assertEqual(cues.number_heard("nine", "Nine.", ""), "alone")
+        self.assertEqual(cues.number_heard("nine", "Nein", "Nine, eight."), "in context")
+        self.assertIsNone(cues.number_heard("nine", "Nein", "Ten, nine."))      # its left neighbour: never
+        self.assertIsNone(cues.number_heard("nine", "", "Nine, eight."))         # a silent take: never
+        self.assertIsNone(cues.number_heard("nine", "Nein", "Nine."))
+        self.assertEqual(cues.number_heard("one", "Won", "One, go."), "in context")
+
+    def test_a_sample_is_kept_only_with_its_own_counts(self):
+        import sample
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        coach = os.path.join(tmp.name, "coach-test-local")
+        made_with = make_cues(os.path.join(tmp.name, "stage", "cues"))
+        out = os.path.join(tmp.name, "samples")
+        os.makedirs(os.path.join(out, "test"))
+        mp3 = os.path.join(out, "test-sample.mp3")
+        with open(mp3, "wb") as f:
+            f.write(b"ID3 sample")
+        import json
+        with open(os.path.join(out, "test", "summary.json"), "w", encoding="utf-8") as f:
+            json.dump({"mp3": mp3, "cues": made_with, "cue_hashes": sample.cue_hashes(made_with),
+                       "pace": {"key": "k|phonon|m", "weight": 400.0, "seconds": 31.0}}, f)
+        make_cues(os.path.join(coach, "cues"))   # the same words, seeds and lengths, from other takes
+        with open(os.path.join(coach, "cues", "five.wav"), "r+b") as f:
+            f.seek(-2, os.SEEK_END)
+            f.write(struct.pack("<h", 7))
+        with mock.patch.object(sample.common, "folder", return_value=coach), \
+                mock.patch.object(sample, "pace_key", return_value="k|phonon|m"):
+            with self.assertRaises(SystemExit) as e:
+                sample.keep(out, "test", "Coach Test")
+            self.assertIn("other counts and cues", str(e.exception.code))
+            for name in ("sample.mp3", "pace.json"):
+                self.assertFalse(os.path.exists(os.path.join(coach, name)), name)
+            with self.assertRaises(SystemExit) as e:   # never made: a plain refusal
+                sample.keep(os.path.join(tmp.name, "nowhere"), "test", "Coach Test")
+            self.assertIn("no sample made", str(e.exception.code))
+            make_cues(os.path.join(coach, "cues"))   # now byte for byte what the sample was made with
+            sample.keep(out, "test", "Coach Test")
+            with open(os.path.join(coach, "pace.json"), encoding="utf-8") as f:
+                self.assertTrue(json.load(f)["k|phonon|m"]["shipped"])
+
+
 if __name__ == "__main__":
     unittest.main()

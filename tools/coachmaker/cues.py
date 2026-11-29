@@ -11,9 +11,12 @@ from the coach's voice.safetensors, as a listener's build loads it, but at an ev
 COUNT_SLOW, not the coach's slow), so every number fits its one-second beat:
 
 - Each number is said alone ("Ten." ... "One."). A take passes when it's MIN_PIECE to MAX_COUNT seconds and the
-  recognizer, hearing it trimmed and padded with silence, hears that number and nothing else, or, failing that,
-  hears it right laid on the beat between its neighbours of the same seed, as a workout plays it: alone, the
-  multilingual recognizer heard every "Nine." as "Nein" (or in Cyrillic), and in a count as "nine" (2026-11-29).
+  recognizer, hearing it trimmed and padded with silence, hears that number and nothing else, or, failing that
+  (but heard as something, not silence), hears it right laid on the beat before the clip after it, as a count
+  that starts on it plays them ("nine, eight"; "one, go"): alone, the multilingual recognizer heard every "Nine."
+  as "Nein" (or in Cyrillic), and in a count as "nine" (2026-11-29). Never with the number before it, since a
+  count can start on any number. The takes that passed only in a count are named in report.json and by make,
+  for the ear.
 - Each cue is said alone ("Go.", "Rest,", "Switch."...). A take passes when the recognizer, hearing it as it ships
   (trimmed, padded with silence), hears just the cue, and it's MIN_PIECE to MAX_CUE seconds. "Go." keeps its
   full stop: "Go!" came out high in every voice (2026-11-29, by ear). "Rest" and "Hold" end on a comma: with a
@@ -146,25 +149,44 @@ def padded(takes):
     return out
 
 
+def context_words(w):
+    """What number `w` is heard in when its lone take isn't heard right: itself and the clip after it, as a count
+    that starts on it plays them ("nine, eight"; "one, go"). Never the number before it: a count can start on any
+    number, so `w` is never sure of a left-hand neighbour to lean on."""
+    i = NUMBERS.index(w)
+    return [w, NUMBERS[i + 1] if i + 1 < len(NUMBERS) else "go"]
+
+
+def number_heard(w, lone, in_context):
+    """How a take of number `w` passes the recognizer: "alone" when its lone take (`lone`, what was heard) is
+    just `w`; "in context" when the lone take was heard as something, not silence, and `in_context` (what was
+    heard of it laid on the beat before its right-hand neighbour) is just context_words(w); else None."""
+    if verify.words(lone) == [w]:
+        return "alone"
+    if verify.words(lone) and verify.words(in_context or "") == context_words(w):
+        return "in context"
+    return None
+
+
 def in_count(takes):
-    """Each number's take laid on the beat between its neighbours of the same seed, for the recognizer:
-    {take: (WAV, the words it should be heard as)}."""
+    """Each number's take laid on the beat before its right-hand neighbour of the same seed (context_words), for
+    the recognizer: {take: WAV}."""
     import numpy as np
     beat = int(BEAT * verify.SR)
     out = {}
-    for i, w in enumerate(NUMBERS):
+    for w in NUMBERS:
         for s_ in SEEDS:
-            words = NUMBERS[max(i - 1, 0): i + 2]
-            paths = [takes.get((f"n-{x}", s_)) for x in words]
+            ids = [f"n-{x}" if x in NUMBERS else x for x in context_words(w)]
+            paths = [takes.get((k, s_)) for k in ids]
             if not all(p and os.path.exists(p) for p in paths):
                 continue
-            a = np.zeros(beat * (len(words) + 1), dtype=np.float32)
-            for j, p in enumerate(paths):
-                piece = trim_single(load(p))[:beat]
+            a = np.zeros(beat * (len(ids) + 1), dtype=np.float32)
+            for j, (k, p) in enumerate(zip(ids, paths)):
+                piece = trimmed(k, p)[:beat]
                 a[beat // 2 + j * beat: beat // 2 + j * beat + len(piece)] += piece
-            dest = paths[words.index(w)].replace(".wav", "-count.wav")
+            dest = paths[0].replace(".wav", "-count.wav")
             wav.write_wav(dest, pcm(a), verify.SR)
-            out[paths[words.index(w)]] = (dest, words)
+            out[paths[0]] = dest
     return out
 
 
@@ -175,26 +197,29 @@ def _nearest_typical(ok):
 
 
 def choose(takes, heard, pads, counted):
-    """{clip: {"seed", "audio", "passing"}} for each clip with a passing take, and {clip: what was heard} for
-    each clip none of whose takes passed."""
+    """{clip: {"seed", "audio", "passing", "in_context"}} for each clip with a passing take (with a number's,
+    the seeds whose takes passed only in context, and whether the chosen one did), and {clip: what was heard}
+    for each clip none of whose takes passed."""
     sr = verify.SR
     got, failed = {}, {}
     for w in NUMBERS:
-        ok, said = [], []
+        ok, said, context = [], [], []
         for s_ in SEEDS:
             path = takes.get((f"n-{w}", s_))
             if not path or not os.path.exists(path):
                 continue
             a = trim_single(load(path))
             h = heard.get(pads.get(path, "")) or ""
-            wav_, words = counted.get(path, ("", None))
             said.append(h)
-            right = verify.words(h) == [w] or (words and verify.words(heard.get(wav_) or "") == words)
-            if right and MIN_PIECE <= len(a) / sr <= MAX_COUNT:
+            how = number_heard(w, h, heard.get(counted.get(path, "")))
+            if how and MIN_PIECE <= len(a) / sr <= MAX_COUNT:
                 ok.append((s_, a))
+                if how == "in context":
+                    context.append(s_)
         if ok:
             s_, a = _nearest_typical(ok)
-            got[f"n-{w}"] = {"seed": s_, "audio": a, "passing": len(ok)}
+            got[f"n-{w}"] = {"seed": s_, "audio": a, "passing": len(ok), "context_seeds": context,
+                             "in_context": s_ in context}
         else:
             failed[f"n-{w}"] = said
     for k, text in CUES.items():
@@ -288,7 +313,7 @@ def make(slugs, rerender=True):
         else:
             takes = take_paths(slug)
         pads, counted = padded(takes), in_count(takes)
-        heard = asr.transcribe(list(pads.values()) + [w for w, _ in counted.values()])
+        heard = asr.transcribe(list(pads.values()) + list(counted.values()))
         got, failed = choose(takes, heard, pads, counted)
         staged = os.path.join(WORK, slug, "cues")
         shutil.rmtree(staged, ignore_errors=True)   # never a stale stage for keep to copy
@@ -300,9 +325,15 @@ def make(slugs, rerender=True):
                         "passing": {k: got[k]["passing"] if k in got else 0 for k in CLIPS},
                         "seconds": {k: round(len(clips[k]) / 2 / verify.SR, 2) for k in got},
                         "missing": sorted(failed), "heard_when_missing": failed,
+                        "passed_in_context_only": {k: v["context_seeds"] for k, v in got.items()
+                                                   if v.get("context_seeds")},
+                        "chosen_in_context": sorted(k for k, v in got.items() if v.get("in_context")),
                         "staged": None if failed else staged, "demo": demo(slug, clips)}
+        in_context = report[slug]["chosen_in_context"]
         print(f"  {slug}: chosen {report[slug]['chosen']}" +
-              (f"; no take passed: {', '.join(sorted(failed))}" if failed else ""), flush=True)
+              (f"; no take passed: {', '.join(sorted(failed))}" if failed else "") +
+              (f"; heard right only in a count, listen for: {', '.join(in_context)}" if in_context else ""),
+              flush=True)
         fileio.write_json(report_path, report)
     return 0
 

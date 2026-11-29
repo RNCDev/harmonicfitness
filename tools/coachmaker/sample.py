@@ -23,7 +23,8 @@ import tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [ROOT + "/tools", ROOT + "/tools/coachmaker"]
-os.environ.setdefault("HARMONICFITNESS_HOME", "/nonexistent")
+if __name__ == "__main__":   # run as the maintainer's tool, it never reads a listener's me/
+    os.environ.setdefault("HARMONICFITNESS_HOME", "/nonexistent")
 import common  # noqa: E402
 import counts  # noqa: E402
 import fileio  # noqa: E402
@@ -38,6 +39,19 @@ SOURCE = "the approved 45-second sample (tools/coachmaker/sample.py)"
 def pace_key(folder):
     key, _ = personas.clip_key(personas.load(folder))
     return f"{key}|phonon|{voices.PHONON_REPO}"
+
+
+def cue_hashes(where):
+    """{file name: SHA-256} for every file in a cue folder (its WAVs and cues.toml): what a sample's counts were
+    made from, compared byte for byte, since Phonon's takes differ from run to run."""
+    import hashlib
+    out = {}
+    for name in sorted(os.listdir(where)):
+        path = os.path.join(where, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                out[name] = hashlib.sha256(f.read()).hexdigest()
+    return out
 
 
 def cue_folder(slug, folder):
@@ -95,8 +109,8 @@ def make(out, slug, name):
     render.encode(bytes(pcm), mp3, f"{name} sample")
     weight = round(sum(voices.weight(t) for t in lines), 3)
     seconds = round(trimmed - voices.EDGE * len(lines), 3)   # as render.py records a render's speech
-    summary = {"slug": slug, "mp3": mp3, "cues": cues, "seconds": round(len(pcm) / 48000, 1),
-               "spoken": round(rows[0][2], 1),
+    summary = {"slug": slug, "mp3": mp3, "cues": cues, "cue_hashes": cue_hashes(cues),
+               "seconds": round(len(pcm) / 48000, 1), "spoken": round(rows[0][2], 1),
                "wpm": round(sum(len(t.split()) for t in lines) / trimmed * 60),
                "all_ok": all(r["ok"] for r in report),
                "pace": {"key": pace_key(folder), "weight": weight, "seconds": seconds,
@@ -109,19 +123,22 @@ def make(out, slug, name):
 
 def keep(out, slug, name):
     folder = common.folder(slug)
-    with open(os.path.join(out, slug, "summary.json"), encoding="utf-8") as f:
-        summary = json.load(f)
+    try:
+        with open(os.path.join(out, slug, "summary.json"), encoding="utf-8") as f:
+            summary = json.load(f)
+    except (OSError, ValueError):
+        raise SystemExit(f"{slug} has no sample made in {out}: run sample.py make {out} {slug} first.")
+    if not os.path.isfile(summary.get("mp3") or ""):
+        raise SystemExit(f"{slug}'s sample ({summary.get('mp3')}) is gone: make it again.")
     p = summary["pace"]
     if p["key"] != pace_key(folder):
         raise SystemExit(f"{slug}'s voice changed since its sample was made: make it again.")
-    if not counts.folder(folder):
+    cues = counts.folder(folder)
+    if not cues:
         raise SystemExit(f"{slug} has no cues/ yet: keep its cues (cues.py keep {slug}) first.")
-
-    def listing(where):
-        with open(os.path.join(where, counts.FILE), "rb") as f:
-            return f.read()
-    if listing(summary["cues"]) != listing(counts.folder(folder)):
-        raise SystemExit(f"{slug}'s sample holds other counts than its cues/: make the sample again.")
+    if summary.get("cue_hashes") != cue_hashes(cues):
+        raise SystemExit(f"{slug}'s sample was made with other counts and cues than its cues/ holds now: "
+                         f"make the sample again (sample.py make {out} {slug}).")
     fileio.atomic_copy(summary["mp3"], os.path.join(folder, "sample.mp3"))
     fileio.write_json(os.path.join(folder, "pace.json"), {p["key"]: {
         "name": name, "weight": p["weight"], "seconds": p["seconds"], "source": SOURCE, "shipped": True}})
