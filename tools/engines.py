@@ -75,9 +75,11 @@ def to_pcm(a):
     return pcm16(trim(np.asarray(a, dtype=np.float32).reshape(-1)))
 
 
-def speaker(voice, trimmed=True):
+def speaker(voice, trimmed=True, loaded=None):
     """Load the coach's voice and return say(text, seed) -> 16-bit mono PCM at SR, its edge silence trimmed
-    unless `trimmed` is False (the coach tools judge untrimmed takes)."""
+    unless `trimmed` is False (the coach tools judge untrimmed takes). `loaded`, a dict the caller keeps, holds the
+    model once it's loaded, so the next coach's voice joins that model rather than loading another (the voice
+    service, which speaks every coach from one)."""
     if voice.get("backend") == "cloud":
         import cloud
         return cloud.speaker(voice)
@@ -100,14 +102,19 @@ def speaker(voice, trimmed=True):
         except Exception as e:
             raise load_error("Phonon", voices.PHONON_REPO, e, "./harmonicfitness setup downloads it ahead of time") from e
     voice_id = voice["voice_id"]
+    quant = voice.get("quant") or voices.PHONON_QUANT
+    tts = (loaded or {}).get(("phonon", quant))
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            tts = ptts.TTS(voices.PHONON_DIR, lang="en", quant=voice.get("quant") or voices.PHONON_QUANT)
+            if tts is None:
+                tts = ptts.TTS(voices.PHONON_DIR, lang="en", quant=quant)
             tts.add_voice(voice_id, voice["voice_file"])
     except Exception as e:
         raise load_error("Phonon", voices.PHONON_DIR, e, "./harmonicfitness setup downloads it ahead of time") from e
     if tts.sample_rate != SR:
         raise errors.EngineError(f"Phonon returned {tts.sample_rate} Hz audio; expected {SR}")
+    if loaded is not None:
+        loaded[("phonon", quant)] = tts
     slow = float(voices.SLOW if voice.get("slow") is None else voice["slow"])
     finish = to_pcm if trimmed else pcm16
 
@@ -115,6 +122,20 @@ def speaker(voice, trimmed=True):
         tts.set_conditions({"duration_delta": slow})
         return finish(tts.synth(text, voice=voice_id, seed=seed))
     return say
+
+
+def pinned_problems():
+    """What keeps this computer from speaking exactly as the pins say, as short phrases (none: it does): ptts not
+    at voices.PHONON_VERSION, a Phonon file missing or not its pinned SHA-256, the take checker missing. The voice
+    service checks this once at its start and refuses to render while any holds."""
+    found = _version("ptts")
+    out = [] if found == voices.PHONON_VERSION else [f"ptts is {found or 'not installed'}, pinned {voices.PHONON_VERSION}"]
+    out += [f"Phonon's {name} is missing or not its pinned SHA-256" for name in voices.phonon_damaged()]
+    if _version("onnx-asr") is None:
+        out.append("the take checker (onnx-asr) isn't installed")
+    if not voices.checker_present():
+        out.append(f"the take checker's model ({voices.CHECK_MODEL[0]}) isn't in models/")
+    return out
 
 
 def network_error(e):

@@ -1,0 +1,35 @@
+# The voice service's image (web/voice/app.py): the stock local coaches spoken with Phonon, and the take check
+# (Parakeet), on the site's private Fly app, harmonicfitness-voice (fly.voice.toml). Both models are fetched at build
+# time at their pins, so a cold start downloads nothing. The root .dockerignore applies (no me/, no .env, no models/
+# from this computer). No ffmpeg: the service returns PCM, and the site's worker assembles and encodes.
+FROM python:3.11-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tini \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.11.16 /uv /uvx /bin/
+
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PYTHON_PREFERENCE=only-system \
+    HARMONICFITNESS_PYTHON=/app/.venv/bin/python \
+    HARMONICFITNESS_MODELS=/app/models \
+    PATH=/app/.venv/bin:$PATH \
+    PYTHONUNBUFFERED=1
+COPY pyproject.toml uv.lock .python-version ./
+RUN uv sync --locked --extra local --extra web --no-dev
+
+COPY . .
+RUN useradd --system --uid 10001 --create-home app
+# Phonon, checked against its pinned SHA-256s, then the take checker at its pinned revision, with no login sent
+RUN python -c "import sys; sys.path.insert(0, 'tools'); import voices; voices.download()" \
+    && chown -R app:app /app/models
+RUN python -m compileall -q /app/tools /app/web/voice /app/web/webapp/enginelib.py
+
+USER app
+EXPOSE 8080
+ENTRYPOINT ["/usr/bin/tini", "--"]
+# One worker: the model loads once and renders one batch at a time (web/voice/app.py)
+CMD ["uvicorn", "web.voice.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8080", "--workers", "1", \
+     "--no-access-log"]

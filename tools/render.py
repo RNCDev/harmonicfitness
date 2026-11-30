@@ -285,8 +285,20 @@ def check_one(voice, text, seed, cache_path, say, hear, rate, heard=None):
     Returns (verdict, takes, say)."""
     with open(cache_path(text), "rb") as f:
         pcm = f.read()
-    predicted = clip_seconds(text, voice, rate)
     words = heard[1] if heard and heard[0] == pcm else hear(pcm)
+    best, best_pcm, takes, say = best_take(voice, text, seed, pcm, words, say, hear, clip_seconds(text, voice, rate))
+    if best_pcm is not pcm:
+        clipcache.write(cache_path(text), best_pcm)
+    fileio.atomic_write(check_path(cache_path, text), json.dumps(best) + "\n")
+    return best, takes, say
+
+
+def best_take(voice, text, seed, pcm, words, say, hear, predicted):
+    """The take check on one line, with no cache: `pcm` its first take (spoken with `seed`), `words` what the
+    recognizer heard in it, `predicted` its predicted seconds. While the best take fails, the line is spoken again
+    with the next seeds, up to CHECK_TAKES takes; `say` is a loaded voice or None (loaded on the first retake),
+    `hear` the recognizer. Returns (verdict, the best take's PCM, takes, say): the verdict as the cache keeps it,
+    with its seed, takes and checker. check_one caches it here; the voice service (web/voice/app.py) sends it."""
     best, best_seed, best_pcm = verify.judge(text, words, pcm, predicted), seed, pcm
     takes = 1
     while not best["ok"] and takes < CHECK_TAKES:
@@ -297,11 +309,8 @@ def check_one(voice, text, seed, cache_path, say, hear, rate, heard=None):
         if verify.rank(v) < verify.rank(best):
             best, best_seed, best_pcm = v, seed + takes, take
         takes += 1
-    if best_pcm is not pcm:
-        clipcache.write(cache_path(text), best_pcm)
     best.update(seed=best_seed, takes=takes, checker=verify.checker_id())
-    fileio.atomic_write(check_path(cache_path, text), json.dumps(best) + "\n")
-    return best, takes, say
+    return best, best_pcm, takes, say
 
 
 def check_takes(voice, clips, seed, cache_path, say=None, heard=None):

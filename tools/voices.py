@@ -295,6 +295,12 @@ def phonon_present():
     return all(os.path.exists(os.path.join(PHONON_DIR, f)) for f in PHONON_FILES)
 
 
+def phonon_damaged():
+    """The local voice's model files that are missing from models/ or aren't their pinned SHA-256."""
+    return [name for name, sha256 in PHONON_FILES.items()
+            if not os.path.exists(os.path.join(PHONON_DIR, name)) or _sha256(os.path.join(PHONON_DIR, name)) != sha256]
+
+
 def checker_present():
     """Whether every file of the take checker is in models/."""
     return all(os.path.exists(os.path.join(CHECK_DIR, f)) for f in CHECK_FILES)

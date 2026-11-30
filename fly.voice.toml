@@ -1,0 +1,49 @@
+# The voice service (web/voice/app.py, Dockerfile.voice): the stock local coaches spoken with Phonon, with the take
+# check, for the site's worker. Private: no public IP. It's reached only on Fly's private network, at its Flycast
+# address, http://harmonicfitness-voice.flycast (HARMONICFITNESS_VOICE_URL on the main app), allocated in Task 5 with
+#   fly ips allocate-v6 --private -a harmonicfitness-voice
+# and never with a public `fly ips allocate`. Fly's proxy starts the machine on a request and stops it when idle, so
+# it costs nothing between recordings.
+# Secrets (fly secrets -a harmonicfitness-voice): HARMONICFITNESS_VOICE_TOKEN, the same as on the main app. Never set
+# HARMONICFITNESS_VOICE_URL here.
+# Deploy: fly deploy -c fly.voice.toml
+# The process is the image's CMD: uvicorn web.voice.app:create_app --factory on port 8080, one worker.
+
+app = "harmonicfitness-voice"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = 60
+
+[build]
+  dockerfile = "Dockerfile.voice"
+
+[[services]]
+  internal_port = 8080
+  protocol = "tcp"
+  auto_start_machines = true
+  auto_stop_machines = "stop"
+  min_machines_running = 0
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+
+  # one batch renders at a time; a second waits on the service's lock rather than starting another machine
+  [services.concurrency]
+    type = "requests"
+    soft_limit = 2
+    hard_limit = 4
+
+  # 503 while the runtime or the model files aren't at the pins (engines.pinned_problems)
+  [[services.http_checks]]
+    method = "get"
+    path = "/healthz"
+    protocol = "http"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+# Phonon and the take checker peak near 3.5 GB together (the Fly bench, 2026-11-29)
+[[vm]]
+  size = "performance-2x"
+  memory = "4gb"

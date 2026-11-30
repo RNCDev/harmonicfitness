@@ -1,0 +1,255 @@
+"""The voice service (web/voice/app.py): its token, the coaches it speaks, its batch limits, its pins, and a take
+check that leaves in the clip cache exactly what the local take check would. No database, network or models:
+engines.speaker and engines.listener are faked, and the engine's own client (tools/voiceclient.py) talks to the
+service through FastAPI's TestClient."""
+import array
+import contextlib
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+import urllib.error
+from unittest import mock
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)   # the service is web.voice, never a top-level `voice` (tools/voice.py is one)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from web.voice import app as service  # noqa: E402
+
+engines, personas, render, verify, voiceclient, voices, clipcache, paths, net = (
+    service.engines, service.personas, service.render, service.verify, service.voiceclient, service.voices,
+    service.clipcache, service.paths, service.net)
+
+TOKEN = "voice-token-NEVERPRINT-42"
+SLUG = "coach-mike-local"
+URL = "http://127.0.0.1:8080"
+LINE = "Step to the left, and go."
+
+
+def tone(seconds, seed):
+    """A take of `seconds`: a steady square wave, its first sample marked by the seed so each take differs."""
+    n = max(int(seconds * engines.SR), 1)
+    a = array.array("h", (6000 if (k // 20) % 2 else -6000 for k in range(n)))
+    a[0] = seed % 30000
+    return a.tobytes()
+
+
+class Fakes:
+    """engines.speaker and engines.listener stand-ins: a take of the line's predicted length, and ears that drop
+    "left" from the takes whose seed is in `mishear`."""
+
+    def __init__(self, mishear=()):
+        self.mishear, self.takes, self.loads, self.hears = set(mishear), {}, 0, 0
+
+    def speaker(self, voice, trimmed=True, loaded=None):
+        self.loads += 1
+
+        def say(text, seed):
+            pcm = tone(voices.clip_seconds(text, voice), seed)
+            self.takes[pcm] = (text, seed)
+            return pcm
+        return say
+
+    def listener(self):
+        self.hears += 1
+
+        def hear(pcm):
+            text, seed = self.takes[pcm]
+            return text.replace("left", "") if seed in self.mishear else text
+        return hear
+
+    @contextlib.contextmanager
+    def on(self):
+        with mock.patch.object(engines, "speaker", self.speaker), mock.patch.object(engines, "listener", self.listener):
+            yield
+
+
+def app(**settings):
+    return service.create_app(service.Settings(**{"token": TOKEN, "pins": lambda: [], **settings}))
+
+
+def body(clips=None, coach=SLUG, check=True):
+    return {"coach": coach, "slow": voices.SLOW, "check": check, "clips": clips or [{"text": LINE, "seed": 42}]}
+
+
+def auth(token=TOKEN):
+    return {"Authorization": f"Bearer {token}"}
+
+
+class _Answer(io.BytesIO):
+    status = 200
+
+    def getcode(self):
+        return self.status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+class Through:
+    """net.opener() for tools/voiceclient.py, sending each request into the service's TestClient."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def open(self, req, timeout=None):
+        got = self.client.post("/render", content=req.data, headers=dict(req.header_items()))
+        if got.status_code != 200:
+            raise urllib.error.HTTPError(req.full_url, got.status_code, "refused", {}, io.BytesIO(got.content))
+        return _Answer(got.content)
+
+
+class VoiceService(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def coach(self, remote):
+        p = next(p for p in personas.load_all(paths.SHIPPED) if p.slug == SLUG)
+        with mock.patch.object(paths, "VOICE_URL", URL if remote else None):
+            return personas.voice_for(p, "local")
+
+    def cache(self, name, voice, seed=42):
+        where = tempfile.mkdtemp(prefix=name, dir=self.tmp)
+        return lambda text: os.path.join(where, hashlib.sha256(f"{voice['key']}|{seed}|{text}".encode())
+                                         .hexdigest()[:24] + ".pcm")
+
+    def test_the_voice_service_refuses_without_its_token(self):
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            for headers in ({}, auth("wrong"), {"Authorization": TOKEN}, auth(TOKEN + "x")):
+                got = c.post("/render", json=body(), headers=headers)
+                self.assertEqual(got.status_code, 401, headers)
+                self.assertNotIn(TOKEN, got.text)
+            # an unparseable body is still refused for its token first: nothing about the request is read
+            self.assertEqual(c.post("/render", content=b"{not json", headers=auth("wrong")).status_code, 401)
+        with fakes.on(), TestClient(app(token="")) as c:   # no token set on the service: every request refused
+            self.assertEqual(c.post("/render", json=body(), headers=auth("")).status_code, 401)
+            self.assertEqual(c.post("/render", json=body(), headers={"Authorization": "Bearer "}).status_code, 401)
+        self.assertEqual((fakes.loads, fakes.hears), (0, 0))   # nothing rendered or heard
+
+    def test_a_slug_that_is_not_a_shipped_local_coach_is_refused(self):
+        web_coach = next(p.slug for p in personas.load_all(paths.SHIPPED) if p.is_web)
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            for coach in (web_coach, "coach-nobody-local", "../coaches/" + SLUG, "Coach Mike", "", None, 7):
+                got = c.post("/render", json=body(coach=coach), headers=auth())
+                self.assertTrue(400 <= got.status_code < 500 and got.status_code != 401, (coach, got.status_code))
+            self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
+
+    def test_batch_limits_are_enforced(self):
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            many = [{"text": f"Line {n}, and go.", "seed": 42} for n in range(voiceclient.BATCH + 1)]
+            self.assertEqual(c.post("/render", json=body(many), headers=auth()).status_code, 413)
+            long = [{"text": "a" * (voiceclient.MAX_CHARS + 1), "seed": 42}]
+            self.assertEqual(c.post("/render", json=body(long), headers=auth()).status_code, 413)
+            self.assertEqual(fakes.loads, 0)
+            at_limit = [{"text": ("Go now. " * 80)[:voiceclient.MAX_CHARS], "seed": 42}]
+            self.assertEqual(c.post("/render", json=body(at_limit, check=False), headers=auth()).status_code, 200)
+            for bad in ([], [{"text": "", "seed": 1}], [{"text": "Go.", "seed": True}], [{"text": "Go."}], "x"):
+                got = c.post("/render", json=dict(body(), clips=bad), headers=auth())
+                self.assertTrue(400 <= got.status_code < 500 and got.status_code != 401, (bad, got.status_code))
+
+    def check_matches_local(self, mishear):
+        """The client's cache after the service checked LINE, and the local take check's after it did."""
+        remote, local = self.coach(remote=True), self.coach(remote=False)
+        fakes = Fakes(mishear)
+        remote_cache, local_cache = self.cache("remote", remote), self.cache("local", local)
+        with fakes.on(), TestClient(app()) as c, \
+                mock.patch.object(paths, "VOICE_URL", URL), mock.patch.dict(os.environ, {voiceclient.TOKEN_VAR: TOKEN}), \
+                mock.patch.object(voiceclient.net, "opener", lambda *a, **k: Through(c)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            got = voiceclient.render(remote, [(LINE, 42)], remote_cache)
+            say = engines.speaker(local)
+            clipcache.render_clip(say, LINE, 42, local_cache)
+            try:   # a line whose every take drops its cue stops a local build, its verdict cached first
+                render.check_takes(local, [LINE], 42, local_cache, say=say)
+            except service.errors.RenderStopped:
+                self.assertTrue(mishear >= {42 + n for n in range(render.CHECK_TAKES)})
+        for name in (remote_cache(LINE), local_cache(LINE)):
+            self.assertTrue(os.path.exists(name))
+        with open(remote_cache(LINE), "rb") as a, open(local_cache(LINE), "rb") as b:
+            self.assertEqual(a.read(), b.read())   # the same take kept
+        with open(clipcache.check_path(remote_cache, LINE), encoding="utf-8") as a, \
+                open(clipcache.check_path(local_cache, LINE), encoding="utf-8") as b:
+            there, here = json.load(a), json.load(b)
+        self.assertEqual(there, here)
+        return got, there
+
+    def test_remote_take_check_matches_local(self):
+        got, v = self.check_matches_local(mishear={42})          # the first take drops "left"; the second has it
+        self.assertTrue(v["ok"])
+        self.assertEqual((v["takes"], v["seed"], got["retakes"]), (2, 43, 1))
+        self.assertGreaterEqual(got["busy_s"], 0)
+        _, v = self.check_matches_local(mishear={42, 43, 44, 45})   # every take drops it: the best one stands
+        self.assertFalse(v["ok"])
+        self.assertIn("left", v["missed_cues"])
+        self.assertEqual(v["takes"], render.CHECK_TAKES)
+
+    def test_a_batch_without_the_check_hears_nothing(self):
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            got = c.post("/render", json=body(check=False), headers=auth())
+            self.assertEqual(got.status_code, 200)
+            self.assertIsNone(got.json()["clips"][0]["verdict"])
+        self.assertEqual(fakes.hears, 0)
+
+    def test_the_model_loads_once_and_stays(self):
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            self.assertEqual(fakes.loads, 0)   # nothing loads before the first request
+            for _ in range(3):
+                self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
+        self.assertEqual((fakes.loads, fakes.hears), (1, 1))
+
+    def test_healthz_reports_a_pin_mismatch(self):
+        folder = os.path.join(self.tmp, "phonon")
+        checker = os.path.join(self.tmp, "checker")
+        os.makedirs(folder)
+        os.makedirs(checker)
+        pins = {}
+        for name in voices.PHONON_FILES:
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(name.encode())
+            pins[name] = hashlib.sha256(name.encode()).hexdigest()
+        for name in voices.CHECK_FILES:
+            with open(os.path.join(checker, name), "wb") as f:
+                f.write(b"x")
+        installed = {"ptts": voices.PHONON_VERSION, "onnx-asr": "1"}
+
+        def health():
+            with mock.patch.object(engines, "_version", installed.get):
+                got = TestClient(service.create_app(service.Settings(token=TOKEN))).get("/healthz")
+                self.assertEqual(got.status_code, 200 if got.json()["ok"] else 503)
+                return got.json()
+
+        with mock.patch.object(voices, "PHONON_DIR", folder), mock.patch.object(voices, "CHECK_DIR", checker), \
+                mock.patch.object(voices, "PHONON_FILES", pins):
+            fine = health()
+            self.assertIs(fine["ok"], True)
+            self.assertIsInstance(fine["runtime"], str)
+            installed["ptts"] = "0.0.1"
+            self.assertIs(health()["ok"], False)
+            installed["ptts"] = voices.PHONON_VERSION
+            with open(os.path.join(folder, next(iter(pins))), "ab") as f:
+                f.write(b"damaged")
+            self.assertIs(health()["ok"], False)
+            with mock.patch.object(engines, "speaker", Fakes().speaker), \
+                    mock.patch.object(engines, "_version", installed.get):
+                c = TestClient(service.create_app(service.Settings(token=TOKEN)))
+                self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()
