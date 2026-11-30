@@ -1,6 +1,6 @@
 /* The first screen's request, its pickers and the body chart. Part of theme.css, which imports every part in order. */
 /* ---------- the request ---------- */
-/* the request at the top with the box to write in beside its button, the other asks in a line or two under them */
+/* three sections with room between: the request with its button, the box to write in, the other asks */
 .starter { position: relative; margin: 0; padding: clamp(var(--s-2), 3vh, var(--s-6)) 0 var(--s-2); flex: 1 0 auto; display: flex; flex-direction: column }
 .eyebrow, .demo-eyebrow { font-size: var(--fs-md); font-weight: var(--w-medium) }
 .eyebrow { margin: 0 0 var(--s-4h) }
@@ -35,18 +35,19 @@
 .about .field .hint { margin: 0; font-size: var(--fs-sm) }
 .about .level-opts { margin: 0 }
 .starter .about-note { max-width: 40em; font-size: var(--fs-sm) }
-.start-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3) var(--s-4); margin: var(--s-6h) 0 var(--s-6h) }
+.start-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3) var(--s-4); margin: var(--s-6h) 0 0 }
 .go.start { font-size: var(--fs-d1); padding: var(--s-4h) var(--s-6) }
 .start-note { font-size: var(--fs-md); color: var(--text-muted); max-width: 26em }
 .starter > .notice { margin-top: var(--s-3) }
-/* the box to write in, beside the button: the other way to ask, as wide as a conversation's column */
-.start-ask { flex: 1 1 26rem; min-width: 0; max-width: var(--talk); display: grid; gap: var(--s-2) }
+/* the box to write in, a section of its own under the request and its button: the other way to ask, as wide as a
+   conversation's column */
+.start-ask { margin-top: var(--s-8); max-width: var(--talk); display: grid; gap: var(--s-2) }
 .start-ask .chat-form { min-height: calc(var(--fs-d1) + 2 * var(--s-4h)); align-items: center; font-size: var(--fs-lg); box-shadow: var(--ring) var(--text-muted) }
 .start-ask .chat-form:focus-within { box-shadow: var(--focus-ring-inset) }
 .start-ask .chat-photos { padding: 0 }
 /* the other asks: a sentence or two a fixed step under the box, never pinned to the foot of a tall screen; each ask
    a few underlined words that send at once */
-.else { display: grid; gap: var(--s-1h) }
+.else { margin-top: var(--s-7); display: grid; gap: var(--s-1h) }
 .else-p { margin: 0; font-size: var(--fs-d1); line-height: var(--lh-body); color: var(--text-2); text-wrap: pretty }
 .else-a {
   display: inline; font: inherit; font-weight: var(--w-strong); color: var(--text); padding: 0 0 1px;

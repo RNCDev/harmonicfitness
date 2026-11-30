@@ -2,6 +2,14 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.99.3] - 2026-11-30
+
+### Fixed
+- **"Finish setting me up" goes away once setup is finished.** Finishing setup removes the `setup = "quick"` line, which the engine reads as a full setup (`tools/check.py`), but the site's first screen read a missing line as "quick", so its setup line stayed for good. It now reads it as the engine does (`web/webapp/start.py`).
+
+### Changed
+- **The first screen is three sections with room between them:** the request with its button; under them, the box to write in on a row of its own (0.99.1 had put it beside the button, where it crowded the request's own action); then the other asks.
+
 ## [0.99.2] - 2026-11-30
 
 ### Changed

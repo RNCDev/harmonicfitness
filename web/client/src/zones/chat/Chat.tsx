@@ -1,5 +1,5 @@
 // The chat: the lines so far (the coach's as Markdown), what the coach is doing while a turn runs,
-// and the box to write in (on the first screen it sits beside the request's button, in Starter).
+// and the box to write in (on the first screen it sits under the request and its button, in Starter).
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -130,7 +130,7 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
     }
   }
 
-  // the first screen shows the box beside its button (Starter): the two ways to ask, together
+  // the first screen shows the box under the request and its button (Starter): the other way to ask
   const onFirst = lines.length === 0 && !working && !!(start || starting);
   const waitingPhotos = (photos.length > 0 || photoError) && (
     <div className="chat-photos">

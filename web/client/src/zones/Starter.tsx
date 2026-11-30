@@ -1,8 +1,9 @@
 // The first screen: a request with blanks, filled in from what the app knows about the listener. Tap a blank for
 // its choices (a list under it, ui/Popover.tsx); the new words roll in like a scoreboard (ui/Flap.tsx). The second
 // line says what to go easy on, picked from the body chart (BodyChart.tsx). "Plan my workout" sends the request
-// (lib/request.ts) as the first message; its answers stand in for the check-in. Beside the button sits the chat's
-// box to write in (`ask`), the other way to ask; the other asks are a sentence at the foot, each a few words that send. A new listener (no level yet) also
+// (lib/request.ts) as the first message; its answers stand in for the check-in. Under them, a section of its
+// own, sits the chat's box to write in (`ask`), the other way to ask; then the other asks, a sentence or two, each a
+// few words that send. A new listener (no level yet) also
 // answers the setup's first questions here, in one go (AboutYou), so the chat asks none of them, and their first
 // workout records as soon as it's written: the form says where the script goes and that its length is taken from
 // their minutes.
@@ -87,7 +88,7 @@ type Props = {
   /** Why the coaches couldn't be loaded (`info` then holds plain defaults), and asking again. */
   loadError?: string | null;
   onRetry?: () => void;
-  /** The box to write in (the chat's own), shown beside the button: the other way to ask. */
+  /** The box to write in (the chat's own), shown under the request and its button: the other way to ask. */
   ask?: ReactNode;
 };
 
@@ -185,8 +186,8 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
         <p className="start-note step-note">That's on our side, and nothing of yours is lost. Try again in a little while.</p>
         <div className="start-row">
           {onRetry && <Button variant="primary" size="lg" onClick={onRetry}>Try again</Button>}
-          {box && <div className="start-ask">{box}</div>}
         </div>
+        {box && <div className="start-ask">{box}</div>}
       </section>
     );
   }
@@ -202,10 +203,10 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
       <div className="start-row">
         <Button variant="primary" size="lg" onClick={() => void begin.run()} busy={begin.busy} busyLabel="Planning…"
           disabled={ready.length === 0}>{at ? "Plan it for later" : "Plan my workout"}</Button>
-        {box && <div className="start-ask">{box}</div>}
       </div>
       {loadError && <Failed error={loadError} onRetry={onRetry} />}
       <Notice tone="error">{coachError}</Notice>
+      {box && <div className="start-ask">{box}</div>}
       <nav className="else" aria-label="Other things you can do">
         {/* setup not finished: its line leads, a little brighter than the rest */}
         {info?.setup_quick && <p className="else-p lead">You've done the quick setup. {other("Finish setting me up", FINISH, true)} for

@@ -269,7 +269,9 @@ def shape(files: dict[str, bytes], coaches: list, coverage: dict | None, *, engi
         settings = tomllib.loads(_text(files, "settings.toml"))
     except tomllib.TOMLDecodeError:
         settings = {}
-    setup = settings.get("setup", profile.get("setup", "quick"))
+    # "quick" only while the line says so: finishing setup removes it (the setup skill), and no line is a full setup,
+    # as the engine's check reads it (tools/check.py, setup_stage)
+    setup = str(settings.get("setup", profile.get("setup", ""))).strip().lower()
     used = logged(engine_root, _text(files, "log.md"))
     if "default session" not in training_prose.lower():   # a folder from before the profile's split
         training_prose = _front(fm, _text(files, "profile.md"))[1]
