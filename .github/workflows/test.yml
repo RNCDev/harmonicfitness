@@ -160,24 +160,28 @@ jobs:
           # shellcheck disable=SC2086
           if [ -n "$running" ] && git cat-file -e "$running^{commit}" 2>/dev/null \
              && git diff --quiet "$running" HEAD -- $inputs; then
-            echo "the voice service's files are unchanged since $running"; exit 0
+            echo "the voice service's files are unchanged since $running"; want="$running"
+          else
+            flyctl deploy --config fly.voice.toml --remote-only --ha=false --env HARMONICFITNESS_VOICE_COMMIT="$GITHUB_SHA"
+            want="$GITHUB_SHA"
           fi
-          flyctl deploy --config fly.voice.toml --remote-only --ha=false --env HARMONICFITNESS_VOICE_COMMIT="$GITHUB_SHA"
-          # The machine stops when idle, so a deploy can end before its check has run: start it, and wait until every
-          # machine runs this commit with its /healthz check passing (a 503 while its runtime or models are off the pins)
+          # Deployed or not (a re-run after a failed wait finds it unchanged), the site goes only after the voice service
+          # is healthy. The machine stops when idle, so a deploy can end before its check has run: start it, and wait
+          # until every machine runs $want with its /healthz check passing (a 503 while its runtime or models are off
+          # the pins)
           for id in $(flyctl machines list -a "$APP" --json | jq -r '.[].id'); do
             flyctl machine start "$id" -a "$APP" || true
           done
           for i in $(seq 1 30); do
-            state="$( (flyctl machines list -a "$APP" --json || true) | (jq -r --arg sha "$GITHUB_SHA" '
+            state="$( (flyctl machines list -a "$APP" --json || true) | (jq -r --arg sha "$want" '
               if (type == "array") and length > 0 and all(.[];
                    .state == "started" and .config.env.HARMONICFITNESS_VOICE_COMMIT == $sha
                    and ((.checks // []) | length > 0 and all(.[]; .status == "passing")))
               then "passing" else "waiting" end' 2>/dev/null || true) )"
-            if [ "$state" = "passing" ]; then echo "the voice service runs $GITHUB_SHA, healthy"; exit 0; fi
+            if [ "$state" = "passing" ]; then echo "the voice service runs $want, healthy"; exit 0; fi
             sleep 6
           done
-          echo "the voice service isn't healthy at $GITHUB_SHA three minutes after its deploy" >&2
+          echo "the voice service isn't healthy at $want after three minutes" >&2
           flyctl machines list -a "$APP" || true
           exit 1
       - run: flyctl deploy --remote-only --build-arg GIT_COMMIT_SHA="${GITHUB_SHA::7}"
