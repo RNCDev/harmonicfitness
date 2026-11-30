@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .. import folder, media, store
-from .state import POST, St, User, read, tx
+from .state import POST, SYNC_POST, St, Synced, User, read, tx
 
 router = APIRouter()
 
@@ -41,7 +41,7 @@ def _syncable(path: str) -> bool:
 
 
 @router.get("/api/sync")
-def sync_listing(st: St, uk: User):
+def sync_listing(st: St, uk: Synced):
     """Every file `./harmonicfitness sync` keeps in step: its path, version and sha256 (the bodies come
     from /api/sync/read, only those the computer lacks). From each file's sealed digest: no body is opened."""
     with read(st) as conn:
@@ -49,8 +49,8 @@ def sync_listing(st: St, uk: User):
     return {"files": [{"path": p, "version": v, "sha256": d} for p, (v, d) in files.items() if _syncable(p)]}
 
 
-@router.post("/api/sync/read", **POST)
-def sync_read(st: St, uk: User, body: SyncRead):
+@router.post("/api/sync/read", **SYNC_POST)
+def sync_read(st: St, uk: Synced, body: SyncRead):
     """The named files' bodies (base64) and versions; a path the site doesn't hold is left out."""
     import base64
     asked = [p for p in dict.fromkeys(body.paths) if _syncable(p)]
@@ -60,8 +60,8 @@ def sync_read(st: St, uk: User, body: SyncRead):
                       for p in asked if p in files]}
 
 
-@router.post("/api/sync/write", **POST)
-def sync_write(st: St, uk: User, body: SyncWrite):
+@router.post("/api/sync/write", **SYNC_POST)
+def sync_write(st: St, uk: Synced, body: SyncWrite):
     """Each change applied only over the version the computer last saw (`base`): a file changed on the
     site since is a conflict, left as the site has it. Returns each written path's new version (None:
     deleted), the conflicts, and the paths refused (one the site doesn't keep, or too large)."""
@@ -107,7 +107,7 @@ def _is_mp3(body: bytes) -> bool:
 
 
 @router.get("/api/sync/audio")
-def sync_audio(st: St, uk: User):
+def sync_audio(st: St, uk: Synced):
     """The workout MP3s the site keeps (the newest `keep`), by the build that made each, with when it was made:
     `./harmonicfitness sync` sends the newer ones it has and fetches the ones it lacks (`/api/media/{id}`)."""
     with read(st) as conn:
@@ -116,8 +116,8 @@ def sync_audio(st: St, uk: User):
             "audio": [{"build_id": b, **{k: a[k] for k in ("id", "name", "bytes", "made_at")}} for b, a in kept.items()]}
 
 
-@router.put("/api/sync/audio/{build_id}", **POST)
-async def sync_audio_put(st: St, uk: User, request: Request,
+@router.put("/api/sync/audio/{build_id}", **SYNC_POST)
+async def sync_audio_put(st: St, uk: Synced, request: Request,
                          build_id: Annotated[str, PathParam(pattern=f"^{BUILD_ID}$")],
                          name: Annotated[str, Query(min_length=1, max_length=200)],
                          made_at: datetime.datetime):

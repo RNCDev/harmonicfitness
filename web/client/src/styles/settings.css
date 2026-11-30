@@ -36,18 +36,22 @@
 .cx-main:is([data-shown="cx-keys"]) > #cx-keys, .cx-main:is([data-shown="cx-level"]) > #cx-level,
 .cx-main:is([data-shown="cx-rec"]) > #cx-rec, .cx-main:is([data-shown="cx-sky"]) > #cx-sky,
 .cx-main:is([data-shown="cx-feed"]) > #cx-feed, .cx-main:is([data-shown="cx-minutes"]) > #cx-minutes,
-.cx-main:is([data-shown="cx-files"]) > #cx-files { display: grid }
+.cx-main:is([data-shown="cx-files"]) > #cx-files, .cx-main:is([data-shown="cx-account"]) > #cx-account { display: grid }
 .cx-sec > :is(.level-opts + .cx-s, .switch + .switch-note) { margin-top: calc(var(--s-2) * -1) }   /* a choice's note sits with the choice */
 
-/* the account: who and the version, then one row of worded actions, then what another device means */
-.cx-foot { display: grid; gap: var(--s-4); padding: var(--s-5) var(--s-6h) var(--s-6); background: var(--surface); box-shadow: var(--line-top) var(--border) }
-.cx-foot-who { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-2) var(--s-4) }
-.cx-foot-who .cx-s { margin: 0 }
-/* one row of worded actions, evenly spaced, deleting at the far end in brick */
-.act-row.cx-foot-acts { column-gap: var(--s-5); row-gap: var(--s-2) }
-.cx-foot-acts > .cx-box:last-child { display: grid; justify-items: start; margin-left: auto }
-.cx-foot-acts > .cx-box:last-child:has(form) { flex-basis: 100%; order: 2; margin-left: 0 }   /* the question before deleting: a line of its own */
-.cx-foot-note { margin: 0; font-size: var(--fs-sm); color: var(--text-muted) }
+/* the foot: the version alone */
+.cx-foot { padding: var(--s-4) var(--s-6h) var(--s-5); background: var(--surface); box-shadow: var(--line-top) var(--border) }
+/* the account tab: a small heading over each part, the linked computers one to a row, then one row of worded
+   actions, evenly spaced, deleting at the far end in brick */
+.cx-sub { margin: 0; font-size: var(--fs-md); font-weight: var(--w-medium); color: var(--text) }
+.computer-list { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none }
+.computer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-4); padding: var(--s-2) 0; box-shadow: var(--line-bottom) var(--border) }
+.computer .cx-s { margin: 0 }
+.computer-form, .computer-key { gap: var(--s-3); justify-items: start }
+.computer-form .field { width: 100% }
+.act-row.cx-acts { column-gap: var(--s-5); row-gap: var(--s-2) }
+.cx-acts > .cx-box:last-child { display: grid; justify-items: start; margin-left: auto }
+.cx-acts > .cx-box:last-child:has(form) { flex-basis: 100%; order: 2; margin-left: 0 }   /* the question before deleting: a line of its own */
 .cx-box { display: grid; gap: var(--s-1); min-width: 0 }
 .cx-sec.cx-box { gap: var(--s-4) }
 .cx-sec code { font-size: .95em }

@@ -48,6 +48,14 @@ export function timeOfDay(d: Date): string {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+/** "today at 7:00 PM", or "Mon 30 Nov" for another day: when something last happened. Empty when it can't be read. */
+export function lastAt(iso: string | null | undefined): string {
+  const d = valid(iso);
+  if (!d) return "";
+  return d.toDateString() === new Date().toDateString() ? `today at ${timeOfDay(d)}`
+    : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+}
+
 /** "7:00 PM" from a time the server sent. Empty when it can't be read. */
 export function clockAt(iso: string | null | undefined): string {
   const d = valid(iso);

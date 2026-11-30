@@ -19,6 +19,9 @@ The start of 0.101.0, keeping many computers and the web app in step (`docs/sync
 - **A different workout under a name the web app already has is renamed before it's sent.** Two computers offline on the same day, or a computer and the web app, can both make `2026-12-01-strength-25`. Sync renames the folder this computer made, which was never synced, to the next free name (`-2`, `-3`), with its draft, brief and menu and the paths in its build records, and says so. Nothing else names a folder: log lines and the told log carry the build id. The same workout edited on both sides is never renamed.
 
 ### Added
+- **A key for each computer.** The web app's Settings has a new **Account** tab: who's signed in, **Computers** (each linked computer with when it last synced, its engine version and **Revoke**, then **Link a computer**, which shows the new key once), signing in another device, the password, signing out and deleting the account. The foot of Settings keeps only the version.
+  - On the computer, "link this computer" (the setup skill) runs `./harmonicfitness keys paste computer`, which saves the key to `me/.env` as `HARMONIC_COMPUTER_KEY` without showing it. From then on `sync` signs in with it: no password, no link, no session.
+  - **A key only syncs.** It opens the sync routes, the workout MP3s and `/api/me`, nothing else: never minutes, recording, conversations, billing, computers or the account. The site keeps only its SHA-256, seals the computer's name with the account's key (migration 029), and notes each computer's last sync and engine version. Revoking stops the key at once. Up to 20 computers per account.
 - **`health.md` is never merged.** When it changed on both sides, sync keeps both copies, sends neither, and `brief` and the build's menu check refuse until the listener says which limits hold. Then `sync --settled-health` sends this computer's copy. A limit is never dropped by a merge.
 
 ### For forks

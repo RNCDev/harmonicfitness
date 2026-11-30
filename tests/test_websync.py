@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 import websync  # noqa: E402
@@ -215,6 +216,43 @@ schema = 6
 """
 
 
+class ComputerKey(unittest.TestCase):
+    """A linked computer signs every sync request with its key: no password, no session, no sign-out."""
+
+    def test_the_key_signs_the_requests_and_a_revoked_one_says_what_to_do(self):
+        sent = []
+
+        class App(websync.webpull.App):
+            def __init__(self, url, key=None):
+                super().__init__(url, opener=object(), key=key)
+
+            def _request(self, method, path, body=None, raw=None, content_type=None):
+                sent.append((method, path))
+                return (401, {}, b"{}") if self.key == "hfc_revoked" else (200, {}, b'{"username": "lee"}')
+        account = {"HARMONIC_COMPUTER_KEY": "hfc_revoked", "HARMONIC_URL": "https://example.org"}
+        with unittest.mock.patch.object(websync.webpull, "App", App):
+            with self.assertRaises(websync.errors.UsageError) as e:
+                websync.sync(account, home=tempfile.mkdtemp(prefix="hf-sync-"), keep_mp3=5)
+        self.assertIn("keys paste computer", str(e.exception))
+        self.assertEqual(sent, [("GET", "/api/me")])   # never a sign-in with a password
+        headers = {}
+
+        class Opener:
+            def open(self, req, timeout=None):
+                headers.update(req.headers)
+                raise websync.webpull.urllib.error.URLError("stop")
+        app = websync.webpull.App("https://example.org", opener=Opener(), key="hfc_x")
+        with self.assertRaises(websync.errors.HarmonicFitnessError):
+            app._request("GET", "/api/sync")
+        self.assertEqual(headers.get("Authorization"), "Bearer hfc_x")
+        self.assertNotIn("Cookie", headers)
+
+    def test_unlinked_says_how_to_link(self):
+        with self.assertRaises(websync.errors.UsageError) as e:
+            websync.sync({"HARMONIC_URL": "https://example.org"}, home=tempfile.mkdtemp(prefix="hf-sync-"))
+        self.assertIn("Link a computer", str(e.exception))
+
+
 class Merges(unittest.TestCase):
     """A file changed on both sides comes together by its kind (tools/syncrules.py)."""
     setUp, put, get, sync = Sync.setUp, Sync.put, Sync.get, Sync.sync
@@ -334,6 +372,14 @@ class Merges(unittest.TestCase):
         got = self.sync(site)
         self.assertEqual(got["renamed"], [])
         self.assertEqual(got["conflict"], [f"workouts/{stem}/{stem}.draft.txt"])   # one workout: the web app's wins
+
+    def test_a_setting_whose_comment_alone_differs_is_no_clash(self):
+        import syncrules
+        clashes = []
+        out = syncrules.merge_toml(None, '# old words\nschema = 6\nbed = "off"\n', '# new words\nschema = 6\nbed = "off"\n',
+                                   clashes, "settings.toml")
+        self.assertEqual(clashes, [])
+        self.assertIn("# new words", out)
 
     def test_the_merge_rules_never_lose_a_line_on_a_first_sync(self):
         self.put("workouts/research/interests.jsonl", b'{"a": 1}\n{"b": 2}\n')

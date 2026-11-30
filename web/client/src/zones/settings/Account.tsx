@@ -1,6 +1,5 @@
-// The account, at the foot of the Settings drawer: who is signed in and the version, then one row of worded
-// actions (the password, another device, signing out, deleting it; what one opens comes below the row), then what
-// another device means. Where sign-in goes through Clerk there is no password here: none to change, and deleting
+// The account, Settings' Account tab: who is signed in, the computers linked to it (ComputersBox), signing in another
+// device, then one row of worded actions (the password, signing out, deleting it; what one opens comes below the row). Where sign-in goes through Clerk there is no password here: none to change, and deleting
 // the account is proved with Clerk's own session instead (a fresh token, lib/useClerkSession.ts).
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
@@ -14,6 +13,8 @@ import { useResource } from "../../lib/useResource";
 import { Button } from "../../ui/Button";
 import { ClerkGate } from "../../ui/ClerkGate";
 import { ConfirmInline } from "../../ui/ConfirmInline";
+import { Section } from "../../ui/Section";
+import { ComputersBox } from "./ComputersBox";
 import { Field } from "../../ui/Field";
 import { Loadable, Notice } from "../../ui/Notice";
 import { PasswordForm } from "../../ui/PasswordForm";
@@ -135,27 +136,29 @@ function PasswordBox({ username }: { username: string }) {
   );
 }
 
-export function Account({ username, version, onSignOut, onDeleted, clerkLinked = false }: {
-  username: string; version?: string; onSignOut: () => void; onDeleted: () => void;
+export function Account({ username, onSignOut, onDeleted, clerkLinked = false, open = false }: {
+  username: string; onSignOut: () => void; onDeleted: () => void;
   /** This account signs in through Clerk. */
   clerkLinked?: boolean;
+  /** The tab is showing: only then are the linked computers loaded (most visits to Settings never need them). */
+  open?: boolean;
 }) {
   const { clerk } = useSite();
   return (
-    <section className="cx-foot" aria-labelledby="cx-account-h">
-      <h3 className="head sr" id="cx-account-h">Account</h3>
-      <div className="cx-foot-who">
-        <p className="cx-s">Signed in as <strong>{username}</strong></p>
-        {version && <p className="cx-version">Version {version}</p>}
-      </div>
-      <div className="act-row cx-foot-acts">
-        {!clerk && <PasswordBox username={username} />}
+    <Section id="cx-account" title="Account">
+      <p className="cx-s">Signed in as <strong>{username}</strong>{clerk && clerkLinked ? ", through your sign-in provider" : ""}</p>
+      {open && <ComputersBox />}
+      <div className="cx-box">
+        <h4 className="cx-sub">Another device</h4>
+        <p className="cx-s">Shows a code to scan with your phone: it signs you in there,
+          {clerk ? " with nothing to type" : " no password needed"}.</p>
         <DeviceLinkBox />
+      </div>
+      <div className="act-row cx-acts">
+        {!clerk && <PasswordBox username={username} />}
         <Button variant="text" onClick={onSignOut}>Sign out</Button>
         {clerkLinked ? <ClerkDeleteBox onDeleted={onDeleted} /> : <DeleteBox onDeleted={onDeleted} />}
       </div>
-      <p className="cx-s cx-foot-note">Sign in another device shows a code to scan with your phone: it signs you in
-        there, {clerk ? "with nothing to type" : "no password needed"}.</p>
-    </section>
+    </Section>
   );
 }

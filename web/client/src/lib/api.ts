@@ -125,6 +125,10 @@ export type Workout = { n: number; date: string; minutes: number; kit: string; c
   audio?: Audio };
 export const workoutRef = (w: Workout) => w.build_id ?? String(w.n);
 
+/** A computer linked to the account (GET /api/computers): `./harmonicfitness sync` signs in with its key, which the
+ * site never shows again after linking. */
+export type Computer = { id: string; name: string; created_at: string; last_seen_at: string | null; version: string | null };
+
 /** What the page does when the server says no one is signed in: set once by the app (back to the sign-in page),
  * so no screen has to. Every call still throws NotSignedIn, which screens just let go. */
 let authLost: () => void = () => {};
@@ -194,6 +198,10 @@ export const api = {
   stopFeed: () => call<void>("DELETE", "/api/feed"),
   setSky: (sky: "flow" | "field" | "waves" | "bloom" | "woven" | "garden") => call<void>("PUT", "/api/sky", { sky }),
   setAutoRecord: (on: boolean) => call<void>("PUT", "/api/auto-record", { on }),
+  computers: () => call<{ computers: Computer[] }>("GET", "/api/computers").then((r) => r.computers),
+  /** Link a computer: its key, shown this once. */
+  linkComputer: (name: string) => call<{ id: string; name: string; key: string }>("POST", "/api/computers", { name }),
+  revokeComputer: (id: string) => call<void>("DELETE", `/api/computers/${encodeURIComponent(id)}`),
   level: () => call<LevelState>("GET", "/api/level"),
   setLevel: (level: Level) => call<void>("PUT", "/api/level", { level }),
   /** `day` is the listener's own date (YYYY-MM-DD), as the log's are. */

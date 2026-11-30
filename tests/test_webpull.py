@@ -149,7 +149,8 @@ class Pull(unittest.TestCase):
         clean = {k: v for k, v in os.environ.items() if k not in keys.ACCOUNT_VARS}
         with mock.patch.dict(os.environ, clean, clear=True):
             self.assertEqual(keys.web_account(env), {"HARMONIC_USERNAME": "harmonic1",
-                                                     "HARMONIC_PASSWORD": PASSWORD, "HARMONIC_URL": None})
+                                                     "HARMONIC_PASSWORD": PASSWORD, "HARMONIC_URL": None,
+                                                     "HARMONIC_COMPUTER_KEY": None})
             with mock.patch.object(keys.paths, "ENV_FILE", env):
                 self.assertEqual(redact.scrub(f"oops {PASSWORD}"), "oops <key>")
 

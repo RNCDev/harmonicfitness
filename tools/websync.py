@@ -333,16 +333,26 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
     (`settled_health`, after they have, sends this computer's)."""
     home = home or paths.HOME
     username, password = account.get("HARMONIC_USERNAME"), account.get("HARMONIC_PASSWORD")
+    computer = None if link else account.get("HARMONIC_COMPUTER_KEY")
     missing = [v for v, x in (("HARMONIC_USERNAME", username), ("HARMONIC_PASSWORD", password)) if not x]
-    if missing and not link:
-        raise errors.UsageError(f"Add {' and '.join(missing)} to me/.env (./harmonicfitness keys open), "
-                                "one NAME=value per line, to sign in to the web app, or run "
-                                "./harmonicfitness sync --link with a sign-in link from it (Settings > Account).")
+    if missing and not link and not computer:
+        raise errors.UsageError("This computer isn't linked to the web app: in its Settings > Account > Computers, "
+                                "press Link a computer, copy the key, and run ./harmonicfitness keys paste computer. "
+                                "(Or, once, ./harmonicfitness sync --link with a sign-in link from Settings > Account.)")
     url = webpull.base_url(account.get("HARMONIC_URL"))
     app = None
     if site is None:
-        app = webpull.App(url)
-        if link:
+        app = webpull.App(url, key=computer)
+        if computer:   # a linked computer: its key signs every request, and says whose account it is
+            status, _, me = app._request("GET", "/api/me")
+            if status == 401:
+                raise errors.UsageError("The web app doesn't know this computer's key (revoked, or from another "
+                                        "account): link it again in Settings > Account > Computers, then "
+                                        "./harmonicfitness keys paste computer --replace.")
+            if status != 200:
+                raise errors.HarmonicFitnessError(f"The web app answered HTTP {status} for /api/me.")
+            username = json.loads(me).get("username") or username
+        elif link:
             app.sign_in_link(link)
             _, me = app.get("/api/me")
             username = json.loads(me).get("username") or username
@@ -647,9 +657,13 @@ def main(argv=None):
             print(f"  {p}")
     if got["health_conflict"]:
         said = True
-        print(f"health.md changed here and on the web app. Neither was sent; the web app's is in "
-              f"me/{got['health_conflict'].removeprefix('me/')}. No workout is planned until you say which limits "
-              "hold: change health.md here to what's right, then run ./harmonicfitness sync --settled-health.")
+        if args.dry_run:
+            print("health.md changed here and on the web app: neither would be sent, the web app's would be saved "
+                  "beside this computer's, and no workout planned until you say which limits hold.")
+        else:
+            print(f"health.md changed here and on the web app. Neither was sent; the web app's is in "
+                  f"me/{got['health_conflict']}. No workout is planned until you say which limits hold: change "
+                  "health.md here to what's right, then run ./harmonicfitness sync --settled-health.")
     for key, what in (("mp3_sent", "MP3s sent to the web app"), ("mp3_fetched", "MP3s written here from the web app"),
                       ("mp3_removed", "older MP3s removed here (keep_mp3; a delivery folder or the web app has each)")):
         if got[key]:

@@ -13,6 +13,7 @@ export const SAID = {
   books: "Couldn't load the books.",
   script: "Couldn't load the script. Try again.",
   minutes: "Couldn't load your minutes.",
+  computers: "Couldn't load your computers.",
 
   // saving
   coach: "That coach couldn't be chosen just now. Try again.",
@@ -21,6 +22,8 @@ export const SAID = {
   link: "Couldn't make a link. Try again.",
   qr: "Couldn't draw the code; the link below still works.",
   feedOff: "Couldn't turn it off. Try again.",
+  linkComputer: "Couldn't link it. Try again.",
+  revoke: "Couldn't revoke it. Try again.",
   upload: "Couldn't send it. Try again.",
   deleteAccount: "Couldn't delete it. Try again.",
   checkout: "Couldn't open the checkout page. Try again.",

@@ -191,6 +191,17 @@ class Paste(unittest.TestCase):
                 self.assertIn("Nothing was saved", str(e.exception))
                 self.assertFalse(keys.is_set("fish", path=self.env))
 
+    def test_a_computer_key_is_saved_for_sync_and_scrubbed_like_a_voice_key(self):
+        key = "hfc_" + "Ab3-_" * 8 + "xyz"
+        keys.paste("computer", path=self.env, run=self.clipboard(f"{key}\n"))
+        self.assertEqual(keys.web_account(path=self.env)["HARMONIC_COMPUTER_KEY"], key)
+        self.assertIn("HARMONIC_COMPUTER_KEY", keys._secret_vars())
+        for text in ("sk-not-a-computer-key-0123456789", "hfc_short"):
+            with self.assertRaises(keys.BadKey) as e:
+                keys.paste("computer", path=self.env, replace=True, run=self.clipboard(text))
+            self.assertNotIn(text, str(e.exception))
+        self.assertEqual(keys.web_account(path=self.env)["HARMONIC_COMPUTER_KEY"], key)
+
     def test_each_system_has_a_reader_and_none_found_says_what_to_do(self):
         seen = []
 

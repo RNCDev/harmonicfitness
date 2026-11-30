@@ -10,7 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi import Path as PathParam
 from pydantic import StrictStr, StringConstraints
 
-from .. import auth, config, store
+from .. import auth, computers, config, store
 from ..api import _origin
 
 if TYPE_CHECKING:
@@ -95,6 +95,39 @@ def session(request: Request) -> store.UserKey:
 User = Annotated[store.UserKey, Depends(session)]
 
 
+def _computer_key(request: Request) -> str | None:
+    """The computer key a request carries (`Authorization: Bearer hfc_...`), else None."""
+    sent = request.headers.get("authorization") or ""
+    scheme, _, key = sent.partition(" ")
+    return key.strip() if scheme.lower() == "bearer" and key.strip().startswith(computers.PREFIX) else None
+
+
+def synced(request: Request) -> store.UserKey:
+    """The account, from a linked computer's key (./harmonicfitness sync), else the session. Only the sync routes take
+    a key: everywhere else a key is no sign-in at all."""
+    key = _computer_key(request)
+    if key is None:
+        return session(request)
+    st = state(request)
+    with tx(st) as conn:   # the computer's last sync is noted even when the answer is refused below
+        user_id = computers.user_for(conn, key, request.headers.get("x-harmonicfitness-version"))
+        uk = store.user_key(conn, st.settings, user_id) if user_id is not None else None
+    if uk is None:
+        raise HTTPException(401, "This computer's key isn't linked to an account (revoked, or never made): link it "
+                                 "again in Settings > Account > Computers.")
+    return uk
+
+
+Synced = Annotated[store.UserKey, Depends(synced)]
+
+
+def same_origin_unless_key(request: Request) -> None:
+    """CSRF, as same_origin, for a sync route a computer also calls: a request with a computer key carries no cookie,
+    so a page elsewhere can't make one on the listener's behalf."""
+    if _computer_key(request) is None:
+        same_origin(request)
+
+
 def is_admin(st: AppState, uk: store.UserKey) -> bool:
     """Whether this account is one HARMONICFITNESS_ADMINS names, by its id (a username can be taken again)."""
     return str(uk.user_id) in st.settings.admins
@@ -110,6 +143,7 @@ def admin(request: Request) -> store.UserKey:
 
 Admin = Annotated[store.UserKey, Depends(admin)]
 POST = {"dependencies": [Depends(same_origin)]}
+SYNC_POST = {"dependencies": [Depends(same_origin_unless_key)]}
 
 
 def confirming(st: AppState, uk: store.UserKey) -> str:

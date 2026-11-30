@@ -1,5 +1,5 @@
-"""The listener's account: who they are, the job options, a coach's sample, the first screen, their level, and
-deleting the account."""
+"""The listener's account: who they are, the computers linked to it, the job options, a coach's sample, the first
+screen, their level, and deleting the account."""
 import datetime
 import json
 import re
@@ -8,12 +8,13 @@ from typing import Annotated, Literal
 
 import anyio
 from fastapi import APIRouter, Body, HTTPException, Request
+from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, StrictStr, StringConstraints
 
-from .. import APP_NAME, auth, clerk, level, prefs, start, store, workouts
+from .. import APP_NAME, auth, clerk, computers, level, prefs, start, store, workouts
 from .logs import workout_call
-from .state import COOKIE, POST, St, User, confirming, is_admin, read, tx
+from .state import COOKIE, POST, St, Synced, User, confirming, is_admin, read, tx
 
 router = APIRouter()
 late = APIRouter()   # included after the Logs routes, where these always were
@@ -25,6 +26,11 @@ class Confirm(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: Annotated[StrictStr, StringConstraints(min_length=1, max_length=1024)] | None = None
     token: Annotated[StrictStr, StringConstraints(min_length=1, max_length=clerk.TOKEN_MAX)] | None = None
+
+
+class ComputerBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[StrictStr, StringConstraints(min_length=1, max_length=200)]
 
 
 class LevelBody(BaseModel):
@@ -46,7 +52,7 @@ def stock_sample_url(engine_root: str, slug: str) -> str | None:
 
 
 @router.get("/api/me")
-def me(st: St, uk: User):
+def me(st: St, uk: Synced):
     with read(st) as conn:
         name, pw, linked, have = conn.execute(
             "select username, password_hash is not null, clerk_id is not null, minutes from users "
@@ -61,6 +67,35 @@ def me(st: St, uk: User):
 
 
 coach_slug = re.compile(r"coach-[a-z0-9-]{1,60}")
+
+
+@router.get("/api/computers")
+def list_computers(st: St, uk: User):
+    """The computers linked to the account (`./harmonicfitness sync` signs in with each one's key), the one used last
+    first. Never a key: only its hash is kept."""
+    with read(st) as conn:
+        return {"computers": computers.listing(conn, uk)}
+
+
+@router.post("/api/computers", **POST)
+def link_computer(st: St, uk: User, body: ComputerBody):
+    """Link a computer: its key, shown this once ({"id", "name", "key"}). The listener copies it, and on the computer
+    `./harmonicfitness keys paste computer` saves it in me/.env, never through a chat."""
+    try:
+        with tx(st) as conn:
+            cid, key = computers.make(conn, uk, body.name)
+    except computers.TooMany:
+        raise HTTPException(409, f"{computers.MOST} computers are linked already: revoke one first.") from None
+    return {"id": cid, "name": computers.clean_name(body.name), "key": key}
+
+
+@router.delete("/api/computers/{cid}", status_code=204, **POST)
+def revoke_computer(st: St, uk: User, cid: Annotated[str, PathParam(max_length=40)]):
+    """Revoke a computer: its key stops at once, and its next sync says so."""
+    with tx(st) as conn:
+        if not computers.revoke(conn, uk, cid):
+            raise HTTPException(404, "No such computer.")
+    return Response(status_code=204)
 
 
 @router.get("/api/coaches/{slug}/sample.mp3")

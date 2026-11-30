@@ -301,6 +301,11 @@ def toml_parts(text: Optional[str]):
     return top, tables
 
 
+def _value(chunk: str) -> str:
+    """A setting's text without its comment lines: two copies that differ only in a comment are the same setting."""
+    return "\n".join(line for line in chunk.split("\n") if line.strip() and not line.lstrip().startswith("#"))
+
+
 def merge_toml(base: Optional[str], here: str, there: str, clashes: List[str], label: str,
                computer_only: bool = False) -> str:
     """TOML merged setting by setting and table by table (three-way, the hub's winning a clash), top-level settings
@@ -314,11 +319,16 @@ def merge_toml(base: Optional[str], here: str, there: str, clashes: List[str], l
     for k in list(tt) + [k for k in ht if k not in tt]:
         if computer_only and k in COMPUTER_ONLY:
             got = ht.get(k)
+        elif k in ht and k in tt and _value(ht[k]) == _value(tt[k]):   # the same setting, comments aside: the hub's
+            got = tt[k]
         else:
             got = take(bt.get(k) if base is not None else None, ht.get(k), tt.get(k), f"{label}: {k}", clashes)
         if got is not None:
             out_top.append(got.rstrip("\n"))
     for k in list(ttab) + [k for k in htab if k not in ttab]:
+        if k in htab and k in ttab and _value(htab[k]) == _value(ttab[k]):
+            out_tab.append(ttab[k].rstrip("\n"))
+            continue
         got = take(btab.get(k) if base is not None else None, htab.get(k), ttab.get(k), f"{label}: {k}", clashes)
         if got is not None:
             out_tab.append(got.rstrip("\n"))

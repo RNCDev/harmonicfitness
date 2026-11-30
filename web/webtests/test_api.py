@@ -1023,6 +1023,84 @@ class Media(ApiCase):
         self.assertEqual(self.client.get(f"/api/media/{audio['id']}", headers={"Range": "bytes=-5"}).content, body[-5:])
 
 
+class Computers(ApiCase):
+    """A key for each computer that syncs: made once in Settings, good for the sync routes alone."""
+
+    def link(self, name="Kitchen Mac", client=None):
+        r = (client or self.client).post("/api/computers", json={"name": name}, headers=self.origin())
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def bearer(self, key, **more):
+        return {"Authorization": f"Bearer {key}", **more}
+
+    def test_a_key_opens_the_sync_routes_and_nothing_else(self):
+        from webapp import media
+        _, uk = self.signed_in()
+        made = self.link()
+        self.assertRegex(made["key"], r"^hfc_[A-Za-z0-9_-]{43}$")
+        audio = media.put(self.conn, uk, "Workout", b"ID3" + bytes(100), build_id="abc123")
+        self.conn.commit()
+        app = self.other_client()   # a computer: no cookie, no origin
+        key = self.bearer(made["key"], **{"X-HarmonicFitness-Version": "0.101.0"})
+        with self.subTest("the sync routes"):
+            self.assertEqual(app.get("/api/sync", headers=key).status_code, 200)
+            self.assertEqual(app.post("/api/sync/read", json={"paths": ["log.md"]}, headers=key).status_code, 200)
+            w = app.post("/api/sync/write", json={"changes": [{"path": "notes.md", "body": "aGk="}]}, headers=key)
+            self.assertEqual((w.status_code, w.json()["written"].get("notes.md") is not None), (200, True))
+            self.assertEqual(app.get("/api/sync/audio", headers=key).status_code, 200)
+            self.assertEqual(app.get(f"/api/media/{audio['id']}?download=1", headers=key).status_code, 200)
+            self.assertEqual(app.get("/api/me", headers=key).json()["username"],
+                             self.client.get("/api/me").json()["username"])
+        with self.subTest("nothing else, however it's asked"):
+            for method, path in (("get", "/api/minutes"), ("get", "/api/computers"), ("get", "/api/workouts"),
+                                 ("get", "/api/conversations/latest"), ("get", "/api/export"), ("get", "/api/feed"),
+                                 ("post", "/api/computers"), ("post", "/api/conversations"),
+                                 ("post", "/api/minutes/checkout"), ("post", "/api/account/delete")):
+                r = getattr(app, method)(path, headers={**key, **self.origin()}, **({"json": {}} if method == "post" else {}))
+                self.assertIn(r.status_code, (401, 403), f"{method} {path}: {r.status_code}")
+        with self.subTest("its last sync and version are shown, never the key"):
+            listed = self.client.get("/api/computers").json()["computers"]
+            self.assertEqual([(c["name"], c["version"]) for c in listed], [("Kitchen Mac", "0.101.0")])
+            self.assertIsNotNone(listed[0]["last_seen_at"])
+            self.assertNotIn(made["key"], json.dumps(listed))
+            row = self.conn.execute("select key_hash, name from computers").fetchone()
+            self.conn.rollback()
+            self.assertNotIn(made["key"].encode(), bytes(row[0]) + bytes(row[1]))
+            self.assertNotIn(b"Kitchen Mac", bytes(row[1]))                  # the name is sealed too
+
+    def test_revoking_stops_the_key_at_once_and_only_its_owner_can(self):
+        self.signed_in()
+        made = self.link()
+        other = self.other_client()
+        self.signed_in(client=other)
+        self.assertEqual(other.delete(f"/api/computers/{made['id']}", headers=self.origin()).status_code, 404)
+        app = self.other_client()
+        self.assertEqual(app.get("/api/sync", headers=self.bearer(made["key"])).status_code, 200)
+        self.assertEqual(self.client.delete(f"/api/computers/{made['id']}", headers=self.origin()).status_code, 204)
+        r = app.get("/api/sync", headers=self.bearer(made["key"]))
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("Settings", r.json()["detail"])
+        self.assertEqual(self.client.get("/api/computers").json()["computers"], [])
+
+    def test_a_made_up_key_or_none_is_no_sign_in(self):
+        app = self.other_client()
+        for key in ("hfc_" + "A" * 43, "hfc_short", "Bearer", "not-a-key"):
+            self.assertEqual(app.get("/api/sync", headers={"Authorization": f"Bearer {key}"}).status_code, 401, key)
+        self.assertEqual(app.get("/api/sync").status_code, 401)
+
+    def test_linking_needs_a_session_and_our_origin_and_has_a_limit(self):
+        from webapp import computers
+        self.assertEqual(self.client.post("/api/computers", json={"name": "x"}, headers=self.origin()).status_code, 401)
+        self.signed_in()
+        self.assertEqual(self.client.post("/api/computers", json={"name": "x"}).status_code, 403)
+        with mock.patch.object(computers, "MOST", 2):
+            self.link("One")
+            self.link("Two")
+            r = self.client.post("/api/computers", json={"name": "Three"}, headers=self.origin())
+            self.assertEqual(r.status_code, 409)
+
+
 class Feed(ApiCase):
     MP3 = bytes(range(256)) * 40
 

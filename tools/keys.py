@@ -12,6 +12,7 @@ opens the file).
 
     ./harmonicfitness keys                 # which services have a key set (never the key)
     ./harmonicfitness keys paste fish      # save the key on the clipboard as FISH_AUDIO_API_KEY (never shown)
+    ./harmonicfitness keys paste computer  # save this computer's key for the web app (sync signs in with it)
     ./harmonicfitness keys init fish       # add an empty FISH_AUDIO_API_KEY= line to me/.env
     ./harmonicfitness keys open            # open me/.env in the system's editor, to paste a key
 """
@@ -40,7 +41,16 @@ class BadKey(errors.HarmonicFitnessError):
     exit_code = errors.SERVICE
 
 
+# This computer's key for the web app (Settings > Account > Computers), which ./harmonicfitness sync signs in with:
+# saved and scrubbed like a voice key, though it's no voice service's
+COMPUTER = "computer"
+COMPUTER_VAR = "HARMONIC_COMPUTER_KEY"
+COMPUTER_PAGE = "the web app's Settings > Account > Computers (Link a computer)"
+
+
 def _var(service):
+    if service == COMPUTER:
+        return COMPUTER_VAR
     if service not in _service_vars():
         raise errors.HarmonicFitnessError(f"No cloud voice service '{service}'. "
                                           f"The services: {', '.join(_service_vars())}.")
@@ -87,7 +97,7 @@ def clean_value(var, value):
 
 # The listener's web app account, for ./harmonicfitness pull: their username and password, and optionally the
 # app's address. Read like a key (the environment first, then me/.env); the password is scrubbed like one.
-ACCOUNT_VARS = ("HARMONIC_USERNAME", "HARMONIC_PASSWORD", "HARMONIC_URL")
+ACCOUNT_VARS = ("HARMONIC_USERNAME", "HARMONIC_PASSWORD", "HARMONIC_URL", "HARMONIC_COMPUTER_KEY")
 # Keys the web app once took to write workouts with, before it ran on its own key (0.88.0). The engine never reads
 # them; an older me/.env may still hold them, so they're still scrubbed from what it prints.
 WRITER_VARS = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
@@ -102,7 +112,7 @@ def _from_services() -> dict:
     table = services.settings()
     service_vars = {s: v["key_var"] for s, v in table.items()}
     return {"SERVICE_VARS": service_vars, "KEY_PAGES": {s: v["key_page"] for s, v in table.items()},
-            "SECRET_VARS": tuple(service_vars.values()) + tuple(WRITER_VARS.values()) + ("HARMONIC_PASSWORD", "HARMONICFITNESS_VOICE_TOKEN")}
+            "SECRET_VARS": tuple(service_vars.values()) + tuple(WRITER_VARS.values()) + ("HARMONIC_PASSWORD", "HARMONICFITNESS_VOICE_TOKEN", "HARMONIC_COMPUTER_KEY")}
 
 
 def _service_vars() -> dict:
@@ -132,8 +142,13 @@ def raw_values(path=None):
     return [v for v in found if v]
 
 
+def _page(service):
+    return COMPUTER_PAGE if service == COMPUTER else _key_pages()[service]
+
+
 def web_account(path=None):
-    """{HARMONIC_USERNAME, HARMONIC_PASSWORD, HARMONIC_URL: value or None}, the environment first, then me/.env.
+    """{HARMONIC_USERNAME, HARMONIC_PASSWORD, HARMONIC_URL, HARMONIC_COMPUTER_KEY: value or None}, the environment
+    first, then me/.env.
     Never printed: the caller sends the password to the app and nowhere else."""
     file_values = _read(path or paths.ENV_FILE)
     return {var: (os.environ.get(var) or file_values.get(var) or "").strip() or None for var in ACCOUNT_VARS}
@@ -221,7 +236,7 @@ def read_clipboard(run=subprocess.run):
 def _clipboard_key(service, text):
     """The key on the clipboard, or BadKey naming what's wrong with it (never the value)."""
     var = _var(service)
-    again = f"Copy just the key from {_key_pages()[service]}, then run this again. Nothing was saved."
+    again = f"Copy just the key from {_page(service)}, then run this again. Nothing was saved."
     value = (text or "").strip()
     if not value:
         raise BadKey(f"The clipboard is empty. {again}")
@@ -232,6 +247,8 @@ def _clipboard_key(service, text):
                      f"symbol). {again}") from None
     if "://" in value:
         raise BadKey(f"The clipboard holds a web address, not a key. {again}")
+    if service == COMPUTER and not re.fullmatch(r"hfc_[A-Za-z0-9_-]{43}", value):
+        raise BadKey(f"What's on the clipboard isn't a computer key (one starts hfc_). {again}")
     if not KEY_LENGTH[0] <= len(value) <= KEY_LENGTH[1]:
         raise BadKey(f"What's on the clipboard is too {'short' if len(value) < KEY_LENGTH[0] else 'long'} to be "
                      f"a {service} key. {again}")
@@ -259,7 +276,7 @@ def save(service, value, path=None, replace=False):
             continue   # a second line for the same key would shadow this one: dropped
         out.append(line)
     if not placed:
-        out += ["", f"# {service}: from {_key_pages()[service]}.", f"{var}={value}"]
+        out += ["", f"# {service}: from {_page(service)}.", f"{var}={value}"]
     fileio.atomic_write(path, "\n".join(out) + "\n")   # a temporary file, private to this user, renamed into place
     if os.name != "nt":
         os.chmod(path, 0o600)
@@ -315,7 +332,7 @@ def main(argv=None):
     i.add_argument("service", choices=list(_service_vars()))
     sub.add_parser("open", help="open me/.env in the system's editor, to paste a key")
     p = sub.add_parser("paste", help="save the key on the clipboard for the service in me/.env (never shown)")
-    p.add_argument("service", choices=list(_service_vars()))
+    p.add_argument("service", choices=list(_service_vars()) + [COMPUTER])
     p.add_argument("--replace", action="store_true", help="put it in place of a key already set")
     args = ap.parse_args(argv)
     if args.cmd in ("init", "paste") and paths.WEB:
@@ -326,7 +343,11 @@ def main(argv=None):
         return errors.OK
     if args.cmd == "paste":
         path = paste(args.service, replace=args.replace)
-        var = _service_vars()[args.service]
+        var = _var(args.service)
+        if args.service == COMPUTER:
+            print(f"Saved this computer's key for the web app as {var} in {paths.show(path)} (never shown). "
+                  "./harmonicfitness sync now signs in with it.")
+            return errors.OK
         print(f"Saved the {args.service} key from the clipboard as {var} in {paths.show(path)} (never shown). "
               "Its first use checks it with the service.")
         if os.environ.get(var):
@@ -349,6 +370,8 @@ def main(argv=None):
         except BadKey:
             state = f"holds a character a key can't; re-paste it ({where(service)})"
         print(f"{service:10}: {state}")
+    linked = web_account().get(COMPUTER_VAR)
+    print(f"{COMPUTER:10}: {'set (sync signs in with it)' if linked else 'not set (Settings > Account > Computers)'}")
     return errors.OK
 
 

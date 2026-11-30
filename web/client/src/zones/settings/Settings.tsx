@@ -1,6 +1,7 @@
 // The Settings drawer, in three parts: tabs at the top, one per section (the minutes, what's used most; the
 // listener's level; recording; the private podcast feed; the background behind the page, called the sky in the code,
-// with its credit; their files); the chosen section alone; and the account at the foot (Account.tsx). While it's open it
+// with its credit; their files; the account and its linked computers, Account.tsx); the chosen section alone; and the
+// version at the foot. While it's open it
 // holds the keyboard: Tab stays inside, Escape closes it, and the page behind can't be reached. Each section is a
 // file of its own beside this one.
 import { useEffect, useRef, useState, type RefObject } from "react";
@@ -48,6 +49,7 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
     { id: "cx-feed", name: "Podcast" },
     ...(sky ? [{ id: "cx-sky", name: "Background" }] : []),
     { id: "cx-files", name: "Files" },
+    { id: "cx-account", name: "Account" },
   ];
   const [shown, setShown] = useState(sections[0].id);
   const has = (id: string) => sections.some((x) => x.id === id);
@@ -75,9 +77,10 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
           {shown === "cx-feed" && <FeedBox />}{/* loaded when opened: most visits to Settings never need it */}
           {sky && <SkyBox sky={sky.value} onSky={sky.choose} error={sky.error} />}
           <FilesBox />
+          <Account username={username} onSignOut={onSignOut} onDeleted={onDeleted} clerkLinked={clerkLinked}
+            open={shown === "cx-account"} />
         </div>
-        <Account username={username} version={version} onSignOut={onSignOut} onDeleted={onDeleted}
-          clerkLinked={clerkLinked} />
+        {version && <footer className="cx-foot"><p className="cx-version">Version {version}</p></footer>}
       </aside>
     </>
   );

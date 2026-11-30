@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set up HarmonicFitness for a new listener, or update their context. Use when someone asks to "set me up", "set up harmonicfitness", "setup harmonicfitness", "install harmonicfitness", "get started", "finish setting me up", "let's create a routine" on a copy that isn't set up, onboard, or change their profile, injuries, topics ("update my interests", "add a topic", "I'm into F1 now"), feeds, audio route, voice service key or delivery folder, and whenever a workout is requested but me/profile.md doesn't exist yet.
+description: Set up HarmonicFitness for a new listener, or update their context. Use when someone asks to "set me up", "set up harmonicfitness", "setup harmonicfitness", "install harmonicfitness", "get started", "finish setting me up", "let's create a routine" on a copy that isn't set up, onboard, or change their profile, injuries, topics ("update my interests", "add a topic", "I'm into F1 now"), feeds, audio route, voice service key or delivery folder, link this computer to the web app ("link this computer to HarmonicFitness"), and whenever a workout is requested but me/profile.md doesn't exist yet.
 ---
 
 # Setup: a new listener's context
@@ -53,6 +53,10 @@ If `me/profile.md` already has real answers, this is an update: ask only about w
 ## Finish setting me up
 
 Runs the rest of the interview, AskUserQuestion with at most three rounds of up to four questions, in this order: likes and dislikes, interests and taste, delivery (unless the quick start set it), a web coach of their own if they want one (the `coach` skill's quick coach; it needs a voice key), and a neighborhood and city for local news and weather. Then Feeds and `./harmonicfitness check` (Writing the files), and remove the `setup = "quick"` line and its comment from `me/settings.toml`, so check holds every line to the full standard again.
+
+## Link this computer to the web app
+
+When the listener says "link this computer" (the web app's Settings > Account > Computers tells them to, once they've copied a computer's key there): run `./harmonicfitness keys paste computer`, which saves the key from the clipboard to `me/.env` without showing it (never ask them to paste it into the chat; if they did, tell them to revoke that computer in Settings and link it again). Then `./harmonicfitness migrate` if it says a step is due, `./harmonicfitness sync --dry-run` to show what would move, and `./harmonicfitness sync`. Say in a line what came across, and that from now on each workout here syncs by itself. A key the web app refuses: link it again in Settings, then `keys paste computer --replace`. Sync merges by kind (docs/sync-design.md): if it reports health.md waiting, settle it as the workout skill's check-in does before any workout.
 
 ## On Claude Code on the web
 

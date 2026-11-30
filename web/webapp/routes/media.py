@@ -9,7 +9,7 @@ from fastapi import Path as PathParam
 from fastapi.responses import Response, StreamingResponse
 
 from .. import feed, media, store
-from .state import POST, AppState, St, User, read, tx
+from .state import POST, AppState, St, Synced, User, read, tx
 
 router = APIRouter()
 
@@ -69,7 +69,7 @@ def mp3(st: AppState, request: Request, uk: store.UserKey, mid: str, found, down
 
 
 @router.get("/api/media/{mid}")
-def get_media(st: St, uk: User, request: Request, mid: Annotated[str, PathParam(max_length=40)],
+def get_media(st: St, uk: Synced, request: Request, mid: Annotated[str, PathParam(max_length=40)],
               download: bool = False):
     """An MP3, the user's own, while it's kept (a workout's until five newer ones replace it, any other for
     24 hours): inline for the player, or as a download."""

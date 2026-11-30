@@ -63,10 +63,11 @@ def base_url(raw):
 class App:
     """A signed-in session with the web app."""
 
-    def __init__(self, url, opener=None):
+    def __init__(self, url, opener=None, key=None):
         self.url = url
         self.opener = opener or net.opener("never")   # the app's API never redirects: one could send the session away
         self.session = None
+        self.key = key   # a linked computer's key (./harmonicfitness sync): sent as a bearer token, no session
 
     def _request(self, method, path, body=None, raw=None, content_type=None):
         """(status, headers, body) of one call: `body` sent as JSON, or `raw` bytes as `content_type`."""
@@ -80,7 +81,10 @@ class App:
             headers["Content-Type"] = content_type or "application/octet-stream"
         if method != "GET":
             headers["Origin"] = self.url   # the app refuses a change (POST, PUT, DELETE) from another origin
-        if self.session:
+        if self.key:
+            headers["Authorization"] = f"Bearer {self.key}"
+            headers["X-HarmonicFitness-Version"] = _version()
+        elif self.session:
             headers["Cookie"] = f"{COOKIE}={self.session}"
         req = urllib.request.Request(self.url + path, data=data, method=method, headers=headers)
         try:
@@ -168,6 +172,14 @@ class App:
             except errors.HarmonicFitnessError:
                 pass
             self.session = None
+
+
+def _version():
+    try:
+        with open(os.path.join(paths.ROOT, "VERSION"), encoding="utf-8") as f:
+            return f.read().strip()[:20]
+    except OSError:
+        return ""
 
 
 def link_token(link):

@@ -152,3 +152,41 @@ describe("the podcast feed", () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("linked computers", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const KEY = "hfc_" + "a".repeat(43);
+  const openOn = () => {
+    render(<Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+  };
+
+  it("loads only when the tab opens, links one with its key shown once, and revokes only after asking", async () => {
+    const list = vi.spyOn(api, "computers").mockResolvedValue([
+      { id: "c1", name: "Kitchen Mac", created_at: "2026-11-30T10:00:00Z", last_seen_at: null, version: null }]);
+    render(<Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} />);
+    expect(list).not.toHaveBeenCalled();
+    cleanup();
+
+    const link = vi.spyOn(api, "linkComputer").mockResolvedValue({ id: "c2", name: "Desk PC", key: KEY });
+    openOn();
+    expect(await screen.findByText("Kitchen Mac")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Link a computer" }));
+    expect(screen.getByRole("button", { name: "Make its key" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("The computer's name"), { target: { value: "Desk PC" } });
+    fireEvent.click(screen.getByRole("button", { name: "Make its key" }));
+    expect(await screen.findByText(KEY)).toBeInTheDocument();
+    expect(link).toHaveBeenCalledWith("Desk PC");
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByText(KEY)).toBeNull();   // shown once
+
+    const revoke = vi.spyOn(api, "revokeComputer").mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    expect(revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    const confirmButtons = screen.getAllByRole("button", { name: "Revoke" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith("c1"));
+  });
+});
