@@ -366,7 +366,6 @@ class PhononEngine(unittest.TestCase):
              "voice_id": "v1", "slow": 0.4, "key": "k"}
 
     def fake_ptts(self, calls, sample_rate=engines.SR):
-        import numpy as np
 
         class TTS:
             def __init__(self, model, **kwargs):
@@ -381,13 +380,20 @@ class PhononEngine(unittest.TestCase):
 
             def synth(self, text, *, voice=None, seed=None):
                 calls.append(("synth", text, voice, seed))
-                return np.zeros(2400, np.float32)
+                return [0.0] * 2400
         return mock.MagicMock(TTS=TTS, __version__=voices.PHONON_VERSION)
+
+    @staticmethod
+    def to_pcm(samples, *args, **kwargs):
+        """A standard-library stand-in for the numpy conversion, which CI's core install doesn't have."""
+        from array import array
+        return array("h", [int(max(-1.0, min(1.0, x)) * 32767) for x in samples]).tobytes()
 
     def speaker(self, calls, voice=None, **env):
         with mock.patch.dict(sys.modules, {"ptts": self.fake_ptts(calls)}), \
                 mock.patch.dict(os.environ, env), \
                 mock.patch.object(engines, "_version", return_value=voices.PHONON_VERSION), \
+                mock.patch.object(engines, "to_pcm", side_effect=self.to_pcm), \
                 mock.patch.object(voices, "phonon_present", return_value=True):
             return engines.speaker(dict(voice or self.VOICE))
 
