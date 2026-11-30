@@ -78,12 +78,16 @@ case "$1" in
 esac
 # A profile whose render list leaves out "local" (cloud voices only) gets no local engine from a plain
 # run; one already installed stays. The tools read the list where an environment exists to run them; on a
-# computer with none yet (a me/ restored from backup) the list is read from settings.toml itself.
+# computer with none yet (a me/ restored from backup) the list is read from the file itself: this-computer.toml,
+# else (a folder from before 0.101.0) settings.toml.
 PY_NOW="$(venv_python)"
 if [ -n "$PY_NOW" ]; then RENDER_LIST="$("$PY_NOW" tools/context.py get routes 2>/dev/null | tr '\n' ' ' || true)"
-else RENDER_LIST="$(render_routes_from_file "$CONTEXT/settings.toml" | tr '\n' ' ')"; fi
+else
+  RENDER_LIST="$(render_routes_from_file "$CONTEXT/this-computer.toml" | tr '\n' ' ')"
+  [ -n "$RENDER_LIST" ] || RENDER_LIST="$(render_routes_from_file "$CONTEXT/settings.toml" | tr '\n' ' ')"
+fi
 if [ -z "$1" ] && [ -n "$RENDER_LIST" ] && ! echo " $RENDER_LIST " | grep -q ' local '; then
-  echo "   The render list (settings.toml) has no \"local\", so the local engine isn't installed (./harmonicfitness setup --local adds it)."
+  echo "   The render list (this-computer.toml) has no \"local\", so the local engine isn't installed (./harmonicfitness setup --local adds it)."
   WANT="$INSTALLED"
 fi
 

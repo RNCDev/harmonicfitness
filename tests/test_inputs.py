@@ -73,15 +73,15 @@ class Scalars(Home):
                 self.assertEqual(len(context.scalar_problems(settings)), 1)
         for settings in ({"setup": "Full"}, {"experience": " Advanced "}, {"words_per_minute": 60}):
             self.assertEqual(context.scalar_problems(settings), [], settings)
-        for line in self.BAD:   # check reports each, once, in settings.toml
+        for line in self.BAD:   # check reports each, once, in this-computer.toml (its home since 0.101.0)
             with self.subTest(line=line):
                 shutil.rmtree(self.me)
                 shutil.copytree(paths.EXAMPLE, self.me)
-                self.set_setting(line)
+                self.set_setting(line, name="this-computer.toml")
                 issues = [i for i in check._check_profile(paths.PROFILE) if "cloud_max_chars" in i.message]
                 self.assertEqual(len(issues), 1, issues)
                 self.assertFalse(issues[0].note)
-                self.assertTrue(issues[0].path.endswith("settings.toml"))
+                self.assertTrue(issues[0].path.endswith("this-computer.toml"))
         for value in ("5000", True, -1, 2.5):   # the readers refuse rather than fall back (a web build's ceiling)
             p = context.Profile({"cloud_max_chars": value}, "", "profile.md")
             with self.assertRaises(errors.ContextError) as e:

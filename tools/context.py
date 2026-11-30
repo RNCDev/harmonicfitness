@@ -55,6 +55,7 @@ from frontmatter import front, toml_value, section, placeholder, unfilled  # noq
 from store import OLDER, PERSONA_SCHEMA, split, schema_problem, read_raw  # noqa: E402
 from sessionlog import log  # noqa: E402
 from records import web_builds  # noqa: E402
+from syncrules import COMPUTER_ONLY  # noqa: E402
 
 FEED_KINDS = ("weather", "espn", "rss", "weekly", "onthisday", "wikipedia")
 HANDLE_KEYS = {"YouTube favorites": "youtube_favorites", "Puzzles": "puzzles"}
@@ -69,10 +70,12 @@ SETTING_HOMES = {
     "kits": "training.md", "likes": "training.md", "dislikes": "training.md",
     "interests": "content.md", "feeds": "content.md", "youtube_favorites": "content.md", "puzzles": "content.md",
     "skip_formats": "content.md",
-    "setup": "settings.toml", "render": "settings.toml", "cloud_max_chars": "settings.toml",
-    "deliver_to": "settings.toml", "words_per_minute": "settings.toml", "bed": "settings.toml",
-    "keep_mp3": "settings.toml",
+    "setup": "settings.toml", "words_per_minute": "settings.toml", "bed": "settings.toml",
+    # this computer's own (syncrules.COMPUTER_ONLY): in this-computer.toml, which never leaves it
+    "render": "this-computer.toml", "deliver_to": "this-computer.toml", "keep_mp3": "this-computer.toml",
+    "cloud_max_chars": "this-computer.toml",
 }
+THIS_COMPUTER = "this-computer.toml"
 PROSE_HOMES = {"equipment kits": "training.md", "default session": "training.md",
                "content": "content.md", "taste": "content.md", "topics": "content.md",
                "never bring up": "content.md"}   # every other ## section stays in profile.md
@@ -133,7 +136,27 @@ def profile(path=None):
                 duplicates.append((k, sources[k], part))
         if rest.strip():
             bodies.append(rest.strip("\n"))
+    mine = os.path.join(os.path.dirname(path), THIS_COMPUTER)
+    for k, v in computer_settings(mine).items():   # this computer's own settings win wherever else they're written
+        if k in merged:
+            duplicates.append((k, mine, sources[k]))
+        merged[k], sources[k] = v, mine
     return Profile(merged, "\n\n".join(bodies) + "\n", path, sources, duplicates)
+
+
+def computer_settings(path=None):
+    """This computer's own settings (render, deliver_to, keep_mp3, cloud_max_chars) from me/this-computer.toml: plain
+    TOML, never synced or committed. {} when there's none; ContextError naming the file when it doesn't read as TOML.
+    Any other setting there is left out."""
+    path = path or paths.THIS_COMPUTER
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise errors.ContextError(f"{show(path)} can't be read as TOML ({e}).") from e
+    return {k: v for k, v in data.items() if k in COMPUTER_ONLY}
 
 
 CLOUD_MAX_CHARS = 30000   # a cloud build's default ceiling: a 40-minute workout with room for retakes
@@ -306,7 +329,7 @@ KEEP_MP3_SYNCING = 5   # the web app keeps a listener's newest five workout MP3s
 
 
 def keep_mp3(p, syncing=None):
-    """How many of the newest workout MP3s stay in me/workouts/ after delivery (keep_mp3 in settings.toml, 0 to
+    """How many of the newest workout MP3s stay in me/workouts/ after delivery (keep_mp3 in this-computer.toml, 0 to
     50). Unset: five once this computer syncs with the web app (`syncing`, by default whether me/web/sync-state.json
     exists), so `sync` has them to send, else none, as before. A value that isn't a whole number from 0 to 50 raises
     errors.ContextError."""

@@ -51,6 +51,7 @@ import fileio  # noqa: E402
 import frontmatter  # noqa: E402
 import locks  # noqa: E402
 import paths  # noqa: E402
+import syncrules  # noqa: E402
 from paths import show  # noqa: E402
 
 
@@ -160,6 +161,56 @@ GITIGNORE_ADD_WEB = ("# This computer's own: copies pulled from the web app, syn
                      "web/")   # 0.45.0: ./harmonicfitness pull and sync keep their files in me/web/
 GITIGNORE_ADD_LOCKS = ("# The lock files the tools hold while they change a record (log.md, told.jsonl, builds.jsonl).",
                        "*.lock")   # in the template since 0.5.4; a folder older than that may lack it
+
+
+GITIGNORE_ADD_THIS_COMPUTER = ("# This computer's own settings (audio routes, delivery folders, MP3s kept): never "
+                               "backed up.", "this-computer.toml")   # 0.101.0
+COMPUTER_ORDER = ("render", "deliver_to", "keep_mp3", "cloud_max_chars")
+THIS_COMPUTER_HEAD = ("# This computer's own settings: never synced to the web app or backed up, so each computer keeps "
+                      "its own audio routes, delivery folders and recordings. The listener's other settings are in "
+                      "settings.toml.")
+
+
+def computer_settings_due(home):
+    """The settings in settings.toml that belong to one computer (0.101.0 moves them to this-computer.toml)."""
+    try:
+        with open(os.path.join(home, "settings.toml"), "rb") as f:
+            data = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError):
+        return []
+    return [k for k in COMPUTER_ORDER if k in data]
+
+
+def move_computer_settings(home, backup):
+    """Move render, deliver_to, keep_mp3 and cloud_max_chars (each with the comment above it) from settings.toml to
+    this-computer.toml. One already in this-computer.toml stays there (it was the one in effect), and settings.toml's
+    is dropped."""
+    settings, mine = os.path.join(home, "settings.toml"), os.path.join(home, context.THIS_COMPUTER)
+    for f in (settings, mine):
+        if os.path.exists(f):
+            shutil.copy2(f, os.path.join(backup, os.path.basename(f)))
+    with open(settings, encoding="utf-8") as f:
+        text = f.read()
+    top, _ = syncrules.toml_parts(text)
+    have = context.computer_settings(mine)
+    moved = []
+    for k in COMPUTER_ORDER:
+        if k in top:
+            text = text.replace(top[k] + "\n", "", 1) if top[k] + "\n" in text else text.replace(top[k], "", 1)
+            if k not in have:
+                moved.append(top[k].strip("\n"))
+    tail = top.get("# the end", "")
+    if "keep_mp3" in tail:   # the template's note on keep_mp3, written as a comment
+        text = text.replace(tail + "\n", "", 1) if tail + "\n" in text else text.replace(tail, "", 1)
+        moved.append(tail.strip("\n"))
+    if os.path.exists(mine):
+        with open(mine, encoding="utf-8") as f:
+            start = f.read().rstrip("\n")
+    else:
+        start = THIS_COMPUTER_HEAD
+    fileio.atomic_write(mine, "\n".join([start] + moved) + "\n")
+    fileio.atomic_write(settings, text.rstrip("\n") + "\n")
+    update_gitignore(home, GITIGNORE_ADD_THIS_COMPUTER)
 
 
 def update_gitignore(home, add_lines):
@@ -501,8 +552,8 @@ def convert_interests(home, backup):
 
 def folder_steps_due(home):
     """(the stray settings a split would move, what retiring the reserve's old name would do, what the coaches
-    step would do, what the topics step would do)."""
-    return strays(home), pantry_due(home), coaches_due(home), topics_due(home)
+    step would do, what the topics step would do, the settings that move to this-computer.toml)."""
+    return strays(home), pantry_due(home), coaches_due(home), topics_due(home), computer_settings_due(home)
 
 
 def migrate(dry_run=False, stamp=None):
@@ -510,9 +561,9 @@ def migrate(dry_run=False, stamp=None):
     None, [changed paths])."""
     check_schemas()
     home = paths.HOME
-    stray, pantry, coach_steps, topic_steps = folder_steps_due(home)
+    stray, pantry, coach_steps, topic_steps, mine = folder_steps_due(home)
     coach_steps = acting(coach_steps)
-    if dry_run or not (stray or pantry or coach_steps or topic_steps):
+    if dry_run or not (stray or pantry or coach_steps or topic_steps or mine):
         return None, []
     backup = os.path.join(home, f".backup-{stamp or time.strftime('%Y%m%d-%H%M%S')}")
     os.makedirs(backup, exist_ok=True)
@@ -539,6 +590,9 @@ def migrate(dry_run=False, stamp=None):
         convert_interests(home, backup)
         if _content_md(home) not in changed:
             changed.append(_content_md(home))
+    if mine:   # after the split, which may have just written settings.toml
+        move_computer_settings(home, backup)
+        changed += [os.path.join(home, "settings.toml"), os.path.join(home, context.THIS_COMPUTER)]
     rename_gitignore(home)
     update_gitignore(home, GITIGNORE_ADD_PERSONA_5)
     return backup, changed
@@ -557,11 +611,11 @@ def main(argv=None):
         print(f"{show(os.path.join(paths.HOME, '.gitignore'))}: added *.lock (lock files never go into a backup).")
     if not args.dry_run and update_gitignore(paths.HOME, GITIGNORE_ADD_WEB):
         print(f"{show(os.path.join(paths.HOME, '.gitignore'))}: added web/ (pulls and syncs are this computer's own).")
-    stray, pantry, coach_steps, topic_steps = folder_steps_due(paths.HOME)
+    stray, pantry, coach_steps, topic_steps, mine = folder_steps_due(paths.HOME)
     for line in coaches_lines([s for s in coach_steps if s not in acting(coach_steps)]):
         print(line, file=sys.stderr)   # an unreadable coach: reported, never moved
     coach_steps = acting(coach_steps)
-    if not (stray or pantry or coach_steps or topic_steps):
+    if not (stray or pantry or coach_steps or topic_steps or mine):
         print(f"{show(paths.HOME)} is already at schema {store.SCHEMA}; nothing to do.")
     else:
         if stray:
@@ -572,6 +626,9 @@ def main(argv=None):
             print(line)
         for line in topic_steps:
             print(line)
+        if mine:
+            print(f"settings.toml: {', '.join(mine)} move to this-computer.toml (this computer's own: never synced or "
+                  "backed up)")
         if args.dry_run:
             print("Dry run: nothing changed.")
             return cli.OK

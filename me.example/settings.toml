@@ -1,18 +1,8 @@
-# HarmonicFitness's settings for this listener: the setup stage, how audio is made, where finished MP3s go, and the speaking rate (setup adds a web build's character ceiling, cloud_max_chars, once a web coach is chosen). The tools read them; setup writes them.
+# HarmonicFitness's settings for this listener, the same on every computer: the setup stage, the speaking rate and the pulse bed. This computer's own settings (audio routes, delivery folders, recordings kept) are in this-computer.toml. The tools read them; setup writes them.
 schema = 6
 # "quick" until the second half of setup is done (interests, feeds, delivery, your own coach): until then ./harmonicfitness check lists what's left as notes. Say "finish setting me up" to do it.
 setup = "quick"
-# The audio routes to try, in order (local, fish, elevenlabs, gemini, inworld or openrouter), when the coach doesn't settle it. "local" is the ten stock coaches, spoken on this computer by Phonon, free and with no key: the usual way. A web coach is optional, and always speaks through its own service, with its key in me/.env. (On the hosted web app the same ten coaches speak on its own voice service, with nothing here to set.)
-render = ["local"]
-# Where finished MP3s go: a folder that syncs to your phone. ~ is your home folder and * matches anything (any Google account). Once the copy is there the local MP3 is removed; empty keeps MP3s in me/workouts/. A list gives one folder per computer; each copies to those it has. Forward slashes on Windows too.
-#   iCloud Drive: "~/Library/Mobile Documents/com~apple~CloudDocs/Workouts" on a Mac, "~/iCloudDrive/Workouts" on Windows
-#   Google Drive: "~/Library/CloudStorage/GoogleDrive-*/My Drive/Workouts" on a Mac, usually "G:/My Drive/Workouts" on Windows
-#   Dropbox:      "~/Library/CloudStorage/Dropbox/Workouts" on a Mac, "~/Dropbox/Workouts" on Windows
-#   A Mac and a PC: ["~/Library/CloudStorage/GoogleDrive-*/My Drive/Workouts", "G:/My Drive/Workouts"]
-deliver_to = ""
 # A rough speaking rate (./harmonicfitness get wpm prints it); builds use each coach's measured pace.
 words_per_minute = 165
 # "pulse" plays a soft tick each second through any quiet of two seconds or more, so a long hold sounds like a clock rather than a dropped earbud, and the coach may leave up to twenty seconds of quiet (eight without it). "off", or unset, plays none.
 bed = "off"
-# How many of the newest workout MP3s stay in their workout folders after they're delivered, 0 to 50. Unset: five once this computer syncs with the web app (./harmonicfitness sync sends and fetches them), else none. An older one is removed only once a delivery folder or the web app has it.
-# keep_mp3 = 5

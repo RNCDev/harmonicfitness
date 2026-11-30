@@ -25,6 +25,7 @@ from frontmatter import body, front, placeholder, section, unfilled  # noqa: E40
 from sessionlog import Session, parse_session  # noqa: E402
 from store import SCHEMA, read_raw, schema_of, schema_problem, split  # noqa: E402
 from frontmatter import heading_index  # noqa: E402
+from syncrules import COMPUTER_ONLY  # noqa: E402
 from health import Health, _limit_row, cleared_rows, clinician_avoids, limit_rows, prose_injury_gap  # noqa: E402
 
 
@@ -67,10 +68,15 @@ def _check_profile(path):
     settings = p.settings
 
     def at(key):
-        return p.sources.get(key) or parts[SETTING_HOMES.get(key, "profile.md")]
+        home = SETTING_HOMES.get(key, "profile.md")
+        return p.sources.get(key) or parts.get(home) or os.path.join(os.path.dirname(path), home)
 
     out = [Issue(lost, 0, f"{k} is also set in {os.path.basename(won)}, which wins; keep it in one place")
            for k, won, lost in p.duplicates]
+    out += [Issue(p.sources[k], 0, f"{k} belongs to this computer alone: ./harmonicfitness migrate moves it to "
+                                   "this-computer.toml, which is never synced or backed up", note=True)
+            for k in sorted(COMPUTER_ONLY) if os.path.basename(p.sources.get(k, "")) == "settings.toml"
+            and not any(d[0] == k for d in p.duplicates)]
     known = set(SETTING_HOMES) | {"schema"}
     for name, part in parts.items():   # a key the tools don't read is a typo more often than not
         if os.path.exists(part):

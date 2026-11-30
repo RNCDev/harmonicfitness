@@ -849,7 +849,7 @@ class BuildCase(unittest.TestCase):
         self.home = fresh_home(d)
         self.phone = os.path.join(d, "phone")
         os.makedirs(self.phone)
-        prof = os.path.join(self.home, "settings.toml")
+        prof = os.path.join(self.home, "this-computer.toml")   # deliver_to's home since 0.101.0
         with open(prof, encoding="utf-8") as f:
             text = f.read()
         write_file(prof, re.sub(r"^deliver_to = .*$", f"deliver_to = {json.dumps(self.phone.replace(os.sep, '/'))}",

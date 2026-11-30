@@ -14,8 +14,14 @@ The start of 0.101.0, keeping many computers and the web app in step (`docs/sync
 - **The web app's copy wins a clash** (the same setting or section changed on both sides, or any other file): this computer's copy is saved in `me/web/conflicts/`, and sync names what clashed. 0.100.1 kept the computer's copy.
 - **`settings.toml`'s per-computer settings** (`render`, `deliver_to`, `keep_mp3`, `cloud_max_chars`) are never taken from the web app.
 
+- **Each computer's own settings moved to `me/this-computer.toml`:** `render`, `deliver_to`, `keep_mp3` and `cloud_max_chars`. The file is never synced to the web app or backed up, so each computer keeps its own audio routes, delivery folders and recordings. `settings.toml` keeps what's the same everywhere (`setup`, `words_per_minute`, `bed`). The tools still read the four from `settings.toml` until `migrate` moves them, and `check` notes any left there. The template, the setup skill, `setup`'s route check and the README follow.
+
 ### Added
 - **`health.md` is never merged.** When it changed on both sides, sync keeps both copies, sends neither, and `brief` and the build's menu check refuse until the listener says which limits hold. Then `sync --settled-health` sends this computer's copy. A limit is never dropped by a merge.
+
+### For forks
+- **Run `./harmonicfitness migrate`:** it moves `render`, `deliver_to`, `keep_mp3` and `cloud_max_chars`, with the comment above each, from `settings.toml` to `me/this-computer.toml`, and adds that file to `me/.gitignore`. A setting already in `this-computer.toml` stays the one in effect.
+- **`sync`** merges a file changed on both sides, and the web app's copy wins a clash (0.100.1 kept the computer's). `health.md` changed on both sides stops the brief and the build until `sync --settled-health`.
 
 ## [0.100.1] - 2026-11-30
 

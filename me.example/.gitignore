@@ -28,3 +28,5 @@ coaches/.samples/
 .env
 # This computer's own: copies pulled from the web app, sync conflicts and the last sync's record.
 web/
+# This computer's own settings (audio routes, delivery folders, MP3s kept): never backed up.
+this-computer.toml

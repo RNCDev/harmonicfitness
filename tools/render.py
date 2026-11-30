@@ -391,7 +391,7 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None):
                                        "allowance and rerun.")
     elif chars > ceiling:
         raise errors.RenderStopped(f"That's over this profile's ceiling of {ceiling:,} characters a build "
-                                   "(cloud_max_chars in me/settings.toml), so nothing was sent. Shorten the script, "
+                                   "(cloud_max_chars in me/this-computer.toml), so nothing was sent. Shorten the script, "
                                    "or raise the ceiling and rerun.")
     long = [t for t in todo if voice.get("max_chars") and len(t) > voice["max_chars"]]
     if long:

@@ -132,7 +132,7 @@ def name_of(w):
 
 
 def deliver(path, say=print):
-    """Copy a fetched one to every delivery folder on this computer (me/settings.toml's deliver_to); the local copy
+    """Copy a fetched one to every delivery folder on this computer (me/this-computer.toml's deliver_to); the local copy
     stays, so it isn't fetched again. Returns the folders it reached."""
     import context
     _, folders = context.delivery_folders(context.profile())
@@ -146,7 +146,7 @@ def deliver(path, say=print):
         except OSError as e:
             say(f"Couldn't copy to {dest}: {e.strerror or e}")
     if not folders:
-        say("No delivery folder on this computer (me/settings.toml's deliver_to): the MP3 stays where it is.")
+        say("No delivery folder on this computer (me/this-computer.toml's deliver_to): the MP3 stays where it is.")
     return done
 
 

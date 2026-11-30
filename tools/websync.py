@@ -16,8 +16,8 @@ the site holds now, and what both held at the last sync (me/web/sync-state.json,
                              (--settled-health then sends this computer's). --prefer web or --prefer local
                              takes one side's whole file instead.
 
-settings.toml's settings that belong to one computer (render, deliver_to, keep_mp3, cloud_max_chars) are never
-taken from the site. The first sync has no record, so it merges with nothing to start from: every line of the logs
+The settings that belong to one computer live in me/this-computer.toml, which never syncs; in a settings.toml from
+before 0.101.0 they're never taken from the site. The first sync has no record, so it merges with nothing to start from: every line of the logs
 from both sides is kept, and nothing is deleted. Only the files the site keeps are synced: never .env, MP3s (each web coach's sample.mp3 excepted),
 WAVs, the clip cache, render logs, lock files, auditions in progress, backups, git, or me/web/ itself. The
 password goes to the app and nowhere else.
@@ -25,7 +25,7 @@ password goes to the app and nowhere else.
 Then the workout MP3s, by the build that made each (an MP3 never changes, so there's nothing to merge): the
 newest five across both sides (the five the site keeps) are sent where they're missing, the site's to the
 workout folder whose build record names it, this computer's to the site, which plays it on its Logs page. Here,
-the newest keep_mp3 stay after delivery (settings.toml; five once this computer syncs, 0 sends and fetches
+the newest keep_mp3 stay after delivery (this-computer.toml; five once this computer syncs, 0 sends and fetches
 none), and older ones are removed once a delivery folder or the site has them.
 
     ./harmonicfitness sync
@@ -63,6 +63,7 @@ import workouts  # noqa: E402
 SKIP = (
     ".env", ".env.*", "*.env", "*.lock", "workouts/.audio-cache/",
     "*.mp3", "*.wav", "*.log", "*.log.1", ".gitignore", ".DS_Store", ".cache/",
+    "this-computer.toml",   # each computer's own settings (0.101.0)
 )
 LOCAL_ONLY = ("web/", "coaches/.auditions/", ".git/", ".backup-*", "*.bundle", "workouts/.logs/backup-remote.json")
 # but a web coach's sample, which the site keeps for its Coaches page (web/webapp/folder.py's COACH_SAMPLE)

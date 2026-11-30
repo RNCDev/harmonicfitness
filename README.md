@@ -86,7 +86,8 @@ Everything about you lives in `me/` (or wherever `HARMONICFITNESS_HOME` points).
 | `me/content.md` | What the coach talks about: your topics, feeds, YouTube channels, puzzles, taste |
 | `me/health.md` | Your injuries and your clinician's rules, followed literally |
 | `me/log.md` | Your sessions and feedback |
-| `me/settings.toml` | The tools' settings: audio route, delivery folder, web spending ceiling |
+| `me/settings.toml` | Your settings, the same on every computer: setup stage, speaking rate, pulse bed |
+| `me/this-computer.toml` | This computer's own settings: audio route, delivery folder, recordings kept, web spending ceiling (never synced or backed up) |
 | `me/workouts/` | Each workout's script, research and records |
 | `me/.env` | Your voice service keys: saved from your clipboard (`./harmonicfitness keys paste <service>`) or pasted in by you, never through the chat; only the engine reads them, and they're never backed up |
 

@@ -52,10 +52,10 @@ class Merge(unittest.TestCase):
         self.assertEqual(p.settings, {"name": "Sam"})
 
     def test_a_setting_in_two_files_the_home_file_wins_and_check_says_so(self):
-        write(os.path.join(self.dir, "profile.md"), '+++\nschema = 6\ndeliver_to = "~/old"\n+++\n# Me\n')
-        write(os.path.join(self.dir, "settings.toml"), 'schema = 6\ndeliver_to = "~/new"\n')
+        write(os.path.join(self.dir, "profile.md"), '+++\nschema = 6\nwords_per_minute = 150\n+++\n# Me\n')
+        write(os.path.join(self.dir, "settings.toml"), 'schema = 6\nwords_per_minute = 170\n')
         p = context.profile(os.path.join(self.dir, "profile.md"))
-        self.assertEqual(p.settings["deliver_to"], "~/new")
+        self.assertEqual(p.settings["words_per_minute"], 170)
         issues = check._check_profile(os.path.join(self.dir, "profile.md"))
         dup = [i for i in issues if "also set in" in i.message]
         self.assertEqual(len(dup), 1)
@@ -71,6 +71,63 @@ class Merge(unittest.TestCase):
         with self.assertRaises(errors.PROBLEMS) as e:
             context.profile(os.path.join(self.dir, "profile.md"))
         self.assertIn("settings.toml", str(e.exception.code))
+
+
+class ThisComputer(unittest.TestCase):
+    """0.101.0: each computer's own settings (audio routes, delivery folders, recordings kept, the web ceiling) live in
+    this-computer.toml, which is never synced or backed up."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = os.path.join(self.tmp.name, "me")
+        shutil.copytree(helpers.paths.EXAMPLE, self.home)
+
+    def test_its_settings_win_and_one_left_in_settings_toml_still_reads_and_is_noted(self):
+        profile = os.path.join(self.home, "profile.md")
+        write(os.path.join(self.home, "this-computer.toml"), 'deliver_to = "~/Here"\nname = "not a profile setting"\n')
+        p = context.profile(profile)
+        self.assertEqual(p.settings["deliver_to"], "~/Here")
+        self.assertNotEqual(p.settings.get("name"), "not a profile setting")   # only this computer's settings
+        os.remove(os.path.join(self.home, "this-computer.toml"))
+        write(os.path.join(self.home, "settings.toml"),
+              read(os.path.join(self.home, "settings.toml")) + 'deliver_to = "~/Old"\n')
+        self.assertEqual(context.profile(profile).settings["deliver_to"], "~/Old")   # before migrate: as before
+        notes = [i for i in check._check_profile(profile) if "belongs to this computer" in i.message]
+        self.assertEqual(len(notes), 1)
+
+    def test_migrate_moves_them_with_their_comments_and_keeps_them_out_of_backups(self):
+        settings = os.path.join(self.home, "settings.toml")
+        os.remove(os.path.join(self.home, "this-computer.toml"))
+        write(settings, read(settings) + '# Where it goes.\ndeliver_to = "~/Drive"\nrender = ["local"]\n'
+                                         'cloud_max_chars = 20000\n')
+        write(os.path.join(self.home, ".gitignore"), read(os.path.join(self.home, ".gitignore"))
+              .replace("this-computer.toml\n", ""))
+        code, out, err = run_migrate(self.home)
+        self.assertEqual(code, 0, out + err)
+        left, mine = read(settings), read(os.path.join(self.home, "this-computer.toml"))
+        for k in ("deliver_to", "render", "cloud_max_chars", "Where it goes."):
+            self.assertNotIn(k, left)
+            self.assertIn(k, mine)
+        self.assertIn("words_per_minute", left)                           # the listener's own settings stay
+        self.assertIn("this-computer.toml", read(os.path.join(self.home, ".gitignore")))
+        p = context.profile(os.path.join(self.home, "profile.md"))
+        self.assertEqual((p.settings["deliver_to"], p.settings["cloud_max_chars"]), ("~/Drive", 20000))
+        self.assertEqual(run_migrate(self.home)[0], 0)                     # once only
+        self.assertEqual(read(os.path.join(self.home, "this-computer.toml")), mine)
+
+    def test_one_already_in_this_computer_toml_stays_the_one_in_effect(self):
+        settings = os.path.join(self.home, "settings.toml")
+        write(os.path.join(self.home, "this-computer.toml"), 'deliver_to = "~/New"\n')
+        write(settings, read(settings) + 'deliver_to = "~/Old"\n')
+        self.assertEqual(run_migrate(self.home)[0], 0)
+        self.assertEqual(context.profile(os.path.join(self.home, "profile.md")).settings["deliver_to"], "~/New")
+        self.assertNotIn("~/Old", read(os.path.join(self.home, "this-computer.toml")) + read(settings))
+
+    def test_never_synced_to_the_web_app(self):
+        import websync
+        self.assertTrue(websync.skipped("this-computer.toml"))
+        self.assertFalse(websync.syncable("this-computer.toml"))
 
 
 class Older(unittest.TestCase):

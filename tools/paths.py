@@ -58,7 +58,9 @@ os.environ.setdefault("HARMONICFITNESS_OLD_HF_HUB_CACHE", OLD_HF_HUB_CACHE)   # 
 PROFILE = os.path.join(HOME, "profile.md")       # who the listener is (name, experience, basics)
 TRAINING = os.path.join(HOME, "training.md")     # how they train: kits, likes and dislikes, default session
 CONTENT_MD = os.path.join(HOME, "content.md")    # what fills the rests: topics, feeds, channels, taste
-SETTINGS = os.path.join(HOME, "settings.toml")   # the tools' settings: setup, audio route, delivery, ceilings
+SETTINGS = os.path.join(HOME, "settings.toml")   # the listener's settings, the same on every computer: setup, pace, bed
+# this computer's own settings (audio routes, delivery folders, MP3s kept, the web ceiling): never synced or committed
+THIS_COMPUTER = os.path.join(HOME, "this-computer.toml")
 HEALTH = os.path.join(HOME, "health.md")
 LOG = os.path.join(HOME, "log.md")
 MY_MOVEMENTS = os.path.join(HOME, "movements.toml")   # the listener's private movements
