@@ -150,7 +150,8 @@ def engine_version():
 def _logged_name(voice):
     """The coach as a build records it, for log-session: its name, or a shadowed stock coach's folder name."""
     import personas
-    return personas.handle(voice["name"], voice.get("persona"))
+    where = voice.get("persona_dir") or (os.path.dirname(voice["voice_file"]) if voice.get("voice_file") else None)
+    return personas.handle(voice["name"], where)
 
 
 def build_record(draft_path, draft_sha256, out, voice, seed, clips_total, clips_rendered, planned, actual, drift,

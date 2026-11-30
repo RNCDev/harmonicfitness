@@ -70,7 +70,7 @@ def default(folder=None):
 def handle(p):
     """What coach `p` is handed back to the assistant by (get coach): personas.handle, its name or, for a stock coach
     an own coach hides by name, its folder name."""
-    return personas.handle(p.name, p.slug)
+    return personas.handle(p.name, p.folder)
 
 
 def coach(name=None):

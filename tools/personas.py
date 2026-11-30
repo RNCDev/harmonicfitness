@@ -211,10 +211,15 @@ def find(name, pool, hidden=()):
         or next((p for p in hidden if want == p.slug or want in (a.lower() for a in p.aliases)), None)
 
 
-def handle(name, slug, folder=None):
-    """What a coach is passed on and logged by (get coach, a build's record): its name, or, for a stock coach a
-    listener's own coach hides by that name (shadowed()), its folder name, which lookup() finds again."""
-    return slug if slug and any(p.slug == slug for p in shadowed(folder)) else name
+def handle(name, where):
+    """What the coach in folder `where` is passed on and logged by (get coach, a build's record): its name, or, when
+    it is a shipped stock coach a listener's own coach hides by that name (shadowed()), its folder name, which
+    lookup() finds again. A listener's own coach, a made copy of a stock web coach in its folder name included,
+    always keeps its name."""
+    if not where or os.path.dirname(os.path.abspath(where)) != os.path.abspath(paths.SHIPPED):
+        return name
+    slug = os.path.basename(os.path.normpath(where))
+    return slug if any(p.slug == slug for p in shadowed()) else name
 
 
 def load_all(folder):
@@ -240,7 +245,8 @@ def all(folder=None):
 
 def shadowed(folder=None):
     """The stock coaches a coach of the listener's own hides by taking its name (all() leaves them out), found
-    only by their old-name aliases (find's `hidden`). None when another folder is named."""
+    only by their folder names and old-name aliases (find's `hidden`; handle() hands them on by folder name).
+    None when another folder is named."""
     if folder is not None:
         return []
     names = {p.name.lower() for p in load_all(paths.PERSONAS)}

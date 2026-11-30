@@ -210,7 +210,26 @@ class RealStock(unittest.TestCase):
         again, _ = default_after(logged)
         self.assertEqual(again.slug, "coach-jess-local")
         self.assertEqual(personas.lookup("Coach Jess").slug, "coach-jess-gemini")   # an own coach keeps its name
-        self.assertEqual(personas.handle("Coach Mike", "coach-mike-local"), "Coach Mike")   # unshadowed: its name
+        mike = personas.lookup("Coach Mike")
+        self.assertEqual(personas.handle(mike.name, mike.folder), "Coach Mike")   # unshadowed: its name
+
+    def test_a_made_placeholder_copy_keeps_its_name(self):
+        """A stock web placeholder made in the listener's account (me/coaches/<the same slug>/, the same name) is the
+        listener's own: get coach and a build's record give its name, never its folder name."""
+        stock = personas.find("Coach Reed", personas.load_all(paths.SHIPPED))
+        made = os.path.join(paths.PERSONAS, stock.slug)
+        os.makedirs(made)
+        with open(os.path.join(made, "persona.md"), "w", encoding="utf-8") as f:
+            f.write(context.persona_text({"name": "Coach Reed", "kind": "web", "service": stock.service,
+                                          "voice_id": "v1"}, ""))
+        p = personas.lookup("Coach Reed")
+        self.assertEqual(p.folder, made)
+        self.assertEqual(personas.handle(p.name, p.folder), "Coach Reed")
+        with mock.patch.object(coachpick.sessionlog, "sessions", return_value=[mock.Mock(voice="Coach Reed")]):
+            self.assertEqual(context._get(SimpleNamespace(what="coach"), None), "Coach Reed")
+        import render
+        self.assertEqual(render._logged_name({"name": p.name, "persona": p.slug, "persona_dir": p.folder}),
+                         "Coach Reed")
 
 
 class StockAndOwn(unittest.TestCase):
