@@ -26,7 +26,7 @@ describe("the demos on the sign-in page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Play Lena's workout" }));
     expect(play).toHaveBeenCalledTimes(1);
     expect(container.querySelector("audio")!.getAttribute("src")).toBe(
-      "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v1/lena.mp3");
+      "https://harmonicfitness-media.fly.storage.tigris.dev/demos/v2/lena.mp3");
     expect(screen.getByRole("button", { name: "Pause Lena's workout" })).toBeInTheDocument();
   });
 });
