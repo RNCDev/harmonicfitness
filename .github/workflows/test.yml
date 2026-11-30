@@ -136,9 +136,25 @@ jobs:
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # to see whether this push changed what the voice service is built from
       - uses: superfly/flyctl-actions/setup-flyctl@1.5
         with:
           version: "0.4.123"
+      # The voice service (fly.voice.toml) goes first, so the site's new worker never meets an older one. Only when
+      # what its image is built from changed: each build downloads both models again. Its own deploy token (fly tokens
+      # create deploy -a harmonicfitness-voice), the FLY_VOICE_API_TOKEN secret; flyctl waits for its /healthz.
+      - name: The voice service, when what it's built from changed
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_VOICE_API_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+             && git diff --quiet "$BEFORE" HEAD -- tools coaches knowledge web/voiceservice pyproject.toml uv.lock \
+                .python-version Dockerfile.voice fly.voice.toml; then
+            echo "the voice service's files are unchanged"; exit 0
+          fi
+          flyctl deploy --config fly.voice.toml --remote-only --ha=false
       - run: flyctl deploy --remote-only --build-arg GIT_COMMIT_SHA="${GITHUB_SHA::7}"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
