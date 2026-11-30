@@ -379,6 +379,43 @@ class Preferences(ApiCase):
         self.conn.rollback()
 
 
+class RetiredCoaches(ApiCase):
+    def test_a_retired_hosted_coach_maps_to_its_phonon_match(self):
+        """028: each of the twelve Gemini coaches the site once offered becomes a Phonon coach of the same
+        gender; a Phonon coach stays; any other coach (and none) becomes null, the default."""
+        import tomllib
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[2]
+        roster = tomllib.loads((root / "coaches" / "roster.toml").read_text(encoding="utf-8"))
+        ten = {f"coach-{c['slug']}-local": c["gender"] for c in roster["coach"]}
+        block = [c for c in roster["web_coach"] if c.get("voice") in {
+            "Iapetus", "Algenib", "Sadachbia", "Umbriel", "Orus", "Schedar", "Sulafat", "Laomedeia", "Gacrux",
+            "Erinome", "Vindemiatrix", "Kore"}]
+        self.assertEqual(len(block), 12)
+        retired = {f"coach-{c['slug']}-openrouter": "woman" if "woman" in c["who"] else "man" for c in block}
+        other = "coach-luke-openrouter"   # one of 0.85.0's six, not in the twelve
+        slugs = {}
+        for slug in [*retired, *ten, other, None]:
+            user_id, _ = self.make_user()
+            self.conn.execute("update users set coach = %s, coach_day = current_date where id = %s", (slug, user_id))
+            slugs[slug] = user_id
+        self.conn.commit()
+        sql = (Path(db.MIGRATIONS) / "028_phonon_coaches.sql").read_text(encoding="utf-8")
+        self.conn.execute(sql)
+        self.conn.commit()
+
+        def saved(slug):
+            return self.conn.execute("select coach from users where id = %s", (slugs[slug],)).fetchone()[0]
+        for slug, gender in retired.items():
+            self.assertIn(saved(slug), ten, slug)
+            self.assertEqual(ten[saved(slug)], gender, slug)
+        for slug in ten:
+            self.assertEqual(saved(slug), slug)
+        self.assertIsNone(saved(other))
+        self.assertIsNone(saved(None))
+        self.conn.rollback()
+
+
 QUESTION = {"questions": [
     {"id": "limits", "prompt": "Anything sore or off today?", "multi": True, "other": True,
      "options": [{"label": "Nothing new", "recommended": True}, {"label": "Knee"}]},
