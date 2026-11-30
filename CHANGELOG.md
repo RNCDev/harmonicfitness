@@ -2,6 +2,12 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.99.2] - 2026-11-30
+
+### Changed
+- **The other asks sit under the box to write in,** a fixed step below it, where on a tall screen they were pinned to the foot of the page and read as a footer. Their two sentences stack, the unfinished setup's first, and their type is a size larger (22px, from 18px) (`web/client/src/styles/request.css`).
+- **Send is an outline until there's something to send,** on the first screen and in a conversation, where it was a solid grey block (`styles/chat.css`).
+
 ## [0.99.1] - 2026-11-30
 
 ### Changed

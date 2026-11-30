@@ -84,6 +84,8 @@
 .chat-form textarea::placeholder { color: var(--text-muted) }
 .chat-form textarea:disabled { color: var(--text-muted); cursor: not-allowed }
 .chat-form .go { padding: var(--s-3) var(--s-4h); font-size: var(--fs-lg) }
+/* nothing to send yet: an outline, so an empty box's heaviest thing isn't a button that does nothing */
+.chat-form .go:disabled { background: transparent; color: var(--text-muted); box-shadow: var(--ring) var(--border-strong); opacity: 1 }
 /* kit photos (0.83.0): the camera beside the box, the waiting photos above it, a count on the line that carried them */
 .photo-add {
   display: inline-grid; place-items: center; width: var(--control); height: var(--control); padding: 0; flex: none;

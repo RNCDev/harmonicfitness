@@ -1,6 +1,6 @@
 /* The first screen's request, its pickers and the body chart. Part of theme.css, which imports every part in order. */
 /* ---------- the request ---------- */
-/* the request at the top with the box to write in beside its button, the other asks a line at the bottom */
+/* the request at the top with the box to write in beside its button, the other asks in a line or two under them */
 .starter { position: relative; margin: 0; padding: clamp(var(--s-2), 3vh, var(--s-6)) 0 var(--s-2); flex: 1 0 auto; display: flex; flex-direction: column }
 .eyebrow, .demo-eyebrow { font-size: var(--fs-md); font-weight: var(--w-medium) }
 .eyebrow { margin: 0 0 var(--s-4h) }
@@ -35,7 +35,7 @@
 .about .field .hint { margin: 0; font-size: var(--fs-sm) }
 .about .level-opts { margin: 0 }
 .starter .about-note { max-width: 40em; font-size: var(--fs-sm) }
-.start-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3) var(--s-4); margin: var(--s-6h) 0 var(--s-7) }
+.start-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3) var(--s-4); margin: var(--s-6h) 0 var(--s-6h) }
 .go.start { font-size: var(--fs-d1); padding: var(--s-4h) var(--s-6) }
 .start-note { font-size: var(--fs-md); color: var(--text-muted); max-width: 26em }
 .starter > .notice { margin-top: var(--s-3) }
@@ -44,9 +44,10 @@
 .start-ask .chat-form { min-height: calc(var(--fs-d1) + 2 * var(--s-4h)); align-items: center; font-size: var(--fs-lg); box-shadow: var(--ring) var(--text-muted) }
 .start-ask .chat-form:focus-within { box-shadow: var(--focus-ring-inset) }
 .start-ask .chat-photos { padding: 0 }
-/* the other asks: a sentence or two at the foot of the screen, each ask a few underlined words that send at once */
-.else { margin-top: auto; padding-top: var(--s-4); border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: var(--s-1h) var(--s-7) }
-.else-p { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-body); color: var(--text-2); text-wrap: pretty }
+/* the other asks: a sentence or two a fixed step under the box, never pinned to the foot of a tall screen; each ask
+   a few underlined words that send at once */
+.else { display: grid; gap: var(--s-1h) }
+.else-p { margin: 0; font-size: var(--fs-d1); line-height: var(--lh-body); color: var(--text-2); text-wrap: pretty }
 .else-a {
   display: inline; font: inherit; font-weight: var(--w-strong); color: var(--text); padding: 0 0 1px;
   background: linear-gradient(var(--underline-idle), var(--underline-idle)) 0 100% / 100% 1px no-repeat; transition: color var(--t-fast);
