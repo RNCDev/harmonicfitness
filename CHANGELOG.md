@@ -2,9 +2,9 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.101.0] - 2026-11-30
 
-The start of 0.101.0, keeping many computers and the web app in step (`docs/sync-design.md`).
+Many computers and the web app kept in step (`docs/sync-design.md`). There are three ways to use it, all on one folder layout: one computer, as before; several computers sharing a private repo with no account; or an account and any number of computers, with the web app as the hub.
 
 ### Changed
 - **A file changed on both sides is merged by its kind,** not set aside whole (`tools/syncrules.py`). It merges from the copy both sides last agreed on, which sync now keeps in `me/web/base/`.
