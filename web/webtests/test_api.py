@@ -643,7 +643,7 @@ class Conversations(ApiCase):
             stamp = got.pop("updated_at")
             self.assertEqual(got, {"id": body["id"], "state": "working", "job_id": body["job_id"],
                                    "lines": [{"role": "user", "text": "a 20-minute strength workout"}],
-                                   "question": None, "plan": {"format": "Straight sets"}, "offer": None,
+                                   "question": None, "asked": False, "plan": {"format": "Straight sets"}, "offer": None,
                                    "later": None})
             when = datetime.datetime.fromisoformat(stamp)
             self.assertIsNotNone(when.tzinfo)
