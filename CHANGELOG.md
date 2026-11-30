@@ -2,6 +2,27 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.96.0] - 2026-11-29
+
+### Changed
+- **The site speaks with Phonon, on a voice service of its own.** A recording on the hosted site now uses only the ten stock local coaches (Jess, Amy, Zoey, Tina, Harper, Jake, Danny, Chris, Mike and Russell), Coach Mike by default, spoken by Phonon on a private Fly app, `harmonicfitness-voice` (`web/voiceservice/`, `Dockerfile.voice`, `fly.voice.toml`). It also runs the take check (Parakeet, up to four takes), so the site's takes are checked as a computer's are. The site's twelve Gemini-voiced OpenRouter coaches left the site (they stay in the engine, for listeners on their own computers).
+  - **Cheaper:** about 1.3 cents of voice for a 40-minute workout, where Gemini Flash Lite TTS cost about 28 to 43 cents. The service is a performance-2x machine (4 GB, `iad`) that starts on a request and stops when idle, so it costs nothing between recordings. Measured on the deployed service, 2026-11-29: warm, 0.33 s of machine time per second of speech with the take check; the first batch after a stop adds about 38 s of model loading; the stopped machine answers over Flycast in about 2 s. The site's voice cost is the machine's busy seconds times `VOICE_USD_PER_SECOND` (0.0917/3600, an estimate). Minute packs are unchanged.
+  - **No fallback:** with the service down, a recording fails with the site's existing "isn't answering" wording and the listener's minutes are released; there is no second voice. With either secret missing, the site offers no recording.
+  - **Private:** no public address, only Flycast, with a bearer token. `net.allowed_base` allows plain http only for a `.flycast` or `.internal` host, and only the address in `HARMONICFITNESS_VOICE_URL`.
+- **A local coach can speak through the service:** with `HARMONICFITNESS_VOICE_URL` and `HARMONICFITNESS_VOICE_TOKEN` set, `tools/render.py` uses a `remote` backend (`tools/voiceclient.py`) in place of Phonon on the machine: batches of at most 24 clips of at most 600 characters, one retry of a dropped batch, then `VoiceServiceError` (exit 1). The service's runtime must match the engine's pins.
+- **Each listener's saved coach moves with the change** (migration 028): a retired hosted coach goes to the same-gender Phonon coach, and anything else not hosted becomes Coach Mike (null, the default).
+- **CI deploys the voice app first,** before the site, only when what its image is built from changed.
+
+### Docs
+- `CLAUDE.md` (the voice service, the hosted cost, `net`'s one exception, web mode), `web/README.md` (the site's secrets, the coaches that speak here, the voice app and its deploy), `README.md`, `knowledge/voices.md`, `docs/index.html` and `me.example/settings.toml` say the site speaks Phonon through the voice service. `README.md`'s coach counts are corrected (forty-three stock coaches).
+
+### For forks
+- **Two new secrets, one value:** `HARMONICFITNESS_VOICE_TOKEN` on both the site (`fly secrets set`) and the voice app (`fly secrets set -a harmonicfitness-voice`), and `HARMONICFITNESS_VOICE_URL` (`http://harmonicfitness-voice.flycast`) on the site only, never on the voice app. Without both, the site offers no recording.
+- **The voice app:** make it with `fly apps create harmonicfitness-voice`, give it a private address only (`fly ips allocate-v6 --private -a harmonicfitness-voice`, never a plain `fly ips allocate`) and deploy with `fly deploy -c fly.voice.toml`. For CI, add the GitHub secret `FLY_VOICE_API_TOKEN` (`fly tokens create deploy -a harmonicfitness-voice`), or the deploy job fails on a change to what the voice image is built from.
+- **Code:** a voice service is a new backend, `remote`, in `tools/render.py` and `tools/voiceclient.py`; `VoiceServiceError` is exit 1. `hosted.speaks` is true for the ten stock local coaches only.
+- **Migration 028** runs when the site starts and rewrites `users` coach values; read its comments for the table of coaches.
+- **No change to `me/`:** a listener's own computer is unaffected; the Gemini-voiced coaches still speak there with an OpenRouter key.
+
 ## [0.95.0] - 2026-11-29
 
 ### Changed
