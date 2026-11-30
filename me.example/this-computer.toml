@@ -1,0 +1,13 @@
+# This computer's own settings: never synced to the web app or backed up, so each computer keeps its own audio routes, delivery folders and recordings (setup adds a web build's character ceiling, cloud_max_chars, once a web coach is chosen). The listener's other settings are in settings.toml.
+# The audio routes to try, in order (local, fish, elevenlabs, gemini, inworld or openrouter), when the coach doesn't settle it. "local" is the ten stock coaches, spoken on this computer by Phonon, free and with no key: the usual way. A web coach is optional, and always speaks through its own service, with its key in me/.env. (On the hosted web app the same ten coaches speak on its own voice service, with nothing here to set.)
+render = ["local"]
+# Where finished MP3s go: a folder that syncs to your phone. ~ is your home folder and * matches anything (any Google account). Once the copy is there the local MP3 is removed; empty keeps MP3s in me/workouts/. A list gives one folder per computer; each copies to those it has. Forward slashes on Windows too.
+#   iCloud Drive: "~/Library/Mobile Documents/com~apple~CloudDocs/Workouts" on a Mac, "~/iCloudDrive/Workouts" on Windows
+#   Google Drive: "~/Library/CloudStorage/GoogleDrive-*/My Drive/Workouts" on a Mac, usually "G:/My Drive/Workouts" on Windows
+#   Dropbox:      "~/Library/CloudStorage/Dropbox/Workouts" on a Mac, "~/Dropbox/Workouts" on Windows
+#   A Mac and a PC: ["~/Library/CloudStorage/GoogleDrive-*/My Drive/Workouts", "G:/My Drive/Workouts"]
+deliver_to = ""
+# How many of the newest workout MP3s stay in their workout folders after they're delivered, 0 to 50, or "all" for every one. Unset: five once this computer syncs with the web app (./harmonicfitness sync sends and fetches them), else none. An older one is removed only once a delivery folder or the web app has it.
+# keep_mp3 = 5
+# This computer's name, which the web app's Logs shows beside each workout made here ("Made on Kitchen Mac"). Unset: the computer's own network name.
+# name = "Kitchen Mac"
