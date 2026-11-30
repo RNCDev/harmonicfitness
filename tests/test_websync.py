@@ -526,6 +526,33 @@ class KeepSetting(unittest.TestCase):
         self.assertEqual(context.keep_mp3(context.Profile({"keep_mp3": 2}, ""), syncing=True), 2)
         with self.assertRaises(context.errors.ContextError):
             context.keep_mp3(context.Profile({"keep_mp3": -1}, ""))
+        self.assertGreater(context.keep_mp3(context.Profile({"keep_mp3": "all"}, "")), 10 ** 5)   # every recording
+        self.assertEqual(context.scalar_problems({"keep_mp3": "All"}), [])
+        self.assertEqual(len(context.scalar_problems({"keep_mp3": "most"})), 1)
+
+    def test_where_a_build_was_made(self):
+        import json
+        import context
+        import workoutlog
+        import workouts
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
+        import helpers
+        d = tempfile.mkdtemp(prefix="hf-made-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        mine = os.path.join(d, "this-computer.toml")
+        with open(mine, "w", encoding="utf-8") as f:
+            f.write('name = "Kitchen   Mac"\n')
+        self.assertEqual(context.computer_name(mine), "Kitchen Mac")
+        self.assertTrue(context.computer_name(os.path.join(d, "none.toml")))   # the computer's own name, else a word
+        with helpers.home(d):
+            for stem, rec in (("a", {"build_id": "aaaaaa", "built_on": "Kitchen Mac"}),
+                              ("b", {"build_id": "bbbbbb", "reason": workouts.WEB_CLIENT_KEPT}),   # an older web build
+                              ("c", {"build_id": "cccccc"})):                                    # an older local one
+                os.makedirs(os.path.join(d, "workouts", stem))
+                with open(os.path.join(d, "workouts", stem, "W.build.json"), "w", encoding="utf-8") as f:
+                    json.dump(rec, f)
+            self.assertEqual([workoutlog.built_on(b) for b in ("aaaaaa", "bbbbbb", "cccccc", "dddddd")],
+                             ["Kitchen Mac", "web", None, None])
 
 
 if __name__ == "__main__":

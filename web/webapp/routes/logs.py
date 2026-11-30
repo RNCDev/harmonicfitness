@@ -67,8 +67,14 @@ async def list_workouts(st: St, uk: User):
 
 
 @router.get("/api/workouts/{ref}/script")
-async def workout_script(st: St, uk: User, ref: Annotated[str, PathParam(max_length=40)]):
+async def workout_script(st: St, uk: User, ref: Annotated[str, PathParam(max_length=40)], download: bool = False):
+    """A logged workout's script: {"script"} to show, or with `download` the text as a file to keep (every script
+    is kept, whatever happens to its MP3)."""
     text = await anyio.to_thread.run_sync(lambda: workout_call(st, uk, workouts.script, ref))
+    if download:
+        safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in ref)[:40]
+        return Response(text, media_type="text/plain; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="workout-{safe}.txt"', "Cache-Control": "private, no-store"})
     return {"script": text}
 
 

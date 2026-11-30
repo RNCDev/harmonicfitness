@@ -144,6 +144,21 @@ def profile(path=None):
     return Profile(merged, "\n\n".join(bodies) + "\n", path, sources, duplicates)
 
 
+def computer_name(path=None):
+    """This computer's name, as builds record where they were made (built_on): `name` in me/this-computer.toml (the
+    name it was given when linked to the web app), else the computer's own network name, without .local."""
+    path = path or paths.THIS_COMPUTER
+    try:
+        with open(path, "rb") as f:
+            name = tomllib.load(f).get("name")
+    except (OSError, tomllib.TOMLDecodeError):
+        name = None
+    if not isinstance(name, str) or not name.strip():
+        import platform
+        name = re.sub(r"\.(local|lan|home)$", "", platform.node() or "", flags=re.I).replace("-", " ")
+    return " ".join(str(name).split())[:60] or "this computer"
+
+
 def computer_settings(path=None):
     """This computer's own settings (render, deliver_to, keep_mp3, cloud_max_chars) from me/this-computer.toml: plain
     TOML, never synced or committed. {} when there's none; ContextError naming the file when it doesn't read as TOML.
@@ -261,6 +276,10 @@ def _shown(v):
 def _scalar_problem(key, v):
     """Why `v` can't be `key`'s value (SCALARS), or None when it can."""
     rule = SCALARS[key]
+    if key == "keep_mp3" and isinstance(v, str) and v.strip().casefold() == "all":
+        return None
+    if key == "keep_mp3" and type(v) is not int:
+        return 'keep_mp3 should be a whole number from 0 to 50, written without quotes, or "all"'
     if rule[0] is int:
         _, least, most = rule
         if type(v) is not int:   # bool is an int subclass: true is never a number of characters
@@ -325,6 +344,7 @@ def bed(p):
     return isinstance(v, str) and v.strip().casefold() == "pulse"
 
 
+KEEP_ALL = 10 ** 6       # keep_mp3 = "all": every recording stays
 KEEP_MP3_SYNCING = 5   # the web app keeps a listener's newest five workout MP3s (web/webapp/media.py's WORKOUTS)
 
 
@@ -333,6 +353,8 @@ def keep_mp3(p, syncing=None):
     50). Unset: five once this computer syncs with the web app (`syncing`, by default whether me/web/sync-state.json
     exists), so `sync` has them to send, else none, as before. A value that isn't a whole number from 0 to 50 raises
     errors.ContextError."""
+    if isinstance(p.settings.get("keep_mp3"), str) and p.settings["keep_mp3"].strip().casefold() == "all":
+        return KEEP_ALL
     v = _scalar(p, "keep_mp3")
     if v is not None:
         return v

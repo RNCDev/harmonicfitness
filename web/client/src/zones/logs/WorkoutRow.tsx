@@ -7,6 +7,7 @@ import { SAID } from "../../lib/messages";
 import { useAction, useOptimistic } from "../../lib/useAction";
 import { useFeedbackNote } from "../../lib/useFeedbackNote";
 import { useResource } from "../../lib/useResource";
+import { TextLink } from "../../ui/ActionLink";
 import { AudioFile } from "../../ui/AudioFile";
 import { Button } from "../../ui/Button";
 import { ConfirmInline } from "../../ui/ConfirmInline";
@@ -76,6 +77,7 @@ export function WorkoutRow({ w, onChanged }: { w: Workout; onChanged: () => Prom
       <Notice tone="error">{rateError ?? remove.error}</Notice>
       {feedback.noted && <p className="logs-noted" role="status">{feedback.noted}</p>}
       {shown && <div className="logs-more" id={panel}>
+        {w.built_on && <p className="logs-made">Made {w.built_on === "web" ? "here, on the web app" : `on ${w.built_on}`}</p>}
         {w.audio && <AudioFile audio={w.audio} preload="none" />}
         <ul className="logs-moves" aria-label="Movements">{w.movements.map((m, i) => <li key={i}>{m}</li>)}</ul>
         {w.topics && <p className="logs-topics-all"><span className="logs-topics-h">Topics</span> {w.topics}</p>}
@@ -88,6 +90,8 @@ export function WorkoutRow({ w, onChanged }: { w: Workout; onChanged: () => Prom
           {w.has_script && <Button variant="text" aria-expanded={scriptShown} onClick={() => setScriptShown(!scriptShown)}>
             {scriptShown ? "Hide the script" : "Show the script"}
           </Button>}
+          {w.has_script && <TextLink href={`/api/workouts/${encodeURIComponent(ref)}/script?download=1`}
+            download={`Workout ${w.date}.txt`}>Download the script</TextLink>}
           {!writing && <Button variant="text" onClick={() => setWriting(true)}>Add feedback</Button>}
           {!deleting
             ? <Button variant="text" danger className="logs-delete" disabled={remove.busy} onClick={() => setDeleting(true)}>Delete</Button>

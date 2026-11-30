@@ -25,6 +25,9 @@ The start of 0.101.0, keeping many computers and the web app in step (`docs/sync
 - **Sync runs by itself on a linked computer.** The workout skill runs `./harmonicfitness sync --if-linked` before the check-in, so it reads today's health and log, and again after logging, so the workout, its log line and MP3 reach the web app and the other computers. The setup and coach skills run it after any change. On a computer that isn't linked it does nothing and says nothing. When it can't run (no network, a revoked key), it says why in a line and the workout goes on with this computer's copy.
 - **A sync with nothing to do is one small request.** The site answers `GET /api/sync?since=<fingerprint>` with "unchanged" when nothing has changed since this computer's last sync, which records the fingerprint.
 - **`doctor` says how this computer syncs:** linked or not, when and as whom it last synced, and whether a `health.md` is waiting.
+- **Logs shows where each workout was made:** "Made here, on the web app" or "Made on Kitchen Mac". Each build records `built_on` (`"web"`, else this computer's `name` from `this-computer.toml`, else its network name), and the engine's `workouts --json` lists it. An older web build is known by its record; an older local one shows nothing.
+- **Logs downloads each workout's script** (`GET /api/workouts/{ref}/script?download=1`), beside the MP3 download that was there while the site keeps the MP3. A line at the top says every script stays, the site keeps the five newest recordings, and a computer that syncs keeps as many as you like.
+- **`keep_mp3 = "all"`** keeps every recording on this computer.
 - **`health.md` is never merged.** When it changed on both sides, sync keeps both copies, sends neither, and `brief` and the build's menu check refuse until the listener says which limits hold. Then `sync --settled-health` sends this computer's copy. A limit is never dropped by a merge.
 
 ### For forks

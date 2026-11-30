@@ -689,6 +689,9 @@ def render_and_deliver(b, segments, voice, out_dir, smoke):
         b.say(plan["note"].format(out=paths.show(out_dir)))
     record.update(plan["record"] if plan["record"] is not None
                   else deliver(mp3, out_dir, plan["copy_to"], say=b.say, keep_local=keep > 0))
+    # where it was made, for Logs and the books: the web app's worker, or this computer by name
+    import context as ctx
+    record["built_on"] = "web" if paths.WEB else ctx.computer_name()
     rec = note_in_record(mp3, record)
     if keep:   # the newest keep_mp3 stay here (this one among them); older ones go, their copies delivered already
         for gone in workouts.prune_mp3s(keep):

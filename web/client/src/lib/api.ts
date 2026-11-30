@@ -121,7 +121,9 @@ export type Rating = "positive" | "neutral" | "negative";
 export type Workout = { n: number; date: string; minutes: number; kit: string; coach: string; format: string | null;
   movements: string[]; topics: string; build_id: string | null; feedback: string[]; rating: Rating | null;
   has_script: boolean;
-  /** Its MP3, while the site keeps it (24 hours after recording). */
+  /** Where it was made: "web" for this site, else the computer's name; absent for an older one made on a computer. */
+  built_on?: string | null;
+  /** Its MP3, while the site keeps it (the five newest workouts'). */
   audio?: Audio };
 export const workoutRef = (w: Workout) => w.build_id ?? String(w.n);
 

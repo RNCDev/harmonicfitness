@@ -30,6 +30,7 @@
 .logs-moves { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1h) }
 .logs-moves li { background: var(--surface-2); padding: 2px var(--s-2); font-size: var(--fs-sm); color: var(--text-2) }
 .logs-topics-all { margin: 0; font-size: var(--fs-md); color: var(--text-muted); overflow-wrap: anywhere }
+.logs-made { margin: 0; font-size: var(--fs-sm); color: var(--text-muted) }   /* where the workout was made */
 .logs-topics-h { color: var(--text-2) }
 .logs-more .audio-file { max-width: 36rem }
 .logs-more .audio-file .cx-s { font-size: var(--fs-sm); color: var(--text-muted); margin-top: var(--s-1) }

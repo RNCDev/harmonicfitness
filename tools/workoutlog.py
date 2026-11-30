@@ -36,6 +36,7 @@ import locks  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import sessionlog  # noqa: E402
+import workouts  # noqa: E402
 from frontmatter import heading, heading_index  # noqa: E402
 from store import write  # noqa: E402
 
@@ -307,6 +308,21 @@ def context_of(target) -> dict:
             "likes": context.likes(p), "dislikes": context.dislikes(p), "learned": interests.facts(p)}
 
 
+def built_on(build_id):
+    """Where a build was made: "web" (the web app), a computer's name, or None (a build from before 0.101.0 made on a
+    computer, or no record). An older web build is known by the reason its record gives for keeping the MP3."""
+    record = _build_json(build_id)
+    if not record:
+        return None
+    try:
+        rec = fileio.read_json(record, dict)
+    except errors.PROBLEMS:
+        return None
+    if isinstance(rec.get("built_on"), str) and rec["built_on"].strip():
+        return rec["built_on"].strip()[:60]
+    return "web" if rec.get("reason") == workouts.WEB_CLIENT_KEPT else None
+
+
 def as_json(sessions) -> dict:
     """Every logged workout, newest first, for the web's Logs page."""
     fb = sessionlog_feedback()
@@ -315,7 +331,8 @@ def as_json(sessions) -> dict:
         texts, rating = notes_for(s, fb)
         out.append({"n": n, "date": s.date, "minutes": s.minutes, "kit": s.kit, "coach": s.voice,
                     "format": s.format, "movements": s.movements, "topics": s.topics, "build_id": s.build_id,
-                    "feedback": texts, "rating": rating, "has_script": script_of(s) is not None})
+                    "feedback": texts, "rating": rating, "has_script": script_of(s) is not None,
+                    "built_on": built_on(s.build_id)})
     return {"workouts": out}
 
 

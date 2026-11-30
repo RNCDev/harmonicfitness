@@ -8,6 +8,11 @@ export function LinkButton({ className, children, ...rest }: AnchorHTMLAttribute
   return <a className={`act outlined${className ? " " + className : ""}`} {...rest}>{children}</a>;
 }
 
+/** A link drawn as a text button (underlined words), for a download among text buttons. */
+export function TextLink({ className, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { children: ReactNode }) {
+  return <a className={`quiet${className ? " " + className : ""}`} {...rest}>{children}</a>;
+}
+
 /** A file picker drawn as an outlined button: `onFile` gets the file chosen; while `busy`, `busyLabel` shows and it's
  * switched off. The input is cleared after each choice, so the same file can be picked again. */
 export function FileButton({ accept, busy = false, busyLabel, onFile, children }: {

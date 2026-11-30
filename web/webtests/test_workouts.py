@@ -60,6 +60,19 @@ class Routes(test_api.ApiCase):
         self.assertEqual(self.conn.execute("select count(*) from jobs where kind = 'enrich'").fetchone()[0], 1)
         self.conn.rollback()
 
+    def test_a_script_downloads_as_a_file_and_the_list_says_where_it_was_made(self):
+        _, uk = self.signed_in()
+        files = listener_files()
+        files[f"{STEM}/Workout.build.json"] = json.dumps({"build_id": "ccc333", "built_on": "Kitchen Mac"}).encode()
+        store.write_back(self.conn, uk, files, {})
+        self.conn.commit()
+        r = self.client.get("/api/workouts/ccc333/script", params={"download": 1})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("attachment", r.headers["content-disposition"])
+        self.assertIn("Fifteen minutes on the bike", r.text)
+        self.assertEqual(self.other_client().get("/api/workouts/ccc333/script?download=1").status_code, 401)
+        self.assertEqual(self.client.get("/api/workouts").json()["workouts"][0]["built_on"], "Kitchen Mac")
+
     def test_the_logs_routes_need_a_session_and_same_origin(self):
         self.assertEqual(self.client.get("/api/workouts").status_code, 401)
         self.signed_in()
