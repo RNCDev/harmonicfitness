@@ -146,8 +146,10 @@ def _clips(voice, batch, raw, check):
         if check:
             verdict = clip.get("verdict")
             if not isinstance(verdict, dict) or not isinstance(verdict.get("ok"), bool) \
-                    or not isinstance(verdict.get("missed_cues"), list):
-                raise _bad("a clip with no verdict")
+                    or not isinstance(verdict.get("missed_cues"), list) \
+                    or not all(isinstance(c, str) for c in verdict["missed_cues"]) \
+                    or not isinstance(verdict.get("heard"), str) or not isinstance(verdict.get("problems"), list):
+                raise _bad("a clip with no verdict")   # the take check's summary reads every one of these
             if verdict.get("checker") != checker:
                 raise errors.EngineError("The voice service's take check isn't this engine's (its checker differs): "
                                          "deploy it at this engine's version. Nothing from that batch was cached.")

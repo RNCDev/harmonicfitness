@@ -174,6 +174,10 @@ class Remote(unittest.TestCase):
             self.render(opener, todo)
         self.assertEqual(len(opener.sent), 1)
 
+    def test_the_token_is_scrubbed_like_a_key(self):
+        import redact
+        self.assertNotIn(TOKEN, redact.scrub(f"Authorization: Bearer {TOKEN}"))
+
     def test_no_token_sends_nothing(self):
         opener = FakeOpener(self.voice, [])
         with mock.patch.dict(os.environ, {"HARMONICFITNESS_VOICE_TOKEN": ""}):
@@ -208,6 +212,8 @@ class Remote(unittest.TestCase):
                        lambda a: a["clips"][0].update(pcm_b64="not base64!"),
                        lambda a: a["clips"][0].update(pcm_b64=base64.b64encode(b"\x00\x01\x02").decode()),
                        lambda a: a["clips"][0].update(verdict={"ok": True}),
+                       lambda a: a["clips"][0].update(verdict={"ok": False, "missed_cues": [],
+                                                               "checker": verify.checker_id()}),
                        lambda a: a.pop("busy_s")):
             with self.assertRaises(errors.HarmonicFitnessError):
                 self.render(broken(change), todo)
