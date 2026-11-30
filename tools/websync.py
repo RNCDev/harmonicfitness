@@ -6,13 +6,19 @@ the site holds now, and what both held at the last sync (me/web/sync-state.json,
 
   - changed here only        sent to the site (a new file, an edit or a delete)
   - changed on the site only written here
-  - changed in both          a conflict: this computer's copy stays, the site's is saved beside it in
-                             me/web/conflicts/<date>-<time>/, and the next sync sends this computer's copy
-                             (merge what you want from the site's first); --prefer web takes the site's
-                             instead, --prefer local sends this computer's now
+  - changed in both          merged by the file's kind (tools/syncrules.py, docs/sync-design.md), from the copy
+                             both last agreed on (me/web/base/): the logs line by line, nothing added on either
+                             side lost; profile, training, content, settings and a coach's persona setting by
+                             setting and section by section; where both changed the same thing, and for any
+                             other file, the site's copy wins and this computer's is saved in
+                             me/web/conflicts/<date>-<time>/. health.md is never merged: both copies are kept,
+                             and no workout is planned until the listener says which limits hold
+                             (--settled-health then sends this computer's). --prefer web or --prefer local
+                             takes one side's whole file instead.
 
-The first sync has no record, so a file both sides hold with different content is a conflict, and nothing is
-deleted. Only the files the site keeps are synced: never .env, MP3s (each web coach's sample.mp3 excepted),
+settings.toml's settings that belong to one computer (render, deliver_to, keep_mp3, cloud_max_chars) are never
+taken from the site. The first sync has no record, so it merges with nothing to start from: every line of the logs
+from both sides is kept, and nothing is deleted. Only the files the site keeps are synced: never .env, MP3s (each web coach's sample.mp3 excepted),
 WAVs, the clip cache, render logs, lock files, auditions in progress, backups, git, or me/web/ itself. The
 password goes to the app and nowhere else.
 
@@ -47,6 +53,7 @@ import fileio  # noqa: E402
 import keys  # noqa: E402
 import locks  # noqa: E402
 import paths  # noqa: E402
+import syncrules  # noqa: E402
 import webpull  # noqa: E402
 import workouts  # noqa: E402
 
@@ -61,6 +68,7 @@ LOCAL_ONLY = ("web/", "coaches/.auditions/", ".git/", ".backup-*", "*.bundle", "
 # but a web coach's sample, which the site keeps for its Coaches page (web/webapp/folder.py's COACH_SAMPLE)
 COACH_SAMPLE = re.compile(r"coaches/[^./][^/]*/sample\.mp3")
 STATE = os.path.join("web", "sync-state.json")
+BASE = os.path.join("web", "base")   # the copy of each mergeable file both sides last agreed on: what a merge starts from
 BATCH = 200                 # files a request sends or asks for
 BATCH_BYTES = 8_000_000     # and bytes a request sends, before base64
 
@@ -281,12 +289,18 @@ class Site:
 
 
 def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, link=None, keep_mp3=None,
-         switch_account=False):
+         switch_account=False, settled_health=False):
     """Sign in (with `link`, a one-time sign-in link, else the account's username and password), sync the files,
     then the workout MP3s, sign out; what happened, as a dict of path lists (and the conflicts' folder).
     `keep_mp3`: the MP3s kept here (default the setting, context.keep_mp3). An account other than the one this
     computer last synced with is refused before anything is read or written, unless `switch_account`: a first sync
-    merges both folders, and a sign-in link signs in as whoever the browser has signed in."""
+    merges both folders, and a sign-in link signs in as whoever the browser has signed in.
+
+    A file changed on both sides is merged by its kind (syncrules): logs line by line, hand-edited files setting by
+    setting and section by section, the web app's copy winning where both changed the same thing (this computer's is
+    saved in me/web/conflicts/); a whole file takes the web app's, this computer's saved aside; health.md is never
+    merged: both copies are kept and no workout is planned until the listener says which limits hold
+    (`settled_health`, after they have, sends this computer's)."""
     home = home or paths.HOME
     username, password = account.get("HARMONIC_USERNAME"), account.get("HARMONIC_PASSWORD")
     missing = [v for v, x in (("HARMONIC_USERNAME", username), ("HARMONIC_PASSWORD", password)) if not x]
@@ -314,24 +328,48 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
                                     "run ./harmonicfitness sync --switch-account; otherwise sign in as "
                                     f"{before.split('@', 1)[0]}.")
         state = load_state(home, account_key)
+        report_health = None
+        held = syncrules.open_health_conflict(home)
+        if held is not None and settled_health:   # the listener said which limits hold: this computer's copy goes up
+            state[syncrules.HEALTH] = {"version": held.get("version"), "sha": ""}
+            if not dry_run:
+                os.remove(os.path.join(home, syncrules.HEALTH_CONFLICT))
+            held = None
         local = local_files(home)
         remote = site.listing()
         _check_named(remote)
         todo = plan(local, remote, state, prefer)
+        if held is not None:   # health.md waits for the listener: neither copy moves until they settle it
+            for v in todo.values():
+                if syncrules.HEALTH in v:
+                    v.remove(syncrules.HEALTH)
+            report_health = held.get("aside")
         report = {k: list(v) for k, v in todo.items()}
-        report.update(conflict_folder=None, refused=[], lost=[])
+        report.update(conflict_folder=None, refused=[], lost=[], merged=[], clashes=[], health_conflict=report_health)
+        for p in todo["conflict"]:
+            if syncrules.kind(p) == "health":
+                report["health_conflict"] = report["health_conflict"] or "health.md"
+            elif syncrules.mergeable(p):
+                report["merged"].append(p)
+        report["conflict"] = [p for p in todo["conflict"] if syncrules.kind(p) == "whole"]
         if dry_run:
             report.update(sync_audio(site, home, keep_mp3, dry_run=True))
             return report
         new_state = {p: {"version": remote[p][0], "sha": local[p]} for p in todo["same"]}
-        for p in todo["conflict"]:   # the next sync sends this computer's copy: it's as if the site's was seen
+        for p in todo["conflict"]:   # settled below; until then, as if the site's copy was seen
             new_state[p] = {"version": remote[p][0], "sha": (state.get(p) or {}).get("sha", "")}
         fetched = site.read(todo["pull"] + todo["conflict"])
         _check_named(fetched)
+        stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d-%H%M%S")
+        aside = os.path.join(home, "web", "conflicts", stamp)
+        pushed = {}   # path -> the bytes sent, for those this sync sends that aren't this computer's file as it was
         for p in todo["pull"]:
             if p not in fetched:   # gone from the site since the listing: the next sync sees it
                 continue
             version, data = fetched[p]
+            if p == "settings.toml" and p in local:   # this computer's own settings stay this computer's
+                data = syncrules.merge_toml(None, _read(home, p).decode("utf-8", "replace"),
+                                            data.decode("utf-8", "replace"), [], p, computer_only=True).encode("utf-8")
             with _locked(home, p):
                 fileio.atomic_write(_inside(home, p), data)
             new_state[p] = {"version": version, "sha": sha(data)}
@@ -341,19 +379,46 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
                     os.remove(_inside(home, p))
             except FileNotFoundError:
                 pass
-        if todo["conflict"]:
-            stamp = (now or datetime.datetime.now()).strftime("%Y-%m-%d-%H%M%S")
-            aside = os.path.join(home, "web", "conflicts", stamp)
-            for p in todo["conflict"]:
-                if p in fetched:
-                    fileio.atomic_write(_inside(aside, p), fetched[p][1])
-            report["conflict_folder"] = aside
+        for p in todo["conflict"]:
+            if p not in fetched:
+                continue
+            version, theirs = fetched[p]
+            ours = _read(home, p)
+            k = syncrules.kind(p)
+            if k == "health":   # never merged: both kept, and no workout is planned until the listener settles it
+                fileio.atomic_write(_inside(aside, p), theirs)
+                fileio.atomic_write(os.path.join(home, syncrules.HEALTH_CONFLICT), json.dumps(
+                    {"version": version, "aside": os.path.relpath(_inside(aside, p), home).replace(os.sep, "/")}) + "\n")
+                new_state.pop(p, None)
+                if p in state:
+                    new_state[p] = state[p]
+                report["health_conflict"] = os.path.relpath(_inside(aside, p), home).replace(os.sep, "/")
+                continue
+            merged = syncrules.merge(p, _read_base(home, p), ours, theirs)
+            if merged is None:   # a whole file changed on both sides: the web app's wins, this computer's goes aside
+                fileio.atomic_write(_inside(aside, p), ours)
+                data = theirs
+            else:
+                data = merged.data
+                if merged.clashes:
+                    fileio.atomic_write(_inside(aside, p), ours)
+                    report["clashes"] += merged.clashes
+            if data != ours:
+                with _locked(home, p):
+                    fileio.atomic_write(_inside(home, p), data)
+            if data == theirs:
+                new_state[p] = {"version": version, "sha": sha(data)}
+            else:   # merged: what both now hold goes up, over the version just read
+                pushed[p] = (version, data)
+            if merged is None or merged.clashes:
+                report["conflict_folder"] = aside
         changes = [(p, remote[p][0] if p in remote else None, _read(home, p)) for p in todo["push"]]
+        changes += [(p, version, data) for p, (version, data) in pushed.items()]
         changes += [(p, remote[p][0], None) for p in todo["delete_there"] if p in remote]
         written, conflicts, refused = site.write(changes)
         for p, version in written.items():
             if version is not None:
-                new_state[p] = {"version": version, "sha": local[p]}
+                new_state[p] = {"version": version, "sha": sha(pushed[p][1]) if p in pushed else local[p]}
         report["refused"] = sorted(refused)
         report["lost"] = sorted(conflicts)   # changed on the site during this sync: the next one sees it
         for p in conflicts:
@@ -362,7 +427,11 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
         for p in refused:
             new_state.pop(p, None)
         save_state(home, account_key, new_state)
+        _save_bases(home, new_state)
         _ignore_web(home)
+        if os.path.abspath(home) == os.path.abspath(paths.HOME) and (set(report["pull"]) | set(report["merged"])) & {
+                "content.md", "training.md", "workouts/research/interests.jsonl"}:
+            _learned_again()
         report.update(sync_audio(site, home, keep_mp3))   # after the files: the build records it places MP3s by
         return report
     finally:
@@ -437,6 +506,43 @@ def sync_audio(site, home, keep=None, dry_run=False):
     return report
 
 
+def _read_base(home, rel):
+    try:
+        with open(_inside(os.path.join(home, BASE), rel), "rb") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _save_bases(home, state):
+    """Keep a copy of each mergeable file (and health.md) that both sides now hold, for the next merge to start from;
+    drop the copies of files gone from both."""
+    root = os.path.join(home, BASE)
+    for p, entry in state.items():
+        if not (syncrules.mergeable(p) or syncrules.kind(p) == "health"):
+            continue
+        try:
+            data = _read(home, p)
+        except OSError:
+            continue
+        if sha(data) == entry.get("sha") and _read_base(home, p) != data:
+            fileio.atomic_write(_inside(root, p), data)
+    for base, _, names in os.walk(root):
+        for name in names:
+            rel = os.path.relpath(os.path.join(base, name), root).replace(os.sep, "/")
+            if rel not in state:
+                os.remove(os.path.join(base, name))
+
+
+def _learned_again():
+    """Write the `## Learned from you` sections again from the merged interests (they're never merged as text)."""
+    try:
+        import interests
+        interests.apply()
+    except errors.PROBLEMS:
+        pass
+
+
 def _ignore_web(home):
     """me/web/ is this computer's own: add it to me/.gitignore when that lacks it, so a backup never commits it."""
     import migrate
@@ -451,7 +557,10 @@ def main(argv=None):
     ap = cli.ArgumentParser(prog="harmonicfitness sync", description=__doc__,
                             formatter_class=__import__("argparse").RawDescriptionHelpFormatter)
     ap.add_argument("--prefer", choices=("local", "web"),
-                    help="settle a file changed on both sides this way, rather than saving the site's copy aside")
+                    help="settle a file changed on both sides this way, rather than merging it")
+    ap.add_argument("--settled-health", action="store_true",
+                    help="health.md changed here and on the web app, and the listener has said which limits hold: "
+                         "send this computer's copy")
     ap.add_argument("--dry-run", action="store_true", help="say what would change; change nothing")
     ap.add_argument("--switch-account", action="store_true",
                     help="sync with an account other than the one this computer last synced with (merges both)")
@@ -464,7 +573,7 @@ def main(argv=None):
         raise errors.UsageError("The clipboard is empty: copy the sign-in link from the web app (Settings > Account) "
                                 "and rerun.")
     got = sync(keys.web_account(), prefer=args.prefer, dry_run=args.dry_run, link=link,
-               switch_account=args.switch_account)
+               switch_account=args.switch_account, settled_health=args.settled_health)
     verb = "would be" if args.dry_run else ""
     rows = (("push", "sent to the web app"), ("delete_there", "deleted on the web app"),
             ("pull", "written here from the web app"), ("delete_here", "deleted here"))
@@ -475,13 +584,27 @@ def main(argv=None):
             print(f"{len(got[key])} {verb + ' ' if verb else ''}{what}:")
             for p in got[key]:
                 print(f"  {p}")
+    if got["merged"]:
+        said = True
+        print(f"{len(got['merged'])} changed on both sides, {'would be ' if args.dry_run else ''}merged:")
+        for p in got["merged"]:
+            print(f"  {p}")
+    if got["clashes"]:
+        print("Changed differently on both sides, so the web app's was kept (this computer's copy is in "
+              f"{paths.show(got['conflict_folder'])}):")
+        for c in got["clashes"]:
+            print(f"  {c}")
     if got["conflict"]:
         said = True
         print(f"{len(got['conflict'])} changed on both sides" + (":" if args.dry_run else
-              f"; this computer's copy kept, the web app's saved in {paths.show(got['conflict_folder'])}. "
-              "Merge what you want from it; the next sync sends this computer's copy:"))
+              f"; the web app's copy kept, this computer's saved in {paths.show(got['conflict_folder'])}:"))
         for p in got["conflict"]:
             print(f"  {p}")
+    if got["health_conflict"]:
+        said = True
+        print(f"health.md changed here and on the web app. Neither was sent; the web app's is in "
+              f"me/{got['health_conflict'].removeprefix('me/')}. No workout is planned until you say which limits "
+              "hold: change health.md here to what's right, then run ./harmonicfitness sync --settled-health.")
     for key, what in (("mp3_sent", "MP3s sent to the web app"), ("mp3_fetched", "MP3s written here from the web app"),
                       ("mp3_removed", "older MP3s removed here (keep_mp3; a delivery folder or the web app has each)")):
         if got[key]:

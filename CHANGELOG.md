@@ -2,6 +2,21 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+The start of 0.101.0, keeping many computers and the web app in step (`docs/sync-design.md`).
+
+### Changed
+- **A file changed on both sides is merged by its kind,** not set aside whole (`tools/syncrules.py`). It merges from the copy both sides last agreed on, which sync now keeps in `me/web/base/`.
+  - **Logs** (`log.md`'s sessions and feedback, and every `.jsonl`) combine line by line. Nothing added on either side is lost, a line deleted on one side stays deleted, and sessions stay in date order.
+  - **Hand-edited files** (`profile.md`, `training.md`, `content.md`, a coach's `persona.md`, `settings.toml`, `movements.toml`) merge setting by setting, kit by kit and section by section.
+  - **`## Learned from you`** is never compared as text: the web app's copy is taken, then written again from the merged interests.
+- **The web app's copy wins a clash** (the same setting or section changed on both sides, or any other file): this computer's copy is saved in `me/web/conflicts/`, and sync names what clashed. 0.100.1 kept the computer's copy.
+- **`settings.toml`'s per-computer settings** (`render`, `deliver_to`, `keep_mp3`, `cloud_max_chars`) are never taken from the web app.
+
+### Added
+- **`health.md` is never merged.** When it changed on both sides, sync keeps both copies, sends neither, and `brief` and the build's menu check refuse until the listener says which limits hold. Then `sync --settled-health` sends this computer's copy. A limit is never dropped by a merge.
+
 ## [0.100.1] - 2026-11-30
 
 Workout MP3s in `./harmonicfitness sync`, both ways, and five kept on the site.

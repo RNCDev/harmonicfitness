@@ -116,25 +116,21 @@ class Sync(unittest.TestCase):
 
     def test_both_ways_then_in_step(self):
         self.put("profile.md", b"me")
-        self.put("log.md", b"here")
+        self.put("notes.md", b"here")
         self.put(".env", b"SECRET=1")
         self.put("workouts/w/W.mp3", b"ID3")
-        site = FakeSite({"log.md": b"there", "workouts/w/w.draft.txt": b"draft"})
+        site = FakeSite({"notes.md": b"there", "workouts/w/w.draft.txt": b"draft"})
         got = self.sync(site)
-        self.assertEqual((got["push"], got["pull"], got["conflict"]), (["profile.md"], ["workouts/w/w.draft.txt"], ["log.md"]))
+        self.assertEqual((got["push"], got["pull"], got["conflict"]), (["profile.md"], ["workouts/w/w.draft.txt"], ["notes.md"]))
         self.assertEqual(site.files["profile.md"][1], b"me")
         self.assertNotIn(".env", site.files)
         self.assertNotIn("workouts/w/W.mp3", site.files)
         self.assertEqual(self.get("workouts/w/w.draft.txt"), b"draft")
-        self.assertEqual(self.get("log.md"), b"here")                     # this computer's copy stays
+        self.assertEqual(self.get("notes.md"), b"there")                    # the web app's copy wins
         aside = got["conflict_folder"]
-        with open(os.path.join(aside, "log.md"), "rb") as f:
-            self.assertEqual(f.read(), b"there")                           # the site's, beside it
+        with open(os.path.join(aside, "notes.md"), "rb") as f:
+            self.assertEqual(f.read(), b"here")                             # this computer's, kept beside it
         self.assertIn("web/", self.get(".gitignore").decode())             # never backed up
-
-        got = self.sync(site)                                              # the next sync sends this computer's
-        self.assertEqual(got["push"], ["log.md"])
-        self.assertEqual(site.files["log.md"][1], b"here")
         got = self.sync(site)
         self.assertEqual(sum(len(got[k]) for k in ("push", "pull", "conflict", "delete_here", "delete_there")), 0)
 
@@ -205,6 +201,111 @@ class Sync(unittest.TestCase):
             self.sync(FakeSite({"workouts/w/w.draft.txt": b"draft"}))
         self.assertEqual(os.listdir(outside), [])
 
+
+
+LOG = """+++
+schema = 6
++++
+# Workout log
+
+## Sessions
+- 2026-11-01 | 10 min | home | Coach A | squat | news | build: aaaaaa
+
+## Feedback
+"""
+
+
+class Merges(unittest.TestCase):
+    """A file changed on both sides comes together by its kind (tools/syncrules.py)."""
+    setUp, put, get, sync = Sync.setUp, Sync.put, Sync.get, Sync.sync
+
+    def agreed(self, files):
+        """Both sides hold `files`, synced once."""
+        for rel, data in files.items():
+            self.put(rel, data)
+        site = FakeSite(files)
+        self.sync(site)
+        return site
+
+    def test_logs_keep_every_line_from_both_sides(self):
+        site = self.agreed({"log.md": LOG.encode(), "workouts/research/told.jsonl": b'{"date": "2026-11-01", "title": "A"}\n'})
+        self.put("log.md", LOG.replace("## Feedback", "- 2026-11-03 | 10 min | home | Coach A | lunge | news | build: cccccc\n\n## Feedback").encode())
+        site.files["log.md"] = (5, LOG.replace("## Feedback", "- 2026-11-02 | 10 min | home | Coach A | row | news | build: bbbbbb\n\n## Feedback").encode())
+        self.put("workouts/research/told.jsonl", b'{"date": "2026-11-01", "title": "A"}\n{"date": "2026-11-03", "title": "C"}\n')
+        site.files["workouts/research/told.jsonl"] = (5, b'{"date": "2026-11-01", "title": "A", "keys": ["a"]}\n{"date": "2026-11-02", "title": "B"}\n')
+        got = self.sync(site)
+        self.assertEqual(sorted(got["merged"]), ["log.md", "workouts/research/told.jsonl"])
+        self.assertEqual((got["conflict"], got["clashes"]), ([], []))
+        log = self.get("log.md").decode()
+        self.assertTrue(all(f"build: {b}" in log for b in ("aaaaaa", "bbbbbb", "cccccc")))
+        self.assertLess(log.index("bbbbbb"), log.index("cccccc"))          # in date order
+        self.assertEqual(site.files["log.md"][1].decode(), log)            # and the web app has the same
+        told = self.get("workouts/research/told.jsonl").decode()
+        self.assertEqual(told.count('"title": "A"'), 1)                   # the web app's richer copy of A, once
+        self.assertIn('"keys"', told)
+        self.assertIn('"C"', told)
+        self.assertIn('"B"', told)
+
+    def test_a_line_removed_on_one_side_stays_removed(self):
+        two = LOG.replace("## Feedback", "- 2026-11-02 | 10 min | home | Coach A | row | news | build: bbbbbb\n\n## Feedback")
+        site = self.agreed({"log.md": two.encode()})
+        self.put("log.md", LOG.encode())                                   # deleted here (workouts delete)
+        site.files["log.md"] = (5, two.replace("## Feedback", "- 2026-11-04 | 10 min | home | Coach A | run | news | build: dddddd\n\n## Feedback").encode())
+        self.sync(site)
+        log = self.get("log.md").decode()
+        self.assertNotIn("bbbbbb", log)
+        self.assertIn("dddddd", log)
+
+    def test_settings_merge_one_by_one_and_the_web_app_wins_a_clash(self):
+        base = b'+++\nschema = 6\nname = "Lee"\nexperience = "novice"\n+++\n# Profile\n\n## Basics\n- Lives near a park\n'
+        site = self.agreed({"profile.md": base})
+        self.put("profile.md", base.replace(b'"Lee"', b'"Lee R"').replace(b"novice", b"experienced"))
+        site.files["profile.md"] = (5, base.replace(b"novice", b"advanced").replace(b"park", b"river"))
+        got = self.sync(site)
+        text = self.get("profile.md").decode()
+        self.assertIn('name = "Lee R"', text)                              # changed here only
+        self.assertIn("river", text)                                       # changed there only
+        self.assertIn('experience = "advanced"', text)                     # both: the web app's
+        self.assertEqual(len(got["clashes"]), 1)
+        with open(os.path.join(got["conflict_folder"], "profile.md"), "rb") as f:
+            self.assertIn(b"experienced", f.read())                       # this computer's kept aside
+
+    def test_this_computers_own_settings_never_come_from_the_web_app(self):
+        base = b'schema = 6\ndeliver_to = "~/Drive/Workouts"\nbed = "off"\n'
+        site = self.agreed({"settings.toml": base})
+        site.files["settings.toml"] = (5, b'schema = 6\ndeliver_to = "G:/Elsewhere"\nbed = "pulse"\n')
+        self.sync(site)
+        text = self.get("settings.toml").decode()
+        self.assertIn('deliver_to = "~/Drive/Workouts"', text)
+        self.assertIn('bed = "pulse"', text)
+
+    def test_health_changed_on_both_sides_is_never_merged_and_stops_planning(self):
+        import syncrules
+        base = b"+++\nschema = 6\n+++\n# Health\n"
+        site = self.agreed({"health.md": base})
+        mine = base + b'\n[[limits]] area = "knee"\n'
+        self.put("health.md", mine)
+        site.files["health.md"] = (5, base + b"\nShoulder note.\n")
+        got = self.sync(site)
+        self.assertTrue(got["health_conflict"])
+        self.assertEqual(self.get("health.md"), mine)                      # this computer's limit isn't lost
+        self.assertEqual(site.files["health.md"][1], base + b"\nShoulder note.\n")   # nor the web app's
+        self.assertIsNotNone(syncrules.open_health_conflict(self.home))
+        got = self.sync(site)                                              # still waiting: nothing moves
+        self.assertEqual(self.get("health.md"), mine)
+        self.assertEqual(site.files["health.md"][1], base + b"\nShoulder note.\n")
+        settled = mine + b"\nShoulder note.\n"                         # the listener says both hold
+        self.put("health.md", settled)
+        self.sync(site, settled_health=True)
+        self.assertEqual(site.files["health.md"][1], settled)
+        self.assertIsNone(syncrules.open_health_conflict(self.home))
+
+    def test_the_merge_rules_never_lose_a_line_on_a_first_sync(self):
+        self.put("workouts/research/interests.jsonl", b'{"a": 1}\n{"b": 2}\n')
+        site = FakeSite({"workouts/research/interests.jsonl": b'{"a": 1}\n{"c": 3}\n'})
+        self.sync(site)
+        got = self.get("workouts/research/interests.jsonl").decode()
+        self.assertTrue(all(x in got for x in ('"a"', '"b"', '"c"')))
 
 
 class Audio(unittest.TestCase):

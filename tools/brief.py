@@ -39,6 +39,7 @@ import playbook  # noqa: E402
 import repeats  # noqa: E402
 import screen  # noqa: E402
 import sessions  # noqa: E402
+import syncrules  # noqa: E402
 import voices  # noqa: E402
 
 KNOWLEDGE = os.path.join(paths.ROOT, "knowledge")
@@ -709,6 +710,9 @@ def main(argv=None):
 
     # The files first: a damaged catalog, session rules or profile is that file's problem (exit 1 through cli.run),
     # never "the command was wrong". Then every flag is checked (exit 64) before anything is computed.
+    held = syncrules.open_health_conflict(paths.HOME)
+    if held is not None:
+        raise errors.ContextError(syncrules.HEALTH_WAITS.format(aside=held.get("aside") or "me/web/conflicts/"))
     cat = catalog.load()
     sess = sessions.load()
     profile = context.profile()

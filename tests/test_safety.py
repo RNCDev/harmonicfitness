@@ -288,6 +288,20 @@ class MenuTampering(unittest.TestCase):
         fewer = self.edited(movements=[e for e in self.saved["movements"] if e["id"] != "box-breathing"])
         self.assertEqual(self.gate(fewer), ([], []))
 
+    def test_a_health_md_waiting_after_a_sync_stops_the_build_and_the_brief(self):
+        """Changed on this computer and on the web app: a limit may be missing here, so nothing is planned or built."""
+        import syncrules
+        marker = os.path.join(self.home, syncrules.HEALTH_CONFLICT)
+        os.makedirs(os.path.dirname(marker), exist_ok=True)
+        with open(marker, "w", encoding="utf-8") as f:
+            f.write('{"version": 3, "aside": "web/conflicts/x/health.md"}')
+        self.addCleanup(os.remove, marker)
+        issues, _ = self.gate(self.saved)
+        self.assertTrue(any("health.md changed" in i for i in issues), issues)
+        code, _, err = brief(self.home, "--today", self.TODAY, "--goal", "general", "--minutes", "5", "--kit", "home")
+        self.assertEqual(code, 1)
+        self.assertIn("health.md changed", err)
+
     def test_malformed_menus_are_issues_not_tracebacks(self):
         for bad in (json.dumps([1, 2]),
                     json.dumps(self.edited(movements=[{"name": "dead bug"}, 7])),

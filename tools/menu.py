@@ -45,6 +45,7 @@ import catalog
 import errors
 import draft
 import paths
+import syncrules
 
 FORMAT = 2   # 2 (0.13.0): health_sha256, so the build knows the menu was made from today's health.md
 UNLISTED = "unlisted"   # the id menu.mentions gives an [unlisted] name: a real movement the catalog doesn't hold
@@ -201,6 +202,9 @@ def gate(cat: catalog.Catalog, draft_path: str, text: str, segments, today: Opti
     issues, warnings = check(cat, menu, text, segments)
     stale = staleness(menu, today, health_path)
     issues += stale or rescreen(cat, menu, health_path)
+    held = syncrules.open_health_conflict(os.path.dirname(os.path.abspath(health_path or paths.HEALTH)))
+    if held is not None:   # a limit may be missing from this computer's health.md: nothing is built until it's settled
+        issues.append(syncrules.HEALTH_WAITS.format(aside=held.get("aside") or "me/web/conflicts/"))
     return issues, warnings
 
 
