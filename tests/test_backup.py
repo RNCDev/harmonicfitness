@@ -132,6 +132,9 @@ class Backup(unittest.TestCase):
         git(self.home, "commit", "-q", "-m", "first")
         git(self.home, "remote", "add", "origin", "https://github.com/someone/harmonicfitness-me.git")
         done = subprocess.CompletedProcess([], 0, "", "")
+        nothing_new = mock.patch.object(backup, "bring_in", return_value=(cli.OK, ""))   # no network: nothing to fetch
+        nothing_new.start()
+        self.addCleanup(nothing_new.stop)
         with mock.patch.object(backup, "_push", return_value=done) as pushed:
             with mock.patch.object(backup, "visibility", return_value="PUBLIC") as seen:
                 code, out = run(self.home)
@@ -240,6 +243,100 @@ class Backup(unittest.TestCase):
         self.assertEqual(backup.github_slug("git@github.com:RNC/harmonicfitness-me.git"), "RNC/harmonicfitness-me")
         self.assertEqual(backup.github_slug("https://github.com/RNC/harmonicfitness-me"), "RNC/harmonicfitness-me")
         self.assertIsNone(backup.github_slug("/srv/git/me.git"))
+
+
+@unittest.skipUnless(shutil.which("git"), "git not installed")
+class TwoComputers(unittest.TestCase):
+    """Two computers sharing a private repo and no web account: backup brings in the other's changes, merged by kind."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.remote = os.path.join(self.tmp, "remote.git")
+        git(self.tmp, "init", "-q", "--bare", self.remote)
+        self.a = os.path.join(self.tmp, "a")
+        shutil.copytree(paths.EXAMPLE, self.a)
+        new_repo(self.a)
+        git(self.a, "remote", "add", "origin", self.remote)
+        self.unlinked = mock.patch("websync.linked", return_value=False)
+        self.unlinked.start()
+        self.addCleanup(self.unlinked.stop)
+        self.assertEqual(run(self.a)[0], cli.OK)
+        self.b = os.path.join(self.tmp, "b")
+        git(self.tmp, "clone", "-q", self.remote, self.b)
+        for k, v in (("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")):
+            git(self.b, "config", k, v)
+
+    def add(self, home, rel, text):
+        path = os.path.join(home, rel)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(text)
+
+    def read(self, home, rel):
+        with open(os.path.join(home, rel), encoding="utf-8") as f:
+            return f.read()
+
+    def test_each_computers_logs_come_together(self):
+        self.add(self.a, "workouts/research/told.jsonl", '{"date": "2026-12-01", "title": "From A"}\n')
+        self.assertEqual(run(self.a)[0], cli.OK)
+        self.add(self.b, "workouts/research/told.jsonl", '{"date": "2026-12-01", "title": "From B"}\n')
+        code, out = run(self.b)
+        self.assertEqual(code, cli.OK, out)
+        self.assertIn("Brought in", out)
+        told = self.read(self.b, "workouts/research/told.jsonl")
+        self.assertIn("From A", told)
+        self.assertIn("From B", told)
+        self.assertEqual(run(self.a)[0], cli.OK)                          # and A gets B's
+        self.assertIn("From B", self.read(self.a, "workouts/research/told.jsonl"))
+
+    def test_health_changed_on_both_is_never_merged_or_pushed_until_settled(self):
+        import syncrules
+        self.add(self.a, "health.md", "\nLeft knee: delicate.\n")
+        self.assertEqual(run(self.a)[0], cli.OK)
+        self.add(self.b, "health.md", "\nRight shoulder: delicate.\n")
+        code, out = run(self.b)
+        self.assertEqual(code, cli.ISSUES, out)
+        self.assertIn("health.md changed here and on another computer", out)
+        self.assertIn("Right shoulder", self.read(self.b, "health.md"))       # B's limit isn't lost
+        self.assertNotIn("Right shoulder", git(self.remote, "show", "HEAD:health.md"))   # nor pushed over A's
+        self.assertIsNotNone(syncrules.open_health_conflict(self.b))       # and no workout is planned
+        self.assertEqual(run(self.b)[0], cli.ISSUES)                       # still waiting
+        self.add(self.b, "health.md", "Left knee: delicate.\n")           # the listener: both hold
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out):
+            code = backup.backup(self.b, "Settled", settled=True)
+        self.assertEqual(code, cli.OK, out.getvalue())
+        pushed = git(self.remote, "show", "HEAD:health.md")
+        self.assertIn("Right shoulder", pushed)
+        self.assertIn("Left knee", pushed)
+        self.assertIsNone(syncrules.open_health_conflict(self.b))
+
+    def test_a_file_no_rule_merges_takes_the_other_computers_and_keeps_this_ones_aside(self):
+        os.makedirs(os.path.join(self.a, "workouts", "w"))
+        self.add(self.a, "workouts/w/w.draft.txt", "first\n")
+        self.assertEqual(run(self.a)[0], cli.OK)
+        self.assertEqual(run(self.b)[0], cli.OK)                           # B has it
+        with open(os.path.join(self.a, "workouts/w/w.draft.txt"), "w", encoding="utf-8") as f:
+            f.write("A's\n")
+        self.assertEqual(run(self.a)[0], cli.OK)
+        with open(os.path.join(self.b, "workouts/w/w.draft.txt"), "w", encoding="utf-8") as f:
+            f.write("B's\n")
+        code, out = run(self.b)
+        self.assertEqual(code, cli.OK, out)
+        self.assertEqual(self.read(self.b, "workouts/w/w.draft.txt"), "A's\n")
+        aside = [os.path.join(r, n) for r, _, ns in os.walk(os.path.join(self.b, "web")) for n in ns]
+        self.assertEqual(len(aside), 1)
+        with open(aside[0], encoding="utf-8") as f:
+            self.assertEqual(f.read(), "B's\n")
+
+    def test_a_computer_linked_to_the_web_app_only_pushes(self):
+        self.add(self.a, "workouts/research/told.jsonl", '{"date": "2026-12-01", "title": "From A"}\n')
+        self.assertEqual(run(self.a)[0], cli.OK)
+        self.add(self.b, "workouts/research/told.jsonl", '{"date": "2026-12-01", "title": "From B"}\n')
+        with mock.patch("websync.linked", return_value=True):
+            code, out = run(self.b)
+        self.assertNotIn("Brought in", out)
+        self.assertNotIn("From A", self.read(self.b, "workouts/research/told.jsonl"))   # the web app brings it
 
 
 class Template(unittest.TestCase):

@@ -8,6 +8,13 @@ clip cache and MP3s) and pushes to the repo's remote. The workout skill runs it 
 A context folder that isn't its own repo is skipped with a note (exit 0), and a remote
 that GitHub reports as public is refused: me/ holds health details.
 
+Several computers can share the repo with no web account (docs/sync-design.md): before pushing, backup brings in
+what the others pushed and merges it, the logs line by line and the settings one by one (./harmonicfitness
+merge-file, set up here in me/.gitattributes and this computer's git), the pulled copy winning a clash. health.md
+changed on both is never merged: nothing is pushed, and no workout is planned, until the listener says which limits
+hold and runs backup --settled-health. On a computer linked to the web app, the web app is the hub: backup only
+pushes, as history.
+
     ./harmonicfitness backup                                  # commit and push
     ./harmonicfitness backup -m "Workout 2026-10-22 Legs 30 min"
     ./harmonicfitness backup --no-push                        # commit only
@@ -26,6 +33,7 @@ import cli  # noqa: E402
 import errors  # noqa: E402
 import net  # noqa: E402
 import paths  # noqa: E402
+import syncrules  # noqa: E402
 from paths import show  # noqa: E402
 
 GITHUB = re.compile(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$")
@@ -160,7 +168,84 @@ def push_target(home):
     return remote, ["push", "-u", remote, "HEAD"]
 
 
-def backup(home, message, push=True, unverified=False):
+def merge_rules(home):
+    """me/.gitattributes names the merge by kind (syncrules.GITATTRIBUTES), and this computer's git runs it: both
+    made sure of, each time (the attributes travel with the repo; the driver's path is this computer's)."""
+    path = os.path.join(home, ".gitattributes")
+    try:
+        with open(path, encoding="utf-8") as f:
+            have = f.read().splitlines()
+    except FileNotFoundError:
+        have = []
+    missing = [line for line in syncrules.GITATTRIBUTES if line not in have]
+    if missing:
+        import fileio
+        fileio.atomic_write(path, "\n".join(have + missing).strip("\n") + "\n")
+    driver = f'"{os.path.join(paths.ROOT, "harmonicfitness")}" merge-file %O %A %B %P'
+    if git(home, "config", "--get", f"merge.{syncrules.GIT_DRIVER}.driver").stdout.strip() != driver:
+        git(home, "config", f"merge.{syncrules.GIT_DRIVER}.name", "HarmonicFitness: merged by kind")
+        git(home, "config", f"merge.{syncrules.GIT_DRIVER}.driver", driver)
+
+
+def _aside(home, rel, data):
+    """Keep a copy beside the folder (me/web/conflicts/<date>-<time>/, never backed up); its path from me/."""
+    import fileio
+    where = os.path.join("web", "conflicts", time.strftime("%Y-%m-%d-%H%M%S"), *rel.split("/"))
+    fileio.atomic_write(os.path.join(home, where), data)
+    return where.replace(os.sep, "/")
+
+
+def bring_in(home, remote, settled=False):
+    """Merge what the other computers pushed (fetch, then merge with the rules by kind). (exit code, what to say):
+    ISSUES when health.md changed on both (nothing merged; the other computer's copy saved aside, and planning stops
+    until the listener settles it), or when the remote couldn't be reached. With `settled`, this computer's health.md
+    is the one the listener chose."""
+    branch = git(home, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+    got = git(home, "fetch", "-q", remote, timeout=PUSH_TIMEOUT)
+    if got.returncode:
+        reason = (got.stderr.strip().splitlines() or ["no reason given"])[-1]
+        return cli.ISSUES, f"Couldn't fetch from {remote}: {reason}"
+    theirs = f"{remote}/{branch}"
+    if git(home, "rev-parse", "--verify", "-q", theirs).returncode:
+        return cli.OK, ""   # nothing there yet: the first push makes it
+    behind = git(home, "rev-list", "--count", f"HEAD..{theirs}").stdout.strip()
+    if behind in ("", "0"):
+        return cli.OK, ""
+    merged = git(home, "merge", "--no-edit", "-q", theirs)
+    said = f"Brought in {behind} commit{'s' if behind != '1' else ''} from your other computers."
+    if merged.returncode == 0:
+        return cli.OK, said
+    stuck = [p for p in git(home, "diff", "--name-only", "--diff-filter=U", "-z").stdout.split("\0") if p]
+    if not stuck:
+        git(home, "merge", "--abort")
+        return cli.ISSUES, f"Couldn't merge what the other computers pushed: {(merged.stderr or merged.stdout).strip()}"
+    if syncrules.HEALTH in stuck and not settled:   # never merged: both kept, and nothing planned until it's settled
+        other = git(home, "show", f"MERGE_HEAD:{syncrules.HEALTH}").stdout
+        git(home, "merge", "--abort")
+        where = _aside(home, syncrules.HEALTH, other.encode("utf-8"))
+        import fileio
+        fileio.atomic_write(os.path.join(home, syncrules.HEALTH_CONFLICT),
+                            json.dumps({"aside": where, "git": True}) + "\n")
+        return cli.ISSUES, (f"health.md changed here and on another computer, so nothing was pushed: the other one's "
+                            f"is in me/{where}. No workout is planned until you say which limits hold: change "
+                            "health.md here to what's right, then run ./harmonicfitness backup --settled-health.")
+    kept = []
+    for p in stuck:
+        if p == syncrules.HEALTH:   # settled: the listener's choice, this computer's
+            git(home, "checkout", "--ours", "--", p)
+        else:   # a file no rule merges, changed on both: the pulled copy wins, this computer's goes aside
+            kept.append(_aside(home, p, git(home, "show", f":2:{p}").stdout.encode("utf-8")))
+            git(home, "checkout", "--theirs", "--", p)
+        git(home, "add", "--", p)
+    done = git(home, "commit", "-q", "--no-edit")
+    if done.returncode:
+        git(home, "merge", "--abort")
+        return cli.ISSUES, f"Couldn't finish the merge: {(done.stderr or done.stdout).strip()}"
+    return cli.OK, said + (f" Changed on both, the other computer's kept; this computer's copies are in "
+                           f"me/{os.path.dirname(kept[0])}/." if kept else "")
+
+
+def backup(home, message, push=True, unverified=False, settled=False):
     """Commit and push; prints what happened and returns an exit code. A GitHub remote whose visibility can't
     be confirmed isn't pushed to unless `unverified` says so."""
     where = show(home)
@@ -169,6 +254,16 @@ def backup(home, message, push=True, unverified=False):
               f"make it a private repo: cd {where} && git init && "
               "gh repo create harmonicfitness-me --private --source . --push")
         return cli.OK
+    if settled:   # the listener said which limits hold: this computer's health.md goes up
+        held = syncrules.open_health_conflict(home)
+        if held is not None:
+            os.remove(os.path.join(home, syncrules.HEALTH_CONFLICT))
+    elif syncrules.open_health_conflict(home) is not None:
+        print("health.md is waiting: it changed here and elsewhere, and no workout is planned until you say which "
+              "limits hold (change health.md here, then ./harmonicfitness backup --settled-health, or sync "
+              "--settled-health with the web app). Nothing was backed up.", file=sys.stderr)
+        return cli.ISSUES
+    merge_rules(home)
     _git_ok(home, "add", "-A", what="stage the changes")
     staged = _git_ok(home, "diff", "--cached", "--name-only", "-z", what="list the changes").stdout.split("\0")
     tracked = _git_ok(home, "ls-files", "-z", what="list what's backed up").stdout.split("\0")
@@ -218,11 +313,21 @@ def backup(home, message, push=True, unverified=False):
         remember_private(home, slug, "listener")
     if not slug:
         print(f"({remote} isn't on GitHub, so its visibility can't be checked here; make sure it's private.)")
+    import keys
+    import websync
+    if not websync.linked(keys.web_account()):   # no web app as the hub: the other computers' changes come in first
+        code, said = bring_in(home, remote, settled=settled)
+        if said:
+            print(said, file=sys.stderr if code else sys.stdout)
+        if code:
+            return code
+        if said and os.path.abspath(home) == os.path.abspath(paths.HOME):
+            websync._learned_again()   # the Learned sections from the merged interests
     out = _push(home, args)
     if out.returncode:
         reason = (out.stderr.strip().splitlines() or ["no reason given"])[-1]
         print(f"Push to {remote} failed: {reason}\n"
-              f"If another machine pushed first: cd {where} && git pull --rebase, then rerun.", file=sys.stderr)
+              "If another computer pushed at the same moment, run it again.", file=sys.stderr)
         return cli.ISSUES
     print(f"Pushed to {remote}.")
     return cli.OK
@@ -235,9 +340,13 @@ def main(argv=None):
     ap.add_argument("--no-push", action="store_true", help="commit only")
     ap.add_argument("--unverified", action="store_true",
                     help="push even when GitHub won't say whether the remote is private (you checked)")
+    ap.add_argument("--settled-health", action="store_true",
+                    help="health.md changed here and on another computer, and the listener has said which limits "
+                         "hold: this computer's goes up")
     args = ap.parse_args(argv)
     message = args.message or time.strftime("harmonicfitness %Y-%m-%d %H:%M")
-    return backup(paths.HOME, message, push=not args.no_push, unverified=args.unverified)
+    return backup(paths.HOME, message, push=not args.no_push, unverified=args.unverified,
+                  settled=args.settled_health)
 
 
 if __name__ == "__main__":

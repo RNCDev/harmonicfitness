@@ -31,8 +31,8 @@ TOLD = "workouts/research/told.jsonl"
 HEALTH_CONFLICT = os.path.join("web", "health-conflict.json")
 HEALTH_WAITS = ("health.md changed on this computer and on the web app since they last matched, so a limit may be "
                 "missing here. Compare it with the web app's copy (me/{aside}), ask the listener which limits hold, "
-                "write health.md to that, then run ./harmonicfitness sync --settled-health. No workout is planned "
-                "or built until then.")
+                "write health.md to that, then run ./harmonicfitness sync --settled-health (backup --settled-health "
+                "when it came from another computer's backup). No workout is planned or built until then.")
 
 
 def kind(rel: str) -> str:
@@ -356,3 +356,47 @@ def open_health_conflict(home: str) -> Optional[dict]:
     except (OSError, ValueError):
         return None
     return got if isinstance(got, dict) else {}
+
+
+# ---- as git's merge driver, for several computers that share a private repo and no account ------------------------
+
+GIT_DRIVER = "hf"   # the merge driver's name in me/.gitattributes and me/.git/config
+# what merges by kind in a repo (me/.gitattributes); health.md is never merged by git either
+GITATTRIBUTES = ("# How two computers' changes come together when ./harmonicfitness backup pulls (docs/sync-design.md):",
+                 f"log.md merge={GIT_DRIVER}", f"*.jsonl merge={GIT_DRIVER}", f"profile.md merge={GIT_DRIVER}",
+                 f"training.md merge={GIT_DRIVER}", f"content.md merge={GIT_DRIVER}",
+                 f"settings.toml merge={GIT_DRIVER}", f"movements.toml merge={GIT_DRIVER}",
+                 f"coaches/*/persona.md merge={GIT_DRIVER}", "health.md -merge")
+
+
+def main(argv=None):
+    """git's merge driver (merge.hf.driver = ./harmonicfitness merge-file %O %A %B %P): the copy both computers last
+    agreed on, this computer's, the one being pulled, and the file's path. The merge is written over this computer's
+    copy; where both changed the same thing the pulled copy wins, and this computer's is saved in
+    web/conflicts/<date>-<time>/. Exit 0 when merged, 1 for a file no machine merges (health.md), which git then
+    leaves for the listener."""
+    import datetime
+    import sys
+    import cli   # the command only: the library never loads cli
+    ap = cli.ArgumentParser(prog="harmonicfitness merge-file", description=main.__doc__)
+    ap.add_argument("base")
+    ap.add_argument("ours")
+    ap.add_argument("theirs")
+    ap.add_argument("path")
+    args = ap.parse_args(argv)
+    def read(path):
+        with open(path, "rb") as f:
+            return f.read()
+    base = read(args.base)
+    merged = merge(args.path.replace(os.sep, "/"), base or None, read(args.ours), read(args.theirs))
+    if merged is None:
+        return 1
+    import fileio
+    if merged.clashes:   # git runs a driver at the repo's top, me/: this computer's copy goes beside it
+        aside = os.path.join("web", "conflicts", datetime.datetime.now().strftime("%Y-%m-%d-%H%M%S"), args.path)
+        fileio.atomic_write(aside, read(args.ours))
+        print(f"{args.path}: changed differently on both computers, so the other computer's was kept for "
+              f"{', '.join(merged.clashes)}; this computer's copy is in me/{aside}.", file=sys.stderr)
+    fileio.atomic_write(args.ours, merged.data)
+    return 0
+

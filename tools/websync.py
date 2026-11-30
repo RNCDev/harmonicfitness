@@ -71,6 +71,7 @@ SKIP = (
     ".env", ".env.*", "*.env", "*.lock", "workouts/.audio-cache/",
     "*.mp3", "*.wav", "*.log", "*.log.1", ".gitignore", ".DS_Store", ".cache/",
     "this-computer.toml",   # each computer's own settings (0.101.0)
+    ".gitattributes",       # the merge rules of a repo (backup), this computer's git's own
 )
 LOCAL_ONLY = ("web/", "coaches/.auditions/", ".git/", ".backup-*", "*.bundle", "workouts/.logs/backup-remote.json")
 # but a web coach's sample, which the site keeps for its Coaches page (web/webapp/folder.py's COACH_SAMPLE)
