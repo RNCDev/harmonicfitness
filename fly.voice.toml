@@ -1,4 +1,4 @@
-# The voice service (web/voice/app.py, Dockerfile.voice): the stock local coaches spoken with Phonon, with the take
+# The voice service (web/voiceservice/app.py, Dockerfile.voice): the stock local coaches spoken with Phonon, with the take
 # check, for the site's worker. Private: no public IP. It's reached only on Fly's private network, at its Flycast
 # address, http://harmonicfitness-voice.flycast (HARMONICFITNESS_VOICE_URL on the main app), allocated in Task 5 with
 #   fly ips allocate-v6 --private -a harmonicfitness-voice
@@ -7,7 +7,7 @@
 # Secrets (fly secrets -a harmonicfitness-voice): HARMONICFITNESS_VOICE_TOKEN, the same as on the main app. Never set
 # HARMONICFITNESS_VOICE_URL here.
 # Deploy: fly deploy -c fly.voice.toml
-# The process is the image's CMD: uvicorn web.voice.app:create_app --factory on port 8080, one worker.
+# The process is the image's CMD: uvicorn voiceservice.app:create_app --factory (from web/) on port 8080, one worker.
 
 app = "harmonicfitness-voice"
 primary_region = "iad"

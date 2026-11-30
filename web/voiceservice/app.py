@@ -17,8 +17,9 @@ request is read. A refusal is a 4xx, so the client never sends it twice; a 5xx (
 more. At its start the service checks its ptts and model files against the pins (engines.pinned_problems): while
 any is off, /healthz says ok false and /render answers 503, so no clip is cached under a key it doesn't match.
 
-Run: uvicorn web.voice.app:create_app --factory, from the repo root (web.voice, never a top-level `voice`, which
-would shadow tools/voice.py). HARMONICFITNESS_VOICE_URL must not be set here: this machine is the voice service.
+Run: uvicorn voiceservice.app:create_app --factory, from web/ (as webapp runs). Named voiceservice, never `voice`,
+which would shadow tools/voice.py for any `import voice` made from web/. HARMONICFITNESS_VOICE_URL must not be set
+here: this machine is the voice service.
 """
 import base64
 import hmac
@@ -35,7 +36,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from ..webapp import enginelib
+from webapp import enginelib
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"

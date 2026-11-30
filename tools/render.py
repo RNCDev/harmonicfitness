@@ -298,7 +298,7 @@ def best_take(voice, text, seed, pcm, words, say, hear, predicted):
     recognizer heard in it, `predicted` its predicted seconds. While the best take fails, the line is spoken again
     with the next seeds, up to CHECK_TAKES takes; `say` is a loaded voice or None (loaded on the first retake),
     `hear` the recognizer. Returns (verdict, the best take's PCM, takes, say): the verdict as the cache keeps it,
-    with its seed, takes and checker. check_one caches it here; the voice service (web/voice/app.py) sends it."""
+    with its seed, takes and checker. check_one caches it here; the voice service (web/voiceservice/app.py) sends it."""
     best, best_seed, best_pcm = verify.judge(text, words, pcm, predicted), seed, pcm
     takes = 1
     while not best["ok"] and takes < CHECK_TAKES:

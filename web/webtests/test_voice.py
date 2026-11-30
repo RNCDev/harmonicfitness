@@ -1,4 +1,4 @@
-"""The voice service (web/voice/app.py): its token, the coaches it speaks, its batch limits, its pins, and a take
+"""The voice service (web/voiceservice/app.py): its token, the coaches it speaks, its batch limits, its pins, and a take
 check that leaves in the clip cache exactly what the local take check would. No database, network or models:
 engines.speaker and engines.listener are faked, and the engine's own client (tools/voiceclient.py) talks to the
 service through FastAPI's TestClient."""
@@ -15,13 +15,11 @@ import unittest
 import urllib.error
 from unittest import mock
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-if ROOT not in sys.path:
-    sys.path.insert(0, ROOT)   # the service is web.voice, never a top-level `voice` (tools/voice.py is one)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from web.voice import app as service  # noqa: E402
+from voiceservice import app as service  # noqa: E402
 
 engines, personas, render, verify, voiceclient, voices, clipcache, paths, net = (
     service.engines, service.personas, service.render, service.verify, service.voiceclient, service.voices,
@@ -146,6 +144,15 @@ class VoiceService(unittest.TestCase):
                 got = c.post("/render", json=body(coach=coach), headers=auth())
                 self.assertTrue(400 <= got.status_code < 500 and got.status_code != 401, (coach, got.status_code))
             self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
+
+    def test_every_shipped_local_coach_speaks_at_its_own_pace(self):
+        local = [p for p in personas.load_all(paths.SHIPPED) if not p.is_web]
+        self.assertTrue(local)
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            for p in local:
+                got = c.post("/render", json=dict(body(coach=p.slug), slow=personas.slow(p)), headers=auth())
+                self.assertEqual(got.status_code, 200, p.slug)
 
     def test_batch_limits_are_enforced(self):
         fakes = Fakes()
