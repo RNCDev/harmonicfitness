@@ -68,7 +68,7 @@ describe("the starter", () => {
 
     // the body chart: a modal dialog over a scrim
     fireEvent.click(slot(/^Go easy on:/));
-    const chart = screen.getByRole("dialog", { name: "Anything bothering you today?" });
+    const chart = screen.getByRole("dialog", { name: "Anything bothering you at the moment?" });
     expect(chart).toHaveAttribute("aria-modal", "true");
     expect(document.querySelector(".pick-scrim")).not.toBeNull();
     // drawn on the body, beside the page, which sleeps while it's open
@@ -114,7 +114,7 @@ describe("the starter", () => {
     fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "in a hotel room" }));
     fireEvent.click(screen.getByRole("button", { name: "Plan my workout" }));
     expect(onStart).toHaveBeenCalledWith(
-      "Hey, coach Reed, I'd like a 30-minute leg workout in a hotel room, right now. Go easy on my left knee today.",
+      "Hey, coach Reed, I'd like a 30-minute leg workout in a hotel room, right now. Go easy on my left knee at the moment.",
       undefined);
   });
 
@@ -154,10 +154,10 @@ describe("the starter", () => {
   it("something else: each sends at once, coaches and feedback have their own pages, and an unfinished setup comes first", async () => {
     const onStart = vi.fn().mockResolvedValue(false);   // refused, so the asks come back
     render(<Starter info={info} onStart={onStart} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Update an injury or pain/ }));
+    fireEvent.click(screen.getByRole("button", { name: "an injury or pain" }));
     expect(onStart).toHaveBeenCalledWith("I'd like to update an injury.");
-    await waitFor(() => expect(screen.getByRole("button", { name: /^Update my interests/ })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: /^Update my interests/ }));   // also what they've enjoyed
+    await waitFor(() => expect(screen.getByRole("button", { name: "what you're into" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "what you're into" }));   // also what they've enjoyed
     expect(onStart).toHaveBeenCalledWith("I'd like to update my interests.");
     expect(screen.queryByRole("button", { name: /^Tell me what you enjoyed/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Give feedback on my last workout/ })).toBeNull();   // on Logs
@@ -167,7 +167,7 @@ describe("the starter", () => {
 
     render(<Starter info={{ ...info, setup_quick: true }} onStart={vi.fn()} />);
     const items = within(screen.getByRole("navigation", { name: "Other things you can do" })).getAllByRole("button");
-    expect(items[0]).toHaveAccessibleName(/^Finish setting me up/);
+    expect(items[0]).toHaveAccessibleName("Finish setting me up");
     expect(items[0]).toHaveClass("lead");
     expect(items.slice(1).some((b) => b.classList.contains("lead"))).toBe(false);
   });
@@ -175,9 +175,9 @@ describe("the starter", () => {
   it("an ask on its way keeps the others from sending a second", () => {
     const onStart = vi.fn(() => new Promise<boolean>(() => {}));
     render(<Starter info={info} onStart={onStart} />);
-    fireEvent.click(screen.getByRole("button", { name: /^Update an injury or pain/ }));
-    expect(screen.getByRole("button", { name: /^Update my interests/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /^Update an injury or pain/ })).toHaveAttribute("aria-busy", "true");
+    fireEvent.click(screen.getByRole("button", { name: "an injury or pain" }));
+    expect(screen.getByRole("button", { name: "what you're into" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "an injury or pain" })).toHaveAttribute("aria-busy", "true");
   });
 
   it("with no coach that can speak, it waits with Try again and no sentence to a coach", () => {

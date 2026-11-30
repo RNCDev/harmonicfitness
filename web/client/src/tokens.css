@@ -45,7 +45,8 @@
   --fs-sm: 13px; --fs-md: 15px; --fs-body: 16px; --fs-lg: 18px;
   --fs-d1: 22px; --fs-d2: 24px; --fs-d3: 30px; --fs-d4: 34px;   /* the display face's headings */
   /* the display face at its largest, growing with the window */
-  --fs-request: clamp(38px, 4.8vw, 70px);        /* the request on the first screen, and the sign-in page's demos */
+  --fs-request: clamp(38px, 4.8vw, 70px);        /* the sign-in page's demos */
+  --fs-ask: clamp(38px, 4.8vw, 88px);            /* the request on the first screen: larger on a wide one, to span it */
   --fs-hero: clamp(48px, 6vw, 76px);             /* a page with one short task: sign in, choose a password */
   --fs-welcome: clamp(32px, 3.6vw, 44px);        /* the welcome card */
   /* weights: the text's, a label's or a button's, a strong word's, a heading's, the sign-in page's free count */

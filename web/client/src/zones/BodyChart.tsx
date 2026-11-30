@@ -31,7 +31,7 @@ export function BodyChart({ marks, floor, onChange, onDone }: Props) {
   return (
     <>
       <div className="bleft">
-        <p className="head pick-h">Anything bothering you today?</p>
+        <p className="head pick-h">Anything bothering you at the moment?</p>
         <p className="pick-s">Tap a side to change it: once to go easy, twice to keep off, again for OK.</p>
         {fixedAny && <p className="hint" id="body-fixed">A side in a dashed ring is kept off by your health notes. To change
           it, tell your coach in the chat.</p>}

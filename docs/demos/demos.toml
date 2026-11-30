@@ -12,7 +12,7 @@
 # `from`, `to`, `moments` and `changed` are filled in at build.
 #
 # [demo.request] is the app's own request sentence with its blanks filled ("Hey, coach Tina, I'd like a 30-minute
-# full-body workout in a hotel room, right now. Go easy on my left knee today."): `type`, `place` and `when` are
+# full-body workout in a hotel room, right now. Go easy on my left knee at the moment."): `type`, `place` and `when` are
 # words the app's lists offer (web/client/src/lib/request.ts: its TYPES, kitWords, whenWords), `care` is none, easy or off, with the
 # `area` as the body chart names it. `demos web` writes it, with the cards, into web/client/src/demos.json.
 

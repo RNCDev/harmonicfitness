@@ -1,5 +1,5 @@
 // The chat: the lines so far (the coach's as Markdown), what the coach is doing while a turn runs,
-// and the box to write in.
+// and the box to write in (on the first screen it sits beside the request's button, in Starter).
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -130,6 +130,59 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
     }
   }
 
+  // the first screen shows the box beside its button (Starter): the two ways to ask, together
+  const onFirst = lines.length === 0 && !working && !!(start || starting);
+  const waitingPhotos = (photos.length > 0 || photoError) && (
+    <div className="chat-photos">
+      {photos.length > 0 && (
+        <ul aria-label="Photos to send">
+          {photos.map((p, i) => (
+            <li key={p.preview}>
+              <img src={p.preview} alt={`Photo ${i + 1}`} />
+              <Button variant="bare" className="photo-drop" aria-label={`Remove photo ${i + 1}`} onClick={() => dropPhoto(i)}>
+                <Icon name="close" size={12} weight={2.25} />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {photoError ? <Notice tone="error">{photoError}</Notice>
+        : <small>Photos go to the AI that writes your workouts to be read, and aren't kept here.</small>}
+    </div>
+  );
+  const form = (
+    <form className="chat-form" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <input ref={picker} type="file" accept="image/*" multiple hidden aria-hidden="true" tabIndex={-1}
+        onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
+      <Button variant="bare" className="photo-add" aria-label="Add photos of your kit"
+        disabled={working || scheduled || photos.length >= MOST_PHOTOS}
+        onClick={() => picker.current?.click()}>
+        <Icon name="camera" size={20} />
+      </Button>
+      <label className="sr" htmlFor="chat-box">Message</label>
+      <textarea id="chat-box" ref={box} rows={1} value={text}
+        placeholder={scheduled ? "Scheduled: cancel it to change anything"
+          : lines.length === 0 ? "Or describe the workout you want in your own words" : "Reply to your coach"}
+        disabled={working || scheduled}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            send();
+          }
+        }} />
+      {working && onStop && !stopping && !askStop && (
+        <Button variant="stop" onClick={() => setAskStop(true)}>Stop</Button>
+      )}
+      {working && onStop && !stopping && askStop && (
+        <ConfirmInline className="chat-stop" question="Stop, and lose this workout's plan?" confirm="Stop it"
+          keep="Keep going" onConfirm={() => { setAskStop(false); setStopping(true); onStop(); }}
+          onKeep={() => { setAskStop(false); box.current?.focus(); }} />
+      )}
+      <Button type="submit" variant="primary"
+        disabled={working || scheduled || (!text.trim() && photos.length === 0)}>Send</Button>
+    </form>
+  );
   const at = clockAt(waiting?.at);
   return (
     <main className={lines.length > 0 || working ? "chat talk" : "chat"} aria-label="Chat">
@@ -146,7 +199,7 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
         )}
         {lines.length === 0 && !working && (start || starting) && (
           <Starter info={start} onStart={onSend} onCoach={onCoach} coachError={coachError}
-            loadError={startError} onRetry={onRetryStart} />
+            loadError={startError} onRetry={onRetryStart} ask={<>{form}{waitingPhotos}</>} />
         )}
         {lines.map((l, i) => l.audio ? <div key={i} className="m a audio"><AudioFile audio={l.audio} titled /></div>
           : l.role === "user" ? (
@@ -172,55 +225,8 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
           {noMinutes && onGetMinutes && <Button variant="outline" onClick={onGetMinutes}>Get minutes</Button>}
         </div>
       )}
-      {(photos.length > 0 || photoError) && (
-        <div className="chat-photos">
-          {photos.length > 0 && (
-            <ul aria-label="Photos to send">
-              {photos.map((p, i) => (
-                <li key={p.preview}>
-                  <img src={p.preview} alt={`Photo ${i + 1}`} />
-                  <Button variant="bare" className="photo-drop" aria-label={`Remove photo ${i + 1}`} onClick={() => dropPhoto(i)}>
-                    <Icon name="close" size={12} weight={2.25} />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {photoError ? <Notice tone="error">{photoError}</Notice>
-            : <small>Photos go to the AI that writes your workouts to be read, and aren't kept here.</small>}
-        </div>
-      )}
-      <form className="chat-form" onSubmit={(e) => { e.preventDefault(); send(); }}>
-        <input ref={picker} type="file" accept="image/*" multiple hidden aria-hidden="true" tabIndex={-1}
-          onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
-        <Button variant="bare" className="photo-add" aria-label="Add photos of your kit"
-          disabled={working || scheduled || photos.length >= MOST_PHOTOS}
-          onClick={() => picker.current?.click()}>
-          <Icon name="camera" size={20} />
-        </Button>
-        <label className="sr" htmlFor="chat-box">Message</label>
-        <textarea id="chat-box" ref={box} rows={1} value={text}
-          placeholder={scheduled ? "Scheduled: cancel it to change anything"
-            : lines.length === 0 ? "Or describe the workout you want in your own words" : "Reply to your coach"}
-          disabled={working || scheduled}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              send();
-            }
-          }} />
-        {working && onStop && !stopping && !askStop && (
-          <Button variant="stop" onClick={() => setAskStop(true)}>Stop</Button>
-        )}
-        {working && onStop && !stopping && askStop && (
-          <ConfirmInline className="chat-stop" question="Stop, and lose this workout's plan?" confirm="Stop it"
-            keep="Keep going" onConfirm={() => { setAskStop(false); setStopping(true); onStop(); }}
-            onKeep={() => { setAskStop(false); box.current?.focus(); }} />
-        )}
-        <Button type="submit" variant="primary"
-          disabled={working || scheduled || (!text.trim() && photos.length === 0)}>Send</Button>
-      </form>
+      {!onFirst && waitingPhotos}
+      {!onFirst && form}
     </main>
   );
 }

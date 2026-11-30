@@ -1,11 +1,12 @@
 // The first screen: a request with blanks, filled in from what the app knows about the listener. Tap a blank for
 // its choices (a list under it, ui/Popover.tsx); the new words roll in like a scoreboard (ui/Flap.tsx). The second
 // line says what to go easy on, picked from the body chart (BodyChart.tsx). "Plan my workout" sends the request
-// (lib/request.ts) as the first message; its answers stand in for the check-in. A new listener (no level yet) also
+// (lib/request.ts) as the first message; its answers stand in for the check-in. Beside the button sits the chat's
+// box to write in (`ask`), the other way to ask; the other asks are a sentence at the foot, each a few words that send. A new listener (no level yet) also
 // answers the setup's first questions here, in one go (AboutYou), so the chat asks none of them, and their first
 // workout records as soon as it's written: the form says where the script goes and that its length is taken from
 // their minutes.
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import type { Level as Experience, StartInfo } from "../lib/api";
 import { dayPart } from "../lib/format";
 import { LEVEL_SAID, LEVELS } from "../lib/levels";
@@ -27,7 +28,7 @@ import { ReadyWorkouts } from "./Ready";
 
 /** Each blank's list, as a screen reader names it. */
 const LIST_NAMES: Record<SlotKey, string> = { coach: "Coach", minutes: "Length", place: "Where", type: "Workout", when: "When",
-  body: "Anything bothering you today?" };
+  body: "Anything bothering you at the moment?" };
 
 function Slot({ k, label, text, open, onOpen, tone }: { k: SlotKey; label: string; text: string; open: boolean;
   onOpen: (k: SlotKey, el: HTMLButtonElement) => void; tone?: "off" | "calm" }) {
@@ -40,16 +41,13 @@ function Slot({ k, label, text, open, onOpen, tone }: { k: SlotKey; label: strin
   );
 }
 
-const OTHER: { label: string; about: string; line: string; quick?: boolean }[] = [
-  { label: "Update an injury or pain", about: "Add, change or clear something that hurts, so every workout works around it.",
-    line: "I'd like to update an injury." },
-  { label: "Change my equipment", about: "Tell your coach what you have at home, at the gym or when you travel.",
-    line: "I'd like to change my equipment." },
-  { label: "Update my interests", about: "Tell your coach what you're into and what you've been up to, for things to talk about between sets.",
-    line: "I'd like to update my interests." },
-  { label: "Finish setting me up", about: "Answer the rest of the setup questions, for workouts that fit you better.",
-    line: "Finish setting me up.", quick: true },
+/** The other asks, as they read in "Something changed? Tell <coach> about ...": each sends its line at once. */
+const OTHER: { label: string; line: string }[] = [
+  { label: "an injury or pain", line: "I'd like to update an injury." },
+  { label: "your equipment", line: "I'd like to change my equipment." },
+  { label: "what you're into", line: "I'd like to update my interests." },
 ];
+const FINISH = "Finish setting me up.";
 
 /** A new listener's answers to the setup's first questions: what to call them, their level, what's at home. */
 function AboutYou({ name, level, home, service, onName, onLevel, onHome }: {
@@ -89,9 +87,11 @@ type Props = {
   /** Why the coaches couldn't be loaded (`info` then holds plain defaults), and asking again. */
   loadError?: string | null;
   onRetry?: () => void;
+  /** The box to write in (the chat's own), shown beside the button: the other way to ask. */
+  ask?: ReactNode;
 };
 
-export function Starter({ info, onStart, onCoach, coachError = null, loadError = null, onRetry }: Props) {
+export function Starter({ info, onStart, onCoach, coachError = null, loadError = null, onRetry, ask: box }: Props) {
   const ready = (info?.coaches ?? []).filter((c) => c.ready);
   const kits = info?.kits ?? [];
   const floor: Record<string, Level> = {};
@@ -166,6 +166,12 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
     if ((await onStart(line)) === false) throw new Quiet();
   }, { hold: true });
 
+  /** One of the other asks: words in a sentence that send their line when pressed. */
+  const other = (label: string, line: string, lead = false) => (
+    <Button variant="bare" className={`else-a${lead ? " lead" : ""}`} busy={ask.busy && asked === line} disabled={ask.busy}
+      onClick={() => { setAsked(line); void ask.run(line); }}>{label}</Button>
+  );
+
   const hint = !type && info?.suggest?.reason;
   const shownCoach = ready.find((c) => c.first === v.coach);
 
@@ -177,7 +183,10 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
         <p className="label eyebrow">Not just now</p>
         <p className="mad">No coach can speak right now.</p>
         <p className="start-note step-note">That's on our side, and nothing of yours is lost. Try again in a little while.</p>
-        {onRetry && <div className="start-row"><Button variant="primary" size="lg" onClick={onRetry}>Try again</Button></div>}
+        <div className="start-row">
+          {onRetry && <Button variant="primary" size="lg" onClick={onRetry}>Try again</Button>}
+          {box && <div className="start-ask">{box}</div>}
+        </div>
       </section>
     );
   }
@@ -193,25 +202,17 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
       <div className="start-row">
         <Button variant="primary" size="lg" onClick={() => void begin.run()} busy={begin.busy} busyLabel="Planning…"
           disabled={ready.length === 0}>{at ? "Plan it for later" : "Plan my workout"}</Button>
+        {box && <div className="start-ask">{box}</div>}
       </div>
       {loadError && <Failed error={loadError} onRetry={onRetry} />}
       <Notice tone="error">{coachError}</Notice>
       <nav className="else" aria-label="Other things you can do">
-        <p className="label else-h">Or ask for something else</p>
-        <ul className="else-list">
-          {/* setup not finished: "Finish setting me up" leads, a little brighter than the rest */}
-          {OTHER.filter((o) => !o.quick || info?.setup_quick)
-            .sort((a, b) => Number(!!b.quick) - Number(!!a.quick)).map((o) => (
-            <li key={o.label}>
-              <Button variant="bare" className={`else-a${o.quick ? " lead" : ""}`} busy={ask.busy && asked === o.line}
-                disabled={ask.busy} onClick={() => { setAsked(o.line); void ask.run(o.line); }}>
-                <span className="else-t">{o.label}</span>
-                <span className="else-d">{o.about}</span>
-                <span className="else-go" aria-hidden="true">→</span>
-              </Button>
-            </li>
-          ))}
-        </ul>
+        {/* setup not finished: its line leads, a little brighter than the rest */}
+        {info?.setup_quick && <p className="else-p lead">You've done the quick setup. {other("Finish setting me up", FINISH, true)} for
+          workouts that fit you better.</p>}
+        <p className="else-p">Something changed? Tell {shownCoach?.first ?? "your coach"} about {OTHER.map((o, i) => (
+          <Fragment key={o.line}>{i === 0 ? "" : i === OTHER.length - 1 ? " or " : ", "}{other(o.label, o.line)}</Fragment>
+        ))}.</p>
       </nav>
       {isNew && <ReadyWorkouts />}
       {open && open !== "body" && (

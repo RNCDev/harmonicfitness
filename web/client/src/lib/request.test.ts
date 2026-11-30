@@ -13,7 +13,7 @@ describe("the request's parts", () => {
     expect(blanks(V).find((p) => p.key === "body")?.tone).toBe("calm");
     const body = blanks({ ...V, body: { "left knee": "easy", neck: "off" } }).filter((p) => p.key === "body");
     expect(body.map((p) => [p.label, p.blank, p.tone])).toEqual([["Go easy on", "left knee", undefined], ["Keep off", "neck", "off"]]);
-    expect(lineText(requestParts({ ...V, body: { neck: "off" } })[1])).toBe("Keep off my neck today.");
+    expect(lineText(requestParts({ ...V, body: { neck: "off" } })[1])).toBe("Keep off my neck at the moment.");
   });
 });
 
@@ -23,9 +23,9 @@ describe("the request's words", () => {
     expect(kitWords({ id: "travel", label: "travel", preset: false })).toBe("with my travel kit");
     expect(kitWords({ id: "Home", label: "home", preset: false })).toBe("at home");
     expect(sentence({ coach: "Nolan", minutes: 20, place: "at home", type: "cardio workout", body: {} }))
-      .toBe("Hey, coach Nolan, I'd like a 20-minute cardio workout at home, right now. Nothing's bothering me today.");
+      .toBe("Hey, coach Nolan, I'd like a 20-minute cardio workout at home, right now. No physical limitations at the moment.");
     expect(sentence({ coach: "Nolan", minutes: 18, place: "at home", type: "core workout", body: { "left knee": "easy", "right knee": "easy", neck: "off" } }))
-      .toBe("Hey, coach Nolan, I'd like an 18-minute core workout at home, right now. Go easy on my left knee and right knee, and keep off my neck today.");
+      .toBe("Hey, coach Nolan, I'd like an 18-minute core workout at home, right now. Go easy on my left knee and right knee, and keep off my neck at the moment.");
     // a limit's area and a suggestion
     expect(areaName("low-back", null)).toBe("low back");
     expect(areaName("knee", "left")).toBe("left knee");

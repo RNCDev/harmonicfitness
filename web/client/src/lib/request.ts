@@ -56,7 +56,7 @@ export function whenWords(at: Date | null, now: Date = new Date()): string {
 export type SlotKey = "coach" | "minutes" | "place" | "type" | "body" | "when";
 
 /** One piece of the request: words that stay, then (maybe) a blank the listener can change, with its name for a
- * screen reader and its tone ("off": keep off, the brick underline; "calm": nothing's bothering them). */
+ * screen reader and its tone ("off": keep off, the brick underline; "calm": no limitations). */
 export type Part = { fixed: string; blank?: string; key?: SlotKey; label?: string; tone?: "off" | "calm" };
 
 export type RequestValues = { coach: string; minutes: number; place: string; type: string; body: Record<string, Level>;
@@ -76,14 +76,14 @@ export function requestParts(v: RequestValues): [Part[], Part[]] {
   ];
   const two: Part[] = [];
   if (!easy.length && !off.length) {
-    two.push({ fixed: "", blank: "Nothing's bothering me", key: "body", label: "Anything bothering you", tone: "calm" });
+    two.push({ fixed: "", blank: "No physical limitations", key: "body", label: "Anything bothering you", tone: "calm" });
   }
   if (easy.length) two.push({ fixed: "Go easy on my ", blank: list(easy), key: "body", label: "Go easy on" });
   if (off.length) {
     two.push({ fixed: easy.length ? ", and keep off my " : "Keep off my ", blank: list(off), key: "body", label: "Keep off",
       tone: "off" });
   }
-  two.push({ fixed: " today." });
+  two.push({ fixed: " at the moment." });   // not "today": the workout may be for later
   return [one, two];
 }
 

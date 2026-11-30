@@ -1,12 +1,12 @@
 /* The first screen's request, its pickers and the body chart. Part of theme.css, which imports every part in order. */
 /* ---------- the request ---------- */
-/* the request at the top, the other asks anchored at the bottom, just above the message box */
+/* the request at the top with the box to write in beside its button, the other asks a line at the bottom */
 .starter { position: relative; margin: 0; padding: clamp(var(--s-2), 3vh, var(--s-6)) 0 var(--s-2); flex: 1 0 auto; display: flex; flex-direction: column }
 .eyebrow, .demo-eyebrow { font-size: var(--fs-md); font-weight: var(--w-medium) }
 .eyebrow { margin: 0 0 var(--s-4h) }
 .mad {
-  margin: 0; font: var(--w-medium) var(--fs-request)/var(--lh-head) var(--display); letter-spacing: var(--track-tight); text-transform: uppercase;
-  color: var(--request-fixed);
+  margin: 0; font: var(--w-medium) var(--fs-ask)/var(--lh-head) var(--display); letter-spacing: var(--track-tight); text-transform: uppercase;
+  color: var(--request-fixed); text-wrap: balance;   /* its lines share the width evenly, however wide the screen */
 }
 .mad-2 { margin-top: var(--s-2h) }
 /* a blank in the request (the first screen's, and the sign-in demos'): cream words on a grey underline, brick to
@@ -35,31 +35,26 @@
 .about .field .hint { margin: 0; font-size: var(--fs-sm) }
 .about .level-opts { margin: 0 }
 .starter .about-note { max-width: 40em; font-size: var(--fs-sm) }
-.start-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-4h); margin: var(--s-6h) 0 0 }
+.start-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-3) var(--s-4); margin: var(--s-6h) 0 var(--s-7) }
 .go.start { font-size: var(--fs-d1); padding: var(--s-4h) var(--s-6) }
 .start-note { font-size: var(--fs-md); color: var(--text-muted); max-width: 26em }
 .starter > .notice { margin-top: var(--s-3) }
-.else { margin-top: auto; padding-top: var(--s-7) }
-.else-h { margin: 0 0 var(--s-2) }
-.else-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); column-gap: var(--s-5h) }
+/* the box to write in, beside the button: the other way to ask, as wide as a conversation's column */
+.start-ask { flex: 1 1 26rem; min-width: 0; max-width: var(--talk); display: grid; gap: var(--s-2) }
+.start-ask .chat-form { min-height: calc(var(--fs-d1) + 2 * var(--s-4h)); align-items: center; font-size: var(--fs-lg); box-shadow: var(--ring) var(--text-muted) }
+.start-ask .chat-form:focus-within { box-shadow: var(--focus-ring-inset) }
+.start-ask .chat-photos { padding: 0 }
+/* the other asks: a sentence or two at the foot of the screen, each ask a few underlined words that send at once */
+.else { margin-top: auto; padding-top: var(--s-4); border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: var(--s-1h) var(--s-7) }
+.else-p { margin: 0; font-size: var(--fs-lg); line-height: var(--lh-body); color: var(--text-2); text-wrap: pretty }
 .else-a {
-  position: relative; display: grid; gap: 2px; width: 100%; text-align: left; padding: var(--s-3) var(--s-6h) var(--s-3) var(--s-3h);   /* the words inset from the shading */
-  border-top: 1px solid var(--border); transition: background-color var(--t-fast), border-color var(--t-fast);
+  display: inline; font: inherit; font-weight: var(--w-strong); color: var(--text); padding: 0 0 1px;
+  background: linear-gradient(var(--underline-idle), var(--underline-idle)) 0 100% / 100% 1px no-repeat; transition: color var(--t-fast);
 }
-.else-a:hover:not(:disabled), .else-a:focus-visible { background: var(--hover); border-top-color: var(--text) }
-.else-go {
-  position: absolute; right: var(--s-3); top: var(--s-3); font-size: var(--fs-lg); line-height: var(--lh-solid); color: var(--text);
-  opacity: 0; transform: translateX(-6px); transition: opacity var(--t-fast), transform var(--t-fast);
-}
-.else-a:hover:not(:disabled) .else-go, .else-a:focus-visible .else-go { opacity: 1; transform: none }
-/* the one to do first (setup not finished): a cream rule, a faint tint, its arrow showing */
-.else-a.lead { border-top: 2px solid var(--text); background: var(--lead-wash); padding-top: var(--s-3) }
-.else-a.lead .else-go { opacity: var(--o-muted); transform: none }
-.else-a.lead .else-d { color: var(--text-2) }
-.else-a:hover:not(:disabled) .else-d { color: var(--text-2) }
-.else-t { font-weight: var(--w-strong); font-size: var(--fs-body); transition: color var(--t-fast) }
-.else-d { font-size: var(--fs-md); color: var(--text-muted); line-height: var(--lh-ui) }
-.else-a:hover:not(:disabled) .else-t { color: var(--text-strong) }
+.else-a:hover:not(:disabled) { color: var(--text-strong); background-image: linear-gradient(currentColor, currentColor) }
+/* the one to do first (setup not finished): its line in the text's full colour */
+.else-p.lead { color: var(--text) }
+@media (pointer: coarse) { .else-a { padding-block: var(--s-2h) } }   /* a fingertip's reach around each ask */
 .pick {
   position: absolute; z-index: var(--z-menu); min-width: 220px; max-height: min(420px, 60vh); overflow-y: auto;
   padding: var(--s-1h); border-radius: var(--radius-sheet); background: var(--surface-2);

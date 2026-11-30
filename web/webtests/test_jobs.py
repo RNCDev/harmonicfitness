@@ -609,8 +609,8 @@ class Turn(JobsCase):
         """The first screen's form said the first workout records as soon as it's written: no Record card for it."""
         from webapp import spend
         uk = self.user()
-        first = ("Hey, coach Reed, I'd like a 10-minute full-body workout at home, right now. Nothing's bothering me "
-                 "today. About me: call me Sam. I'm new to this, or it's been a long while. At home I have no "
+        first = ("Hey, coach Reed, I'd like a 10-minute full-body workout at home, right now. No physical limitations "
+                 "at the moment. About me: call me Sam. I'm new to this, or it's been a long while. At home I have no "
                  "equipment: bodyweight only.")
         cid = self.start(uk, first)
         real = worker.engine.run

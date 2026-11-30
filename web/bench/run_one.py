@@ -28,7 +28,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LINE = ("Hey, coach Ana, I'd like a {minutes}-minute strength workout at home, right now. Go easy on my "
-        "left knee, and keep off my right shoulder today.")
+        "left knee, and keep off my right shoulder at the moment.")
 ANSWER = "Go with your pick."
 WHO = contextvars.ContextVar("who", default=None)   # the writer whose call is running; None for the agent itself
 

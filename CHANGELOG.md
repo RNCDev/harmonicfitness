@@ -2,6 +2,14 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.99.1] - 2026-11-30
+
+### Changed
+- **The first screen keeps its two ways to ask together.** The box to write in sits beside "Plan my workout" (wrapping under it on a phone) with a brighter outline, and goes back to the foot of the page once a conversation starts (`web/client/src/zones/Starter.tsx`, `chat/Chat.tsx`).
+- **The other asks are a sentence, not cards.** At the foot of the first screen: "Something changed? Tell Danny about an injury or pain, your equipment or what you're into.", each underlined phrase sending its ask at once, as its card did. With setup unfinished, "You've done the quick setup. Finish setting me up for workouts that fit you better." comes first.
+- **The request spans the screen.** Its lines share the width evenly, and on a wide screen its type grows (to 88px, from 70px: the new `--fs-ask` token; the sign-in page's demos keep `--fs-request`).
+- **The request ends "at the moment."**, not "today.", since a workout may be planned for later, and with nothing to go easy on it reads "No physical limitations at the moment." (was "Nothing's bothering me today."). The sign-in page's demos, built from the same words, read the same; the site's agent reads both forms (`web/webapp/agent/instructions.md`), and still takes a named area as for this request only.
+
 ## [0.99.0] - 2026-11-30
 
 ### Fixed
