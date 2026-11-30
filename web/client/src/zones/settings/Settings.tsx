@@ -5,8 +5,7 @@
 // file of its own beside this one.
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useFocusTrap } from "../../lib/useFocusTrap";
-import type { Minutes } from "../../lib/useMinutes";
-import type { SkyKind } from "../../ui/Sky";
+import { useAccount } from "../../lib/account";
 import { Button } from "../../ui/Button";
 import { Account } from "./Account";
 import { FeedBox } from "./FeedBox";
@@ -26,28 +25,18 @@ type Props = {
   onSignOut: () => void;
   /** The account is gone: back to the sign-in page. */
   onDeleted?: () => void;
-  /** The background behind the page (the sky), the choice of it, and why the last choice didn't hold. */
-  sky?: SkyKind;
-  onSky?: (sky: SkyKind) => void;
-  skyError?: string | null;
-  /** Record without asking: a checked script records at once, with no Record button. */
-  autoRecord?: boolean;
-  onAutoRecord?: (on: boolean) => void;
-  autoRecordError?: string | null;
   /** Where focus goes when the drawer closes (the Settings button). */
   returnFocus?: RefObject<HTMLElement>;
-  /** The listener's minutes; and how they just came back from the checkout page. */
-  minutes?: Minutes;
-  back?: "bought" | "cancelled" | null;
   /** A section asked for from elsewhere (the header's minutes, "Get minutes"); `n` grows with each ask. */
   goTo?: { section: string; n: number } | null;
   /** The account signs in through Clerk: it proves who is asking with Clerk, not a password. */
   clerkLinked?: boolean;
 };
 
-export function Settings({ username, version, open, onClose, onSignOut, onDeleted = onSignOut,
-  sky = "flow", onSky, skyError, autoRecord = false, onAutoRecord, autoRecordError, returnFocus, minutes, back = null, goTo = null,
+export function Settings({ username, version, open, onClose, onSignOut, onDeleted = onSignOut, returnFocus, goTo = null,
   clerkLinked = false }: Props) {
+  // the minutes, recording and the background, from the signed-in page (lib/account.ts): a part left out isn't shown
+  const { minutes, back = null, sky, autoRecord } = useAccount();
   const drawer = useRef<HTMLElement>(null);
   useFocusTrap(drawer, open, { onEscape: onClose, returnFocus, inert: true });
   // the tabs: one per section, and only the chosen section shows (a button, not a link: the page's own address
@@ -55,14 +44,14 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
   const sections = [
     ...(minutes ? [{ id: "cx-minutes", name: "Minutes" }] : []),
     { id: "cx-level", name: "Level" },
-    ...(onAutoRecord ? [{ id: "cx-rec", name: "Recording" }] : []),
+    ...(autoRecord ? [{ id: "cx-rec", name: "Recording" }] : []),
     { id: "cx-feed", name: "Podcast" },
-    ...(onSky ? [{ id: "cx-sky", name: "Background" }] : []),
+    ...(sky ? [{ id: "cx-sky", name: "Background" }] : []),
     { id: "cx-files", name: "Files" },
   ];
   const [shown, setShown] = useState(sections[0].id);
   const has = (id: string) => sections.some((x) => x.id === id);
-  useEffect(() => { if (goTo && has(goTo.section)) setShown(goTo.section); }, [goTo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (goTo && has(goTo.section)) setShown(goTo.section); }, [goTo]); // eslint-disable-line react-hooks/exhaustive-deps -- each new ask (goTo.n) only, not each render's sections
   return (
     <>
       <div className={`ctx-scrim${open ? " show" : ""}`} onClick={onClose} aria-hidden="true" data-scrim="" />
@@ -82,9 +71,9 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
         <div className="cx-main" data-shown={shown}>
           {minutes && <MinutesBox minutes={minutes} back={back} />}
           <LevelBox />
-          {onAutoRecord && <RecordBox on={autoRecord} onChange={onAutoRecord} error={autoRecordError} />}
+          {autoRecord && <RecordBox on={autoRecord.value} onChange={autoRecord.choose} error={autoRecord.error} />}
           {shown === "cx-feed" && <FeedBox />}{/* loaded when opened: most visits to Settings never need it */}
-          {onSky && <SkyBox sky={sky} onSky={onSky} error={skyError} />}
+          {sky && <SkyBox sky={sky.value} onSky={sky.choose} error={sky.error} />}
           <FilesBox />
         </div>
         <Account username={username} version={version} onSignOut={onSignOut} onDeleted={onDeleted}

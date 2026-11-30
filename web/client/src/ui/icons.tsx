@@ -29,13 +29,21 @@ const FILLED = {
 
 type IconName = keyof typeof LINE | keyof typeof FILLED;
 
-/** An icon `size` pixels square. Line icons share one weight; `weight` thickens a small one so it still reads. */
-export function Icon({ name, size = 16, weight = 1.75, className }: { name: IconName; size?: number; weight?: number;
-  className?: string }) {
+/** The icon sizes, each in pixels with the line weight that reads at it: the smaller an icon, the thicker its line. */
+const SIZES = { xs: [10, 3.4], sm: [12, 2.25], md: [14, 1.75], base: [16, 1.75], lg: [18, 1.75], xl: [20, 1.75] } as const;
+/** The weight of a mark that must stand out at a small size (the header's plus). */
+const HEAVY = 3.4;
+export type IconSize = keyof typeof SIZES;
+
+/** An icon at one of the named sizes. Line icons take the size's weight; `heavy` thickens one to stand out. */
+export function Icon({ name, size = "base", heavy = false, className }: { name: IconName; size?: IconSize;
+  heavy?: boolean; className?: string }) {
+  const [px, line] = SIZES[size];
+  const weight = heavy ? HEAVY : line;
   const filled = name in FILLED;
   const shape = filled ? FILLED[name as keyof typeof FILLED] : LINE[name as keyof typeof LINE];
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"
+    <svg className={className} width={px} height={px} viewBox="0 0 24 24" aria-hidden="true"
       fill={filled ? "currentColor" : "none"} stroke={filled ? undefined : "currentColor"}
       strokeWidth={filled ? undefined : weight} strokeLinecap="round" strokeLinejoin="round">
       {shape}

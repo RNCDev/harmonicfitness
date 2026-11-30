@@ -60,7 +60,7 @@
 .audio-row { display: flex; align-items: center; gap: var(--s-3) }
 .audio-row .audio-meter { flex: none }
 .audio-file .player { width: 100% }
-.audio-file.compact .player { max-width: 480px }
+.audio-file.compact .player { max-width: var(--player-compact) }
 .audio-file .cx-s a { color: var(--text-2) }
 
 .chat-error {

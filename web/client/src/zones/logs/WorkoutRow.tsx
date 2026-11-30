@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, workoutRef, type Rating, type Workout } from "../../lib/api";
 import { longDate, rowDate } from "../../lib/format";
 import { SAID } from "../../lib/messages";
-import { optimistic, useAction } from "../../lib/useAction";
+import { useAction, useOptimistic } from "../../lib/useAction";
 import { useFeedbackNote } from "../../lib/useFeedbackNote";
 import { useResource } from "../../lib/useResource";
 import { AudioFile } from "../../ui/AudioFile";
@@ -39,7 +39,7 @@ export function WorkoutRow({ w, onChanged }: { w: Workout; onChanged: () => Prom
   /** The line opened to the workout's details. */
   const [shown, setShown] = useState(false);
   const [rated, setRated] = useState<Rating | null>(w.rating);
-  const [rateError, setRateError] = useState<string | null>(null);
+  const [applyRating, rateError] = useOptimistic<Rating | null>();
   useEffect(() => setRated(w.rating), [w.rating]);
   const feedback = useFeedbackNote();
   const remove = useAction(async () => { await api.deleteWorkout(ref); await onChanged(); });
@@ -47,7 +47,7 @@ export function WorkoutRow({ w, onChanged }: { w: Workout; onChanged: () => Prom
   // at once; put back, with the reason, if the server refuses
   const rate = async (r: Rating) => {
     const next = rated === r ? null : r;
-    setRateError(await optimistic(rated, next, setRated, () => api.rateWorkout(ref, next ?? "none")));
+    await applyRating(rated, next, setRated, () => api.rateWorkout(ref, next ?? "none"));
   };
 
   const title = longDate(w.date);
@@ -58,7 +58,7 @@ export function WorkoutRow({ w, onChanged }: { w: Workout; onChanged: () => Prom
       <div className="logs-line">
         <Button variant="bare" className="logs-toggle" aria-expanded={shown} aria-controls={panel}
           aria-label={`${title}, ${meta}`} onClick={() => setShown(!shown)}>
-          <Icon name="chevron-right" size={14} className="logs-chev" />
+          <Icon name="chevron-right" size="md" className="logs-chev" />
           <span className="head logs-date">{rowDate(w.date)}</span>
           <span className="logs-meta">{meta}</span>
           <span className="logs-topics">{w.topics}</span>
@@ -68,7 +68,7 @@ export function WorkoutRow({ w, onChanged }: { w: Workout; onChanged: () => Prom
           {RATINGS.map((r) => (
             <Button key={r.value} variant="bare" className={`rate-btn ${r.value}`} pressed={rated === r.value}
               title={r.label} disabled={remove.busy} onClick={() => void rate(r.value)}>
-              <Icon name={`face-${r.value}`} size={20} weight={1.7} /><span className="sr">{r.label}</span>
+              <Icon name={`face-${r.value}`} size="xl" /><span className="sr">{r.label}</span>
             </Button>
           ))}
         </div>

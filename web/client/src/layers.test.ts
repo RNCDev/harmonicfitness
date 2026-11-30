@@ -90,6 +90,11 @@ describe("the client's layers", () => {
     expect(bad).toEqual([]);
   });
 
+  it("draws icons at their named sizes (ui/icons.tsx), never a size or weight typed in", () => {
+    const bad = Object.entries(SOURCES).filter(([, src]) => /<Icon\b[^>]*\b(?:size=\{\s*\d|weight=)/.test(src)).map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+
   it("writes numbers, prices, dates and times in lib/format.ts alone", () => {
     const bad = Object.entries(SOURCES).filter(([p, src]) => p !== "./lib/format.ts" && /\.toLocale\w*\(/.test(src))
       .map(([p]) => p);

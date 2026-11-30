@@ -19,7 +19,7 @@ export function ConfirmInline({ question, detail, field, canConfirm = true, conf
   useEffect(() => {
     if (field) root.current?.querySelector<HTMLElement>("input, textarea, select")?.focus();
     else back.current?.focus();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- focus once, as the question opens
   const buttons = (
     <>
       <Button type={field ? "submit" : "button"} danger busy={busy} disabled={!canConfirm}

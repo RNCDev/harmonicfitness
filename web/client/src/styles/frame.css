@@ -6,8 +6,9 @@
 .flow path { fill: none; stroke: var(--text); stroke-width: 1 }
 .flow-a { animation: drift var(--t-drift) linear infinite }
 .flow-b { animation: drift-back var(--t-drift-back) linear infinite }
-@keyframes drift { from { transform: translateX(0) } to { transform: translateX(-1440px) } }
-@keyframes drift-back { from { transform: translateX(-1440px) } to { transform: translateX(0) } }
+/* --drift is one period of the lines (lib/skyPaint.ts's W), set on the svg by ui/Sky.tsx */
+@keyframes drift { from { transform: translateX(0) } to { transform: translateX(calc(-1 * var(--drift))) } }
+@keyframes drift-back { from { transform: translateX(calc(-1 * var(--drift))) } to { transform: translateX(0) } }
 
 /* ---------- frame: the header over the work, the sky behind ---------- */
 /* the page runs under a phone's notch and home bar (viewport-fit=cover), so the sky does; the work keeps inside them */
@@ -26,13 +27,13 @@
 .top-btn.minutes-chip { color: var(--text); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums }
 .top-btn[aria-pressed="true"] { color: var(--text-strong); box-shadow: var(--ring) var(--text) }
 
-.chat { flex: 1; min-height: 0; width: min(100%, 1480px + 2 * var(--gut)); display: flex; flex-direction: column; padding: 0 var(--gut) var(--s-5) }
+.chat { flex: 1; min-height: 0; width: min(100%, var(--chat-max) + 2 * var(--gut)); display: flex; flex-direction: column; padding: 0 var(--gut) var(--s-5) }
 /* a conversation: one column in the middle; the log scrolls the full width, so its bar sits at the window's edge */
 .chat.talk { width: 100%; padding-inline: 0 }
 .chat.talk > :not(.chat-log) { width: min(100% - 2 * var(--gut), var(--talk)); margin-inline: auto }
 .chat.talk .chat-log { padding-inline: max(var(--gut), (100% - var(--talk)) / 2) }
 .coachbar {
-  display: flex; align-items: center; gap: var(--s-2h); padding: var(--s-3h) 0 var(--s-3); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: var(--s-2h); padding: var(--s-3h) 0 var(--s-3); box-shadow: var(--line-bottom) var(--border);
   font-size: var(--fs-md); letter-spacing: var(--track-btn); text-transform: uppercase; color: var(--text-muted);
 }
 .coachbar b { font-weight: var(--w-strong); color: var(--text-2) }

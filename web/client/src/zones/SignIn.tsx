@@ -45,7 +45,7 @@ const PITCH = <>
 function ToFront({ onFront }: { onFront: () => void }) {
   return (
     <Button variant="outline" className="to-front" onClick={onFront}>
-      <Icon name="play" size={16} />Hear a demo, or play a free workout
+      <Icon name="play" size="base" />Hear a demo, or play a free workout
     </Button>
   );
 }

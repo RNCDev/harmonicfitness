@@ -11,7 +11,7 @@
 import { memo, useEffect, useRef } from "react";
 import { prefersReducedMotion, token } from "../lib/motion";
 import { flowLines, gardenAt, gardenNodes, paintBloom, paintField, paintGarden, paintWaves, paintWoven, seeds, SvgPen,
-  weave, type Painter } from "../lib/skyPaint";
+  weave, W, type Painter } from "../lib/skyPaint";
 
 export type SkyKind = "flow" | "field" | "waves" | "bloom" | "woven" | "garden";
 export const SKIES: { kind: SkyKind; name: string; about: string }[] = [
@@ -29,7 +29,8 @@ const still = prefersReducedMotion;
 function Flow() {
   const { front, back } = flowLines();
   return (
-    <svg className="flow" viewBox="0 0 1440 960" preserveAspectRatio="xMidYMid slice">
+    <svg className="flow" viewBox={`0 0 ${W} 960`} preserveAspectRatio="xMidYMid slice"
+      style={{ ["--drift" as string]: `${W}px` }}>
       <g className="flow-b">{back.map((l, i) => <path key={i} d={l.d} opacity={l.o.toFixed(3)} />)}</g>
       <g className="flow-a">{front.map((l, i) => <path key={i} d={l.d} opacity={l.o.toFixed(3)} />)}</g>
     </svg>

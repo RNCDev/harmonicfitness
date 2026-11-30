@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import type { StartInfo } from "../lib/api";
+import { NO_START, StartContext } from "../lib/start";
 import { whenWords } from "../lib/request";
-import { Starter } from "./Starter";
+import { Starter as Request } from "./Starter";
+
+/** The request as the signed-in page gives it: what it's filled in with comes through lib/start.ts. */
+function Starter({ info, onCoach, onRetry, ...props }: { info: StartInfo | null; onStart: (line: string, startAt?: string) => Promise<boolean> | void;
+  onCoach?: (slug: string) => void; onRetry?: () => void; ask?: ReactNode }) {
+  return (
+    <StartContext.Provider value={{ ...NO_START, info, onCoach, onRetry }}>
+      <Request {...props} />
+    </StartContext.Provider>
+  );
+}
 import { slots, withOffset } from "../lib/when";
 
 const info: StartInfo = {

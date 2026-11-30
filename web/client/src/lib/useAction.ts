@@ -61,15 +61,23 @@ export async function optimistic<T>(before: T, next: T, show: (v: T) => void, sa
   }
 }
 
+/** A change shown at once and saved behind, for a value its caller keeps: `apply` shows `next`, saves, and puts
+ * `before` back if the server refuses; `error` is why the last change didn't hold, said under the control it changed. */
+export function useOptimistic<T>(failed?: string) {
+  const [error, setError] = useState<string | null>(null);
+  const apply = useCallback(async (before: T, next: T, show: (v: T) => void, save: () => Promise<unknown>) => {
+    setError(null);
+    setError(await optimistic(before, next, show, save, failed));
+  }, [failed]);
+  return [apply, error] as const;
+}
+
 /** A setting that switches at once and saves behind: its value, the setter, and why the last change didn't hold. */
 export function useSaved<T>(initial: T, save: (v: T) => Promise<unknown>, failed?: string) {
   const [value, setValue] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
+  const [apply, error] = useOptimistic<T>(failed);
   const now = useRef(value);
   now.current = value;
-  const set = useCallback(async (next: T) => {
-    setError(null);
-    setError(await optimistic(now.current, next, setValue, () => save(next), failed));
-  }, [save, failed]);
+  const set = useCallback((next: T) => apply(now.current, next, setValue, () => save(next)), [apply, save]);
   return [value, set, error] as const;
 }

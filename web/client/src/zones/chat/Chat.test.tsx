@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { NO_START, StartContext } from "../../lib/start";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { Chat } from "./Chat";
 import { planOf, stepsOf } from "../../lib/steps";
@@ -249,7 +250,11 @@ describe("the chat", () => {
   it("shows the starter once what it's filled in with is known, and the box stays open", () => {
     const { rerender } = render(<Chat {...base} first={{}} />);
     expect(screen.queryByRole("region", { name: "Plan a workout" })).toBeNull();
-    rerender(<Chat {...base} first={{ start: { coaches: [], kits: [], minutes: 25, limits: [], last: null, setup_quick: false } }} />);
+    rerender(
+      <StartContext.Provider value={{ ...NO_START, info: { coaches: [], kits: [], minutes: 25, limits: [], last: null, setup_quick: false } }}>
+        <Chat {...base} first={{}} />
+      </StartContext.Provider>,
+    );
     expect(screen.getByRole("region", { name: "Plan a workout" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
   });

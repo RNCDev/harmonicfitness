@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import type { ChatLine, Later, Offer, Plan, StartInfo } from "../../lib/api";
+import type { ChatLine, Later, Offer, Plan } from "../../lib/api";
 import { clockAt } from "../../lib/format";
 import { MOST_PHOTOS, shrink } from "../../lib/photos";
 import { readDraft, keepDraft } from "../../lib/draft";
+import { useStart } from "../../lib/start";
 import { keepLineBreaks } from "../../lib/lines";
 import type { Step } from "../../lib/steps";
 import { AudioFile } from "../../ui/AudioFile";
@@ -23,14 +24,6 @@ type FirstScreen = {
   /** Today's conversation waiting on the listener, and opening it. */
   waiting?: { offer: boolean; later?: boolean; at: string | null } | null;
   onResume?: () => void;
-  /** What the request is filled in with (null until it arrives); `starting`: show it anyway, blanks rolling in. */
-  start?: StartInfo | null;
-  starting?: boolean;
-  onCoach?: (slug: string) => void;
-  coachError?: string | null;
-  /** Why the request's coaches and defaults couldn't be loaded, and asking again. */
-  startError?: string | null;
-  onRetryStart?: () => void;
 };
 
 /** What waits on the listener's approval: a priced recording, or a workout for later and its schedule. */
@@ -67,8 +60,9 @@ type Props = {
 
 export function Chat({ lines, working, steps = [], plan = null, error, noMinutes = false, onGetMinutes, onSend,
   onStop, coachBar = null, first = {}, offers = {} }: Props) {
-  const { waiting = null, onResume, start = null, starting = false, onCoach, coachError,
-    startError = null, onRetryStart } = first;
+  const { waiting = null, onResume } = first;
+  // the request on the first screen, and whether it's on its way (lib/start.ts)
+  const { info: start, starting } = useStart();
   const { offer = null, onRecord, later = null, scheduled = false, onSchedule, onCancel } = offers;
   const [text, setText] = useState(readDraft);
   /** Kit photos waiting to go with the next line: each one's preview (this tab only) and what's sent. */
@@ -83,13 +77,15 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => keepDraft(text), [text]);
+  /** The coach bar's showing moves the list, so it follows its newest line again. */
+  const barShown = !!coachBar;
 
   useEffect(() => {
     // scroll the list only: scrollIntoView would also scroll the sheet around it, hiding the coach bar
     // the first screen starts at its top; a conversation follows its newest line
     const el = log.current;
     if (el && (lines.length > 0 || working)) el.scrollTop = el.scrollHeight;
-  }, [lines.length, working, steps.length, !!coachBar]);
+  }, [lines.length, working, steps.length, barShown]);
 
   async function addPhotos(files: FileList | null) {
     setPhotoError(null);
@@ -140,7 +136,7 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
             <li key={p.preview}>
               <img src={p.preview} alt={`Photo ${i + 1}`} />
               <Button variant="bare" className="photo-drop" aria-label={`Remove photo ${i + 1}`} onClick={() => dropPhoto(i)}>
-                <Icon name="close" size={12} weight={2.25} />
+                <Icon name="close" size="sm" />
               </Button>
             </li>
           ))}
@@ -157,7 +153,7 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
       <Button variant="bare" className="photo-add" aria-label="Add photos of your kit"
         disabled={working || scheduled || photos.length >= MOST_PHOTOS}
         onClick={() => picker.current?.click()}>
-        <Icon name="camera" size={20} />
+        <Icon name="camera" size="xl" />
       </Button>
       <label className="sr" htmlFor="chat-box">Message</label>
       <textarea id="chat-box" ref={box} rows={1} value={text}
@@ -199,13 +195,12 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
           </Button>
         )}
         {lines.length === 0 && !working && (start || starting) && (
-          <Starter info={start} onStart={onSend} onCoach={onCoach} coachError={coachError}
-            loadError={startError} onRetry={onRetryStart} ask={<>{form}{waitingPhotos}</>} />
+          <Starter onStart={onSend} ask={<>{form}{waitingPhotos}</>} />
         )}
         {lines.map((l, i) => l.audio ? <div key={i} className="m a audio"><AudioFile audio={l.audio} titled /></div>
           : l.role === "user" ? (
             <p key={i} className="m u">
-              {l.photos ? <span className="m-photos"><Icon name="camera" size={14} />
+              {l.photos ? <span className="m-photos"><Icon name="camera" size="md" />
                 {l.photos === 1 ? "1 photo" : `${l.photos} photos`}</span> : null}
               {l.text}
             </p>

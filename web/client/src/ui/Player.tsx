@@ -11,7 +11,7 @@ function PlayButton({ playing, onClick, label, large = false }: {
 }) {
   return (
     <button type="button" className={`play${large ? " lg" : ""}`} onClick={onClick} aria-label={`${playing ? "Pause" : "Play"} ${label}`}>
-      <Icon name={playing ? "pause" : "play"} size={large ? 20 : 14} />
+      <Icon name={playing ? "pause" : "play"} size={large ? "xl" : "md"} />
     </button>
   );
 }

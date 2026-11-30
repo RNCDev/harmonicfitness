@@ -6,7 +6,7 @@
 .ctx-scrim { display: none }
 .ctx-scrim.show { display: block; position: fixed; inset: 0; z-index: var(--z-scrim); background: var(--scrim); backdrop-filter: blur(2px) }
 .ctx {
-  position: fixed; top: 0; right: 0; bottom: 0; width: min(600px, 100vw); z-index: var(--z-drawer); background: var(--surface-drawer); color: var(--text);
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--sheet-w), 100vw); z-index: var(--z-drawer); background: var(--surface-drawer); color: var(--text);
   display: flex; flex-direction: column; overflow-y: auto; transform: translateX(105%); visibility: hidden;
   padding: var(--safe-t) var(--safe-r) var(--safe-b) 0;
   box-shadow: var(--line-left) var(--border), var(--lift);
@@ -37,7 +37,6 @@
 .cx-main:is([data-shown="cx-rec"]) > #cx-rec, .cx-main:is([data-shown="cx-sky"]) > #cx-sky,
 .cx-main:is([data-shown="cx-feed"]) > #cx-feed, .cx-main:is([data-shown="cx-minutes"]) > #cx-minutes,
 .cx-main:is([data-shown="cx-files"]) > #cx-files { display: grid }
-.cx-h { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 .cx-sec > :is(.level-opts + .cx-s, .switch + .switch-note) { margin-top: calc(var(--s-2) * -1) }   /* a choice's note sits with the choice */
 
 /* the account: who and the version, then one row of worded actions, then what another device means */
@@ -116,11 +115,11 @@
 .min-pack .act { margin-top: var(--s-2h); width: 100%; justify-content: center }
 .min-pack[data-best] .act:not(:disabled) { background: var(--action); color: var(--on-action); box-shadow: none }
 @media (max-width: 640px) { .min-packs { grid-template-columns: minmax(0, 1fr) } }
-.min-log { list-style: none; margin: var(--s-2) 0 0; padding: 0; border-top: 1px solid var(--border) }
+.min-log { list-style: none; margin: var(--s-2) 0 0; padding: 0; box-shadow: var(--line-top) var(--border) }
 .min-h { margin: var(--s-3) 0 0 }
 .min-log li {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-3); padding: var(--s-1h) 0;
-  font-size: var(--fs-md); color: var(--text-2); border-bottom: 1px solid var(--border)
+  font-size: var(--fs-md); color: var(--text-2); box-shadow: var(--line-bottom) var(--border)
 }
 .min-day { color: var(--text-muted); white-space: nowrap }
 .min-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }

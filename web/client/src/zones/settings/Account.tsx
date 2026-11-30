@@ -143,7 +143,7 @@ export function Account({ username, version, onSignOut, onDeleted, clerkLinked =
   const { clerk } = useSite();
   return (
     <section className="cx-foot" aria-labelledby="cx-account-h">
-      <h3 className="head cx-h" id="cx-account-h">Account</h3>
+      <h3 className="head sr" id="cx-account-h">Account</h3>
       <div className="cx-foot-who">
         <p className="cx-s">Signed in as <strong>{username}</strong></p>
         {version && <p className="cx-version">Version {version}</p>}

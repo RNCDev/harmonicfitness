@@ -2,6 +2,32 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.100.0] - 2026-11-30
+
+A front-end audit's fixes: the guards that keep the client, the docs and the web player page on one set of tokens are back, the hooks are linted, and the signed-in page passes its settings and its request through context instead of long prop lists.
+
+### Fixed
+- **The token copies are held again.** `tokens.css` said a test kept `docs/tokens.css` and the web player page in step, but that test went with the simpler suite (0.84.0). `theme.test.ts` now checks that `docs/tokens.css` is the client's exactly, and that every colour the style guide shows is one `tokens.css` defines. The player page (`tools/webcopy.py`) inlines `docs/tokens.css`, which ships with the engine, in place of a hand-typed fallback that had already drifted, and styles by role (`--surface`, `--text`), not by palette name.
+- **Signing out where Clerk signs in** read a stale value: `signOut`'s callback left `clerk` out of its dependencies. Found by the new lint.
+
+### Changed
+- **The hooks are linted.** ESLint runs the two hooks rules alone (`rules-of-hooks`, `exhaustive-deps`) as `npm run lint` in `web/client`, and CI runs it beside `tsc` and the tests. Each rule switched off says why.
+- **Lines are drawn with the line tokens everywhere,** never a solid border (a table's cells and a rule excepted), so a line takes no room and rows don't shift by a pixel between a ringed card and a bordered list. `theme.test.ts` holds it.
+- **The docs' stylesheet keeps to the tokens as the app's does:** `docs/docs.css` is now checked by every rule in `theme.test.ts` (colours by role, weights, lines, widths), its weights and lines moved onto tokens, its page width a token.
+- **Layout widths are tokens:** `--sheet-w` (the Settings drawer and the request's pickers, which shared a 600px typed twice), `--chat-max`, `--landing`, `--player-w`, `--player-compact`. A width over 400px typed in pixels fails the theme test.
+- **The sky's drift reads its period from the code that draws it** (`--drift`, set from `skyPaint.W`), where a `1440px` in `frame.css` had to match it by hand.
+- **The tints are mixed from the roles,** not the palette, so a second theme would redefine the roles alone.
+- **Icons come in named sizes** (`xs` to `xl`), each with the line weight that reads at it, plus `heavy` for the header's plus; `layers.test.ts` refuses a size or weight typed in.
+- **A refused instant save says why under the control it changed:** the level's under its cards (it was at the foot of the section). One hook, `useOptimistic`, holds that error for the level, a workout's rating and `useSaved`.
+- **The signed-in page provides two contexts:** `lib/account.ts` (the minutes, the background, recording without asking) for Settings and its sections, and `lib/start.ts` (the request's coaches and defaults, choosing a coach) for the request and the chat. Settings lost eight props and the chat six.
+- The header's page buttons are one table (`PAGES` in `App.tsx`); the Settings sections' hidden headings use `.sr`, and the copy of it (`.cx-h`) is gone.
+
+### For forks
+- **`Icon`** takes `size` as a name (`"xs"`, `"sm"`, `"md"`, `"base"`, `"lg"`, `"xl"`: 10 to 20px) and `heavy` instead of a pixel `size` and a `weight`.
+- **`Settings`** no longer takes `minutes`, `back`, `sky`, `onSky`, `skyError`, `autoRecord`, `onAutoRecord` or `autoRecordError`: provide them in `AccountContext` (`lib/account.ts`). **`Starter`** takes only `onStart` and `ask`, and **`Chat`**'s `first` only `waiting` and `onResume`: provide the rest in `StartContext` (`lib/start.ts`).
+- **A stylesheet of your own** in `web/client/src/styles/` or `docs/docs.css` must draw lines with the line tokens and cap widths with tokens, or `theme.test.ts` fails. Run `npm ci` in `web/client` for the new lint packages.
+- **No migration** of `me/` or the database.
+
 ## [0.99.4] - 2026-11-30
 
 ### Fixed

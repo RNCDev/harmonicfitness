@@ -8,12 +8,13 @@
 // workout records as soon as it's written: the form says where the script goes and that its length is taken from
 // their minutes.
 import { Fragment, useRef, useState, type ReactNode } from "react";
-import type { Level as Experience, StartInfo } from "../lib/api";
+import type { Level as Experience } from "../lib/api";
 import { dayPart } from "../lib/format";
 import { LEVEL_SAID, LEVELS } from "../lib/levels";
 import { aboutMe, areaName, kitWords, MINUTES, requestParts, sentence, lastType, TYPES, whenWords, type About,
   type Level, type SlotKey } from "../lib/request";
 import { privacyNote } from "../lib/site";
+import { useStart } from "../lib/start";
 import { Quiet, useAction } from "../lib/useAction";
 import { ahead, slots, withOffset } from "../lib/when";
 import { Button } from "../ui/Button";
@@ -37,7 +38,7 @@ function Slot({ k, label, text, open, onOpen, tone }: { k: SlotKey; label: strin
     <button type="button" className={`slot${tone ? " " + tone : ""}`} data-k={k} aria-haspopup={k === "body" ? "dialog" : "listbox"}
       aria-expanded={open} aria-label={`${label}: ${text}`} onClick={(e) => onOpen(k, e.currentTarget)}>
       <Flap text={text} />
-      <Icon name="chevron-down" size={10} weight={3.6} className="car" />
+      <Icon name="chevron-down" size="xs" className="car" />
     </button>
   );
 }
@@ -76,23 +77,16 @@ function AboutYou({ name, level, home, service, onName, onLevel, onHome }: {
   );
 }
 
+/** What the request is filled in with comes from the signed-in page (lib/start.ts). */
 type Props = {
-  info: StartInfo | null;
   /** Sends a line as the first message; false when it was refused. */
   onStart: (line: string, startAt?: string) => Promise<boolean> | void;
-  /** The coach the listener picked: made the current coach (and saved) by the page, which updates `info`.
-   * Without it, the pick stays in the sentence alone. */
-  onCoach?: (slug: string) => void;
-  /** Why the last coach picked didn't hold (the server refused it). */
-  coachError?: string | null;
-  /** Why the coaches couldn't be loaded (`info` then holds plain defaults), and asking again. */
-  loadError?: string | null;
-  onRetry?: () => void;
   /** The box to write in (the chat's own), shown under the request and its button: the other way to ask. */
   ask?: ReactNode;
 };
 
-export function Starter({ info, onStart, onCoach, coachError = null, loadError = null, onRetry, ask: box }: Props) {
+export function Starter({ onStart, ask: box }: Props) {
+  const { info, onCoach, coachError, loadError, onRetry } = useStart();
   const ready = (info?.coaches ?? []).filter((c) => c.ready);
   const kits = info?.kits ?? [];
   const floor: Record<string, Level> = {};

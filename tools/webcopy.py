@@ -87,17 +87,17 @@ PAGE = """<!doctype html>
 <style>
 {tokens}
 * {{ box-sizing: border-box; }}
-body {{ margin: 0; background: var(--paper); color: var(--ink); font: var(--fs-body)/var(--lh-body) var(--font); }}
+body {{ margin: 0; background: var(--surface); color: var(--text); font: var(--fs-body)/var(--lh-body) var(--font); }}
 main {{ max-width: 560px; margin: 0 auto; padding: var(--s-6) var(--s-4) var(--s-7); }}
 h1 {{ font: var(--w-bold) var(--fs-d3)/var(--lh-tight) var(--display); letter-spacing: var(--track-head); text-transform: uppercase; margin: 0 0 var(--s-2); }}
-p {{ color: var(--ink-2); margin: 0 0 var(--s-4h); }}
-.card {{ background: var(--sheet); box-shadow: var(--ring) var(--rule); border-radius: var(--radius-sheet); padding: var(--s-4); }}
+p {{ color: var(--text-2); margin: 0 0 var(--s-4h); }}
+.card {{ background: var(--surface-raised); box-shadow: var(--ring) var(--border); border-radius: var(--radius-sheet); padding: var(--s-4); }}
 audio {{ width: 100%; color-scheme: dark; }}
-.now {{ font-size: var(--fs-md); color: var(--ink-3); margin: var(--s-2) 0 0; }}
+.now {{ font-size: var(--fs-md); color: var(--text-muted); margin: var(--s-2) 0 0; }}
 ul {{ list-style: none; padding: 0; margin: var(--s-4h) 0 0; }}
 li {{ margin: var(--s-1h) 0; }}
-a {{ color: var(--ink); text-decoration-color: var(--coral); text-underline-offset: 3px; }}
-a:hover {{ color: var(--ink-hi); }}
+a {{ color: var(--text); text-decoration-color: var(--accent); text-underline-offset: 3px; }}
+a:hover {{ color: var(--text-strong); }}
 </style>
 </head>
 <body>
@@ -126,29 +126,18 @@ show();
 """
 
 
-TOKENS = os.path.join(paths.ROOT, "web", "client", "src", "tokens.css")
-
-
-# What the page needs where web/ isn't here (a copy without the web client, which is optional)
-FALLBACK_TOKENS = """:root {
-  --coral: #FF5A3C; --paper: #111215; --sheet: #1A1B20; --ink: #EDEAE0; --ink-2: #C2C1BA; --ink-3: #9A9993;
-  --ink-hi: #FFFFFF; --rule: #34353B;
-  --font: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
-  --display: "Big Shoulders Display", "Arial Narrow", sans-serif;
-  --fs-md: 15px; --fs-body: 16px; --fs-d3: 30px; --track-head: .05em; --radius-sheet: 2px;
-  --lh-tight: 1.1; --lh-body: 1.55; --w-bold: 700; --ring: inset 0 0 0 1px;
-  --s-1h: 6px; --s-2: 8px; --s-4: 16px; --s-4h: 20px; --s-6: 32px; --s-7: 48px;
-  color-scheme: dark;
-}"""
+# docs/tokens.css is an exact copy of the web client's tokens (web/client/src/theme.test.ts holds it) and ships with
+# the engine, so it's here even in a copy without the web client
+TOKENS = os.path.join(paths.ROOT, "docs", "tokens.css")
 
 
 def tokens():
-    """The app's tokens (web/client/src/tokens.css), inlined so the page looks like HarmonicFitness."""
+    """The app's tokens, inlined so the page looks like HarmonicFitness (unstyled, never broken, without them)."""
     try:
         with open(TOKENS, encoding="utf-8") as f:
             return f.read()
     except FileNotFoundError:
-        return FALLBACK_TOKENS
+        return ""
 
 
 def page(name, parts, out_path):

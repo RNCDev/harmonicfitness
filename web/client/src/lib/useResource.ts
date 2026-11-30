@@ -33,7 +33,7 @@ export function useResource<T>(load: () => Promise<T>, fallback: string, deps: u
       if (live && !(e instanceof NotSignedIn)) setError(plainError(e, fallback));
     });
     return () => { live = false; };
-  }, [n, fallback, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [n, fallback, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps -- the caller's deps say when to ask again; `load` is read through a ref
 
   const set = useCallback((update: (data: T | null) => T | null) => setData(update), []);
   const mounted = useRef(true);

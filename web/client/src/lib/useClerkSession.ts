@@ -52,7 +52,7 @@ export function useClerkSession(onSignedIn: () => void): {
         setError(e instanceof NotSignedIn ? REFUSED : e instanceof ApiError ? e.message || REFUSED : SAID.unreachable);
       }
     })();
-  }, [isLoaded, isSignedIn, sessionId, n]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isLoaded, isSignedIn, sessionId, n]); // eslint-disable-line react-hooks/exhaustive-deps -- on a change of Clerk's session only; getToken and signOut change identity each render
 
   const state: State = !isLoaded || ending ? "loading" : !isSignedIn ? "out" : error ? "refused" : "trading";
   return { state, error, retry, other: () => { setError(null); void signOut(); } };

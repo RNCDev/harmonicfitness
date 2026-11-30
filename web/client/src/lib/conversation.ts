@@ -115,7 +115,7 @@ export function useConversation() {
     };
     attempt(0);
     return () => { live = false; clearTimeout(timer); };
-  }, [job?.id, job?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [job?.id, job?.state]); // eslint-disable-line react-hooks/exhaustive-deps -- reload when the job ends, not on each step it streams
 
   // A scheduled conversation is read again now and then: once its writing begins, it's working, and followed.
   // A read that fails is tried at the next tick; after a few in a row the page says it has lost touch (the

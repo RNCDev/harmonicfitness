@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { api, ApiError, type LevelState, type MinutesState } from "../../lib/api";
+import { AccountContext } from "../../lib/account";
 import { SiteContext } from "../../lib/site";
 import { Settings } from "./Settings";
 
 describe("Settings", () => {
   it("credits the backgrounds to Book of Shapes", () => {
-    render(<Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} onSky={vi.fn()} />);
+    render(
+      <AccountContext.Provider value={{ sky: { value: "flow", choose: vi.fn(), error: null } }}>
+        <Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} />
+      </AccountContext.Provider>,
+    );
     const link = screen.getByRole("link", { name: "Book of Shapes" });
     expect(link).toHaveAttribute("href", "https://bookofshapes.com");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -27,8 +32,9 @@ describe("Settings, with minutes", () => {
     const checkout = vi.spyOn(api, "checkout").mockReturnValue(new Promise(() => {}));
     render(
       <SiteContext.Provider value={{ clerk: true }}>
-        <Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()}
-          minutes={{ state, error: null, reload: vi.fn(), settle: vi.fn() }} />
+        <AccountContext.Provider value={{ minutes: { state, error: null, reload: vi.fn(), settle: vi.fn() } }}>
+          <Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} />
+        </AccountContext.Provider>
       </SiteContext.Provider>,
     );
     expect(screen.getByText("20").closest("p")).toHaveTextContent("20 minutes left");

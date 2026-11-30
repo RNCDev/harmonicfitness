@@ -1,7 +1,8 @@
 /* HarmonicFitness tokens: the one list of colours, type, spacing, corners, sizes, layers and motion. The web client
-   imports this file (theme.css); docs/tokens.css is an exact copy for the docs pages, and the web player page
-   (tools/webcopy.py) inlines it. tests/test_tokens.py keeps the three in step, and the brand colours equal to
-   assets/brand/make.py's. Dark only: the app's look is Moonrise, a night sky.
+   imports this file (theme.css); docs/tokens.css is an exact copy for the docs pages, which the web player page
+   (tools/webcopy.py) inlines too. theme.test.ts holds the copy to this file and the style guide's swatches to its
+   colours; assets/brand/make.py writes the brand colours, which are copied here by hand. Dark only: the app's look is
+   Moonrise, a night sky.
    Breakpoints can't be tokens (a media query can't read one), so they are a fixed set, which theme.test.ts holds:
    480 (a phone), 640 (narrow), 760 (a tablet), 1000 (wide). */
 :root {
@@ -21,19 +22,20 @@
   --stop: #E3907D; --stop-tint: #3A201B; --step-done: #8E8D87;
   --blue: #9DBEDD; --blue-hi: #B8D1E8; --blue-tint: #1C2530;
 
-  /* the same colours at a strength: every tint is named here, never mixed in a rule */
-  --hover: color-mix(in srgb, var(--ink) 5%, transparent);
-  --lead-wash: color-mix(in srgb, var(--ink) 4%, transparent);       /* the ask to do first */
-  --glow: color-mix(in srgb, var(--ink) 25%, transparent);
-  --danger-line: color-mix(in srgb, var(--stop) 50%, transparent);   /* an outlined button that deletes */
-  --danger-wash: color-mix(in srgb, var(--stop) 10%, transparent);
-  --danger-hover: color-mix(in srgb, var(--stop) 85%, var(--ink-hi));
-  --sample-line: color-mix(in srgb, var(--blue) 45%, transparent);   /* a sample's play button */
-  --current-wash: color-mix(in srgb, var(--blue) 7%, var(--sheet-2)); /* the coach coaching you */
-  --veil: color-mix(in srgb, var(--paper) 72%, transparent);
-  --veil-light: color-mix(in srgb, var(--paper) 60%, transparent);
-  --panel: color-mix(in srgb, var(--sheet) 92%, transparent);
-  --card: color-mix(in srgb, var(--sheet-2) 92%, transparent);
+  /* the same colours at a strength: every tint is named here, never mixed in a rule, and mixed from the roles below,
+     so a second theme redefines the roles alone */
+  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --lead-wash: color-mix(in srgb, var(--text) 4%, transparent);       /* the ask to do first */
+  --glow: color-mix(in srgb, var(--text) 25%, transparent);
+  --danger-line: color-mix(in srgb, var(--danger) 50%, transparent);   /* an outlined button that deletes */
+  --danger-wash: color-mix(in srgb, var(--danger) 10%, transparent);
+  --danger-hover: color-mix(in srgb, var(--danger) 85%, var(--text-strong));
+  --sample-line: color-mix(in srgb, var(--sample) 45%, transparent);   /* a sample's play button */
+  --current-wash: color-mix(in srgb, var(--sample) 7%, var(--surface-2)); /* the coach coaching you */
+  --veil: color-mix(in srgb, var(--surface) 72%, transparent);
+  --veil-light: color-mix(in srgb, var(--surface) 60%, transparent);
+  --panel: color-mix(in srgb, var(--surface-raised) 92%, transparent);
+  --card: color-mix(in srgb, var(--surface-2) 92%, transparent);
   --scrim: color-mix(in srgb, #000 50%, transparent);
   --lift: 0 24px 48px -20px color-mix(in srgb, #000 70%, transparent), 0 2px 6px color-mix(in srgb, #000 30%, transparent);
 
@@ -62,6 +64,10 @@
   --page: 64rem;                                  /* a page's column: Logs */
   --page-wide: 84rem;                             /* a page that compares side by side: Coaches */
   --talk: 52rem;                                  /* a conversation's column: the lines, the coach bar, the box to write in */
+  --chat-max: 92.5rem;                            /* the chat's frame at its widest, before its gutters */
+  --landing: 102.5rem;                            /* the sign-in page's two columns */
+  --sheet-w: 37.5rem;                             /* a side drawer or a dialog: Settings, the request's pickers */
+  --player-w: 38.75rem; --player-compact: 30rem;  /* an audio player: the demos', and one in the chat's flow */
 
   /* corners: controls are square, sheets (cards, panels, bubbles, menus) a little round, a pill fully */
   --radius-control: 0; --radius-sheet: 2px; --radius-pill: 999px;

@@ -1,17 +1,22 @@
 // The stylesheet keeps to its tokens. theme.css is the list of parts (styles/*.css); every rule here holds for each
-// part: no colour typed in by hand and no tint mixed in a rule, colours only by their role, no token used that
-// tokens.css doesn't define, no type size, spacing or control size typed in pixels, line heights, opacities, durations
-// and focus rings only from their tokens, corners only from the corner tokens, the four breakpoints, and no hover look
-// on a disabled control.
+// part, and for the docs pages' docs.css: no colour typed in by hand and no tint mixed in a rule, colours only by their
+// role, no token used that tokens.css doesn't define, no type size, spacing or control size typed in pixels, line
+// heights, opacities, durations and focus rings only from their tokens, lines drawn with the line tokens, layout widths
+// from their tokens, corners only from the corner tokens, the four breakpoints, and no hover look on a disabled
+// control. docs/tokens.css is a copy of tokens.css, and the style guide's swatches show its colours.
 import { describe, expect, it } from "vitest";
 import theme from "./theme.css?raw";
 import tokens from "./tokens.css?raw";
 import breakpoints from "./lib/breakpoints.ts?raw";
+import docsCss from "../../../docs/docs.css?raw";
+import docsTokens from "../../../docs/tokens.css?raw";
+import styleGuide from "../../../docs/style-guide.html?raw";
 
 const PARTS = import.meta.glob("./styles/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const SCRIPTS = import.meta.glob(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
-const each = Object.entries(PARTS).map(([path, css]) => [path, strip(css)] as const);
+const DOCS = "docs/docs.css";
+const each = [...Object.entries(PARTS), [DOCS, docsCss] as [string, string]].map(([path, css]) => [path, strip(css)] as const);
 /** What each part breaks of one rule: "part: what", so a failure says where. */
 const broken = (find: (css: string) => string[]) => each.flatMap(([p, css]) => find(css).map((x) => `${p}: ${x}`));
 const all = (re: RegExp) => (css: string) => css.match(re) ?? [];
@@ -31,7 +36,9 @@ describe("theme.css", () => {
     expect(broken(all(/color-mix\(/g))).toEqual([]);
 
     const defined = new Set([...strip(tokens).matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
-    const inline = new Set(["--done", "--hold"]);   // set on the element by its component (a seek's fill, a section's room)
+    // set on the element by its component (a seek's fill, a section's room, the sky's period), or by the style guide's
+    // markup (a swatch's colour)
+    const inline = new Set(["--done", "--hold", "--drift", "--s"]);
     expect(broken((css) => {
       const local = new Set([...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
       return [...new Set([...css.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))]
@@ -42,7 +49,9 @@ describe("theme.css", () => {
     const PALETTE = new RegExp(`var\\(--(${[...strip(tokens).slice(0, strip(tokens).indexOf("--hover:"))
       .matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1].slice(2)).join("|")})\\)`, "g");
     expect(PALETTE.source).toContain("selected");   // every colour named before the tints is the palette
-    expect(broken(all(PALETTE))).toEqual([]);
+    // a stylesheet's own :root names its roles from the palette, as tokens.css does; its rules use the roles
+    const rules = (css: string) => css.replace(/:root\s*\{[^}]*\}/g, "");
+    expect(broken((css) => rules(css).match(PALETTE) ?? [])).toEqual([]);
   });
 
   it("types no font size: the type scale's tokens, or a size relative to the text around it", () => {
@@ -92,7 +101,8 @@ describe("theme.css", () => {
     const grown = new Set([...coarse.slice(0, coarse.indexOf("}")).matchAll(/\.([\w-]+)/g)].map((m) => m[1]));
     // what's sized below --hit but isn't tapped alone: a text field (40px, set by --control), the seek line, the body
     // chart's dots and rows (request.css grows its own), and the switch inside its whole-row label
-    const OWN = /^(input|seek|bdot|barea|switch)$/;
+    // and, on the docs pages, the demo card's play circle, which the whole card around it answers
+    const OWN = /^(input|seek|bdot|barea|switch|btn)$/;
     const SMALL = /(?:^|[;{\s])(?:width|height|min-height)\s*:\s*var\(--(?:control|control-sm|chip)\)/;
     const small = each.flatMap(([p, css]) => [...css.matchAll(/([^{}@]+)\{([^{}]*)\}/g)]
       .filter((m) => SMALL.test(m[2]))
@@ -123,10 +133,37 @@ describe("theme.css", () => {
 
   it("never gives a disabled control a hover look, and lifts on hover only where a pointer hovers", () => {
     const LINKS = /^(a|a\.[\w-]+)$/;   // links can't be disabled
+    // the docs pages have no control to switch off: their hovers are links and cards
+    const broken = (find: (css: string) => string[]) => each.filter(([p]) => p !== DOCS).flatMap(([p, css]) => find(css).map((x) => `${p}: ${x}`));
     expect(broken((css) => {
       const outside = css.replace(/@media \(hover: hover\)\s*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, "");
       return (outside.match(/[^{},]*:hover[^{,]*/g) ?? []).map((s) => s.trim())
         .filter((s) => !/:hover:not\(:disabled\)/.test(s) && !LINKS.test(s.split(":hover")[0].trim()));
     })).toEqual([]);
+  });
+
+  it("draws a line with the line tokens, never a border (a table's cells and a rule excepted, where a shadow can't)", () => {
+    expect(broken((css) => [...css.matchAll(/([^{}]+)\{[^}]*\bborder(?:-(?:top|bottom|left|right))?:\s*[12]px solid/g)]
+      .map((m) => m[1].trim()).filter((sel) => !/(^|[\s,(>])(hr|th|td)\b/.test(sel))
+      .map((sel) => sel.split("\n").pop()!.trim()))).toEqual([]);
+  });
+
+  it("caps a layout's width with its token, not pixels", () => {
+    // a width of more than a control's: a column, a panel, a player (the docs' own page width is theirs)
+    expect(broken((css) => [...css.matchAll(/(?:^|[;{\s])(?:max-)?width\s*:([^;}]*)/g)]
+      .flatMap((m) => (m[1].match(/(?<![\w.-])\d+px/g) ?? []).filter((v) => parseInt(v, 10) > 400)))).toEqual([]);
+  });
+});
+
+describe("the docs pages' copy of the tokens", () => {
+  it("is tokens.css exactly", () => {
+    expect(docsTokens).toBe(tokens);
+  });
+
+  it("shows in the style guide only colours tokens.css defines", () => {
+    const defined = new Set([...strip(tokens).matchAll(/--[\w-]+:\s*(#[0-9A-Fa-f]{6})\b/g)].map((m) => m[1].toUpperCase()));
+    const shown = [...styleGuide.matchAll(/#[0-9A-Fa-f]{6}\b/g)].map((m) => m[0].toUpperCase());
+    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.filter((h) => !defined.has(h))).toEqual([]);
   });
 });

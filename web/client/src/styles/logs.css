@@ -7,8 +7,8 @@
 .logs-search { flex: 1 1 260px }
 .logs-search .input { width: 100% }
 /* one line a workout, like a playlist: the line opens in place to the rest */
-.logs-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border) }
-.logs-card { border-bottom: 1px solid var(--border); min-width: 0 }
+.logs-list { list-style: none; margin: 0; padding: 0; box-shadow: var(--line-top) var(--border) }
+.logs-card { box-shadow: var(--line-bottom) var(--border); min-width: 0 }
 .logs-card.open { background: var(--panel) }
 .logs-line { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-2) 0 0 }
 .logs-toggle {
@@ -33,7 +33,7 @@
 .logs-topics-h { color: var(--text-2) }
 .logs-more .audio-file { max-width: 36rem }
 .logs-more .audio-file .cx-s { font-size: var(--fs-sm); color: var(--text-muted); margin-top: var(--s-1) }
-.logs-feedback { list-style: none; margin: 0; padding: 0 0 0 var(--s-3); border-left: 2px solid var(--border-strong); display: grid; gap: var(--s-1); font-size: var(--fs-md) }
+.logs-feedback { list-style: none; margin: 0; padding: 0 0 0 var(--s-3); box-shadow: var(--mark-left) var(--border-strong); display: grid; gap: var(--s-1); font-size: var(--fs-md) }
 .logs-noted { margin: var(--s-1h) 0 0; font-size: var(--fs-md); color: var(--text-2); font-style: italic }
 .logs-rate { display: flex; flex: none; gap: var(--s-1h) }
 .rate-btn { width: var(--control-sm); height: var(--control-sm); display: grid; place-items: center; font: var(--w-strong) var(--fs-lg)/var(--lh-solid) var(--font); color: var(--text-muted); border-radius: 50% }

@@ -1,6 +1,8 @@
 // The app: the sign-in page, or once signed in the sky, the chat, and the Settings drawer. The server says whether
 // sign-in goes through Clerk (GET /api/me); the pages read that from lib/site.ts.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AccountContext, type AccountSettings } from "./lib/account";
+import { StartContext, type Start } from "./lib/start";
 import { api, APP_NAME, NotSignedIn, setAuthLost, type Me } from "./lib/api";
 import { ChoosePassword, SignIn } from "./zones/SignIn";
 import { Mark } from "./ui/Mark";
@@ -10,7 +12,7 @@ import { SiteContext } from "./lib/site";
 import { planOf, stepsOf } from "./lib/steps";
 import { useSaved } from "./lib/useAction";
 import { checkoutReturn, useMinutes } from "./lib/useMinutes";
-import { usePage } from "./lib/usePage";
+import { usePage, type Page } from "./lib/usePage";
 import { useStartInfo } from "./lib/useStartInfo";
 import { SAID } from "./lib/messages";
 import { leave } from "./lib/visits";
@@ -36,6 +38,13 @@ function Unreachable({ onRetry }: { onRetry: () => void }) {
     </Solo>
   );
 }
+
+/** The pages the header opens, in its order: each toggles between itself and the chat. */
+const PAGES: { id: Exclude<Page, "chat">; label: string; icon: "coaches" | "logs" | "chart"; title: string; admin?: boolean }[] = [
+  { id: "coaches", label: "Coaches", icon: "coaches", title: "Hear and choose your coach" },
+  { id: "logs", label: "Logs", icon: "logs", title: "Your past workouts" },
+  { id: "admin", label: "Admin", icon: "chart", title: "Usage and profit", admin: true },
+];
 
 /** How long the first screen is the sky alone, so a quick answer doesn't flash words. */
 const LOADING_SHOWN_AFTER = 600;
@@ -100,16 +109,15 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const [drawer, setDrawer] = useState(false);
   const gear = useRef<HTMLButtonElement>(null);
   const [page, go] = usePage();
-  const toggle = (p: "logs" | "coaches" | "admin") => go(page === p ? "chat" : p);
+  const toggle = (p: Exclude<Page, "chat">) => go(page === p ? "chat" : p);
   // a page that closes gives focus back to the header button that opened it
-  const pageButtons = { logs: useRef<HTMLButtonElement>(null), coaches: useRef<HTMLButtonElement>(null),
-    admin: useRef<HTMLButtonElement>(null) };
+  const pageButtons = useRef(new Map<Page, HTMLButtonElement | null>());
   const lastPage = useRef(page);
   useEffect(() => {
     const was = lastPage.current;
     lastPage.current = page;
-    if (page === "chat" && was !== "chat") pageButtons[was].current?.focus();
-  }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (page === "chat" && was !== "chat") pageButtons.current.get(was)?.focus();
+  }, [page]);
   const { conv, working, error, noMinutes, send, record, schedule, cancel, halt, reset, job, waiting, resume } = useConversation();
   const steps = stepsOf(job?.stages ?? []);
   const plan = planOf(job?.stages ?? []);
@@ -136,7 +144,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     if (!back) return;
     openMinutes();
     if (back === "bought") settle();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, on coming back from the checkout page
 
   const closeDrawer = useCallback(() => { setDrawer(false); setBack(null); }, []);
 
@@ -154,78 +162,77 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
       /* signed out either way, as far as this page goes */
     }
     onSignedOut();
-  }, [onSignedOut]);
+  }, [clerk, onSignedOut]);
+
+  // what Settings and its sections read (lib/account.ts), provided once here
+  const account = useMemo<AccountSettings>(() => ({
+    minutes, back,
+    sky: { value: sky, choose: (s) => void chooseSky(s), error: skyError },
+    autoRecord: { value: autoRecord, choose: (on) => void chooseAutoRecord(on), error: autoRecordError },
+  }), [minutes, back, sky, chooseSky, skyError, autoRecord, chooseAutoRecord, autoRecordError]);
+
+  // what the first screen's request reads (lib/start.ts)
+  const startValue = useMemo<Start>(() => ({
+    info: start, starting: start === null, onCoach: (slug) => void chooseCoach(slug), coachError,
+    loadError: startError, onRetry: reloadStart,
+  }), [start, chooseCoach, coachError, startError, reloadStart]);
 
   return (
-    <div className="app">
-      <Sky kind={sky} busy={working} />
-      <div className="work" data-page={page}>
-        <header className="work-top">
-          <Mark />
-          <span className="top-gap" />
-          {conv && page === "chat" && <Button variant="header" className="new" onClick={reset} disabled={working}>
-            <Icon name="plus" size={14} weight={3.4} />
-            New workout
-          </Button>}
-          <Button ref={pageButtons.coaches} variant="header" className="new page-toggle" pressed={page === "coaches"}
-            title="Hear and choose your coach"
-            aria-label="Coaches" onClick={() => toggle("coaches")}>
-            <Icon name="coaches" size={16} />
-            <span className="top-label">Coaches</span>
-          </Button>
-          <Button ref={pageButtons.logs} variant="header" className="new page-toggle" pressed={page === "logs"}
-            title="Your past workouts"
-            aria-label="Logs" onClick={() => toggle("logs")}>
-            <Icon name="logs" size={16} />
-            <span className="top-label">Logs</span>
-          </Button>
-          {me.admin && (
-            <Button ref={pageButtons.admin} variant="header" className="new page-toggle" pressed={page === "admin"}
-              title="Usage and profit" aria-label="Admin" onClick={() => toggle("admin")}>
-              <Icon name="chart" size={16} />
-              <span className="top-label">Admin</span>
-            </Button>
-          )}
-          {left !== null && (
-            <Button variant="header" className="minutes-chip" title="Your minutes: add more, and see what was used"
-              aria-label={`${left} ${left === 1 ? "minute" : "minutes"} left`} onClick={openMinutes}>
-              {left} min
-            </Button>
-          )}
-          <Button ref={gear} variant="header" className="icon" aria-label="Settings" title="Settings"
-            aria-expanded={drawer} aria-controls="ctx" onClick={() => setDrawer((d) => !d)}>
-            <Icon name="gear" size={18} weight={1.7} />
-          </Button>
-        </header>
-        {page === "logs" && <Boundary key="logs" what="The Logs page"><Logs onClose={() => go("chat")} /></Boundary>}
-        {page === "admin" && me.admin && <Boundary key="admin" what="The Admin page">
-          <AdminPage onClose={() => go("chat")} /></Boundary>}
-        {page === "coaches" && <Boundary key="coaches" what="The Coaches page">
-          <CoachesPage coaches={start && !startError ? coaches : null} loadError={startError}
-            onRetry={reloadStart} onCoach={(slug) => void chooseCoach(slug)}
-            onClose={() => go("chat")} error={coachError} />
-        </Boundary>}
-        {/* an earlier day's conversation shows as history; the next message starts a new one */}
-        <Boundary what="The chat"><Chat lines={conv?.lines ?? []} working={working} steps={steps} plan={plan} error={error}
-          noMinutes={noMinutes} onGetMinutes={openMinutes}
-          onSend={send} onStop={halt} coachBar={coachBar}
-          first={{
-            start, starting: start === null,
-            onCoach: (slug) => void chooseCoach(slug), coachError,
-            startError, onRetryStart: reloadStart,
-            waiting: waiting && !conv ? { offer: !!waiting.offer, later: toSchedule(waiting), at: waiting.updated_at } : null, onResume: resume,
-          }}
-          offers={{
-            offer: !working ? conv?.offer ?? null : null, onRecord: record,
-            later: conv && conv.state !== "failed" ? conv.later ?? null : null, scheduled: conv?.state === "scheduled",
-            onSchedule: schedule, onCancel: cancel,
-          }} /></Boundary>
-      </div>
-      <Settings username={me.username} version={me.version} open={drawer} onClose={closeDrawer}
-        onSignOut={signOut} onDeleted={gone} returnFocus={gear}
-        minutes={minutes} back={back} goTo={goTo} clerkLinked={!!me.clerk_linked}
-        sky={sky} onSky={(s) => void chooseSky(s)} skyError={skyError}
-        autoRecord={autoRecord} onAutoRecord={(on) => void chooseAutoRecord(on)} autoRecordError={autoRecordError} />
-    </div>
+    <AccountContext.Provider value={account}>
+      <StartContext.Provider value={startValue}>
+        <div className="app">
+          <Sky kind={sky} busy={working} />
+          <div className="work" data-page={page}>
+            <header className="work-top">
+              <Mark />
+              <span className="top-gap" />
+              {conv && page === "chat" && <Button variant="header" className="new" onClick={reset} disabled={working}>
+                <Icon name="plus" size="md" heavy />
+                New workout
+              </Button>}
+              {PAGES.filter((p) => !p.admin || me.admin).map((p) => (
+                <Button key={p.id} ref={(el) => { pageButtons.current.set(p.id, el); }} variant="header" className="new page-toggle"
+                  pressed={page === p.id} title={p.title} aria-label={p.label} onClick={() => toggle(p.id)}>
+                  <Icon name={p.icon} size="base" />
+                  <span className="top-label">{p.label}</span>
+                </Button>
+              ))}
+              {left !== null && (
+                <Button variant="header" className="minutes-chip" title="Your minutes: add more, and see what was used"
+                  aria-label={`${left} ${left === 1 ? "minute" : "minutes"} left`} onClick={openMinutes}>
+                  {left} min
+                </Button>
+              )}
+              <Button ref={gear} variant="header" className="icon" aria-label="Settings" title="Settings"
+                aria-expanded={drawer} aria-controls="ctx" onClick={() => setDrawer((d) => !d)}>
+                <Icon name="gear" size="lg" />
+              </Button>
+            </header>
+            {page === "logs" && <Boundary key="logs" what="The Logs page"><Logs onClose={() => go("chat")} /></Boundary>}
+            {page === "admin" && me.admin && <Boundary key="admin" what="The Admin page">
+              <AdminPage onClose={() => go("chat")} /></Boundary>}
+            {page === "coaches" && <Boundary key="coaches" what="The Coaches page">
+              <CoachesPage coaches={start && !startError ? coaches : null} loadError={startError}
+                onRetry={reloadStart} onCoach={(slug) => void chooseCoach(slug)}
+                onClose={() => go("chat")} error={coachError} />
+            </Boundary>}
+            {/* an earlier day's conversation shows as history; the next message starts a new one */}
+            <Boundary what="The chat"><Chat lines={conv?.lines ?? []} working={working} steps={steps} plan={plan} error={error}
+              noMinutes={noMinutes} onGetMinutes={openMinutes}
+              onSend={send} onStop={halt} coachBar={coachBar}
+              first={{
+                waiting: waiting && !conv ? { offer: !!waiting.offer, later: toSchedule(waiting), at: waiting.updated_at } : null, onResume: resume,
+              }}
+              offers={{
+                offer: !working ? conv?.offer ?? null : null, onRecord: record,
+                later: conv && conv.state !== "failed" ? conv.later ?? null : null, scheduled: conv?.state === "scheduled",
+                onSchedule: schedule, onCancel: cancel,
+              }} /></Boundary>
+          </div>
+          <Settings username={me.username} version={me.version} open={drawer} onClose={closeDrawer}
+            onSignOut={signOut} onDeleted={gone} returnFocus={gear} goTo={goTo} clerkLinked={!!me.clerk_linked} />
+        </div>
+      </StartContext.Provider>
+    </AccountContext.Provider>
   );
 }
