@@ -167,7 +167,7 @@ describe("the chat", () => {
     rerender(<Chat {...base} lines={[{ role: "agent", text: "",
       audio: { id: "abc", name: "Workout 5 min", expires_at: null, gone: true } }]} />);
     expect(container.querySelector("audio")).toBeNull();
-    expect(screen.getByText(/three newest workouts/)).toBeInTheDocument();
+    expect(screen.getByText(/five newest workouts/)).toBeInTheDocument();
   });
 
   it("offers the recording in minutes with its plan, never dollars, and more minutes when they've run out", () => {

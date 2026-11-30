@@ -40,6 +40,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import APP_NAME, config, db, engine, enginelib, log, streams
 from .folder import IMPORT_MAX_TOTAL, IMPORT_MAX_ZIP
+from .media import MAX_BYTES as MP3_MAX_BYTES
 from .photos import MOST as PHOTOS_MOST, RAW_MOST as PHOTO_RAW_MOST
 
 CLIENT_DIST = Path(__file__).resolve().parent.parent / "client" / "dist"
@@ -194,7 +195,10 @@ class _BodyLimit:
     # them; the route checks each photo's own size once decoded
     PHOTOS = (PHOTOS_MOST * PHOTO_RAW_MOST * 4 // 3 + DEFAULT,
               f"Up to {PHOTOS_MOST} photos of {PHOTO_RAW_MOST // 1_000_000} MB each in one message.")
-    PATTERNS = ((re.compile(r"/api/conversations(?:/\d+/messages)?"), PHOTOS),)
+    PATTERNS = ((re.compile(r"/api/conversations(?:/\d+/messages)?"), PHOTOS),
+                # a workout MP3 sync sends from a computer, raw (routes/files.py's sync_audio_put)
+                (re.compile(r"/api/sync/audio/[0-9a-f]{6,64}"),
+                 (MP3_MAX_BYTES, f"That MP3 is over {MP3_MAX_BYTES // 1_000_000} MB.")))
 
     @classmethod
     def limit_for(cls, path: str) -> tuple[int, str]:

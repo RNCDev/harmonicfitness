@@ -2,6 +2,22 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.100.1] - 2026-11-30
+
+Workout MP3s in `./harmonicfitness sync`, both ways, and five kept on the site.
+
+### Added
+- **`./harmonicfitness sync` carries the workout MP3s too, both ways.** After the files, it compares MP3s by the build that made each (an MP3 never changes, so there's nothing to merge): the newest five across this computer and the web app are sent where they're missing. A site recording lands in the workout folder whose build record names it; a local one goes to the site, which plays it on the Logs page and in the podcast feed. Two new routes: `GET /api/sync/audio` lists the kept MP3s by build, and `PUT /api/sync/audio/{build_id}` (audio/mpeg; `name` and `made_at` in the query) keeps one made on a computer, counted as made when its build ran, so an older one never pushes out a newer.
+- **`keep_mp3` in `settings.toml`:** how many of the newest workout MP3s stay in their workout folders after delivery (0 to 50). Unset, it's five once this computer syncs, else none, as before. An older one is removed only once a delivery folder or the site has it.
+- **`sync --link`** signs in with a one-time link from the app's Settings, as `pull --link` does, so sync works where the app signs in through Clerk.
+- **Sync keeps to one account.** A sign-in as an account other than the one this computer last synced with (named in `me/web/sync-state.json`) is refused before anything moves: a first sync with it would merge both folders, and a sign-in link signs in as whoever the browser has. `--switch-account` says it's meant.
+
+### Changed
+- **The site keeps each listener's five newest workout MP3s** (it was three), for Logs, the podcast feed and sync.
+
+### For forks
+- **No migration** of `me/` or the database. `media.put` takes an optional `made_at`.
+
 ## [0.100.0] - 2026-11-30
 
 A front-end audit's fixes: the guards that keep the client, the docs and the web player page on one set of tokens are back, the hooks are linted, and the signed-in page passes its settings and its request through context instead of long prop lists.

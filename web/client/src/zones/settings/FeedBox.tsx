@@ -45,7 +45,7 @@ export function FeedBox() {
   return (
     <Section id="cx-feed" title="Podcast">
       <p className="cx-s">Follow your workouts in a podcast app, and each new one arrives on your phone by itself, ready to play
-        offline. The feed holds your three newest workouts; your app keeps the ones it has downloaded.</p>
+        offline. The feed holds your five newest workouts; your app keeps the ones it has downloaded.</p>
       <Loadable value={res.data} error={res.error} onRetry={res.reload} what="your podcast link" room={90}>
         {() => url ? (
           <>

@@ -68,12 +68,16 @@ class App:
         self.opener = opener or net.opener("never")   # the app's API never redirects: one could send the session away
         self.session = None
 
-    def _request(self, method, path, body=None):
+    def _request(self, method, path, body=None, raw=None, content_type=None):
+        """(status, headers, body) of one call: `body` sent as JSON, or `raw` bytes as `content_type`."""
         headers = {"Accept": "*/*"}
         data = None
         if body is not None:
             data = json.dumps(body).encode("utf-8")
             headers["Content-Type"] = "application/json"
+        elif raw is not None:
+            data = raw
+            headers["Content-Type"] = content_type or "application/octet-stream"
         if method != "GET":
             headers["Origin"] = self.url   # the app refuses a change (POST, PUT, DELETE) from another origin
         if self.session:

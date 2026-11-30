@@ -14,3 +14,5 @@ deliver_to = ""
 words_per_minute = 165
 # "pulse" plays a soft tick each second through any quiet of two seconds or more, so a long hold sounds like a clock rather than a dropped earbud, and the coach may leave up to twenty seconds of quiet (eight without it). "off", or unset, plays none.
 bed = "off"
+# How many of the newest workout MP3s stay in their workout folders after they're delivered, 0 to 50. Unset: five once this computer syncs with the web app (./harmonicfitness sync sends and fetches them), else none. An older one is removed only once a delivery folder or the web app has it.
+# keep_mp3 = 5

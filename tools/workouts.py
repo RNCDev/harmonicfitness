@@ -2,20 +2,25 @@
 
     me/workouts/
       2026-10-25-strength-25/      one workout: <stem>.draft.txt, .brief.md, .menu.json, then the build's
-                                   <name>.txt and <name>.build.json (and <name>.mp3 until it's delivered)
+                                   <name>.txt and <name>.build.json (and <name>.mp3 until it's delivered, or
+                                   while it's among the newest keep_mp3)
       checks/                      smoke tests and any build whose draft isn't in a workout folder
       research/                    told.jsonl, reserve/, videos/, puzzles/, and daily/ (each day's sheet and feeds)
       .audio-cache/, .logs/        rendered clips and build logs
 """
+import datetime
 import os
 import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import errors  # noqa: E402
+import fileio  # noqa: E402
 import paths  # noqa: E402
 
 NOT_WORKOUTS = ("checks", "research", "drafts")
+# The build record's reason when the web client keeps the MP3 to upload it (build.delivery_plan): one made on the site
+WEB_CLIENT_KEPT = "the web client uploads the MP3"
 
 
 def session_dir(stem, workouts=None):
@@ -60,3 +65,69 @@ def safe_name(name):
 def record_path(mp3):
     """The build record beside an MP3 (or .m4a, .wav): <name>.build.json."""
     return os.path.splitext(mp3)[0] + ".build.json"
+
+
+def _when(text, fallback):
+    """An ISO time from a build record as an aware datetime; `fallback` (a file's mtime) when it isn't one."""
+    try:
+        t = datetime.datetime.fromisoformat(text)
+    except (TypeError, ValueError):
+        return datetime.datetime.fromtimestamp(fallback).astimezone()
+    return t if t.tzinfo else t.astimezone()
+
+
+def builds(workouts=None):
+    """{build_id: {"folder", "name", "record", "mp3" (its path, or None when it isn't here), "elsewhere" (copied to a
+    delivery folder, or made on the web app), "made_at"}}: every
+    workout build here with an id, from the <name>.build.json records in the workout folders, newest first. What
+    sync pairs with the web app's MP3s and keep_mp3 prunes."""
+    root = workouts or paths.WORKOUTS
+    found = []
+    try:
+        folders = sorted(os.listdir(root))
+    except OSError:
+        return {}
+    for stem in folders:
+        folder = os.path.join(root, stem)
+        if stem in NOT_WORKOUTS or stem.startswith(".") or not os.path.isdir(folder):
+            continue
+        for f in sorted(os.listdir(folder)):
+            if not f.endswith(".build.json"):
+                continue
+            record = os.path.join(folder, f)
+            try:
+                rec = fileio.read_json(record)
+            except (OSError, errors.ContextError):
+                continue
+            build_id = rec.get("build_id")
+            if not isinstance(build_id, str) or not re.fullmatch(r"[0-9a-f]{6,64}", build_id):
+                continue
+            name = f[:-len(".build.json")]
+            mp3 = os.path.join(folder, name + ".mp3")
+            # held elsewhere too: copied to a delivery folder, or made on the web app (which sync fetched it from)
+            elsewhere = bool(rec.get("delivered_to")) or rec.get("reason") == WEB_CLIENT_KEPT
+            found.append((_when(rec.get("started_at"), os.path.getmtime(record)), build_id,
+                          {"folder": folder, "name": name, "record": record, "elsewhere": elsewhere,
+                           "mp3": mp3 if os.path.isfile(mp3) else None}))
+    found.sort(key=lambda x: x[0], reverse=True)
+    out = {}
+    for made_at, build_id, entry in found:
+        out.setdefault(build_id, {**entry, "made_at": made_at})
+    return out
+
+
+def prune_mp3s(keep, workouts=None):
+    """Remove the workout MP3s here past the newest `keep` (by when their builds ran), each only when it's held
+    elsewhere too (a delivery folder has its copy, or the web app made it); one with no build record, or that never
+    reached a delivery folder, is never touched. The removed paths."""
+    removed = []
+    held = [b for b in builds(workouts).values() if b["mp3"]]
+    for b in held[keep:]:
+        if not b["elsewhere"]:
+            continue
+        try:
+            os.remove(b["mp3"])
+            removed.append(b["mp3"])
+        except FileNotFoundError:
+            pass
+    return removed

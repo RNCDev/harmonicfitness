@@ -156,7 +156,7 @@ def delivery_plan(remote, web, deliver_to, client=False):
     `client`: the web client (HARMONICFITNESS_WEB) uploads the MP3 itself, so it is kept, whatever else holds."""
     if client:
         return {"copy_to": [], "remove_local": False, "note": None,
-                "record": {"delivered_to": [], "kept_local": True, "reason": "the web client uploads the MP3"}}
+                "record": {"delivered_to": [], "kept_local": True, "reason": workouts.WEB_CLIENT_KEPT}}
     if remote and web:   # no folder syncs to a phone from there: the web copy is the delivery
         return {"copy_to": [], "remove_local": True, "note": None,
                 "record": {"delivered_to": [], "kept_local": False,
@@ -172,8 +172,9 @@ def delivery_plan(remote, web, deliver_to, client=False):
     return {"copy_to": list(deliver_to), "remove_local": False, "note": None, "record": None}
 
 
-def deliver(mp3, out_dir, folders, say=print):
-    """Copy the MP3 into every delivery folder in `folders`; remove the local one once all match.
+def deliver(mp3, out_dir, folders, say=print, keep_local=False):
+    """Copy the MP3 into every delivery folder in `folders`; remove the local one once all match, unless
+    `keep_local` (keep_mp3: the newest stay in the workout folder, for sync to send to the web app).
     Returns what happened, for the build record: {"delivered_to": [...], "kept_local": bool, "reason": str},
     the reason naming each folder that failed and why (a full disk, a permission, an offline sync folder)."""
     done, failed = [], []
@@ -202,6 +203,8 @@ def deliver(mp3, out_dir, folders, say=print):
         else:
             failed.append(f"{dest}: {why}")
             say(f"Couldn't copy to {dest}: {why}; the MP3 is in {paths.show(out_dir)}")
+    if folders and not failed and keep_local:
+        return {"delivered_to": done, "kept_local": True, "reason": "keep_mp3: kept for sync with the web app"}
     if folders and not failed:
         os.remove(mp3)
         say(f"Removed the local copy; the text and build record stay in {paths.show(out_dir)}")
@@ -670,7 +673,7 @@ def render_and_deliver(b, segments, voice, out_dir, smoke):
         parts, page = web_copy(mp3, opts.name, out_dir, say=b.say)
         record["web"] = {"page": os.path.basename(page), "parts": [os.path.basename(p) for p in parts]}
     b.stage = "deliver"
-    folders = []
+    folders, keep = [], 0
     if not (paths.REMOTE or paths.WEB):
         import context
         p = context.profile()
@@ -678,13 +681,18 @@ def render_and_deliver(b, segments, voice, out_dir, smoke):
         missing = context.delivery_note(p)
         if missing:
             b.fail(missing)
+        keep = context.keep_mp3(p)
     plan = delivery_plan(paths.REMOTE, web, folders, client=paths.WEB)
     if plan["remove_local"]:
         os.remove(mp3)
     if plan["note"]:
         b.say(plan["note"].format(out=paths.show(out_dir)))
-    record.update(plan["record"] if plan["record"] is not None else deliver(mp3, out_dir, plan["copy_to"], say=b.say))
+    record.update(plan["record"] if plan["record"] is not None
+                  else deliver(mp3, out_dir, plan["copy_to"], say=b.say, keep_local=keep > 0))
     rec = note_in_record(mp3, record)
+    if keep:   # the newest keep_mp3 stay here (this one among them); older ones go, their copies delivered already
+        for gone in workouts.prune_mp3s(keep):
+            b.say(f"Removed {paths.show(gone)} (keep_mp3 = {keep})")
     b.note("delivered", **{k: record.get(k) for k in ("delivered_to", "kept_local", "reason", "web")},
            drift=round(drift, 4) if off else None)
     b.stage = "done"

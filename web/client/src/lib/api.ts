@@ -52,7 +52,7 @@ type JobView = {
   stages: Stage[];
 };
 
-/** An MP3 the site keeps: a workout's has no expiry (`expires_at` null; three newer ones replace it), and `gone`
+/** An MP3 the site keeps: a workout's has no expiry (`expires_at` null; five newer ones replace it), and `gone`
  *  marks one a conversation still names that's no longer kept. */
 export type Audio = { id: string; name: string; expires_at: string | null; gone?: boolean };
 /** `photos`: how many kit photos the listener's line carried; the photos themselves are never kept. */

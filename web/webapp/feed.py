@@ -3,7 +3,7 @@
 The link carries a token (32 random bytes, URL-safe base64) and needs no session, since a podcast app can't sign
 in. Only its sha256 finds the user; the token is also kept sealed with the user's data key, so Settings can show
 the link again. A new link replaces the old one, and turning the feed off forgets both. The feed lists the workout
-MP3s the site keeps (the three newest); a podcast app downloads each as it arrives, so the phone keeps them after
+MP3s the site keeps (the five newest); a podcast app downloads each as it arrives, so the phone keeps them after
 the site lets them go. None of these commit: the caller does.
 """
 import base64

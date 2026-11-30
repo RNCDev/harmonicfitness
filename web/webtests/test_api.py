@@ -876,13 +876,13 @@ class Errors(ApiCase):
 class Media(ApiCase):
     MP3 = bytes(range(256)) * 40
 
-    def test_keeps_the_three_newest_workouts_and_a_replaced_ones_chunks_go(self):
-        with self.subTest('the three newest kept'):
+    def test_keeps_the_five_newest_workouts_and_a_replaced_ones_chunks_go(self):
+        with self.subTest('the five newest kept'):
             from webapp import media
             _, uk = self.signed_in()
             sample = self.kept(uk)   # no build: a coach's sample, kept 24 hours
             self.assertIsNotNone(sample["expires_at"])
-            made = [media.put(self.conn, uk, f"Workout {n}", self.MP3, build_id=f"b{n}") for n in range(4)]
+            made = [media.put(self.conn, uk, f"Workout {n}", self.MP3, build_id=f"b{n}") for n in range(6)]
             self.conn.commit()
             self.assertTrue(all(a["expires_at"] is None for a in made))
             self.assertEqual(self.client.get(f"/api/media/{made[0]['id']}").status_code, 404)   # the oldest went
@@ -890,20 +890,20 @@ class Media(ApiCase):
                 r = self.client.get(f"/api/media/{a['id']}")
                 self.assertEqual(r.status_code, 200)
             self.assertEqual(r.headers["cache-control"].split("max-age=")[1].isdigit(), True)
-            self.assertEqual(sorted(media.by_build(self.conn, uk)), ["b1", "b2", "b3"])
+            self.assertEqual(sorted(media.by_build(self.conn, uk)), ["b1", "b2", "b3", "b4", "b5"])
             media.sweep(self.conn)   # a workout's MP3 has no time to pass: the sweep leaves it
-            self.assertEqual(sorted(media.by_build(self.conn, uk)), ["b1", "b2", "b3"])
+            self.assertEqual(sorted(media.by_build(self.conn, uk)), ["b1", "b2", "b3", "b4", "b5"])
         with self.subTest("a replaced one's chunks go"):
             from webapp import media
             _, uk = self.signed_in()
             big, _ = self.chunked(uk)
-            for n in range(3):
+            for n in range(media.WORKOUTS):
                 media.put(self.conn, uk, f"Workout {n}", self.MP3, build_id=f"n{n}")
             self.conn.commit()
             self.assertEqual(self.conn.execute("select count(*) from media_chunks where media_id = %s",
                                                (big["id"],)).fetchone()[0], 0)
             self.assertEqual(self.conn.execute("select count(*) from media_chunks c join media m on m.id = c.media_id "
-                                               "where m.user_id = %s", (uk.user_id,)).fetchone()[0], 3)
+                                               "where m.user_id = %s", (uk.user_id,)).fetchone()[0], media.WORKOUTS)
             self.conn.rollback()
 
     def kept(self, uk, body=None):
@@ -927,6 +927,55 @@ class Media(ApiCase):
 
     def test_needs_a_session(self):
         self.assertEqual(self.client.get("/api/media/00000000-0000-0000-0000-000000000000").status_code, 401)
+
+    def put_audio(self, build_id, made_at, body=None, client=None, **headers):
+        return (client or self.client).put(
+            f"/api/sync/audio/{build_id}", params={"name": f"Workout {build_id}", "made_at": made_at},
+            content=body if body is not None else b"ID3" + self.MP3,
+            headers={"Content-Type": "audio/mpeg", **self.origin(), **headers})
+
+    def test_sync_sends_a_computers_mp3_without_pushing_out_a_newer_one(self):
+        from webapp import media
+        _, uk = self.signed_in()
+        with self.subTest("needs a session and our origin"):
+            self.assertEqual(self.other_client().get("/api/sync/audio").status_code, 401)
+            r = self.client.put("/api/sync/audio/abc123", params={"name": "W", "made_at": "2026-11-01T10:00:00+00:00"},
+                                content=b"ID3", headers={"Content-Type": "audio/mpeg"})
+            self.assertEqual(r.status_code, 403)
+        with self.subTest("sent, then played from Logs and listed by its build"):
+            big = b"ID3" + self.MP3 * 30   # past the default request limit: an MP3 has its own
+            r = self.put_audio("aaa001", "2026-11-01T10:00:00+00:00", body=big)
+            self.assertEqual((r.status_code, r.json()["kept"]), (200, True))
+            listed = self.client.get("/api/sync/audio").json()
+            self.assertEqual(listed["keep"], media.WORKOUTS)
+            self.assertEqual([a["build_id"] for a in listed["audio"]], ["aaa001"])
+            self.assertEqual(self.client.get(f"/api/media/{r.json()['id']}").content, big)
+        with self.subTest("the same build again is left as it is"):
+            again = self.put_audio("aaa001", "2026-11-01T10:00:00+00:00")
+            self.assertEqual(again.json()["id"], r.json()["id"])
+        with self.subTest("an older one never pushes out a newer"):
+            for n in range(2, 7):
+                self.assertTrue(self.put_audio(f"aaa00{n}", f"2026-11-0{n}T10:00:00+00:00").json()["kept"])
+            self.assertNotIn("aaa001", media.by_build(self.conn, uk))   # the sixth newer one replaced it
+            old = self.put_audio("bbb000", "2026-10-01T10:00:00+00:00")
+            self.assertEqual((old.status_code, old.json()["kept"]), (200, False))
+            self.assertEqual(sorted(media.by_build(self.conn, uk)), [f"aaa00{n}" for n in range(2, 7)])
+        with self.subTest("another listener's are never listed"):
+            other = self.other_client()
+            self.signed_in(client=other)
+            self.assertEqual(other.get("/api/sync/audio").json()["audio"], [])
+
+    def test_sync_refuses_what_isnt_a_workout_mp3(self):
+        from webapp import media
+        self.signed_in()
+        stamp = "2026-11-01T10:00:00+00:00"
+        self.assertEqual(self.put_audio("not-a-build", stamp).status_code, 422)
+        self.assertEqual(self.put_audio("abc123", stamp, body=b"<html>").status_code, 400)
+        self.assertEqual(self.put_audio("abc123", "2026-11-01T10:00:00").status_code, 400)   # no time zone
+        self.assertEqual(self.put_audio("abc123", stamp, **{"Content-Type": "text/plain"}).status_code, 415)
+        with mock.patch.object(media, "MAX_BYTES", 100):
+            self.assertEqual(self.put_audio("abc123", stamp).status_code, 413)
+        self.assertEqual(self.client.get("/api/sync/audio").json()["audio"], [])
 
     def test_sealed_at_rest(self):
         """In chunks since 0.77.0: each sealed, none in plain."""
@@ -1016,7 +1065,7 @@ class Feed(ApiCase):
         from webapp import media
         _, uk = self.signed_in()
         url = self.feed_url()
-        made = [media.put(self.conn, uk, f"Workout {n}", self.MP3, build_id=f"b{n}") for n in range(4)]
+        made = [media.put(self.conn, uk, f"Workout {n}", self.MP3, build_id=f"b{n}") for n in range(6)]
         sample = media.put(self.conn, uk, "Coach sample", self.MP3)   # not a workout: never in the feed
         self.conn.commit()
         app = self.other_client()   # a podcast app: no cookie
@@ -1024,15 +1073,15 @@ class Feed(ApiCase):
         r = app.get(path)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.headers["content-type"].startswith("application/rss+xml"))
-        self.assertEqual(r.text.count("<item>"), 3)   # the three newest; the oldest went
-        self.assertLess(r.text.index("Workout 3"), r.text.index("Workout 1"))
+        self.assertEqual(r.text.count("<item>"), 5)   # the five newest; the oldest went
+        self.assertLess(r.text.index("Workout 5"), r.text.index("Workout 1"))
         self.assertNotIn(made[0]["id"], r.text)
         self.assertNotIn(sample["id"], r.text)
         self.assertIn("<itunes:block>Yes</itunes:block>", r.text)
         token = path[len("/feed/"):-len(".xml")]
-        ep = app.get(f"/feed/{token}/{made[3]['id']}.mp3")
+        ep = app.get(f"/feed/{token}/{made[5]['id']}.mp3")
         self.assertEqual((ep.status_code, ep.content, ep.headers["content-type"]), (200, self.MP3, "audio/mpeg"))
-        part = app.get(f"/feed/{token}/{made[3]['id']}.mp3", headers={"Range": "bytes=0-9"})
+        part = app.get(f"/feed/{token}/{made[5]['id']}.mp3", headers={"Range": "bytes=0-9"})
         self.assertEqual((part.status_code, part.content), (206, self.MP3[:10]))
         self.assertEqual(app.get(f"/feed/{token}/{sample['id']}.mp3").status_code, 404)
         self.assertEqual(app.get(f"/feed/{token}/{made[0]['id']}.mp3").status_code, 404)

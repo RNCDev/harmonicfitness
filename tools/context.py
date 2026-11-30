@@ -71,6 +71,7 @@ SETTING_HOMES = {
     "skip_formats": "content.md",
     "setup": "settings.toml", "render": "settings.toml", "cloud_max_chars": "settings.toml",
     "deliver_to": "settings.toml", "words_per_minute": "settings.toml", "bed": "settings.toml",
+    "keep_mp3": "settings.toml",
 }
 PROSE_HOMES = {"equipment kits": "training.md", "default session": "training.md",
                "content": "content.md", "taste": "content.md", "topics": "content.md",
@@ -222,6 +223,7 @@ SCALARS = {
     "words_per_minute": (int, 60, 300),
     "setup": (("quick", "full"),),
     "bed": (("off", "pulse"),),
+    "keep_mp3": (int, 0, 50),
     "experience": ("catalog.LEVELS",),   # read when checked: catalog loads the movement catalog
 }
 
@@ -298,6 +300,22 @@ def bed(p):
     other value raises errors.ContextError."""
     v = _scalar(p, "bed")
     return isinstance(v, str) and v.strip().casefold() == "pulse"
+
+
+KEEP_MP3_SYNCING = 5   # the web app keeps a listener's newest five workout MP3s (web/webapp/media.py's WORKOUTS)
+
+
+def keep_mp3(p, syncing=None):
+    """How many of the newest workout MP3s stay in me/workouts/ after delivery (keep_mp3 in settings.toml, 0 to
+    50). Unset: five once this computer syncs with the web app (`syncing`, by default whether me/web/sync-state.json
+    exists), so `sync` has them to send, else none, as before. A value that isn't a whole number from 0 to 50 raises
+    errors.ContextError."""
+    v = _scalar(p, "keep_mp3")
+    if v is not None:
+        return v
+    if syncing is None:
+        syncing = os.path.isfile(os.path.join(paths.HOME, "web", "sync-state.json"))
+    return KEEP_MP3_SYNCING if syncing else 0
 
 
 def delivery_patterns(p):

@@ -485,6 +485,19 @@ class DeliveryPlan(unittest.TestCase):
         self.assertIn("Permission denied", got["reason"])
         self.assertIn("Permission denied", said[0])
 
+    def test_keep_mp3_keeps_the_local_copy_once_delivered(self):
+        import build
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        mp3 = os.path.join(d, "x.mp3")
+        with open(mp3, "w", encoding="utf-8") as f:
+            f.write("x")
+        phone = os.path.join(d, "phone")
+        os.makedirs(phone)
+        got = build.deliver(mp3, d, [phone], say=lambda _: None, keep_local=True)
+        self.assertEqual((got["delivered_to"], got["kept_local"]), ([phone], True))
+        self.assertTrue(os.path.isfile(mp3) and os.path.isfile(os.path.join(phone, "x.mp3")))
+
 
 class LockFilesStayPrivate(unittest.TestCase):
     def test_migrate_adds_the_lock_rule_to_an_old_gitignore(self):

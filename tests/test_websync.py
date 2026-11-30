@@ -16,10 +16,27 @@ def h(data):
 
 
 class FakeSite:
-    """The web app's sync calls, as store.write_back does them: a write lands only over the version given."""
+    """The web app's sync calls, as store.write_back does them: a write lands only over the version given; and its
+    workout MP3s, as media.put keeps them: the newest KEEP by when each was made."""
+    KEEP = 5
 
-    def __init__(self, files=None):
+    def __init__(self, files=None, mp3s=None):
         self.files = {p: (1, b) for p, b in (files or {}).items()}   # path -> (version, bytes)
+        self.mp3s = dict(mp3s or {})   # build id -> {"id", "name", "made_at", "body"}
+        self.sent = []
+
+    def audio(self):
+        return self.KEEP, {b: {k: a[k] for k in ("id", "name", "made_at")} for b, a in self.mp3s.items()}
+
+    def fetch_audio(self, mid):
+        return next((a["body"] for a in self.mp3s.values() if a["id"] == mid), None)
+
+    def send_audio(self, build_id, name, made_at, data):
+        self.sent.append(build_id)
+        self.mp3s[build_id] = {"id": f"m-{build_id}", "name": name, "made_at": made_at, "body": data}
+        newest = sorted(self.mp3s, key=lambda b: websync._when(self.mp3s[b]["made_at"]), reverse=True)[:self.KEEP]
+        self.mp3s = {b: a for b, a in self.mp3s.items() if b in newest}
+        return build_id in self.mp3s
 
     def listing(self):
         return {p: (v, h(b)) for p, (v, b) in self.files.items()}
@@ -94,6 +111,7 @@ class Sync(unittest.TestCase):
             return f.read()
 
     def sync(self, site, **kw):
+        kw.setdefault("keep_mp3", 5)
         return websync.sync(ACCOUNT, home=self.home, site=site, **kw)
 
     def test_both_ways_then_in_step(self):
@@ -135,7 +153,10 @@ class Sync(unittest.TestCase):
         self.assertIsNone(self.get("a.md"))
         os.remove(os.path.join(self.home, "b.md"))
         other = dict(ACCOUNT, HARMONIC_USERNAME="sam")
-        got = websync.sync(other, home=self.home, site=site, dry_run=True)
+        with self.assertRaises(websync.errors.UsageError):   # another account: refused, nothing read or written
+            websync.sync(other, home=self.home, site=site, keep_mp3=5)
+        self.assertIn("b.md", site.files)
+        got = websync.sync(other, home=self.home, site=site, dry_run=True, keep_mp3=5, switch_account=True)
         self.assertEqual((got["pull"], got["delete_there"]), (["b.md"], []))   # no record for sam: nothing deleted
         self.assertIsNone(self.get("b.md"))                                   # and a dry run changes nothing
         self.assertIn("b.md", site.files)
@@ -171,7 +192,7 @@ class Sync(unittest.TestCase):
             self.sync(site)
         self.assertEqual(self.get(".env"), b"SECRET=mine")
         with self.assertRaises(websync.errors.UsageError):   # credentials are needed
-            websync.sync({}, home=self.home, site=FakeSite())
+            websync.sync({}, home=self.home, site=FakeSite(), keep_mp3=5)
 
     def test_a_linked_folder_cant_send_a_write_outside(self):
         outside = tempfile.mkdtemp(prefix="hf-out-")
@@ -183,6 +204,86 @@ class Sync(unittest.TestCase):
         with self.assertRaises(websync.errors.HarmonicFitnessError):
             self.sync(FakeSite({"workouts/w/w.draft.txt": b"draft"}))
         self.assertEqual(os.listdir(outside), [])
+
+
+
+class Audio(unittest.TestCase):
+    """The workout MP3s: the newest five across both sides, by build, and only what's held elsewhere removed here."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="hf-sync-")
+        self.addCleanup(__import__("shutil").rmtree, self.home, True)
+
+    def build(self, n, mp3=True, delivered=True, reason=""):
+        """A workout build made on day n of November, its record and (with `mp3`) its MP3."""
+        import json
+        folder = os.path.join(self.home, "workouts", f"2026-11-{n:02d}-general-25")
+        os.makedirs(folder, exist_ok=True)
+        name = f"Workout 2026-11-{n:02d} General 25 min"
+        rec = {"build_id": f"{n:012x}", "started_at": f"2026-11-{n:02d}T07:00:00-05:00",
+               "delivered_to": ["/drive"] if delivered else [], "reason": reason}
+        with open(os.path.join(folder, name + ".build.json"), "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+        if mp3:
+            with open(os.path.join(folder, name + ".mp3"), "wb") as f:
+                f.write(b"ID3" + bytes([n]))
+        return rec["build_id"], os.path.join(folder, name + ".mp3")
+
+    def sync(self, site, **kw):
+        kw.setdefault("keep_mp3", 5)
+        return websync.sync(ACCOUNT, home=self.home, site=site, **kw)
+
+    def test_the_newest_five_both_ways_and_older_ones_go_only_when_held_elsewhere(self):
+        mine = [self.build(n) for n in range(1, 5)]                        # four made here, delivered
+        theirs = {}
+        for n in (5, 6, 7):                                                # three made on the site
+            b, path = self.build(n, mp3=False, delivered=False, reason=websync.workouts.WEB_CLIENT_KEPT)
+            theirs[b] = {"id": f"m{n}", "name": f"Workout {n}", "made_at": f"2026-11-{n:02d}T12:30:00+00:00",
+                         "body": b"ID3site" + bytes([n])}
+        site = FakeSite(mp3s=theirs)
+        with self.subTest("a dry run says and does nothing"):
+            got = self.sync(site, dry_run=True)
+            self.assertEqual(len(got["mp3_sent"]) + len(got["mp3_fetched"]), 5)
+            self.assertEqual(site.sent, [])
+        got = self.sync(site)
+        self.assertEqual(sorted(site.sent), [mine[2][0], mine[3][0]])     # the newest five: days 3 to 7
+        self.assertEqual(len(got["mp3_fetched"]), 3)
+        for n in (5, 6, 7):
+            self.assertTrue(os.path.isfile(os.path.join(self.home, "workouts", f"2026-11-{n:02d}-general-25",
+                                                        f"Workout 2026-11-{n:02d} General 25 min.mp3")))
+        self.assertEqual([os.path.isfile(p) for _, p in mine], [False, False, True, True])   # delivered, so removed
+        self.assertEqual(len(got["mp3_removed"]), 2)
+        with self.subTest("then in step"):
+            got = self.sync(site)
+            self.assertEqual((got["mp3_sent"], got["mp3_fetched"], got["mp3_removed"]), ([], [], []))
+
+    def test_an_mp3_that_never_reached_a_delivery_folder_is_never_removed(self):
+        undelivered = [self.build(n, delivered=False) for n in range(1, 8)]
+        self.sync(FakeSite())
+        self.assertTrue(all(os.path.isfile(p) for _, p in undelivered))
+
+    def test_none_kept_here_sends_and_fetches_nothing(self):
+        self.build(1)
+        site = FakeSite(mp3s={"00000000000f": {"id": "m", "name": "W", "made_at": "2026-11-20T10:00:00+00:00",
+                                                "body": b"ID3"}})
+        got = self.sync(site, keep_mp3=0)
+        self.assertEqual((site.sent, got["mp3_fetched"]), ([], []))
+
+    def test_a_site_mp3_with_no_build_record_here_is_left_unplaced(self):
+        site = FakeSite(mp3s={"00000000000f": {"id": "m", "name": "W", "made_at": "2026-11-20T10:00:00+00:00",
+                                                "body": b"ID3"}})
+        got = self.sync(site)
+        self.assertEqual((got["mp3_fetched"], got["mp3_unplaced"]), ([], ["W"]))
+
+
+class KeepSetting(unittest.TestCase):
+    def test_unset_keeps_five_only_once_this_computer_syncs(self):
+        import context
+        p = context.Profile({}, "")
+        self.assertEqual((context.keep_mp3(p, syncing=False), context.keep_mp3(p, syncing=True)), (0, 5))
+        self.assertEqual(context.keep_mp3(context.Profile({"keep_mp3": 2}, ""), syncing=True), 2)
+        with self.assertRaises(context.errors.ContextError):
+            context.keep_mp3(context.Profile({"keep_mp3": -1}, ""))
 
 
 if __name__ == "__main__":

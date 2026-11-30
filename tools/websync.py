@@ -16,9 +16,19 @@ deleted. Only the files the site keeps are synced: never .env, MP3s (each web co
 WAVs, the clip cache, render logs, lock files, auditions in progress, backups, git, or me/web/ itself. The
 password goes to the app and nowhere else.
 
+Then the workout MP3s, by the build that made each (an MP3 never changes, so there's nothing to merge): the
+newest five across both sides (the five the site keeps) are sent where they're missing, the site's to the
+workout folder whose build record names it, this computer's to the site, which plays it on its Logs page. Here,
+the newest keep_mp3 stay after delivery (settings.toml; five once this computer syncs, 0 sends and fetches
+none), and older ones are removed once a delivery folder or the site has them.
+
     ./harmonicfitness sync
     ./harmonicfitness sync --dry-run
     ./harmonicfitness sync --prefer web
+    ./harmonicfitness sync --link     sign in with the one-time link on the clipboard (an app that uses Clerk)
+
+Sync keeps to the account it first synced with (me/web/sync-state.json names it): another account is refused,
+since a first sync with it would merge both folders, until --switch-account says that's meant.
 """
 import base64
 import contextlib
@@ -29,6 +39,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import errors  # noqa: E402
@@ -37,6 +48,7 @@ import keys  # noqa: E402
 import locks  # noqa: E402
 import paths  # noqa: E402
 import webpull  # noqa: E402
+import workouts  # noqa: E402
 
 # What the site never keeps (web/webapp/folder.py's SKIP, which test_websync holds in step), and what is this
 # computer's alone: auditions in progress, backups, git, me/web/ (pulls, conflicts and this record), and the backup's
@@ -147,6 +159,16 @@ def load_state(home, account_key):
             if isinstance(e, dict) and isinstance(e.get("version"), int) and isinstance(e.get("sha"), str)}
 
 
+def last_account(home):
+    """The account (username@url) this computer last synced with, or None when it never has."""
+    try:
+        with open(os.path.join(home, STATE), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return data.get("account") if isinstance(data, dict) and isinstance(data.get("account"), str) else None
+
+
 def save_state(home, account_key, state):
     fileio.atomic_write(os.path.join(home, STATE), json.dumps(
         {"account": account_key, "synced_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -209,6 +231,33 @@ class Site:
                 out[f["path"]] = (f["version"], base64.b64decode(f["body"]))
         return out
 
+    def audio(self):
+        """(how many the site keeps, {build_id: {"id", "name", "bytes", "made_at"}}) of its workout MP3s; None from
+        an app older than 0.101.0, which has no such list."""
+        status, _, data = self.app._request("GET", "/api/sync/audio")
+        if status in (404, 405):
+            return None
+        if status != 200:
+            raise errors.HarmonicFitnessError(f"The web app answered HTTP {status} for /api/sync/audio.")
+        got = json.loads(data)
+        return int(got["keep"]), {a["build_id"]: a for a in got["audio"]}
+
+    def fetch_audio(self, mid):
+        """One kept MP3's bytes, or None when the site no longer keeps it."""
+        status, data = self.app.get(f"/api/media/{urllib.parse.quote(str(mid), safe='')}?download=1", ok=(200, 404))
+        return data if status == 200 else None
+
+    def send_audio(self, build_id, name, made_at, data):
+        """Keep an MP3 made here on the site: whether it kept it (False: older than the ones it keeps)."""
+        query = urllib.parse.urlencode({"name": name[:200], "made_at": made_at})
+        path = f"/api/sync/audio/{urllib.parse.quote(build_id, safe='')}?{query}"
+        status, _, body = self.app._request("PUT", path, raw=data, content_type="audio/mpeg")
+        if status != 200:
+            detail = self.app._detail(body)
+            raise errors.HarmonicFitnessError(f"The web app answered HTTP {status} for an MP3"
+                                              + (f": {detail}" if detail else "."))
+        return bool(json.loads(body).get("kept"))
+
     def write(self, changes):
         """[(path, base, bytes or None)] -> (written {path: version}, conflicts, refused)."""
         written, conflicts, refused = {}, [], []
@@ -231,22 +280,39 @@ class Site:
         return written, conflicts, refused
 
 
-def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None):
-    """Sign in, sync, sign out; what happened, as a dict of path lists (and the conflicts' folder)."""
+def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, link=None, keep_mp3=None,
+         switch_account=False):
+    """Sign in (with `link`, a one-time sign-in link, else the account's username and password), sync the files,
+    then the workout MP3s, sign out; what happened, as a dict of path lists (and the conflicts' folder).
+    `keep_mp3`: the MP3s kept here (default the setting, context.keep_mp3). An account other than the one this
+    computer last synced with is refused before anything is read or written, unless `switch_account`: a first sync
+    merges both folders, and a sign-in link signs in as whoever the browser has signed in."""
     home = home or paths.HOME
     username, password = account.get("HARMONIC_USERNAME"), account.get("HARMONIC_PASSWORD")
     missing = [v for v, x in (("HARMONIC_USERNAME", username), ("HARMONIC_PASSWORD", password)) if not x]
-    if missing:
+    if missing and not link:
         raise errors.UsageError(f"Add {' and '.join(missing)} to me/.env (./harmonicfitness keys open), "
-                                "one NAME=value per line, to sign in to the web app.")
+                                "one NAME=value per line, to sign in to the web app, or run "
+                                "./harmonicfitness sync --link with a sign-in link from it (Settings > Account).")
     url = webpull.base_url(account.get("HARMONIC_URL"))
-    account_key = f"{username}@{url}"
     app = None
     if site is None:
         app = webpull.App(url)
-        app.sign_in(username, password)
+        if link:
+            app.sign_in_link(link)
+            _, me = app.get("/api/me")
+            username = json.loads(me).get("username") or username
+        else:
+            app.sign_in(username, password)
         site = Site(app)
+    account_key = f"{username}@{url}"
     try:
+        before = last_account(home)
+        if before is not None and before != account_key and not switch_account:
+            raise errors.UsageError(f"This computer syncs with {before}, but this sign-in is {account_key}. Syncing "
+                                    "would merge this me/ folder with that account's files. If that's what you want, "
+                                    "run ./harmonicfitness sync --switch-account; otherwise sign in as "
+                                    f"{before.split('@', 1)[0]}.")
         state = load_state(home, account_key)
         local = local_files(home)
         remote = site.listing()
@@ -255,6 +321,7 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None):
         report = {k: list(v) for k, v in todo.items()}
         report.update(conflict_folder=None, refused=[], lost=[])
         if dry_run:
+            report.update(sync_audio(site, home, keep_mp3, dry_run=True))
             return report
         new_state = {p: {"version": remote[p][0], "sha": local[p]} for p in todo["same"]}
         for p in todo["conflict"]:   # the next sync sends this computer's copy: it's as if the site's was seen
@@ -296,10 +363,78 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None):
             new_state.pop(p, None)
         save_state(home, account_key, new_state)
         _ignore_web(home)
+        report.update(sync_audio(site, home, keep_mp3))   # after the files: the build records it places MP3s by
         return report
     finally:
         if app is not None:
             app.sign_out()
+
+
+def _when(text):
+    try:
+        t = datetime.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.astimezone()
+
+
+def audio_plan(here, there, keep):
+    """Which workout MP3s go where, from this computer's builds (workouts.builds()), the site's kept MP3s
+    ({build_id: {"made_at", ...}}) and how many to hold: the newest `keep` across both, by when each build ran,
+    {"send": [build ids this computer has and the site lacks], "fetch": [the site has and this computer lacks, with a
+    build record here to place it by], "unplaced": [the same, with no build record here yet]}. Pure."""
+    made = {}
+    for b, entry in here.items():
+        if entry["mp3"]:
+            made[b] = entry["made_at"]
+    for b, a in there.items():
+        when = here[b]["made_at"] if b in here else _when(a.get("made_at"))
+        if when is not None:
+            made.setdefault(b, when)
+    wanted = sorted(made, key=lambda b: made[b], reverse=True)[:keep]
+    out = {"send": [], "fetch": [], "unplaced": []}
+    for b in wanted:
+        if b not in there:
+            out["send"].append(b)
+        elif not (b in here and here[b]["mp3"]):
+            out["fetch" if b in here else "unplaced"].append(b)
+    return out
+
+
+def sync_audio(site, home, keep=None, dry_run=False):
+    """Send and fetch the newest workout MP3s (audio_plan), then remove the ones here past keep_mp3 that a delivery
+    folder or the site has; what happened, as lists of paths."""
+    report = {"mp3_sent": [], "mp3_fetched": [], "mp3_removed": [], "mp3_unplaced": [], "mp3_too_old": []}
+    if keep is None:
+        import context
+        keep = context.keep_mp3(context.profile(), syncing=True)
+    listed = site.audio() if keep else None
+    if listed is None:   # keep_mp3 = 0 here, or an app that doesn't keep them for sync
+        return report
+    site_keep, there = listed
+    root = os.path.join(home, "workouts")
+    here = workouts.builds(root)
+    todo = audio_plan(here, there, min(keep, site_keep))
+    show = lambda b: os.path.relpath(os.path.join(here[b]["folder"], here[b]["name"] + ".mp3"), home).replace(os.sep, "/")
+    report["mp3_unplaced"] = [there[b]["name"] for b in todo["unplaced"]]
+    if dry_run:
+        report["mp3_sent"] = [show(b) for b in todo["send"]]
+        report["mp3_fetched"] = [show(b) for b in todo["fetch"]]
+        return report
+    for b in todo["send"]:
+        entry = here[b]
+        with open(entry["mp3"], "rb") as f:
+            data = f.read()
+        kept = site.send_audio(b, entry["name"], entry["made_at"].isoformat(timespec="seconds"), data)
+        report["mp3_sent" if kept else "mp3_too_old"].append(show(b))
+    for b in todo["fetch"]:
+        data = site.fetch_audio(there[b]["id"])
+        if data is None:   # replaced on the site since the listing
+            continue
+        fileio.atomic_write(_inside(home, show(b)), data)
+        report["mp3_fetched"].append(show(b))
+    report["mp3_removed"] = [os.path.relpath(p, home).replace(os.sep, "/") for p in workouts.prune_mp3s(keep, root)]
+    return report
 
 
 def _ignore_web(home):
@@ -318,8 +453,18 @@ def main(argv=None):
     ap.add_argument("--prefer", choices=("local", "web"),
                     help="settle a file changed on both sides this way, rather than saving the site's copy aside")
     ap.add_argument("--dry-run", action="store_true", help="say what would change; change nothing")
+    ap.add_argument("--switch-account", action="store_true",
+                    help="sync with an account other than the one this computer last synced with (merges both)")
+    ap.add_argument("--link", action="store_true",
+                    help="sign in with the one-time link on the clipboard (Settings > Account in the web app), for an "
+                         "app that signs in through Clerk")
     args = ap.parse_args(argv)
-    got = sync(keys.web_account(), prefer=args.prefer, dry_run=args.dry_run)
+    link = keys.read_clipboard().strip() if args.link else None
+    if args.link and not link:
+        raise errors.UsageError("The clipboard is empty: copy the sign-in link from the web app (Settings > Account) "
+                                "and rerun.")
+    got = sync(keys.web_account(), prefer=args.prefer, dry_run=args.dry_run, link=link,
+               switch_account=args.switch_account)
     verb = "would be" if args.dry_run else ""
     rows = (("push", "sent to the web app"), ("delete_there", "deleted on the web app"),
             ("pull", "written here from the web app"), ("delete_here", "deleted here"))
@@ -337,6 +482,17 @@ def main(argv=None):
               "Merge what you want from it; the next sync sends this computer's copy:"))
         for p in got["conflict"]:
             print(f"  {p}")
+    for key, what in (("mp3_sent", "MP3s sent to the web app"), ("mp3_fetched", "MP3s written here from the web app"),
+                      ("mp3_removed", "older MP3s removed here (keep_mp3; a delivery folder or the web app has each)")):
+        if got[key]:
+            said = True
+            print(f"{len(got[key])} {what.replace('MP3s ', 'MP3s would be ', 1) if args.dry_run else what}:")
+            for p in got[key]:
+                print(f"  {p}")
+    if got["mp3_too_old"]:
+        print("Older than the five the web app keeps, so it didn't keep them: " + ", ".join(got["mp3_too_old"]))
+    if got["mp3_unplaced"]:
+        print("On the web app, with no build record here to place them by yet: " + ", ".join(got["mp3_unplaced"]))
     if got["refused"]:
         print("The web app refused (it doesn't keep these, or they're too large): " + ", ".join(got["refused"]))
     if got["lost"]:

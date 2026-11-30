@@ -1,5 +1,5 @@
 // A workout's MP3, in the chat and on the Logs page: play it here, or download it, while the site keeps it (the
-// three newest workouts'; any other MP3 a day).
+// five newest workouts'; any other MP3 a day).
 // The meter moves while it plays.
 import { useState } from "react";
 import type { Audio } from "../lib/api";
@@ -24,7 +24,7 @@ export function AudioFile({ audio, titled = false, preload = "metadata" }: {
         <p className="head audio-name">{!expired && <Meter className="audio-meter" height={22} live={playing} />}{audio.name}</p>
       )}
       {expired ? (
-        <p className="cx-s">This recording is no longer kept: the site keeps your three newest workouts. Ask for the
+        <p className="cx-s">This recording is no longer kept: the site keeps your five newest workouts. Ask for the
           workout again to record a new one.</p>
       ) : (
         <>

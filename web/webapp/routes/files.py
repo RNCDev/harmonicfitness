@@ -1,13 +1,15 @@
-"""The listener's files: the listing, `./harmonicfitness sync`'s three routes, a ZIP import and the export."""
+"""The listener's files: the listing, `./harmonicfitness sync`'s routes (the files, and the workout MP3s beside them), a
+ZIP import and the export."""
 import datetime
 from typing import Annotated
 
 import anyio
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import Path as PathParam
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import folder, store
+from .. import folder, media, store
 from .state import POST, St, User, read, tx
 
 router = APIRouter()
@@ -93,6 +95,58 @@ def sync_write(st: St, uk: User, body: SyncWrite):
         versions = {p: v for p, v, _ in store.listing(conn, uk)}
     written = {p: versions.get(p) for p in changes if p not in conflicts}
     return {"written": written, "conflicts": sorted(conflicts), "refused": sorted(refused)}
+
+
+# A build's id, as the engine makes them (uuid4 hex, 12 characters; up to the 64 media.put keeps)
+BUILD_ID = r"[0-9a-f]{6,64}"
+
+
+def _is_mp3(body: bytes) -> bool:
+    """An MP3 as the engine's encoder writes one: an ID3 tag, or an MPEG audio frame's sync word, first."""
+    return body[:3] == b"ID3" or (len(body) > 1 and body[0] == 0xFF and body[1] & 0xE0 == 0xE0)
+
+
+@router.get("/api/sync/audio")
+def sync_audio(st: St, uk: User):
+    """The workout MP3s the site keeps (the newest `keep`), by the build that made each, with when it was made:
+    `./harmonicfitness sync` sends the newer ones it has and fetches the ones it lacks (`/api/media/{id}`)."""
+    with read(st) as conn:
+        kept = media.kept_workouts(conn, uk)
+    return {"keep": media.WORKOUTS,
+            "audio": [{"build_id": b, **{k: a[k] for k in ("id", "name", "bytes", "made_at")}} for b, a in kept.items()]}
+
+
+@router.put("/api/sync/audio/{build_id}", **POST)
+async def sync_audio_put(st: St, uk: User, request: Request,
+                         build_id: Annotated[str, PathParam(pattern=f"^{BUILD_ID}$")],
+                         name: Annotated[str, Query(min_length=1, max_length=200)],
+                         made_at: datetime.datetime):
+    """A workout MP3 made on the listener's computer (the body, audio/mpeg), kept as the site keeps its own: by its
+    build, so the Logs page plays it, and counted as made at `made_at` (when its build ran), so it never pushes out a
+    newer one. A build already kept is left as it is. {"id", "kept"}: kept false when it was older than the newest
+    media.WORKOUTS, and so went at once."""
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "audio/mpeg":
+        raise HTTPException(415, "Send the MP3 as audio/mpeg.")
+    if made_at.tzinfo is None:
+        raise HTTPException(400, "made_at needs its time zone.")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    made_at = min(made_at, now)   # a computer's clock running ahead never makes one outlast newer workouts
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > media.MAX_BYTES:
+            raise HTTPException(413, f"That MP3 is over {media.MAX_BYTES // 1_000_000} MB.")
+    if not _is_mp3(bytes(body[:4])):
+        raise HTTPException(400, "That isn't an MP3.")
+
+    def save() -> dict:
+        with tx(st) as conn:
+            have = media.kept_workouts(conn, uk).get(build_id)
+            if have is not None:
+                return {"id": have["id"], "kept": True}
+            got = media.put(conn, uk, name, bytes(body), build_id=build_id, made_at=made_at)
+            return {"id": got["id"], "kept": media.describe(conn, uk, got["id"]) is not None}
+    return await anyio.to_thread.run_sync(save)
 
 
 @router.post("/api/import", **POST)

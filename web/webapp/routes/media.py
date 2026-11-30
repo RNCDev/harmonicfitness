@@ -71,7 +71,7 @@ def mp3(st: AppState, request: Request, uk: store.UserKey, mid: str, found, down
 @router.get("/api/media/{mid}")
 def get_media(st: St, uk: User, request: Request, mid: Annotated[str, PathParam(max_length=40)],
               download: bool = False):
-    """An MP3, the user's own, while it's kept (a workout's until three newer ones replace it, any other for
+    """An MP3, the user's own, while it's kept (a workout's until five newer ones replace it, any other for
     24 hours): inline for the player, or as a download."""
     with read(st) as conn:
         found = media.describe(conn, uk, mid)
