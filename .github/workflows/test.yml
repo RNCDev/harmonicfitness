@@ -143,7 +143,8 @@ jobs:
           version: "0.4.123"
       # The voice service (fly.voice.toml) goes first, so the site's new worker never meets an older one. Only when
       # what its image is built from differs from the commit it runs now (HARMONICFITNESS_VOICE_COMMIT, set on each
-      # deploy and read back from its machines): each build downloads both models again. Anything unclear (no
+      # deploy and read back from its machines), so a release that changes nothing it runs costs no rebuild and no
+      # restart. Anything unclear (no
       # machines, no commit, one this checkout doesn't have, machines on different commits) deploys. Its own deploy
       # token (fly tokens create deploy -a harmonicfitness-voice), the FLY_VOICE_API_TOKEN secret.
       - name: The voice service, when what it's built from changed
@@ -152,14 +153,23 @@ jobs:
           APP: harmonicfitness-voice
         run: |
           inputs="tools coaches knowledge web/voiceservice web/webapp/__init__.py web/webapp/enginelib.py
-                  pyproject.toml uv.lock .python-version Dockerfile.voice fly.voice.toml .dockerignore"
+                  .python-version Dockerfile.voice fly.voice.toml .dockerignore"
+          # pyproject.toml and uv.lock count too, but not a release's bump of the project's own version: each read
+          # with that one line blanked (in uv.lock, the version after name = "harmonicfitness"), so a dependency
+          # change still redeploys
+          deps() {
+            git show "${1}:pyproject.toml" | awk '!d && /^version = / {print "version = -"; d=1; next} {print}'
+            git show "${1}:uv.lock" | awk 'p && /^version = / {print "version = -"; p=0; next}
+                                          {p = ($0 == "name = \"harmonicfitness\"") ? 1 : 0; print}'
+          }
           running="$( (flyctl machines list -a "$APP" --json || true) \
             | (jq -r '[.[]? | .config.env.HARMONICFITNESS_VOICE_COMMIT // ""] | unique
                       | if length == 1 then .[0] else "" end' 2>/dev/null || true) )"
           echo "the voice service runs: ${running:-unknown}"
           # shellcheck disable=SC2086
           if [ -n "$running" ] && git cat-file -e "$running^{commit}" 2>/dev/null \
-             && git diff --quiet "$running" HEAD -- $inputs; then
+             && git diff --quiet "$running" HEAD -- $inputs \
+             && [ "$(deps "$running" | sha256sum)" = "$(deps HEAD | sha256sum)" ]; then
             echo "the voice service's files are unchanged since $running"; want="$running"
           else
             flyctl deploy --config fly.voice.toml --remote-only --ha=false --env HARMONICFITNESS_VOICE_COMMIT="$GITHUB_SHA"

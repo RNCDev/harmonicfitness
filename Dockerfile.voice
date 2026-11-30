@@ -2,6 +2,18 @@
 # (Parakeet), on the site's private Fly app, harmonicfitness-voice (fly.voice.toml). Both models are fetched at build
 # time at their pins, so a cold start downloads nothing. The root .dockerignore applies (no me/, no .env, no models/
 # from this computer). No ffmpeg: the service returns PCM, and the site's worker assembles and encodes.
+# The models, in a stage of their own that reads only what pins and fetches them (tools/voices.py and the six
+# modules it loads), so a change anywhere else, a release's version bump included, reuses this layer instead of
+# downloading both models again. huggingface_hub at uv.lock's version for Linux; the take checker's revision is
+# pinned, so the files are the same whichever client fetches them.
+FROM python:3.11-slim AS models
+RUN pip install --no-cache-dir --quiet huggingface_hub==1.33.0
+WORKDIR /m
+COPY tools/voices.py tools/char_weight.py tools/errors.py tools/locks.py tools/paths.py tools/net.py tools/fileio.py \
+     tools/
+ENV HARMONICFITNESS_MODELS=/m/models
+RUN python -c "import sys; sys.path.insert(0, 'tools'); import voices; voices.download()"
+
 FROM python:3.11-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tini \
@@ -22,9 +34,8 @@ RUN uv sync --locked --extra local --extra web --no-dev
 
 COPY . .
 RUN useradd --system --uid 10001 --create-home app
-# Phonon, checked against its pinned SHA-256s, then the take checker at its pinned revision, with no login sent
-RUN python -c "import sys; sys.path.insert(0, 'tools'); import voices; voices.download()" \
-    && chown -R app:app /app/models
+# Phonon, checked against its pinned SHA-256s, and the take checker at its pinned revision, from the models stage
+COPY --from=models --chown=app:app /m/models /app/models
 RUN python -m compileall -q /app/tools /app/web/voiceservice /app/web/webapp/enginelib.py
 
 USER app

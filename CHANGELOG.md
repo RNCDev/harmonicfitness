@@ -2,6 +2,15 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.97.0] - 2026-11-30
+
+### Changed
+- **A release deploys in about a minute again.** The voice service is redeployed only when something it runs changed since the commit it runs: a release's bump of the project's own version in `pyproject.toml` and `uv.lock` no longer counts (a dependency change still does). 0.96.1's deploy took six minutes, almost five of them rebuilding a voice service nothing had changed in.
+- **The voice image keeps its models between builds.** `Dockerfile.voice` fetches Phonon and the take checker in a stage of their own, which reads only `tools/voices.py` and the six modules it loads, so a code change rebuilds without downloading both models again.
+
+### For forks
+- Nothing to migrate. `Dockerfile.voice` now has a `models` stage that installs `huggingface_hub` at uv.lock's Linux version (1.33.0): raise it there if uv.lock moves it. If `tools/voices.py` comes to import another of the engine's modules, add that module to the stage's `COPY` line (the build fails at the download if one is missing).
+
 ## [0.96.1] - 2026-11-29
 
 ### Fixed
