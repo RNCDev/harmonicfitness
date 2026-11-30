@@ -16,16 +16,19 @@ declaration is what the build checks. A shortened name of a declared movement ("
 the dumbbell bench press) counts as that movement. A mention right after "no", "not", "skip",
 "instead of" or "like", with only small words such as "the" or "doing" between, isn't an instruction
 ("no neck rolls today", "we're not doing jumping jacks", "like a brisk walk"); "no rest between
-jumping jacks" is.
+jumping jacks", "don't skip the burpees" and "do them like burpees" are.
 The [unlisted] names (catalog.Catalog.unlisted: "pistol squat", "muscle-up", a bare "lunges") are
 real movements the catalog doesn't hold, so never on a menu: mentions yields each as ("unlisted", ...) and
 check refuses it, unless it's a shortened name of a declared movement ("lunges" after a reverse lunge).
 A movement the menu allows on one side only keeps to that side (side_issues, per segment): a segment that
-names it may hold no both-sides or switch phrase (BOTH_SIDES: "each side", "switch", "the other arm"...) and
+names it, in its label or its words, may hold no both-sides or switch phrase (BOTH_SIDES: "each side", "switch", "the other arm"...) and
 no turn to the other side, with its name or without ("then the left", "ten a side"): those tell the listener
 to work the side that rests, so they stop the build. A word for the other side in a sentence about its care
 ("the right arm rests by your side", "keeping off that right shoulder": RESTING) is only a warning; refusing
-those failed nearly every first draft (0.69.1's bench).
+those failed nearly every first draft (0.69.1's bench); a gentle word ("easy", "light", "feel": GENTLE) excuses
+a sentence only when it gives no dose or turn ("then the left leg, nice and easy" stops). The movement carries into
+the segments after it that name no movement (a rest, "Second side"), where a side word stops only with a count or a
+turn; and a story's sentences that speak to the listener are read with the coaching (0.99.0's review).
 The opening says the session was written by AI (ai_problems) and, under a one-sided limit, names the side with
 its body part (opening_problems); a sentence there that seems to tie the care to the other side, and a heavy
 load beside a movement that loads a limited area (load_problems), are warnings. The listener has heard the
@@ -178,12 +181,11 @@ def report_lines(draft_path: str, issues: List[str], warnings: List[str], declar
 
 
 def gate(cat: catalog.Catalog, draft_path: str, text: str, segments, today: Optional[str] = None,
-         health_path: Optional[str] = None, strict: bool = True, required: bool = True) -> Tuple[List[str], List[str]]:
+         health_path: Optional[str] = None, required: bool = True) -> Tuple[List[str], List[str]]:
     """(issues, warnings) for a draft against the menu beside it: the one entry point the build, the render and
     the lint use. No menu is an issue when `required`; a menu that can't be read, or isn't shaped like one
-    (validate), is one too; a stale menu (staleness) is an issue when `strict` (a render) and a warning
-    otherwise (a lint). When `strict` and the menu is current, the safety screen runs again (rescreen), so a
-    movement added to the menu by hand is refused."""
+    (validate), is one too; so is a stale menu (staleness), on a lint as on a render. When the menu is current,
+    the safety screen runs again (rescreen), so a movement added to the menu by hand is refused."""
     path = draft.menu_path(draft_path)
     if not os.path.exists(path):
         return check(cat, None, text, segments) if required else ([], [])
@@ -198,10 +200,7 @@ def gate(cat: catalog.Catalog, draft_path: str, text: str, segments, today: Opti
                  "--save <the draft's path>" for p in shape], [])
     issues, warnings = check(cat, menu, text, segments)
     stale = staleness(menu, today, health_path)
-    if strict:
-        issues += stale or rescreen(cat, menu, health_path)
-    else:
-        warnings += stale
+    issues += stale or rescreen(cat, menu, health_path)
     return issues, warnings
 
 
@@ -313,13 +312,32 @@ NOT_DOING = {"no", "not", "never", "skip", "skipping", "without", "instead", "av
 FILLER = {"a", "an", "the", "any", "more", "your", "doing", "do", "of", "than", "using", "use"}   # "not using the"
 
 
+# negations that a negation before them undoes: "don't skip the burpees" is an instruction to do them
+UNDONE = {"skip", "skipping", "avoid", "without", "instead"}
+NEGATIONS = NOT_DOING - UNDONE - {"like", "unlike", "rather", "nothing"}
+# "like" after a doing word is the movement itself ("do them like burpees"), not a comparison ("like a brisk walk")
+DOING = {"do", "does", "doing", "did"}
+PRONOUNS = {"them", "it", "these", "those", "that", "this"}
+
+
 def negated(before: str) -> bool:
     """True when the words before a mention end in a negation, with only FILLER after it: "no burpees",
-    "not doing the jumping jacks"; not "no rest between jumping jacks" or "do not stop your high knees"."""
-    for word in reversed(before.split()):
-        if word not in FILLER:
-            return word in NOT_DOING
-    return False
+    "not doing the jumping jacks"; not "no rest between jumping jacks", "do not stop your high knees", "don't
+    skip the burpees" (a negated skip is an instruction) or "do them like burpees"."""
+    words = [w for w in before.split() if w not in FILLER]
+    if not words or words[-1] not in NOT_DOING:
+        return False
+    word, earlier = words[-1], words[:-1]
+    if word in UNDONE and earlier and earlier[-1] in NEGATIONS:
+        return False
+    if word == "like":   # read with the small words, since "do" is one: "do them like burpees"
+        raw = before.split()
+        raw = raw[:len(raw) - 1 - raw[::-1].index("like")]   # the words before it
+        if raw and raw[-1] in PRONOUNS:
+            raw = raw[:-1]
+        if raw and raw[-1] in DOING:
+            return False
+    return True
 
 
 def part_of(cat: catalog.Catalog, words: str, names: List[str], declared: set) -> bool:
@@ -350,7 +368,8 @@ SIDES = ("left", "right", "both", "healthy")   # a menu entry's side, and the si
 BOTH_SIDES = ("each side", "both sides", "each leg", "both legs", "each arm", "both arms", "per side", "per leg",
               "per arm", "alternating", "alternate", "left and right", "right and left", "either side",
               "every side", "every leg", "every arm", "other side", "other leg", "other arm", "opposite side",
-              "opposite leg", "opposite arm", "switch", "swap sides", "repeat on the other", "bilateral",
+              "opposite leg", "opposite arm", "switch", "switches", "switched", "switching", "swap sides",
+              "swapping sides", "swapped sides", "alternates", "alternated", "repeat on the other", "bilateral",
               "two sides", "each hip", "per limb", "left right", "right left", "l r", "r l", "r and l", "l and r")
 # not a comma, a colon or a parenthesis: "Right single-leg glute bridge: ten (each side)." is one sentence
 SENTENCE = re.compile(r"[.!?;\n]")
@@ -369,7 +388,8 @@ def turn_to(text: str, side: str) -> Optional[str]:
     "ten a side") or naming it in a turn ("then the left"), or None. Every word naming another side is caught
     by opposite_side; this keeps the forms with no side word. For "healthy", either side is another one."""
     padded = f" {catalog.plain(text)} "
-    for rx in (r" (?:change|swap|switch|trade) (?:the )?(?:legs|sides|arms|feet|hands|over) ", r" (?:the )?other one ",
+    for rx in (r" (?:chang(?:e|es|ed|ing)|swap(?:s|ped|ping)?|switch(?:es|ed|ing)?|trad(?:e|es|ed|ing)) (?:the )?"
+               r"(?:legs|sides|arms|feet|hands|over) ", r" (?:the )?other one ",
                r" the other ", rf" (?:{NUMBER_WORDS}) a side ", r" per side ", r" second (?:leg|side|arm) ",
                r" (?:flip|turn) around ", r" mirror ", r" apiece ", r" with each ", r" do the opposite "):
         m = re.search(rx, padded)
@@ -410,9 +430,29 @@ def _cue_sentences(cat: catalog.Catalog) -> set:
 # a sentence about the resting side's care, not a turn to it: "the right arm rests by your side", "down to the floor
 # without loading that right arm", "notice how that right shoulder feels". A turn word there doesn't send the work over.
 RESTING = re.compile(r"\b(?:rest|rests|resting|keep\w* (?:\w+ ){0,3}off|stays?|out of (?:it|the work|this|harm)|by your "
-                     r"side|in your lap|sits? (?:this one|it) out|light|easy|gentle|protect\w*|sore|tender|"
-                     r"delicate|injured|without|limp|relax\w*|loose|quiet|soft|still|calm|zero|no (?:weight|load|"
-                     r"pressure)|feels?|careful\w*|healthy|helps?)\b", re.IGNORECASE)
+                     r"side|in your lap|sits? (?:this one|it) out|protect\w*|without|limp|zero|no (?:weight|load|"
+                     r"pressure)|keep\w* (?:\w+ ){0,2}(?:legs?|arms?|knees?|hips?|feet|foot|ankles?|shoulders?|wrists?|elbows?|"
+                     r"hands?|side) (?:\w+ )?(?:light|still|soft|relax\w*|loose|quiet|easy|gentle|calm))\b",
+                     re.IGNORECASE)
+# words that may be about the resting side ("notice how that right shoulder feels") but also coach the work ("then
+# the left leg, nice and easy"): they excuse a sentence only when it gives no dose and no turn (WORK)
+GENTLE = re.compile(r"\b(?:light|easy|gentle|sore|tender|delicate|injured|relax\w*|loose|quiet|soft|still|calm|"
+                    r"feels?|careful\w*|healthy|helps?)\b", re.IGNORECASE)
+WORK = re.compile(r"\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
+                  r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|a few|reps?|rounds?|more|"
+                  r"again|now|then|next|same|go)\b|\d", re.IGNORECASE)
+
+
+COUNT = re.compile(r"\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
+                   r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|a few|reps?|rounds?|more)\b|\d",
+                   re.IGNORECASE)
+
+
+def resting(sentence: str) -> bool:
+    """True when `sentence` is about the resting side's care, not work for it (see RESTING, GENTLE, WORK)."""
+    if RESTING.search(sentence):
+        return True
+    return bool(GENTLE.search(sentence)) and not WORK.search(sentence)
 
 
 def opposite_side(cat: catalog.Catalog, text: str, side: str) -> Optional[str]:
@@ -461,7 +501,17 @@ def side_problems(cat: catalog.Catalog, on_menu: dict, text: str) -> List[str]:
     return stops + warns
 
 
-def side_issues(cat: catalog.Catalog, on_menu: dict, text: str) -> Tuple[List[str], List[str]]:
+def sided(cat: catalog.Catalog, on_menu: dict, text: str) -> List[str]:
+    """The movements `text` names that the menu allows on one side only, in order."""
+    named = []
+    for mid, _, _ in mentions(cat, text):
+        if mid in cat.movements and (on_menu.get(mid) or {}).get("side") and mid not in named:
+            named.append(mid)
+    return named
+
+
+def side_issues(cat: catalog.Catalog, on_menu: dict, text: str, also: List[str] = (),
+                carried: bool = False, told: str = "") -> Tuple[List[str], List[str]]:
     """What puts a movement the menu allows on one side only (on_menu: id -> menu entry, its "side" set) on
     another side or both, in one segment's text (or one plan field's), one problem per movement, as (stops,
     warnings). Every sentence of a segment that names one is read (a side word meant for something else in the
@@ -473,25 +523,26 @@ def side_issues(cat: catalog.Catalog, on_menu: dict, text: str) -> Tuple[List[st
       your side", "down without loading that right arm", "notice how that right shoulder feels"): the resting
       side's care, whose refusal failed nearly every first draft (0.69.1's bench).
     "Right single-leg glute bridge. Ten each side." stops; so does "Right single-leg glute bridge, ten. Then
-    the left."; "Right single-leg glute bridge; the left leg rests" warns."""
+    the left."; "Right single-leg glute bridge; the left leg rests" warns.
+    `also`: one-sided movements the text's segment names elsewhere (its label) or carries from the segment before
+    (check); with `carried`, the segment names none itself, so only a dose or a turn to the other side stops it
+    ("Same again, now on the left, ten"), and a bare side word ("a towel under the left knee") warns."""
     stops, warns, done = [], [], set()
     text = remaining_idioms(text)
     sentences = [x for x in SENTENCE.split(text) if x.strip()]
-    named = []
+    stories = [x for x in SENTENCE.split(remaining_idioms(told)) if x.strip()]   # read for turns only
+    named = list(also)
     for sentence in sentences:
-        for mid, _, _ in mentions(cat, sentence):
-            side = (on_menu.get(mid) or {}).get("side") if mid in cat.movements else None
-            if side and mid not in named:
-                named.append(mid)
+        named += [mid for mid in sided(cat, on_menu, sentence) if mid not in named]
     for mid in named:
         side = on_menu[mid]["side"]
         name = cat.movements[mid].name
         hard = soft = None
-        for sentence in sentences:
-            how, strict = _other_side(cat, sentence, side)
+        for sentence, in_story in [(x, False) for x in sentences] + [(x, True) for x in stories]:
+            how, strict = _other_side(cat, sentence, side, carried, in_story)
             if how and strict and hard is None:
                 hard = (sentence, how)
-            elif how and soft is None:
+            elif how and soft is None and not in_story:
                 soft = (sentence, how)
         for found, bucket in ((hard, stops), (None if hard else soft, warns)):
             if found and mid not in done:
@@ -504,22 +555,34 @@ def side_issues(cat: catalog.Catalog, on_menu: dict, text: str) -> Tuple[List[st
 
 # both sides or either, in a dose or a turn: never the resting side's care
 HARD = ("each side", "each leg", "each arm", "per side", "per leg", "per arm", "per limb", "each hip", "alternating",
-        "alternate", "switch", "swap sides", "repeat on the other", "either side", "every side", "every leg",
-        "every arm", "two sides", "bilateral")
-def _other_side(cat: catalog.Catalog, sentence: str, side: str) -> Tuple[Optional[str], bool]:
+        "alternate", "alternates", "alternated", "switch", "switches", "switched", "switching", "swap sides",
+        "swapping sides", "swapped sides", "repeat on the other", "repeating on the other", "either side",
+        "every side", "every leg", "every arm", "two sides", "bilateral")
+def _other_side(cat: catalog.Catalog, sentence: str, side: str, carried: bool = False,
+                told: bool = False) -> Tuple[Optional[str], bool]:
     """(the words in `sentence` naming another side or both, whether they send the work there), or (None, False).
-    A shipped limit cue or stop sign (opposite_side's exception) names the resting side and is fine."""
+    A shipped limit cue or stop sign (opposite_side's exception) names the resting side and is fine. `carried`:
+    the sentence's segment doesn't name the movement itself, but follows one that did (side_issues)."""
     hard = _phrase(sentence, HARD)
-    if hard:
-        return f'"{hard}"', True
     turn = turn_to(sentence, side)
-    if turn and turn not in ("the other", "the other one"):
+    turned = turn and turn not in ("the other", "the other one")
+    if told:   # a story's sentence to the listener: only a turn sends the work over ("He left you three options")
+        found = (f'"{turn}"' if turned else None) or (f'"{hard}"' if hard else None)
+        return found, bool(found)
+    if hard:   # where the segment doesn't name the movement, "each leg" or a bare "switch" needs a count or a turn
+        return f'"{hard}"', not carried or bool(turned) or bool(COUNT.search(sentence))
+    if turned:
         return f'"{turn}"', True
     other = _phrase(sentence, BOTH_SIDES) or turn or opposite_side(cat, sentence, side)
     if not other:
         return None, False
     how = f"the {other} side" if other in SIDES else f'"{other}"'
-    return how, not RESTING.search(sentence)
+    if carried:   # the segment doesn't name the movement: a side word sends the work there only with a count, or with
+        # a turn in a sentence that isn't about rest ("Let both legs go loose" isn't; "Same again on the left, ten" is)
+        if RESTING.search(sentence):
+            return how, False
+        return how, bool(COUNT.search(sentence)) or (bool(WORK.search(sentence)) and not GENTLE.search(sentence))
+    return how, not resting(sentence)
 
 
 def spoken_text(segments) -> str:
@@ -546,8 +609,16 @@ def remaining_idioms(text: str) -> str:
     return RIGHT_IDIOM.sub("", text)
 
 
-# a sentence in a story speaking to the listener ("you", "let's") reads as coaching, not as the story
-ADDRESS = re.compile(r"\b(?:you|your|you're|you'll|let's|we'll|we're)\b", re.IGNORECASE)
+# a sentence in a story speaking to the listener ("you", "let's") reads as coaching, not as the story; so does one
+# that opens on an instruction ("Drop and give me ten burpees", "Now switch legs")
+ADDRESS = re.compile(r"\b(?:you|your|you're|you'll|let's|we'll|we're)\b|^\W*(?:(?:now|then|next|ok|okay|so|and|right)"
+                     r"\W+)?(?:switch|swap|change|trade|repeat|do|drop|give|go|start|try|grab|take|stand|lie|turn|move|"
+                     r"bring)\b(?!-)", re.IGNORECASE)   # never a movement's own first word ("Push-ups were all he did")
+
+
+def addressed(stories: List[str]) -> str:
+    """The sentences of `stories` that speak to the listener (ADDRESS), as one text for the side check."""
+    return ". ".join(x for story in stories for x in SENTENCE.split(story) if x.strip() and ADDRESS.search(x.strip()))
 
 
 def story_problems(cat: catalog.Catalog, on_menu: dict, stories: List[str]) -> List[str]:
@@ -556,7 +627,7 @@ def story_problems(cat: catalog.Catalog, on_menu: dict, stories: List[str]) -> L
     out = []
     for story in stories:
         for sentence in SENTENCE.split(story):
-            if not ADDRESS.search(sentence):
+            if not ADDRESS.search(sentence.strip()):
                 continue
             for mid, said, before in mentions(cat, sentence):
                 if mid not in on_menu and not negated(before):
@@ -747,10 +818,18 @@ def check(cat: catalog.Catalog, menu: Optional[dict], text: str, segments) -> Tu
                               "one in the same segment)")
             else:
                 warnings.append(f"the script names \"{said}\" ({mid}) but the movements: line doesn't; add it")
-    for seg in segments:   # a one-sided movement keeps to its side, segment by segment; stories aside
+    carry = []   # the one-sided movements of the last segment that named any movement, carried to those that name none
+    for seg in segments:   # a one-sided movement keeps to its side, segment by segment, and in what a story tells them
         coaching, stories, tag_problems = draft.story_split(seg)
         where = f'segment "{seg["label"]}" (line {seg["start"]})'
-        stops, warns = side_issues(cat, on_menu, coaching)
+        own = sided(cat, on_menu, f'{seg["label"]}. {coaching}')
+        names_any = bool(mentions(cat, seg["label"]) or mentions(cat, coaching))
+        carried = not names_any and bool(carry)
+        also = own if names_any else carry
+        if names_any:
+            carry = own
+        told = addressed(stories)
+        stops, warns = side_issues(cat, on_menu, coaching, also, carried, told)
         for why in [f"{where}: {p}" for p in tag_problems + stops + story_problems(cat, on_menu, stories)]:
             if why not in issues:
                 issues.append(why)

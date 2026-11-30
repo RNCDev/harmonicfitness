@@ -95,6 +95,20 @@ class JumpingMoves(unittest.TestCase):
 
 
 class Negation(unittest.TestCase):
+    def test_a_negated_skip_or_a_doing_like_is_an_instruction(self):
+        for line in ("Don't skip the burpees, ten of them.", "Never skip your jumping jacks.",
+                     "Do them like burpees, ten."):
+            with self.subTest(line=line):
+                self.assertTrue(issues_for(line))
+        for line in ("Skip the burpees.", "It feels like burpees, but slower.", "Instead of burpees, ten dead bugs.",
+                     "Dead bug, ten, just like a push-up.", "Dead bug, ten, think of it like a deadlift."):
+            with self.subTest(line=line):
+                self.assertEqual(issues_for(line), [])
+
+    def test_a_story_instruction_needs_no_you(self):
+        text = "movements: dead bug\n@@ 300 | Work\nDead bug, ten. [story] Drop and give me ten burpees. [/story]\n"
+        self.assertTrue(menu.check(CAT, menu_for("dead-bug"), text, draft.parse(text))[0])
+
     """What the scan counts as naming a movement: a negation only just before the mention, one-word aliases;
     and what it reads past: true negations, everyday coaching words, the shipped drafts."""
 
@@ -258,13 +272,13 @@ class MenuTampering(unittest.TestCase):
         self.addCleanup(ctx.__exit__, None, None, None)
         self.addCleanup(menu.write, draft.menu_path(self.draft), self.saved)
 
-    def gate(self, data, strict=True):
+    def gate(self, data):
         if isinstance(data, str):
             with open(draft.menu_path(self.draft), "w", encoding="utf-8") as f:
                 f.write(data)
         else:
             menu.write(draft.menu_path(self.draft), data)
-        return menu.gate(CAT, self.draft, self.TEXT, draft.parse(self.TEXT), today=self.TODAY, strict=strict)
+        return menu.gate(CAT, self.draft, self.TEXT, draft.parse(self.TEXT), today=self.TODAY)
 
     def edited(self, **changes):
         return dict(json.loads(json.dumps(self.saved)), **changes)
@@ -296,7 +310,6 @@ class MenuTampering(unittest.TestCase):
         added = self.edited(movements=self.saved["movements"] + [{"id": "push-up", "name": "Push-up", "aliases": []}])
         issues, _ = self.gate(added)
         self.assertTrue(any("push-up" in i and "screen doesn't allow" in i for i in issues), issues)
-        self.assertEqual(self.gate(added, strict=False)[0], [])   # a lint checks the shape and the text only
         # the request's own limit, kept in the menu, still applies: a knee limit rules out a knee movement
         tight = self.edited()
         tight["request"]["limits"] = tight["request"].get("limits", []) + ["knee=off-limits:both"]
@@ -426,6 +439,62 @@ class OneSideOnly(unittest.TestCase):
         issues = menu.check(CAT, one_sided_menu(), text, draft.parse(text))[0]
         self.assertEqual(len([i for i in issues if "single-leg glute bridge" in i]), 1, issues)
         self.assertFalse(any("dead bug" in i.lower() for i in issues), issues)
+
+
+def segments_issues(*segments):
+    """The side issues (stops) and warnings for a draft of (label, text) segments, the one-sided bridge declared."""
+    text = "movements: single-leg glute bridge\n" + "".join(f"@@ 150 | {label}\n{body}\n\n" for label, body in segments)
+    issues, warnings = menu.check(CAT, one_sided_menu(), text, draft.parse(text))[:2]
+    return [i for i in issues if "made by AI" not in i and "add up to" not in i], warnings
+
+
+class OneSideBeyondTheName(unittest.TestCase):
+    """The ways round the side check a review found (0.99.0): each sends the listener to the limited side."""
+    BRIDGE = "Right single-leg glute bridge, ten."
+
+    def test_a_segment_named_only_in_its_label_is_checked(self):
+        stops, _ = segments_issues(("Right single-leg glute bridge",
+                                    "Right foot planted, drive up into the bridge, ten reps. Now switch to the left leg "
+                                    "and ten more."))
+        self.assertTrue(stops)
+
+    def test_the_movement_carries_into_the_segments_after_it(self):
+        for later in ("Same again, now on the left, ten.", "Ten more on that other leg.", "Now switch legs."):
+            with self.subTest(later=later):
+                self.assertTrue(segments_issues(("Bridge", self.BRIDGE), ("Second side", later))[0])
+        # until another movement is named: a dead bug's sides are its own
+        self.assertEqual(segments_issues(("Bridge", self.BRIDGE), ("Core", "Dead bug, ten each side."))[0], [])
+
+    def test_a_carried_segment_may_name_the_resting_side_without_work(self):
+        for later in ("Shake out both legs.", "Let both legs go loose.", "Put a folded towel under the left knee.",
+                      "Roll onto your back, knees bent, left foot flat.", "Shake out each leg.",
+                      "Next we switch to the floor."):
+            with self.subTest(later=later):
+                self.assertEqual(segments_issues(("Bridge", self.BRIDGE), ("Rest", later))[0], [])
+
+    def test_turn_words_in_any_form_are_refused(self):
+        for later in ("Now switching legs for ten more.", "Switching sides now.", "Swapping sides, ten.",
+                      "Changing legs now.", "It alternates, ten in all.", "Traded legs? Ten more."):
+            with self.subTest(later=later):
+                self.assertTrue(bridge_issues(self.BRIDGE, later))
+
+    def test_a_gentle_word_excuses_no_work_for_the_other_side(self):
+        for later in ("Now the left leg, nice and easy.", "Then ten on the left, feel the squeeze.",
+                      "Then the left leg, keep it light."):
+            with self.subTest(later=later):
+                self.assertTrue(bridge_issues(self.BRIDGE, later))
+        for care in ("Notice how that left knee feels.", "The left leg stays long and light.",
+                     "Keep the left leg relaxed, then drive through the right heel.", "Ten more, slow and gentle."):
+            with self.subTest(care=care):
+                self.assertEqual(bridge_issues(self.BRIDGE, care), [])
+
+    def test_a_story_that_tells_the_listener_to_turn_is_refused(self):
+        self.assertTrue(bridge_issues(f"{self.BRIDGE} [story] Now switch legs while I tell you. [/story]"))
+        for story in ("Each side scored twice before the break.", "He turned around and switched teams that winter.",
+                      "The left winger scored in the last minute.", "You know he left the team.",
+                      "He left you with three options.", "Push-ups were all he ever did.", "Jump rope was her training."):
+            with self.subTest(story=story):
+                self.assertEqual(bridge_issues(f"{self.BRIDGE} [story] {story} [/story]"), [])
 
 
 class Unlisted(unittest.TestCase):

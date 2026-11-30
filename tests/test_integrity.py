@@ -351,12 +351,12 @@ class BuildTrail(unittest.TestCase):
             json.dump({"route": "local", "build_id": kw["build_id"]}, f)
         return self.drift
 
-    def build(self, *extra, draft_path=None, estimated=True):
+    def build(self, *extra, draft_path=None, estimated=True, name="Test build"):
         import contextlib
         import io
         import build
         import cli
-        argv = [draft_path or self.draft, "Test build", *(["--allow-estimated"] if estimated else []), *extra]
+        argv = [draft_path or self.draft, name, *(["--allow-estimated"] if estimated else []), *extra]
         self.out = io.StringIO()
         with contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.out):
             return cli.run(lambda: build.main(argv))
@@ -430,6 +430,36 @@ class BuildTrail(unittest.TestCase):
         self.assertTrue(any("voice-left-behind-7" in line and "Fish Audio" in line for line in said), said)
         self.one_event("stopped", "design")
         self.assertIn("voice-left-behind-7", self.out.getvalue())   # and on stderr (the log, from the command line)
+
+    def test_a_stop_before_the_build_begins_leaves_its_line(self):
+        """A name that can't be a file name, a missing draft and a missing profile stop the build before it begins:
+        each leaves its one outcome line all the same, and the unsafe name never becomes a path (no log)."""
+        self.assertEqual(self.build(name="Workout 1: Strength"), 64)
+        self.assertIn(":", self.one_event("stopped", "start")["reason"])
+        self.assertEqual([f for f in os.listdir(paths.LOGS) if f.endswith(".log")], [])   # no log of its own
+        os.remove(paths.BUILDS)
+        self.assertEqual(self.build(draft_path=self.draft + ".gone"), 64)
+        self.assertIn("No draft", self.one_event("stopped", "start")["reason"])
+        os.remove(paths.BUILDS)
+        os.remove(paths.PROFILE)
+        self.assertEqual(self.build(), 1)
+        self.assertIn("No profile", self.one_event("stopped", "start")["reason"])
+        os.remove(paths.BUILDS)
+        self.assertEqual(self.build("--lint-only"), 1)   # a lint-only run is a writer's check: no line
+        self.assertEqual(self.events(), [])
+
+    def test_a_menu_that_cant_be_read_stops_at_the_menu_check(self):
+        """A menu file that can't be read, or isn't shaped like one, is the menu check's issue (exit 1, named),
+        never a crash in the warnings read after it."""
+        import draft
+        for broken in ("{not json", "[]", '{"request": "general"}'):
+            with open(draft.menu_path(self.draft), "w", encoding="utf-8") as f:
+                f.write(broken)
+            if os.path.exists(paths.BUILDS):
+                os.remove(paths.BUILDS)
+            self.assertEqual(self.build(), 1, broken + "\n" + self.out.getvalue())
+            self.assertIn("the menu beside the draft", self.out.getvalue())
+            self.one_event("stopped", "menu")
 
     def test_lint_only_leaves_none(self):
         self.assertEqual(self.build("--lint-only"), 0)

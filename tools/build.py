@@ -17,8 +17,9 @@ local MP3.
 
 The menu: every draft but the smoke test (knowledge/smoke-test.draft.txt, known by its place) needs the
 menu ./harmonicfitness brief --save wrote beside it, from today and from health.md as it stands; the build stops
-on a movement that isn't on it, a menu from another day or one made before health.md changed (--lint-only
-only warns about the last two, so a draft can be checked ahead).
+on a movement that isn't on it, a menu from another day or one made before health.md changed, and --lint-only
+holds the draft to it just as strictly, so a clean lint means the build's menu check passes too (a draft checked
+ahead of its day needs a brief written with the same --today).
 
 --follow renders ahead while the draft is still being written: it keeps the voice model loaded,
 renders each new or edited paragraph as it appears in the draft, and stops when the full build starts
@@ -281,7 +282,7 @@ class _Trail:
     leaves exactly one outcome line in builds.jsonl ("stopped", "measured" or "delivered"), carrying its
     build_id, as its record, its failed line and its log header do."""
 
-    def __init__(self, opts, say, log, draft_sha256, fail=None):
+    def __init__(self, opts, say, log, draft_sha256, fail=None):   # log None: no log yet (run_build's checks)
         self.opts, self.log, self.draft_sha256 = opts, log, draft_sha256
         self.build_id = uuid.uuid4().hex[:12]
         self.stage = "start"
@@ -317,13 +318,13 @@ class _Trail:
         import redact
         interrupted = isinstance(e, KeyboardInterrupt)
         known = isinstance(e, SystemExit) or getattr(e, "exit_code", None) is not None
-        reason = "interrupted" if interrupted else redact.scrub(str(e) or type(e).__name__)[:300]
+        reason = "interrupted" if interrupted else _reason(e)
         self._log_line(f"--- build {self.opts.name} ({self.build_id}) stopped at {self.stage}: {reason}\n"
                        + ("" if known or interrupted else redact.scrub(traceback.format_exc())))
         self.stopped(reason)
         self.end(exit_code(e))
         ahead = self.opts.follow or self.opts.clips_only
-        if not self.opts.verbose and os.path.exists(self.log) and (
+        if not self.opts.verbose and self.log and os.path.exists(self.log) and (
                 ahead or (self.stage == "render" and not interrupted) or self.stage == "design"):
             show_log(self.log)
 
@@ -331,6 +332,8 @@ class _Trail:
         """The build's closing line in its log, `--- end <build_id> <stage> <code>`, so each build's part of the
         shared log is bracketed (its opening line names the build_id too). Only a build that wrote to the log: a
         lint-only run leaves no section to close."""
+        if not self.log:
+            return
         try:
             with open(self.log, encoding="utf-8", errors="replace") as f:
                 opened = f"({self.build_id})" in f.read()   # the log starts over past LOG_KEEP: a small read
@@ -340,6 +343,8 @@ class _Trail:
             self._log_line(f"--- end {self.build_id} {self.stage} {code}\n")
 
     def _log_line(self, text):
+        if not self.log:   # a build stopped before its name was known to be safe has no log
+            return
         try:
             os.makedirs(os.path.dirname(self.log), exist_ok=True)
             with open(self.log, "a", encoding="utf-8") as f:
@@ -433,26 +438,34 @@ def gate(segments, voice, opts, text, smoke):
     return issues, warnings, report
 
 
+def _readable_menu(draft_path):
+    """The menu beside the draft for the build's warnings, or {} when there's none or it can't be read or isn't
+    shaped like one: the menu check (gate) has already named that as an issue, and the build stops on it below."""
+    import menu
+    try:
+        got = menu.load(draft.menu_path(draft_path))
+    except (OSError, errors.ContextError):
+        return {}
+    return got if got and not menu.validate(got) else {}
+
+
 def run_build(opts, say=print, fail=None):
     """Lint, check against the menu, render and deliver one draft (see the module's docstring). Returns a
     BuildResult; a stop the listener or the writer must act on is raised, as cli.run maps it, after the build's
     outcome line is written. `say` takes the report's lines and `fail` the one saying why it stopped (default:
     stderr when `say` is print, else `say`)."""
-    name = workouts.safe_name(opts.name)   # before any path is joined from it (exit 64)
-    out = os.path.abspath(workouts.out_dir(opts.draft))
-    if os.path.dirname(os.path.abspath(os.path.join(out, f"{name}.mp3"))) != out:
-        raise errors.UsageError(f"The name would write outside {paths.show(out)}: {name!r}")
-    if not os.path.isfile(opts.draft):
-        raise errors.UsageError(f"No draft at {opts.draft}")
-    if not os.path.isfile(paths.PROFILE):
-        raise errors.ContextError(f"No profile at {paths.PROFILE}. Run ./harmonicfitness setup first (it copies "
-                                  "me.example/ to me/).")
-    with open(opts.draft, encoding="utf-8") as f:
-        text = f.read()   # the one read: the lint, the menu check and the render all see this text
     if fail is None:
         fail = (lambda line: print(line, file=sys.stderr)) if say is print else say
-    b = _Trail(opts, say, os.path.join(paths.LOGS, f"{name}.log"), hashlib.sha256(text.encode("utf-8")).hexdigest(),
-               fail)
+    b = _Trail(opts, say, None, None, fail)   # no log until the name is known to be safe to join into a path
+    try:
+        text = _start(b)
+    except BaseException as e:   # a stop before the build began: its outcome line, and no log section to open
+        try:   # (with no context folder at all, nowhere to note it: a fresh clone gains no me/ from a failed build)
+            if os.path.isdir(paths.HOME):
+                b.stopped("interrupted" if isinstance(e, KeyboardInterrupt) else _reason(e))
+        except Exception:   # noting the stop must never hide what stopped it
+            pass
+        raise
     try:
         result = _run(b, text)
     except BaseException as e:
@@ -463,6 +476,33 @@ def run_build(opts, say=print, fail=None):
         raise
     b.end(result.code)
     return result
+
+
+def _reason(e):
+    """Why a build stopped, as its outcome line and its log say it: the message, keys scrubbed."""
+    import redact
+    return redact.scrub(str(e) or type(e).__name__)[:300]
+
+
+def _start(b):
+    """The checks before a build begins, each a stop with its outcome line (run_build): a name that can be a file
+    name, a draft and a profile. Then the one read of the draft (the lint, the menu check and the render all see
+    this text), the build's log and the draft's hash set on the trail."""
+    opts = b.opts
+    name = workouts.safe_name(opts.name)   # before any path is joined from it (exit 64)
+    out = os.path.abspath(workouts.out_dir(opts.draft))
+    if os.path.dirname(os.path.abspath(os.path.join(out, f"{name}.mp3"))) != out:
+        raise errors.UsageError(f"The name would write outside {paths.show(out)}: {name!r}")
+    if not os.path.isfile(opts.draft):
+        raise errors.UsageError(f"No draft at {opts.draft}")
+    if not os.path.isfile(paths.PROFILE):
+        raise errors.ContextError(f"No profile at {paths.PROFILE}. Run ./harmonicfitness setup first (it copies "
+                                  "me.example/ to me/).")
+    with open(opts.draft, encoding="utf-8") as f:
+        text = f.read()
+    b.log = os.path.join(paths.LOGS, f"{name}.log")
+    b.draft_sha256 = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return text
 
 
 def _run(b, text):
@@ -534,7 +574,7 @@ def _run(b, text):
         if figures:   # an issue: a list of numbers read out isn't something an ear can follow mid-set
             b.say("\nToo many figures for the ear:\n" + "\n".join(f"  {w}" for w in figures))
             issues = list(issues) + figures
-        gaps = repeats.missing_patterns(catalog.default(), text, menu.load(draft.menu_path(opts.draft)) or {})
+        gaps = repeats.missing_patterns(catalog.default(), text, _readable_menu(opts.draft))
         if gaps:   # a warning: a whole-body session missing a main pattern
             b.say("\nWhole body:\n" + "\n".join(f"  warning: {w}" for w in gaps))
         rerun = repeats.same_movements(catalog.default(), opts.draft, text)

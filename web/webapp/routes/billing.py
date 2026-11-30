@@ -72,7 +72,9 @@ async def webhook(st: St, request: Request):
             if conn.execute("select 1 from users where id = %s for update", (event.user_id,)).fetchone() is None:
                 if event.kind == "paid":
                     minutes.sold(conn, None, event.pack, event.ref, event.cents)
-                else:
+                else:   # a refund before Stripe's word that it was paid: the sale is written now, refunded, so the
+                    if event.pack is not None:   # paid event that follows finds it and adds no unrefunded sale
+                        minutes.sold(conn, None, event.pack, event.ref)
                     minutes.refunded(conn, event.ref)
                 return
             if event.kind == "paid":

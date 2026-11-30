@@ -32,7 +32,7 @@ def speaker(voice):
         body = json.dumps({"text": text, "reference_id": voice["voice_id"], "format": "wav",
                            "sample_rate": cloud.SR}).encode()
         headers = {"Authorization": _auth(), "model": voice["model"], "Content-Type": "application/json"}
-        _, answer_headers, data = cloud.request("POST", url, headers, body, timeout=120, service=SERVICE)
+        _, answer_headers, data = cloud.request("POST", url, headers, body, timeout=120, service=SERVICE, billed=True)
         return cloud.trim(cloud.audio_pcm(data, service=SERVICE, expect="wav",
                                           content_type=cloud.content_type(answer_headers)))
     return say

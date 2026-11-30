@@ -157,7 +157,7 @@ def _speak(voice_id, model, text):
     fmt = "pcm" if str(model).startswith(PCM_ONLY) else "mp3"
     body = json.dumps({"model": model, "input": text, "voice": voice_id, "response_format": fmt}).encode()
     _, headers, data = cloud.request("POST", cloud.base_url(SERVICE) + SPEECH, _headers(), body, timeout=120,
-                                     service=SERVICE)
+                                     service=SERVICE, billed=True)
     return cloud.trim(cloud.audio_pcm(data, _rate(headers) if fmt == "pcm" else cloud.SR, service=SERVICE,
                                       expect=fmt, content_type=cloud.content_type(headers)))
 

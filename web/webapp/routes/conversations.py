@@ -122,17 +122,6 @@ def kit_photos(body: TurnLine) -> list[bytes]:
         raise HTTPException(422, e.message) from None
 
 
-def offer_minutes(offer: dict) -> int:
-    """The minutes a priced recording costs: its planned length, rounded up."""
-    return int(offer.get("minutes") or 0) or minutes.needed((offer.get("plan") or {}).get("seconds"))
-
-
-def offer_tag(uk: store.UserKey, offer: dict) -> str | None:
-    """The ledger's tag for an offer's script: its workout folder, digested (minutes.tag)."""
-    parts = str(offer.get("draft") or "").replace("\\", "/").split("/")
-    return minutes.tag(uk, parts[-2] if len(parts) >= 2 else None)
-
-
 def shown(conn, uk: store.UserKey, c: conversations.Conversation) -> dict:
     """What the client sees: never the history; the job only while it works; when it last changed
     (ISO, so the client can show an earlier day's conversation as history); and each recording no longer kept
@@ -147,8 +136,8 @@ def shown(conn, uk: store.UserKey, c: conversations.Conversation) -> dict:
                  if k in c.offer}
         # what Record would take from the balance (nothing, the first time a paid script is
         # recorded again), beside its length in minutes
-        offer["minutes"] = offer_minutes(c.offer)
-        offer["charge"] = minutes.owed(conn, uk.user_id, offer_tag(uk, c.offer), offer["minutes"])
+        offer["minutes"] = minutes.for_offer(c.offer)
+        offer["charge"] = minutes.owed(conn, uk.user_id, minutes.offer_tag(uk, c.offer), offer["minutes"])
     return {"id": c.id, "state": c.state, "job_id": c.job_id if c.state == "working" else None,
             "lines": lines, "question": c.question, "plan": c.plan, "offer": offer,
             "later": {k: c.later[k] for k in ("at", "local", "due", "done", "minutes", "coach", "usd", "ceiling_usd")
@@ -232,8 +221,8 @@ def record_offer(st: St, uk: User, cid: Annotated[int, JOB_ID], body: Annotated[
         if not conversations.begin_turn(conn, uk, cid, RECORD_LINE, None):
             raise HTTPException(409, STILL_WORKING)
         job_id = queue_turn(conn, uk, args)
-        need = offer_minutes(c.offer)
-        if not minutes.hold(conn, uk.user_id, job_id, need, offer_tag(uk, c.offer)):
+        need = minutes.for_offer(c.offer)
+        if not minutes.hold(conn, uk.user_id, job_id, need, minutes.offer_tag(uk, c.offer)):
             raise NoMinutes(need, minutes.balance(conn, uk.user_id))   # and nothing above is kept
     return {"job_id": job_id}
 

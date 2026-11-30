@@ -7,7 +7,7 @@ path leaves them (clipcache.cache_path, clipcache.check_path). Assembly, loudnes
 
 The wire format, which the voice service answers:
     POST {VOICE_URL}/render, Authorization: Bearer <HARMONICFITNESS_VOICE_TOKEN>
-    {"coach": slug, "slow": float, "check": bool, "clips": [{"text": str, "seed": int}]}
+    {"coach": slug, "slow": float, "check": bool, "key": str, "clips": [{"text": str, "seed": int}]}
     -> {"runtime": str, "busy_s": float, "clips": [{"text", "seed", "pcm_b64", "verdict": {...}, "speech_s"}]}
 
 A batch that finds the service cold, or loses it mid-answer (a dropped connection, a timeout, a 5xx), is sent once
@@ -16,7 +16,9 @@ answer, or a redirect stops the render with a VoiceServiceError (an EngineError,
 reads as "isn't answering"); the batches already answered stay cached, so a rerun sends only the rest. A 422 is the
 one refusal that is the script's, not the service's (a line that came out empty): it stops the render with a
 RenderStopped carrying the service's reason, which the web app passes on as it is, so the line is reworded rather than
-the listener told to try later.
+the listener told to try later. `key` is the voice's clip key (personas.clip_key), which the clips are cached under:
+the service refuses a key that isn't its own voice's with a 409, a VoiceServiceError that caches nothing, and is never
+asked to echo it (a service older than the key ignores it).
 """
 import base64
 import binascii
@@ -100,7 +102,7 @@ def _send(url, token, body):
         except net.TooLarge as e:
             raise errors.VoiceServiceError(f"its answer was too long ({e}).") from None
         except urllib.error.HTTPError as e:
-            why = _reason(e) if e.code == 422 else None
+            why = _reason(e) if e.code in (409, 422) else None
             with contextlib.suppress(Exception):
                 e.close()
             if e.code >= 500 and again:
@@ -110,6 +112,10 @@ def _send(url, token, body):
             if e.code == 422:   # the script's to fix, not the service down: never "try again later"
                 raise errors.RenderStopped(f"The voice couldn't speak a line ({why or 'no reason given'}). Reword it "
                                            "and rerun; the clips already rendered are cached.") from None
+            if e.code == 409:   # its voice file or pace isn't the one this engine keys its cache on
+                raise errors.VoiceServiceError(f"its coach's voice isn't the one this engine caches under (HTTP 409: "
+                                               f"{why or 'a different voice key'}). Deploy both at the same version; "
+                                               "nothing from that batch was cached.") from None
             if e.code in (401, 403):
                 raise errors.VoiceServiceError(f"it refused its token (HTTP {e.code}): check {TOKEN_VAR} on both "
                                                "apps. Nothing was rendered.") from None
@@ -204,7 +210,10 @@ def _clips(voice, batch, raw, check):
             if verdict.get("checker") != checker:
                 raise errors.VoiceServiceError("its take check isn't this engine's (its checker differs): deploy it at "
                                                "this engine's version. Nothing from that batch was cached.")
-            verdict = dict(verdict, seed=seed, takes=verdict.get("takes") or 1)
+            takes = verdict.get("takes", 1)
+            if isinstance(takes, bool) or not isinstance(takes, int) or takes < 1:
+                raise _bad("a verdict with no count of takes")
+            verdict = dict(verdict, seed=seed, takes=takes)
         out.append((text, pcm, verdict))
     return out, float(busy)
 
@@ -245,7 +254,7 @@ def render(voice, todo, cache_path, check=True, tally=None):
     retakes = done = 0
     for batch in _batches(voice, todo):
         started = time.time()
-        raw = _send(url, token, {"coach": voice["persona"], "slow": slow, "check": bool(check),
+        raw = _send(url, token, {"coach": voice["persona"], "slow": slow, "check": bool(check), "key": voice["key"],
                                  "clips": [{"text": t, "seed": s} for t, s in batch]})
         clips, busy = _clips(voice, batch, raw, check)
         secs = 0.0

@@ -2,6 +2,42 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.99.0] - 2026-11-30
+
+### Fixed
+- **A one-sided limit can't be talked round.** A code review found ordinary wording that sent the listener to the side their injury rests, and the menu gate now refuses each (`tools/menu.py`, every way round it a regression test in `tests/test_safety.py`):
+  - a movement named only in its segment's label ("@@ ... | Right single-leg glute bridge"), its words saying only "the bridge";
+  - a second segment after it that names no movement ("Second side: same again, now on the left, ten"): a one-sided movement now carries into the segments after it until another movement is named, where a side word stops the build only with a count or a turn ("Shake out both legs" in the rest still passes);
+  - turn words in other forms: "switching legs", "switching sides", "swapping sides", "changing legs", "alternates";
+  - work for the other side said gently: "Then the left leg, nice and easy", "Then ten on the left, feel the squeeze". A gentle word now excuses a side word only when the sentence gives no dose or turn; the resting side's care ("Notice how that left knee feels", "Keep the left leg relaxed") is still only a warning;
+  - a story that turns the listener ("[story] Now switch legs while I tell you. [/story]"), and one that gives an off-menu movement as an instruction with no "you" in it ("Drop and give me ten burpees"); a story's bare "left" or "right" ("He left you with three options") still passes;
+  - a negated skip: "Don't skip the burpees" and "Do them like burpees" are instructions, where "Skip the burpees" and "It feels like burpees" stay excused.
+  Every shipped demo and ready-made draft gets the same verdict as before.
+- **No recording for free, and no refunded minutes kept.** On the site's minutes ledger (`web/webapp/minutes.py`):
+  - a recording whose hold the sweep had handed back (its turn reaped while it still ran) and that then stored its MP3 is held again, rather than kept for nothing (and, before, its script's next recording was free too);
+  - a refund made while a recording's minutes were held takes what it was short from them when they're handed back;
+  - a refund that Stripe delivers before its payment is recorded, so the payment is never credited, and the sale is booked refunded (for a deleted account too);
+  - a turn that records twice on its own (its first build failed) re-prices its one hold, and counts the day's allowance once.
+- **A database error isn't "today's allowance".** The worker's recording reservation logs what failed and no longer tells the listener their allowance ran out.
+- **A build's every stop leaves its outcome line,** a name, a draft or a profile it can't use included (stage `start`); and a menu that can't be read stops the build at the menu check with its reason, where it crashed (exit 70).
+- **Even sides counts a switch said in words** ("Switch sides, and go."), not only a switch marker.
+- **The repeat check no longer matches on the listener's interests.** A story's "Why it's theirs" notes are left out of the words a told title is matched against, so a told title made of the listener's topics no longer drops every new story on them; a told list that can't be read is logged.
+
+### Changed
+- **Billed speech is sent again at most once.** A web coach's speech call that meets a server error or a timeout after sending may already have been charged, so it's resent once, not up to six times (`cloud.request(..., billed=True)`); a rate limit or a refused connection keeps every try.
+- **The voice service:** each batch carries its voice's clip-cache key, and the service refuses (409) one that isn't its own voice file, so a site and a voice service out of step never cache the wrong voice; a batch whose client has gone is skipped, or stopped between clips; one loaded voice per coach, and no second warm for a coach loaded or warming; a too-deeply nested request is a 400. The client checks a verdict's `takes` before it caches any clip of the batch.
+- `cloud` uses `net`'s TLS context, with its certificate fallbacks. `menu.gate` lost its `strict` option, which nothing but tests passed: a lint and a build hold the menu alike.
+
+### Not done
+- From the same review, left for later: splitting the longest functions (`tts_build.lint`, `render._run`, `worker._turn`, `web/webapp/agent/`); a voice service 422 still drops its batch's good clips; one `[reps]` spanning both sides of a counted set isn't split for even sides; a hold open when its purchase is refunded and then kept isn't recovered. Still to confirm by hand: that a real Stripe refund's Charge carries the purchase's metadata, and that Fly's proxy closes the voice service's connection when the client gives up (else a left batch still renders to its end).
+
+### For forks
+- **Drafts:** the menu gate is stricter (above). A draft for a one-sided limit that turns to the other side in a later segment, a story or a gentle sentence is now refused: keep every segment after a one-sided set, until another movement is named, to its side.
+- **`menu.gate`** takes no `strict` argument; drop it from any call.
+- **`cloud.request`** has a `billed` argument; a service module of your own should pass `billed=True` on its speech call.
+- **The voice app** must be redeployed with the site (CI does it, since its source changed). Either order is safe: an older service ignores the voice key, and the new one speaks a batch without one.
+- **No migration.** The ledger keeps its rows' kinds: a re-held recording is a kept `record` row with ref `<job>:kept`, a refund row may be 0 minutes (before its payment) and may grow when a hold it was short from is handed back.
+
 ## [0.98.0] - 2026-11-30
 
 ### Changed

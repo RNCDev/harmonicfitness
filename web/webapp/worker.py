@@ -60,6 +60,16 @@ class JobFailed(Exception):
         self.code = code
 
 
+@dataclass(frozen=True)
+class _Outcome:
+    """How a job's handler ended: done with its result, or failed with JobFailed's words, detail and code."""
+    done: bool
+    result: dict | None = None
+    error: str = "the job stopped unexpectedly"
+    detail: dict | None = None
+    code: str | None = None
+
+
 @dataclass
 class Ctx:
     conn: Any
@@ -547,8 +557,12 @@ def _keep_audio(ctx: Ctx, written: dict[str, str], done: set[str] | None = None)
                 kept.append(media.put(ctx.conn, ctx.uk, name, body, build))
             except ValueError:
                 continue
-            if build:   # a workout's recording, made and stored: its minutes are spent
-                minutes.keep(ctx.conn, ctx.uk.user_id, ctx.job_id)
+            # a workout's recording, made and stored: its minutes are spent, in the same transaction. A hold the
+            # sweep handed back (this turn reaped while it ran) is held again; past the balance the listener
+            # still gets the recording, and the log says it went unpaid
+            if build and not minutes.keep(ctx.conn, ctx.uk.user_id, ctx.job_id):
+                print(f"worker: job {ctx.job_id} kept a recording whose minutes were handed back and no longer "
+                      "covered", file=sys.stderr, flush=True)
         if kept:
             ctx.conn.commit()
     except BaseException:   # nothing counted as kept: a retry (ctx.retrying) keeps them all again
@@ -584,7 +598,7 @@ def _step(ctx: Ctx, text: str, tool: str, code: int | None, step: int | None = N
 
 
 def turn(ctx: Ctx) -> dict:
-    """One agent turn on the user's folder and language-model key, saved to their conversation. A scheduled
+    """One agent turn on the user's folder and the site's language model, saved to their conversation. A scheduled
     turn wakes its conversation first, on the listener's clock as it is now."""
     args = ctx.args
     cid = args.get("conversation_id") if isinstance(args, dict) else None
@@ -663,7 +677,7 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
     deps.chars_left = ctx.settings.daily_chars - spend.used(ctx.conn, ctx.uk, today)
     deps.auto_record = auto and not record
     # a new listener's first screen said that their first workout records as soon as it's written, where its script
-    # goes and that their key pays: that one records with no Record card, once (this conversation's first recording)
+    # goes and what it costs: that one records with no Record card, once (this conversation's first recording)
     if agent.about_me(opening) and not record and not any(isinstance(x, dict) and x.get("audio") for x in conv.lines):
         deps.auto_record = True
     deps.later = conv.later if conv.later and not conv.offer else None
@@ -672,25 +686,32 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
         deps.auto_record = not record
         deps.ceiling = int((conv.later or {}).get("ceiling_chars") or 0) or None
 
+    reserved = [0]   # characters this turn has reserved already: a script recorded again (its build failed) adds
+                     # only what it speaks beyond them, and its minutes become the turn's one hold (minutes.hold)
+
     def reserve(chars: int) -> bool:
         """Today's allowance, reserved for a recording made without the Record button (as its endpoint does), and
-        its minutes held with it, both or neither."""
+        its minutes held with it, both or neither. Says which refused (deps.allowance_refused, minutes_refused); a
+        failure here is neither, and is logged."""
         with ctx.db_lock:
             try:
-                fits = spend.reserve(ctx.conn, ctx.uk, today, chars, ctx.settings.daily_chars)
-                if fits:
-                    offer = deps.offer or {}
-                    parts = str(offer.get("draft") or "").replace("\\", "/").split("/")
-                    tag = minutes.tag(ctx.uk, parts[-2] if len(parts) >= 2 else None)
-                    need = int(offer.get("minutes") or 0) or minutes.needed((offer.get("plan") or {}).get("seconds"))
-                    if not minutes.hold(ctx.conn, ctx.uk.user_id, ctx.job_id, need, tag):
-                        _quietly_rollback(ctx.conn)   # the allowance too
-                        deps.minutes_refused = True
-                        return False
+                more = max(0, chars - reserved[0])
+                if not spend.reserve(ctx.conn, ctx.uk, today, more, ctx.settings.daily_chars):
+                    _quietly_rollback(ctx.conn)
+                    deps.allowance_refused = True
+                    return False
+                offer = deps.offer or {}
+                if not minutes.hold(ctx.conn, ctx.uk.user_id, ctx.job_id, minutes.for_offer(offer),
+                                    minutes.offer_tag(ctx.uk, offer)):
+                    _quietly_rollback(ctx.conn)   # the allowance too
+                    deps.minutes_refused = True
+                    return False
                 ctx.conn.commit()
-                return fits
-            except Exception:  # noqa: BLE001 - then the Record button is offered, as without the setting
+                reserved[0] += more
+                return True
+            except Exception as e:  # noqa: BLE001 - then the Record button is offered, as without the setting
                 _quietly_rollback(ctx.conn)
+                log.failure(f"job {ctx.job_id} reserving a recording failed", e)
                 return False
     deps.reserve = reserve
     # re-recording pays only for changes; a turn that may record on its own needs them too
@@ -958,7 +979,7 @@ def run_one(conn, settings: config.Settings, connect: Callable[[], Any] | None =
     home = None
     uk = None
     ctx = None
-    outcome: tuple = ("failed", "the job stopped unexpectedly", None)
+    outcome = _Outcome(done=False)
     try:
         uk = store.user_key(conn, settings, job.user_id)
         args = jobs.args(conn, uk, job.id)
@@ -970,10 +991,10 @@ def run_one(conn, settings: config.Settings, connect: Callable[[], Any] | None =
         ctx = Ctx(conn=conn, uk=uk, job_id=job.id, args=args, settings=settings, home=home, cancel=cancel,
                   connect=connect, lost=beat.lost, drained=beat.drained)
         ctx.keys = ctx.key_env()   # every handler passes ctx.keys as the engine's extra_env
-        outcome = ("done", handler(ctx))
+        outcome = _Outcome(done=True, result=handler(ctx))
     except JobFailed as e:
         _quietly_rollback(ctx.conn if ctx else conn)
-        outcome = ("failed", e.error, e.detail, e.code)
+        outcome = _Outcome(done=False, error=e.error, detail=e.detail, code=e.code)
     except Exception as e:  # noqa: BLE001 - only the type is logged: the message may be personal
         _quietly_rollback(ctx.conn if ctx else conn)
         log.failure(f"job {job.id} stopped", e)
@@ -995,16 +1016,16 @@ def run_one(conn, settings: config.Settings, connect: Callable[[], Any] | None =
                 ctx.close()
             raise
     try:
-        if outcome[0] == "done" and beat.lost.is_set():
+        if outcome.done and beat.lost.is_set():
             print(f"worker: job {job.id} lost its heartbeat; nothing written back", file=sys.stderr)
-            outcome = ("failed", "interrupted", None)
+            outcome = _Outcome(done=False, error="interrupted")
             _lost(work, job.id, ctx, "interrupted")
-        if outcome[0] == "done":
-            error = _complete(work, uk, job.id, outcome[1], ctx)
+        if outcome.done:
+            error = _complete(work, uk, job.id, outcome.result, ctx)
             if error is not None:
                 _lost(work, job.id, ctx, error)
-        elif not jobs.fail(work, uk, job.id, outcome[1], outcome[2] if uk is not None else None,
-                           code=outcome[3] if len(outcome) > 3 else None):
+        elif not jobs.fail(work, uk, job.id, outcome.error, outcome.detail if uk is not None else None,
+                           code=outcome.code):
             print(f"worker: job {job.id} was no longer running", file=sys.stderr)
     finally:
         if ctx is not None:

@@ -93,6 +93,31 @@ class Retold(unittest.TestCase):
         new = self.story(2, "BepiColombo reaches Mercury", "The probe entered orbit after nine flybys.")
         self.assertIsNone(writers.retold(new, self.TOLD))
 
+    def test_the_listeners_interests_named_are_no_match(self):
+        """A story's why-it's-theirs line names the listener's interests, which every story on that topic shares: a
+        told title made of those words isn't matched by them, only by the story's own facts."""
+        told = [{"title": "The Devils' hockey stories", "keys": []}]
+        new = self.story(3, "A rookie's first shutout", (
+            "Why it's theirs: a lifelong hockey fan who follows the Devils and USA Hockey, and loves the old stories.\n"
+            "Martin Brodeur, nineteen ninety-two, a first win in net against Boston."))
+        self.assertIsNone(writers.retold(new, told))
+        self.assertNotIn("devil", writers.story_keys(new.title, new.text))   # nor logged as its key words
+        again = self.story(4, "Back on the ice", new.text + "\nThe Devils' old hockey stories, told again.")
+        self.assertEqual(writers.retold(again, told), told[0]["title"])   # in its facts, it's a match
+        one = self.story(5, "The mask", "Why it's theirs: a hockey fan. Jacques Plante put on his goalie face mask.")
+        self.assertEqual(writers.retold(one, self.TOLD), self.TOLD[0]["title"])   # notes in one line: read whole
+
+    def test_a_told_list_that_cant_be_read_is_logged(self):
+        """With no told list from content plan --json, the stories are checked against the plan's list alone, and
+        the worker's log says so (never silently)."""
+        from unittest import mock
+        logged = []
+        deps = tools.Deps(engine_root=ROOT, home=ROOT, keys={}, today="2026-11-30", now="2026-11-30 Monday 08:00",
+                          log=logged.append)
+        with mock.patch.object(tools, "run", return_value=tools.ToolResult(code=1, error="no plan")):
+            self.assertEqual(writers.checked_told(deps, 30), [])
+        self.assertTrue(any("told check" in line for line in logged), logged)
+
     def test_the_second_research_pass_is_checked_too(self):
         import asyncio
         from unittest import mock

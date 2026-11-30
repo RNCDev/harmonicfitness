@@ -7,6 +7,9 @@ webhook delivered twice credits once, a hold released twice hands back once.
 A recording costs its planned length, rounded up to a whole minute, held when Record is pressed (the hold is the
 charge). The hold is kept when the recording's MP3 is stored, and handed back when the turn ends without one. The
 first time a script is recorded again (a fix after hearing it) costs nothing; after that each recording is charged.
+A recording stored after its hold was handed back (its turn reaped while it still ran) is held again then.
+
+Every change locks the listener's users row first, so two of them on one listener never interleave.
 
 Nothing here commits: the caller owns the transaction."""
 import hashlib
@@ -31,10 +34,11 @@ class Pack:
         return f"{self.minutes} minutes"
 
 
-# A recorded minute costs the site about 3 cents (the voice at 1.3 to 1.6, the writing at 1.1 to 1.4 and rising in
-# 2027), and Stripe takes 30 cents and 2.9 percent: since 0.88.0 the packs sell close to that, at half their first
-# price. The lookup keys are the packs' first ones, kept so a checkout opened before a change, a refund and the
-# books still find their pack; the minutes are the pack's. webapp.stripe_setup makes the same three in Stripe.
+# A recorded minute costs the site mostly its writing, about 1.1 to 1.4 cents and rising in 2027; the voice is about
+# 1.3 cents for a whole 40-minute workout on the site's own voice service (0.96.0). Stripe takes 30 cents and 2.9
+# percent. Since 0.88.0 the packs sell at half their first price, about 4 cents a minute. The lookup keys are the
+# packs' first ones, kept so a checkout opened before a change, a refund and the books still find their pack; the
+# minutes are the pack's. webapp.stripe_setup makes the same three in Stripe.
 PACKS = (Pack("hf_minutes_60", 120, 500), Pack("hf_minutes_140", 280, 1000), Pack("hf_minutes_320", 640, 2000))
 
 
@@ -46,8 +50,19 @@ def needed(seconds) -> int:
     """The minutes a recording of `seconds` costs: its length rounded up, never less than one."""
     try:
         return max(1, math.ceil(float(seconds) / 60))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 1
+
+
+def for_offer(offer: dict) -> int:
+    """The minutes a priced recording costs: its planned length, rounded up."""
+    return int(offer.get("minutes") or 0) or needed((offer.get("plan") or {}).get("seconds"))
+
+
+def offer_tag(uk, offer: dict) -> str | None:
+    """The ledger's tag for an offer's script: its workout folder, digested (see tag)."""
+    parts = str(offer.get("draft") or "").replace("\\", "/").split("/")
+    return tag(uk, parts[-2] if len(parts) >= 2 else None)
 
 
 def tag(uk, stem: str | None) -> str | None:
@@ -56,6 +71,12 @@ def tag(uk, stem: str | None) -> str | None:
     if not stem:
         return None
     return hmac.new(uk.key, f"minutes:{stem}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def _lock(conn, user_id) -> None:
+    """The listener's users row, locked as `update users set minutes` locks it: never stronger, so a row that
+    references users (a media row just stored, the turn's job) written earlier in the transaction can't deadlock."""
+    conn.execute("select 1 from users where id = %s for no key update", (user_id,))
 
 
 def balance(conn, user_id) -> int:
@@ -97,8 +118,15 @@ def welcome(conn, user_id, who: bytes | None = None) -> bool:
 
 
 def purchase(conn, user_id, minutes: int, ref: str, note: str | None = None) -> bool:
-    """A paid pack's minutes, once per Checkout session."""
-    return minutes > 0 and _credit(conn, user_id, "purchase", minutes, ref, note)
+    """A paid pack's minutes, once per Checkout session; none for one refunded already (Stripe's events can come
+    out of order: the refund first)."""
+    if minutes <= 0:
+        return False
+    _lock(conn, user_id)
+    if conn.execute("select 1 from minute_ledger where user_id = %s and kind = 'refund' and ref = %s",
+                    (user_id, ref)).fetchone():
+        return False
+    return _credit(conn, user_id, "purchase", minutes, ref, note)
 
 
 def sold(conn, user_id, p: Pack, ref: str, cents: int | None = None) -> None:
@@ -106,6 +134,9 @@ def sold(conn, user_id, p: Pack, ref: str, cents: int | None = None) -> None:
     the pack's price when not given), once per ref (0.87.0)."""
     conn.execute("insert into sales (ref, user_id, pack, minutes, cents) values (%s, %s, %s, %s, %s) "
                  "on conflict (ref) do nothing", (ref, user_id, p.id, p.minutes, p.cents if cents is None else cents))
+    # refunded before Stripe's word that it was paid: the sale is a refunded one
+    conn.execute("update sales s set refunded_at = l.at from minute_ledger l where s.ref = %s "
+                 "and s.refunded_at is null and l.kind = 'refund' and l.ref = s.ref and l.user_id = s.user_id", (ref,))
 
 
 def refunded(conn, ref: str) -> None:
@@ -114,13 +145,13 @@ def refunded(conn, ref: str) -> None:
 
 
 def refund(conn, user_id, ref: str) -> int:
-    """Take back a refunded purchase's minutes, once, as far as the balance goes; the minutes taken."""
-    conn.execute("select 1 from users where id = %s for update", (user_id,))
+    """Take back a refunded purchase's minutes, once, as far as the balance goes; the minutes taken. What's short
+    is taken from the holds open now as they're handed back (release). A refund before its purchase is still
+    written, for nothing, so the purchase is never credited."""
+    _lock(conn, user_id)
     bought = conn.execute("select minutes from minute_ledger where user_id = %s and kind = 'purchase' and ref = %s",
                           (user_id, ref)).fetchone()
-    if bought is None:
-        return 0
-    taken = min(bought[0], balance(conn, user_id))
+    taken = 0 if bought is None else min(bought[0], balance(conn, user_id))
     row = conn.execute(
         "insert into minute_ledger (user_id, kind, minutes, ref) values (%s, 'refund', %s, %s) "
         "on conflict (user_id, kind, ref) do nothing returning id", (user_id, -taken, ref)).fetchone()
@@ -141,15 +172,33 @@ def owed(conn, user_id, script: str | None, minutes: int) -> int:
     return 0 if paid and again < FREE_AGAIN else minutes
 
 
+def _released(conn, user_id, ref: str) -> bool:
+    return conn.execute("select 1 from minute_ledger where user_id = %s and kind = 'release' and ref = %s",
+                        (user_id, ref)).fetchone() is not None
+
+
 def hold(conn, user_id, ref, minutes: int, script: str | None = None) -> bool:
     """Take a recording's minutes from the balance, as the hold `ref` (the turn's job id); False, with nothing
-    changed, when the balance doesn't cover it. Asked again for the same `ref`, it holds nothing more."""
+    changed, when the balance doesn't cover it. Asked again for the same `ref` (a turn that records on its own
+    re-prices a script whose build failed), the open hold becomes the new price: the difference taken, or handed
+    back. A hold already kept stays as it is; one handed back holds nothing more."""
     ref = str(ref)
-    conn.execute("select 1 from users where id = %s for update", (user_id,))
-    if conn.execute("select 1 from minute_ledger where user_id = %s and kind = 'record' and ref = %s",
-                    (user_id, ref)).fetchone():
-        return True
+    _lock(conn, user_id)
     charge = owed(conn, user_id, script, max(1, int(minutes)))
+    row = conn.execute("select id, minutes, kept from minute_ledger where user_id = %s and kind = 'record' "
+                       "and ref = %s", (user_id, ref)).fetchone()
+    if row is not None:
+        held_id, held, kept = row
+        if kept:
+            return True
+        if _released(conn, user_id, ref):
+            return False
+        more = charge + held   # held is negative
+        if conn.execute("update users set minutes = minutes - %s where id = %s and minutes >= %s",
+                        (more, user_id, more)).rowcount != 1:
+            return False
+        conn.execute("update minute_ledger set minutes = %s, tag = %s where id = %s", (-charge, script, held_id))
+        return True
     if conn.execute("update users set minutes = minutes - %s where id = %s and minutes >= %s",
                     (charge, user_id, charge)).rowcount != 1:
         return False
@@ -158,20 +207,60 @@ def hold(conn, user_id, ref, minutes: int, script: str | None = None) -> bool:
     return True
 
 
-def keep(conn, user_id, ref) -> None:
-    """The hold's recording was made and stored: it's never handed back."""
-    conn.execute("update minute_ledger set kept = true where user_id = %s and kind = 'record' and ref = %s",
-                 (user_id, str(ref)))
+def keep(conn, user_id, ref) -> bool:
+    """The hold's recording was made and stored: it's never handed back. A hold handed back already (its turn
+    reaped while it still ran, then swept) is held again, as a kept row of its own (ref `<ref>:kept`, the same
+    minutes and tag). False when the balance no longer covers that: the recording is the listener's anyway,
+    unpaid, and never counts as paid (owed). With no hold, nothing changes."""
+    ref = str(ref)
+    _lock(conn, user_id)
+    row = conn.execute("select minutes, kept, tag from minute_ledger where user_id = %s and kind = 'record' "
+                       "and ref = %s", (user_id, ref)).fetchone()
+    if row is None or row[1]:
+        return True
+    held, _, script = row
+    if not _released(conn, user_id, ref):
+        conn.execute("update minute_ledger set kept = true where user_id = %s and kind = 'record' and ref = %s",
+                     (user_id, ref))
+        return True
+    again = f"{ref}:kept"
+    if conn.execute("select 1 from minute_ledger where user_id = %s and kind = 'record' and ref = %s",
+                    (user_id, again)).fetchone():
+        return True
+    if conn.execute("update users set minutes = minutes + %s where id = %s and minutes + %s >= 0",
+                    (held, user_id, held)).rowcount != 1:
+        return False
+    conn.execute("insert into minute_ledger (user_id, kind, minutes, ref, tag, kept) "
+                 "values (%s, 'record', %s, %s, %s, true)", (user_id, held, again, script))
+    return True
 
 
 def release(conn, user_id, ref) -> int:
-    """Hand back a hold whose recording was never kept, once; the minutes handed back."""
+    """Hand back a hold whose recording was never kept, once; the minutes handed back. A refund made while the
+    hold was open, which found too few minutes to take, takes what it was short from these first: its row grows
+    by them, so the ledger's sum is still the balance."""
     ref = str(ref)
-    row = conn.execute("select minutes from minute_ledger where user_id = %s and kind = 'record' and ref = %s "
-                       "and not kept for update", (user_id, ref)).fetchone()
+    _lock(conn, user_id)
+    row = conn.execute("select id, minutes from minute_ledger where user_id = %s and kind = 'record' and ref = %s "
+                       "and not kept", (user_id, ref)).fetchone()
     if row is None:
         return 0
-    return -row[0] if _credit(conn, user_id, "release", -row[0], ref) else 0
+    held_id, back = row[0], -row[1]
+    if not _credit(conn, user_id, "release", back, ref):
+        return 0
+    left = back
+    refunds = conn.execute(
+        "select r.id, coalesce(p.minutes, 0) + r.minutes from minute_ledger r left join minute_ledger p "
+        "on p.user_id = r.user_id and p.kind = 'purchase' and p.ref = r.ref "
+        "where r.user_id = %s and r.kind = 'refund' and r.id > %s order by r.id", (user_id, held_id)).fetchall()
+    for refund_id, short in refunds:
+        take = min(short, left)
+        if take <= 0:
+            continue
+        conn.execute("update minute_ledger set minutes = minutes - %s where id = %s", (take, refund_id))
+        conn.execute("update users set minutes = minutes - %s where id = %s", (take, user_id))
+        left -= take
+    return left
 
 
 def sweep(conn) -> int:

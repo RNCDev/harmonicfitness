@@ -34,7 +34,7 @@ def speaker(voice):
         if next_text:
             body["next_text"] = next_text
         _, headers, data = cloud.request("POST", url, _headers(), json.dumps(body).encode(), timeout=120,
-                                         service=SERVICE)
+                                         service=SERVICE, billed=True)
         return cloud.trim(cloud.audio_pcm(data, service=SERVICE, expect="pcm",
                                           content_type=cloud.content_type(headers)))
     return say

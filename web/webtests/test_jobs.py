@@ -968,6 +968,161 @@ class Turn(JobsCase):
                                     "interrupted" if name == "reaped" else "the job stopped unexpectedly")
                 self.conn.rollback()
 
+    # A recording's minutes against the real ledger: the Record route's hold, then the worker's turn.
+    RECORD = ["build", "me/workouts/w/w.draft.txt", "Workout 5 min", "--coach", COACH]
+
+    def recording_engine(self, builds, during=None):
+        """The engine for a priced script and its recording: `builds` the exit code of each recording in turn
+        (0 stores an MP3 with its build record), `during` run as a recording starts."""
+        real = worker.engine.run
+        left = list(builds)
+
+        def engine_run(root, home, argv, extra_env={}, timeout=120, cancel=None):
+            if argv[:2] == ["get", "cost"]:
+                return worker.engine.Result(0, PRICED, "")
+            if argv and argv[0] == "build":
+                if "--lint-only" in argv:
+                    return worker.engine.Result(0, "ok\nSends 2,000 characters to the voice service", "")
+                if during is not None:
+                    during()
+                code = left.pop(0) if left else 1
+                if code != 0:
+                    return worker.engine.Result(code, "the voice service didn't answer", "")
+                folder_ = os.path.join(home, "workouts", "w")
+                os.makedirs(folder_, exist_ok=True)
+                with open(os.path.join(folder_, "Workout 5 min.mp3"), "wb") as f:
+                    f.write(b"ID3fake-mp3")
+                with open(os.path.join(folder_, "Workout 5 min.build.json"), "w", encoding="utf-8") as f:
+                    f.write('{"build_id": "b0123"}')
+                return worker.engine.Result(0, "built", "")
+            return real(root, home, argv, extra_env=extra_env, timeout=timeout)
+        return engine_run
+
+    def script(self, messages, info):
+        if not [p for m in messages[-1:] for p in m.parts if isinstance(p, ToolReturnPart)]:
+            return ModelResponse(parts=[ToolCallPart("run", {"args": self.RECORD}, tool_call_id=f"b{len(messages)}")])
+        return ModelResponse(parts=[TextPart("Done.")])
+
+    def record_held(self, uk, cid, need=20, holder=None):
+        """Record pressed: the turn queued and its minutes held, as the route does, then run; the job id."""
+        self.assertTrue(conversations.begin_turn(self.conn, uk, cid, "Yes, record it.", None))
+        self.conn.commit()
+        job = self.enqueue_turn(uk, cid, self.turn_args(cid, "Yes, record it.", record=True))
+        self.assertTrue(minutes.hold(self.conn, uk.user_id, job, need))
+        self.conn.commit()
+        self.assertEqual(self.balance(uk), 500 - need)
+        if holder is not None:
+            holder["job"] = job
+        with mock.patch.object(providers, "model_for", return_value=FunctionModel(self.script)):
+            self.assertTrue(self.run_one())
+        return job
+
+    def balance(self, uk):
+        n = minutes.balance(self.conn, uk.user_id)
+        total = self.conn.execute("select coalesce(sum(minutes), 0) from minute_ledger where user_id = %s",
+                                  (uk.user_id,)).fetchone()[0]
+        self.conn.rollback()
+        self.assertEqual(total, n)   # the ledger's sum is the balance
+        return n
+
+    def test_a_recording_that_fails_after_its_hold_hands_the_minutes_back(self):
+        uk = self.user()
+        cid = self.start(uk)
+        with mock.patch.object(worker.engine, "run", side_effect=self.recording_engine([1])):
+            self.run_turn(uk, self.script, cid, line="just go")
+            job = self.record_held(uk, cid)
+        self.assertEqual(self.state(job), ("done", None))
+        self.assertEqual(self.balance(uk), 500)
+
+    def test_a_stored_recording_keeps_its_hold(self):
+        uk = self.user()
+        cid = self.start(uk)
+        with mock.patch.object(worker.engine, "run", side_effect=self.recording_engine([0])):
+            self.run_turn(uk, self.script, cid, line="just go")
+            job = self.record_held(uk, cid)
+        self.assertEqual(self.state(job), ("done", None))
+        self.assertEqual(self.balance(uk), 480)
+
+    def test_a_recording_stored_after_the_sweep_handed_its_hold_back_is_still_paid_for(self):
+        uk = self.user()
+        cid = self.start(uk)
+        holder = {}
+
+        def reaped_and_swept():   # the job reaped while it still runs, and its hold swept, on another connection
+            with self.connect() as other:
+                other.execute("update jobs set state = 'failed', error = 'interrupted', finished_at = now() "
+                              "where id = %s", (holder["job"],))
+                other.execute("update minute_ledger set at = now() - interval '1 hour' where user_id = %s",
+                              (uk.user_id,))
+                self.assertEqual(minutes.sweep(other), 1)
+                other.commit()
+        with mock.patch.object(worker.engine, "run", side_effect=self.recording_engine([0], reaped_and_swept)):
+            self.run_turn(uk, self.script, cid, line="just go")
+            self.record_held(uk, cid, holder=holder)
+        self.assertEqual(self.state(holder["job"]), ("failed", "interrupted"))
+        self.assertEqual(self.balance(uk), 480)   # held again as the MP3 was stored: not a free recording
+
+    def test_a_turn_that_records_twice_on_its_own_holds_and_reserves_once(self):
+        from webapp import spend
+        uk = self.user()
+        prefs.set_auto_record(self.conn, uk, True)
+        self.conn.commit()
+        cid = self.start(uk)
+        calls = []
+
+        def script(messages, info):   # the recording fails; the script is priced and recorded again
+            calls.append(1)
+            if len(calls) <= 2:
+                return ModelResponse(parts=[ToolCallPart("run", {"args": self.RECORD}, tool_call_id=f"b{len(calls)}")])
+            return ModelResponse(parts=[TextPart("Done.")])
+        with mock.patch.object(worker.engine, "run", side_effect=self.recording_engine([1, 0])):
+            job, conv = self.run_turn(uk, script, cid, line="just go")
+        self.assertEqual(self.state(job), ("done", None))
+        self.assertTrue(conv.lines[-1].get("audio"))
+        self.assertEqual(spend.used(self.conn, uk, today()), 2000)   # one script's characters, not two
+        self.conn.rollback()
+        rows = self.conn.execute("select minutes, kept from minute_ledger where user_id = %s and kind = 'record'",
+                                 (uk.user_id,)).fetchall()
+        self.conn.rollback()
+        self.assertEqual(len(rows), 1)   # one hold, kept with the recording
+        self.assertTrue(rows[0][1])
+        self.assertEqual(self.balance(uk), 500 + rows[0][0])
+
+    def test_a_recording_on_its_own_refused_says_which_refused_and_a_failure_neither(self):
+        from webapp import agent, spend
+        real_reserve, real_run = spend.reserve, agent.run_turn
+        seen = []
+
+        def run_turn(model, deps, *a, **kw):
+            seen.append(deps)
+            return real_run(model, deps, *a, **kw)
+
+        def full(conn, uk_, day, chars, cap):   # another tab took today's allowance
+            real_reserve(conn, uk_, day, cap, cap)
+            return real_reserve(conn, uk_, day, chars, cap)
+        # (name, minutes on hand, spend.reserve's stand-in, (allowance_refused, minutes_refused))
+        for name, have, reserve, flags in (
+                ("the database failed", 500, mock.Mock(side_effect=psycopg.OperationalError("gone")), (False, False)),
+                ("the allowance is spent", 500, full, (True, False)),
+                ("too few minutes", 1, real_reserve, (False, True))):
+            with self.subTest(name):
+                user_id, uk = self.seeded_user()
+                minutes.grant(self.conn, user_id, have, "gift")
+                prefs.set_auto_record(self.conn, uk, True)
+                self.conn.commit()
+                cid = self.start(uk)
+                seen.clear()
+                with mock.patch.object(worker.engine, "run", side_effect=self.recording_engine([0])), \
+                        mock.patch.object(spend, "reserve", side_effect=reserve), \
+                        mock.patch.object(agent, "run_turn", side_effect=run_turn), \
+                        mock.patch.object(worker.log, "failure") as failure:
+                    job, conv = self.run_turn(uk, self.script, cid, line="just go")
+                self.assertEqual(self.state(job), ("done", None))
+                self.assertIsNotNone(conv.offer)   # the Record button
+                self.assertEqual((seen[0].allowance_refused, seen[0].minutes_refused), flags)
+                self.assertEqual(failure.called, name == "the database failed")   # a failure is logged
+                self.assertEqual(self.balance(uk), have)   # nothing held
+
 
 class Lanes(JobsCase):
     """An enrichment runs in a lane of its own (0.77.0), beside a turn, one at a time; the quick lane has no job kind

@@ -47,6 +47,7 @@ RETRY_STATUS = (429, 500, 502, 503, 504)
 MAX_ANSWER = 64 << 20    # bytes of an answer read at most: the longest clip is a small fraction of this
 MAX_REFUSAL = 64 << 10   # and of a refusal's body
 TRIES = 6
+BILLED_RESENDS = 1          # times a billed request is sent again after it may have been acted on (a 5xx, a timeout)
 RATE_WAIT = 120             # seconds: a 429 asking to wait this long or less is retried, whatever its body says
 DEADLINE = 300.0            # seconds one request may take in all, its tries and the waits between them
 # The local engines' trim rule (engines.TRIM_DB, engines.TRIM_KEEP), which the clip cache's key names. Copied, not
@@ -240,7 +241,7 @@ def _short(retry_after):
 def _open(req, timeout):
     """The answer to `req`, through an opener that never follows a redirect (plain http stays, for the fakes): none
     of the services' APIs redirects, and following one would send the key to wherever it points."""
-    opener = net.opener("never", urllib.request.HTTPSHandler(context=_tls()))
+    opener = net.opener("never")   # https on net.tls_context(), with its certificate fallbacks
     try:
         return opener.open(req, timeout=timeout)
     except net.Redirected as e:
@@ -250,19 +251,23 @@ def _open(req, timeout):
 
 
 def request(method, url, headers, body, timeout=60, service=None, tries=TRIES, sleep=None, idempotent=True,
-            deadline=DEADLINE):
+            deadline=DEADLINE, billed=False):
     """(status, headers, body) for a 2xx answer. Rate limits, server errors and dropped connections are
     retried with backoff (honoring Retry-After); anything else raises ServiceError with the service's reason.
     A 402 asking to wait for the account's other requests to settle (_settling) is retried as a 429 is.
     A request that saves something (idempotent=False: a saved voice, a stored design) is retried only when
     the service can't have acted on it: a 429, a settling 402, or a connection refused before anything was sent. A server
-    error or a timeout after sending could have saved it, and a retry would save a second one. Once a render
+    error or a timeout after sending could have saved it, and a retry would save a second one. A billed request
+    (`billed`: each service's speech call) may have been spoken and charged
+    when it met a server error or a timeout after sending, so that is sent again at most BILLED_RESENDS times; a rate
+    limit or a connection refused before sending keeps every try. Once a render
     is stopping (stop_on), nothing more is sent. A redirect is never followed: it raises ServiceError.
     `deadline` bounds the whole call, every try and every wait (a slow service holds the render lock): each try
     gets at most what's left of it, and a wait that would outlast it raises ServiceError("unavailable")."""
     last = None
     stop = _stop.get()
     start = time.monotonic()
+    resends = 0   # tries that may have been acted on (and billed) without an answer
 
     def out_of_time():
         why = f"; the last try: {last.message}" if last else ""
@@ -305,13 +310,22 @@ def request(method, url, headers, body, timeout=60, service=None, tries=TRIES, s
                 raise last from None
             if not idempotent and not limited:
                 raise last from None
+            if billed and not limited:
+                resends += 1
+                if resends > BILLED_RESENDS:
+                    raise last from None
         except (urllib.error.URLError, socket.timeout, ConnectionError, TimeoutError, http.client.HTTPException) as e:
             # HTTPException: a cut-off answer (IncompleteRead) or a garbled status line, which isn't an OSError
             reason = getattr(e, "reason", e)
             last = ServiceError("unavailable", service, f"couldn't reach the service ({reason})")
             retry_after = None
-            if not idempotent and not isinstance(reason, (ConnectionRefusedError, socket.gaierror)):
+            unsent = isinstance(reason, (ConnectionRefusedError, socket.gaierror))   # nothing reached the service
+            if not idempotent and not unsent:
                 raise last from None
+            if billed and not unsent:
+                resends += 1
+                if resends > BILLED_RESENDS:
+                    raise last from None
         except (ValueError, UnicodeEncodeError) as e:   # the request couldn't be built: a header value the
             var = keys.SERVICE_VARS.get(service, "the key")   # client refuses carries the key, so never echo it
             if "header" in str(e).lower() and paths.WEB:
@@ -357,19 +371,6 @@ def b64_audio(text, service):
         return base64.b64decode(text or "", validate=False)
     except (binascii.Error, ValueError, TypeError) as e:
         raise ServiceError("bad_request", service, f"the answer's audio isn't base64 ({e})") from None
-
-
-@functools.cache
-def _tls():
-    """One TLS context per process (loading the certificate bundle for every request is slow)."""
-    import ssl
-    try:
-        import certifi
-        return ssl.create_default_context(cafile=certifi.where())
-    except (ImportError, OSError) as e:   # CI and the fake servers (plain HTTP) don't need it; a real request says so
-        print(f"(No certificate bundle from certifi ({type(e).__name__}): using the system's certificates.)",
-              file=sys.stderr)
-        return None
 
 
 def wav_pcm(data):

@@ -124,7 +124,7 @@ class Core(unittest.TestCase):
                 tries.append(1)
                 raise http.client.IncompleteRead(b"RIFF")
             with mock.patch.object(cloud, "_open", cut_off), self.assertRaises(cloud.ServiceError) as got:
-                cloud.request("POST", "http://127.0.0.1:9/x", {}, b"", sleep=lambda s: None, tries=3)
+                cloud.request("GET", "http://127.0.0.1:9/x", {}, None, sleep=lambda s: None, tries=3)
             self.assertEqual((len(tries), got.exception.kind), (3, "unavailable"))
             tries.clear()
             with mock.patch.object(cloud, "_open", cut_off), self.assertRaises(cloud.ServiceError):
@@ -147,7 +147,35 @@ class Core(unittest.TestCase):
                 with self.assertRaises(cloud.ServiceError) as got:
                     cloud.request("POST", fake.url + "/x", {}, b"", service="openrouter", sleep=lambda s: None)
             self.assertEqual((len(calls), got.exception.kind), (1, "billing"))   # out of credit: never sent again
-        table(self, [("402 settling", a_402_is_retried_only_while_running_requests_settle),
+        def billed_speech_is_sent_again_once_after_it_may_have_been_spoken():
+            calls = []
+            with FakeService(lambda r: calls.append(1) or (500, {}, b"{}")) as fake:
+                with self.assertRaises(cloud.ServiceError):
+                    cloud.request("POST", fake.url + "/x", {}, b"", sleep=lambda s: None, billed=True)   # speech
+            self.assertEqual(len(calls), 1 + cloud.BILLED_RESENDS)
+            calls.clear()
+            with FakeService(lambda r: calls.append(1) or (500, {}, b"{}")) as fake:
+                with self.assertRaises(cloud.ServiceError):
+                    cloud.request("POST", fake.url + "/x", {}, b"", sleep=lambda s: None)    # not billed: every try
+            self.assertEqual(len(calls), cloud.TRIES)
+            calls.clear()
+            with FakeService(lambda r: calls.append(1) or (429, {}, b"{}")) as fake:   # a rate limit: every try
+                with self.assertRaises(cloud.ServiceError):
+                    cloud.request("POST", fake.url + "/x", {}, b"", sleep=lambda s: None, billed=True)
+            self.assertEqual(len(calls), cloud.TRIES)
+            for reason, expect in ((socket.timeout("timed out"), 1 + cloud.BILLED_RESENDS),
+                                   (urllib.error.URLError(ConnectionRefusedError(61, "refused")), cloud.TRIES),
+                                   (urllib.error.URLError(socket.gaierror(8, "no host")), cloud.TRIES)):
+                tries = []
+
+                def fail(*a, **k):
+                    tries.append(1)
+                    raise reason
+                with mock.patch.object(cloud, "_open", fail), self.assertRaises(cloud.ServiceError):
+                    cloud.request("POST", "http://127.0.0.1:9/x", {}, b"", sleep=lambda s: None, billed=True)
+                self.assertEqual(len(tries), expect, reason)
+        table(self, [("billed", billed_speech_is_sent_again_once_after_it_may_have_been_spoken),
+                     ("402 settling", a_402_is_retried_only_while_running_requests_settle),
                      ("429", a_429_then_success_is_retried), ("long wait", a_long_retry_after_is_quota_not_a_sleep),
                      ("save", a_save_is_retried_only_on_429), ("refused", a_save_retries_a_refused_connection_not_a_timeout),
                      ("cut off", a_cut_off_answer_is_retried_only_when_safe)])
@@ -179,13 +207,13 @@ class Core(unittest.TestCase):
             self.assertEqual(len(fake.requests), 1)   # no retry once its own render stopped
             fake.requests.clear()   # a request in another thread, outside that render, isn't stopped by it
             with ThreadPoolExecutor(1) as pool, self.assertRaises(cloud.ServiceError):
-                pool.submit(cloud.request, "POST", fake.url + "/x", {}, b"", service="fish").result()
-            self.assertEqual(len(fake.requests), cloud.TRIES)
+                pool.submit(cloud.request, "POST", fake.url + "/x", {}, b"", service="fish", billed=True).result()
+            self.assertEqual(len(fake.requests), 1 + cloud.BILLED_RESENDS)   # billed speech: sent again once
             cloud.stop_on(other)   # another render, whose stop isn't set: it retries as usual
             fake.requests.clear()
             with ThreadPoolExecutor(1) as pool, self.assertRaises(cloud.ServiceError):
                 pool.submit(cloud.speaker(voice), "Hi.", 1).result()
-            self.assertEqual(len(fake.requests), cloud.TRIES)
+            self.assertEqual(len(fake.requests), 1 + cloud.BILLED_RESENDS)
 
     def test_a_redirect_is_never_followed(self):
         with FakeService(lambda r: (200, {}, b"{}")) as elsewhere:
@@ -219,16 +247,6 @@ class Core(unittest.TestCase):
                 self.assertEqual(cloud.base_url("fish"), url.rstrip("/"))
         with mock.patch.dict(os.environ, {"HARMONICFITNESS_FISH_URL": ""}):
             self.assertEqual(cloud.base_url("fish"), "https://api.fish.audio")
-
-    def test_a_tls_fallback_says_so(self):
-        import ssl
-        cloud._tls.cache_clear()
-        self.addCleanup(cloud._tls.cache_clear)
-        err = io.StringIO()
-        with mock.patch.object(ssl, "create_default_context", side_effect=OSError("no bundle")), \
-                contextlib.redirect_stderr(err):
-            self.assertIsNone(cloud._tls())
-        self.assertIn("certifi", err.getvalue())
 
     def test_the_shipped_services_file_validates_and_a_bad_table_doesnt(self):
         import copy
@@ -549,6 +567,12 @@ class Services(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     module.design("a coach", "a line", 1)
             self.assertFalse(req.call_args.kwargs.get("idempotent", True), module.__name__)
+        for service in COACHES:   # every speech call is billed: a server error or a timeout sends it again once at most
+            with self.subTest(service), \
+                    mock.patch.object(cloud, "request", side_effect=RuntimeError("stop")) as req:
+                with self.assertRaises(RuntimeError):
+                    self.module(service).speaker(self.voice(service))("Hello there.", 1)
+            self.assertIs(req.call_args.kwargs.get("billed"), True, service)
 
     def test_429(self):
         inworld = self.module("inworld")

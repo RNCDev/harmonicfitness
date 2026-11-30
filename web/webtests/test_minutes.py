@@ -170,6 +170,87 @@ class Ledger(DBCase):
         self.assertEqual(committed(minutes.sweep, self.conn), 0)
         self.assertEqual(self.have(user_id), 20)    # the dead turn's ten back; the queued one's and the kept one's held
 
+    def balanced(self, user_id):
+        """The ledger's sum is the balance, whatever changed it."""
+        total = self.conn.execute("select coalesce(sum(minutes), 0) from minute_ledger where user_id = %s",
+                                  (user_id,)).fetchone()[0]
+        self.assertEqual(total, minutes.balance(self.conn, user_id))
+        self.conn.rollback()
+
+    def test_a_recording_kept_after_its_hold_was_handed_back_is_paid_for_once(self):
+        user_id, uk = self.make_user()
+        committed(minutes.grant, self.conn, user_id, 30, "gift")
+        script = minutes.tag(uk, "2026-11-01-strength-20")
+        self.assertTrue(committed(minutes.hold, self.conn, user_id, 1, 20, script))
+        self.assertEqual(committed(minutes.release, self.conn, user_id, 1), 20)   # the sweep, its job reaped
+        self.assertTrue(committed(minutes.keep, self.conn, user_id, 1))           # then its MP3 is stored
+        self.assertTrue(committed(minutes.keep, self.conn, user_id, 1))           # asked again: paid once
+        self.assertEqual(committed(minutes.release, self.conn, user_id, 1), 0)
+        self.assertEqual(self.have(user_id), 10)
+        # paid, so its next recording is the free one, and only the next
+        self.assertEqual(minutes.owed(self.conn, user_id, script, 20), 0)
+        self.conn.rollback()
+        self.balanced(user_id)
+        with self.subTest("the balance can't cover it again: kept unpaid, and never counted as paid"):
+            other = minutes.tag(uk, "2026-11-02-strength-20")
+            self.assertTrue(committed(minutes.hold, self.conn, user_id, 2, 10, other))
+            self.assertEqual(committed(minutes.release, self.conn, user_id, 2), 10)
+            committed(minutes.hold, self.conn, user_id, 3, 5)   # spent meanwhile
+            self.assertFalse(committed(minutes.keep, self.conn, user_id, 2))
+            self.assertEqual(self.have(user_id), 5)
+            self.assertEqual(minutes.owed(self.conn, user_id, other, 10), 10)
+            self.conn.rollback()
+            self.balanced(user_id)
+
+    def test_a_refund_takes_the_minutes_a_hold_had_when_the_hold_comes_back(self):
+        user_id, _ = self.make_user()
+        committed(minutes.purchase, self.conn, user_id, 60, "cs_1")
+        self.assertTrue(committed(minutes.hold, self.conn, user_id, 1, 25))
+        self.assertEqual(committed(minutes.refund, self.conn, user_id, "cs_1"), 35)
+        self.assertEqual(committed(minutes.release, self.conn, user_id, 1), 0)   # all 25 were the refunded pack's
+        self.assertEqual(self.have(user_id), 0)
+        self.balanced(user_id)
+        with self.subTest("a hold made after the refund owes it nothing"):
+            committed(minutes.grant, self.conn, user_id, 10, "gift")
+            self.assertTrue(committed(minutes.hold, self.conn, user_id, 2, 10))
+            self.assertEqual(committed(minutes.release, self.conn, user_id, 2), 10)
+            self.assertEqual(self.have(user_id), 10)
+            self.balanced(user_id)
+        with self.subTest("only what's short is taken"):
+            other, _ = self.make_user()
+            committed(minutes.grant, self.conn, other, 20, "gift")
+            committed(minutes.purchase, self.conn, other, 30, "cs_2")
+            self.assertTrue(committed(minutes.hold, self.conn, other, 3, 40))   # 10 left
+            self.assertEqual(committed(minutes.refund, self.conn, other, "cs_2"), 10)
+            self.assertEqual(committed(minutes.release, self.conn, other, 3), 20)   # 20 of the 40 owed back
+            self.assertEqual(self.have(other), 20)
+            self.balanced(other)
+
+    def test_a_refund_before_its_purchase_leaves_nothing_credited(self):
+        user_id, _ = self.make_user()
+        self.assertEqual(committed(minutes.refund, self.conn, user_id, "cs_1"), 0)
+        self.assertFalse(committed(minutes.purchase, self.conn, user_id, 60, "cs_1"))
+        committed(minutes.sold, self.conn, user_id, minutes.PACKS[0], "cs_1")
+        self.assertEqual(self.have(user_id), 0)
+        self.assertIsNotNone(self.conn.execute("select refunded_at from sales where ref = 'cs_1'").fetchone()[0])
+        self.conn.rollback()
+        self.balanced(user_id)
+
+    def test_a_hold_asked_again_for_more_tops_up_or_changes_nothing(self):
+        user_id, _ = self.make_user()
+        committed(minutes.grant, self.conn, user_id, 50, "gift")
+        self.assertTrue(committed(minutes.hold, self.conn, user_id, 1, 20))
+        self.assertTrue(committed(minutes.hold, self.conn, user_id, 1, 30))   # a longer script, the same turn
+        self.assertEqual(self.have(user_id), 20)
+        self.assertFalse(committed(minutes.hold, self.conn, user_id, 1, 60))   # the balance doesn't cover it
+        self.assertEqual(self.have(user_id), 20)
+        self.assertEqual(committed(minutes.release, self.conn, user_id, 1), 30)
+        self.assertEqual(self.have(user_id), 50)
+        self.balanced(user_id)
+
+    def test_an_endless_length_costs_a_minute(self):
+        self.assertEqual(minutes.needed(float("inf")), 1)
+
     def test_the_minutes_to_start_with_come_once_a_person(self):
         first, _ = self.make_user()
         again, _ = self.make_user()
@@ -405,9 +486,27 @@ class Packs(SiteCase):
             for _ in range(2):
                 self.assertEqual(self.webhook(refund).status_code, 200)
             self.assertEqual(self.have(user_id), 0)
+        with self.subTest("Stripe's refund before its payment: never credited, the sale refunded"):
+            refund = {"type": "charge.refunded", "data": {"object": {
+                "refunded": True, "metadata": {"user": str(user_id), "pack": "hf_minutes_60", "ref": "ref3"}}}}
+            self.assertEqual(self.webhook(refund).status_code, 200)
+            self.assertEqual(self.webhook(paid_event(user_id, ref="ref3")).status_code, 200)
+            self.assertEqual(self.have(user_id), 0)
+            self.assertIsNotNone(self.conn.execute("select refunded_at from sales where ref = 'ref3'").fetchone()[0])
+            self.conn.rollback()
         with self.subTest("an account deleted since it paid: acknowledged, nothing written"):
             self.assertEqual(self.webhook(paid_event(uuid.uuid4(), ref="ref2")).status_code, 200)
             self.assertIsNone(self.conn.execute("select 1 from minute_ledger where ref = 'ref2'").fetchone())
+            self.conn.rollback()
+        with self.subTest("a deleted account's refund before its payment: the sale stays refunded"):
+            gone = uuid.uuid4()
+            refund = {"type": "charge.refunded", "data": {"object": {
+                "refunded": True, "metadata": {"user": str(gone), "pack": "hf_minutes_60", "ref": "ref4"}}}}
+            self.assertEqual(self.webhook(refund).status_code, 200)
+            self.assertEqual(self.webhook(paid_event(gone, ref="ref4")).status_code, 200)
+            rows = self.conn.execute("select refunded_at from sales where ref = 'ref4'").fetchall()
+            self.assertEqual(len(rows), 1)
+            self.assertIsNotNone(rows[0][0])
             self.conn.rollback()
 
 

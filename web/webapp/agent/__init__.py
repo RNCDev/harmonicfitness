@@ -641,9 +641,9 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
         offer = deps.offer
         asked = (deps.phase == "priced" and deps.auto_record and offer and offer.get("draft") == rest[1]
                  and not deps.recorded and deps.reserve is not None)
-        if asked and not deps.reserve(int(offer.get("chars") or 0)):
-            deps.allowance_refused = True   # the closing line says why the Record button is there
-        elif asked:
+        # refused, the Record button stays, and reserve has said which refused it (the allowance or the minutes)
+        # for the closing line
+        if asked and deps.reserve(int(offer.get("chars") or 0)):
             # Record without asking (Settings): approved as the Record button would, today's allowance reserved
             # first; past the allowance the offer stays, and the button says why
             deps.approved, deps.offer = offer, None

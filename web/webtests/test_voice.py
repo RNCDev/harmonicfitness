@@ -237,6 +237,96 @@ class VoiceService(unittest.TestCase):
             self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
         self.assertEqual((fakes.loads, fakes.hears), (1, 1))   # the batch used what the warm loaded
 
+    def test_a_voice_key_that_isnt_the_services_is_refused_and_none_is_spoken_as_before(self):
+        fakes = Fakes()
+        voice = self.coach(remote=True)
+        with fakes.on(), TestClient(app()) as c:
+            got = c.post("/render", json=dict(body(), key="0123456789ab"), headers=auth())
+            self.assertEqual(got.status_code, 409)
+            self.assertEqual(fakes.loads, 0)   # nothing spoken in a voice the client would cache wrongly
+            self.assertEqual(c.post("/render", json=dict(body(), key=7), headers=auth()).status_code, 400)
+            self.assertEqual(c.post("/render", json=dict(body(), key=voice["key"]), headers=auth()).status_code, 200)
+            self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)   # an older client
+
+    def test_a_batch_whose_client_left_is_skipped_or_stopped(self):
+        from starlette.requests import Request
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            with mock.patch.object(Request, "is_disconnected", mock.AsyncMock(return_value=True)):
+                got = c.post("/render", json=body(), headers=auth())
+            self.assertEqual(got.status_code, service.GONE)
+            self.assertEqual((fakes.loads, fakes.takes), (0, {}))   # skipped before anything was spoken
+        # through /render: the watcher sees the client go while the batch runs, and the rest isn't spoken
+        looks, spoken = [], []
+
+        async def leaves(self):
+            looks.append(1)
+            return len(looks) > 1   # there at the start, gone at the watcher's next look
+
+        def slow_speaker(voice, trimmed=True, loaded=None):
+            def say(text, seed):
+                spoken.append(text)
+                time.sleep(0.1)
+                return tone(1.0, seed)
+            return say
+        many = [{"text": f"Line {n}, and go.", "seed": 42} for n in range(5)]
+        with mock.patch.object(engines, "speaker", slow_speaker), mock.patch.object(service, "GONE_POLL", 0.01), \
+                mock.patch.object(Request, "is_disconnected", leaves), TestClient(app()) as c:
+            got = c.post("/render", json=body(many, check=False), headers=auth())
+        self.assertEqual(got.status_code, service.GONE)
+        self.assertLess(len(spoken), len(many))
+        # mid-batch, on the Voices itself: the clips after the client left aren't spoken
+        state = service.Voices(service._local_coaches())
+        gone = service.threading.Event()
+        spoken = []
+
+        def speaker(voice, trimmed=True, loaded=None):
+            def say(text, seed):
+                spoken.append(text)
+                gone.set()   # the client leaves while the first clip is spoken
+                return tone(1.0, seed)
+            return say
+        lines = [(f"Line {n}, and go.", 42) for n in range(3)]
+        with mock.patch.object(engines, "speaker", speaker):
+            with self.assertRaises(service.Refused) as e:
+                state.render(SLUG, voices.SLOW, False, lines, gone)
+        self.assertEqual((e.exception.status, spoken), (service.GONE, [lines[0][0]]))
+
+    def test_one_voice_per_coach_and_a_warm_only_when_it_would_load_something(self):
+        fakes = Fakes()
+        warm = {"coach": SLUG, "slow": voices.SLOW}
+        with fakes.on(), TestClient(app()) as c:
+            self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
+            with mock.patch.object(service.threading, "Thread") as thread:   # loaded already: no thread started
+                self.assertEqual(c.post("/warm", json=warm, headers=auth()).status_code, 202)
+                self.assertEqual(c.post("/warm", json=dict(warm, slow=voices.SLOW + 1e-9), headers=auth())
+                                 .status_code, 202)
+                thread.assert_not_called()
+                other = dict(warm, slow=voices.SLOW + 0.1)
+                for _ in range(3):   # a warm pending for the coach: only the first starts one
+                    self.assertEqual(c.post("/warm", json=other, headers=auth()).status_code, 202)
+                self.assertEqual(thread.call_count, 1)
+            state = service.Voices(service._local_coaches())
+            for slow in (0.4, 0.5, 0.4000000001, 0.6):
+                state._say(SLUG, slow)
+            self.assertEqual(len(state.says), 1)   # each pace replaced the last: one voice per coach
+            self.assertEqual(state.says[SLUG][0], 0.6)
+
+    def test_a_request_too_long_or_too_deep_is_refused_before_it_is_read_whole(self):
+        fakes = Fakes()
+        with fakes.on(), TestClient(app()) as c:
+            big = b"x" * (service.MAX_BODY + 1)
+            self.assertEqual(c.post("/render", content=big, headers=auth()).status_code, 413)   # Content-Length
+
+            def chunks():   # no Content-Length: counted as it comes
+                for _ in range(service.MAX_BODY // 4096 + 2):
+                    yield b"x" * 4096
+            self.assertEqual(c.post("/render", content=chunks(), headers=auth()).status_code, 413)
+            deep = (b"[" * 50000) + (b"]" * 50000)   # well under MAX_BODY, too deep to parse: a 400, never a 500
+            for path in ("/render", "/warm"):
+                self.assertEqual(c.post(path, content=deep, headers=auth()).status_code, 400, path)
+        self.assertEqual(fakes.loads, 0)
+
     def test_healthz_reports_a_pin_mismatch(self):
         folder = os.path.join(self.tmp, "phonon")
         checker = os.path.join(self.tmp, "checker")

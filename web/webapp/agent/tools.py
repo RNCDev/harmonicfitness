@@ -1049,7 +1049,7 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
                            timeout=TIMEOUT, cancel=deps.cancel)
         chars = _sends(count.stdout + count.stderr)
     if chars is None:
-        return _refuse("couldn't count the script's characters for its price; this coach may not be a web coach")
+        return _refuse("couldn't count the script's characters for its price")
     notes = _offer_notes(deps, argv[1])   # the draft's own path; side by side with the price, neither waits
     priced = engine.run(deps.engine_root, deps.home, ["get", "cost", "--coach", coach, "--chars", str(chars), "--json"],
                         extra_env=deps.keys, timeout=TIMEOUT, cancel=deps.cancel)

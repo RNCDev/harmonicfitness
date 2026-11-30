@@ -164,7 +164,7 @@ def build_records(log=None) -> Iterator[Record]:
 
 def note(event, **fields):
     """An outcome line in builds.jsonl beside the MP3 records, one per full build: "stopped" (at the stage it
-    reached, with why: the coach, the pace, the lint, the menu, the design, the render, a total off plan, the web
+    reached, with why: the start (a name, a draft or a profile it can't use), the coach, the pace, the lint, the menu, the design, the render, a total off plan, the web
     copy or the delivery), "measured" (the smoke test) or "delivered" (where the MP3 went). Each carries the build's build_id, as its
     record, its failed line and its log header do, so one build can be followed through all of them. Readers
     that count MP3s skip outcome lines. A line that can't be written never stops the build."""

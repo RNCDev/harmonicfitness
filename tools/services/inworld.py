@@ -37,7 +37,7 @@ def speaker(voice):
                 "audioConfig": {"audioEncoding": "LINEAR16", "sampleRateHertz": cloud.SR}}
         if previous_text:
             body["synthesisContext"] = {"previousRequests": [{"text": previous_text}]}
-        _, _, data = cloud.request("POST", url, _headers(), json.dumps(body).encode(), timeout=120, service=SERVICE)
+        _, _, data = cloud.request("POST", url, _headers(), json.dumps(body).encode(), timeout=120, service=SERVICE, billed=True)
         audio = cloud.json_answer(data, SERVICE).get("audioContent")
         if not audio:
             raise cloud.ServiceError("bad_request", SERVICE, "the answer held no audio")

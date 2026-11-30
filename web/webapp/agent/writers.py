@@ -294,10 +294,12 @@ def checked_told(plain, minutes: int) -> list[dict]:
     be read."""
     r = tools.run(plain, ["content", "plan", "--minutes", str(minutes), "--json"])
     try:
-        got = json.loads(r.output)["told_checked"] if r.code == 0 else []
+        got = json.loads(r.output)["told_checked"] if r.code == 0 else None
     except (ValueError, KeyError, TypeError):
-        got = []
-    if not isinstance(got, list):
+        got = None
+    if not isinstance(got, list):   # the stories are then checked against the plan's told list alone
+        logline(plain, f"told check: content plan --json gave no told list (exit {r.code}); checking against the "
+                       "plan's list only")
         return []
     return [{"title": t["title"], "keys": [k for k in t.get("keys") or [] if isinstance(k, str)]}
             for t in got if isinstance(t, dict) and isinstance(t.get("title"), str)]
@@ -311,14 +313,23 @@ FILLER = STOP | set("here quick back speaking while there they them then when wh
                     "yesterday tonight tomorrow night morning year years under each every around ever been being have "
                     "having were will really right story stories".split())
 MAX_KEYS = 80   # content log's cap on an item's key words
-SAME = 0.25     # how alike two stories' weighted key words must be (their cosine) to count as the same story: on
+SAME = 0.25     # how alike two stories' weighted key words must be (the weight of the words they share over the
+                # geometric mean of each one's total weight) to count as the same story: on
                 # the 2026-11-22 sessions it caught 13 of 16 retellings, and of the 20 new stories only a rye debate
                 # after a rye review
 SHARED = 3      # and the fewest key words they must share
 
 
-def _key(text: str) -> set[str]:
-    return {w for w in re.findall(r"[a-z0-9']+", text.lower()) if len(w) > 3 and w not in STOP}
+# A story's notes open on why it's theirs, which names the listener's interests ("follows the Devils and USA
+# Hockey"): every story on a topic says them, so they're no part of what the story is.
+WHY_THEIRS = re.compile(r"^[ \t]*(?:[-*\u2022][ \t]*)?why it[\u2019']?s (?:theirs|for them)\b.*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _facts(text: str) -> str:
+    """A story's notes without their why-it's-theirs lines: what the repeat check and its key words read. Notes
+    written as one paragraph that opens on why it's theirs are read whole, so their facts are never left out."""
+    rest = WHY_THEIRS.sub("", text)
+    return rest if _words(rest) else text
 
 
 def _words(text: str) -> set[str]:
@@ -335,9 +346,10 @@ def _words(text: str) -> set[str]:
 
 def story_keys(title: str, text: str) -> list[str]:
     """A story's key words, in the order said: the names, numbers and content words that stay when it's
-    reworded (a plural taken back to its singular), for content log and the repeat check."""
+    reworded (a plural taken back to its singular), for content log and the repeat check; the notes' why-it's-theirs
+    lines left out (_facts)."""
     out = []
-    for w in re.findall(r"[a-z0-9][a-z0-9']*", f"{title} {text}".lower()):
+    for w in re.findall(r"[a-z0-9][a-z0-9']*", f"{title} {_facts(text)}".lower()):
         w = w[:-2] if w.endswith("'s") else w.strip("'")
         if w in FILLER or (len(w) <= 3 and not (w.isdigit() and len(w) >= 2)):
             continue
@@ -373,11 +385,13 @@ class ToldIndex:
 
 def retold(story, told) -> str | None:
     """The told title a story repeats, or None: most of a told title's words anywhere in the story's title and notes
-    (only its opening was read until 0.98.0, and the Plante mask story, told twice before under "Jacques Plante
-    introduces the goalie face mask", came back a third time as Plante refusing to go back on the ice), or,
-    for an item logged with its key words, enough of them that it's the same story reworded."""
+    past their why-it's-theirs lines (only its opening was read until 0.98.0, and the Plante mask story, told twice
+    before under "Jacques Plante introduces the goalie face mask", came back a third time as Plante refusing to go
+    back on the ice), or, for an item logged with its key words, enough of them that it's the same story reworded.
+    The why-it's-theirs lines name the listener's interests, so a told title made of them would match every new
+    story on that topic."""
     index = told if isinstance(told, ToldIndex) else ToldIndex(told)
-    said = _words(story.title + " " + story.text)
+    said = _words(story.title + " " + _facts(story.text))   # the listener's interests named are no match
     mine = set(story_keys(story.title, story.text))
     for title, keys in index.items:
         key = _words(title)

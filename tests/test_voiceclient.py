@@ -127,6 +127,7 @@ class Remote(unittest.TestCase):
         self.assertEqual(body["coach"], self.voice["persona"])
         self.assertEqual([(c["text"], c["seed"]) for c in body["clips"]], todo)
         self.assertTrue(body["check"])
+        self.assertEqual(body["key"], self.voice["key"])   # the key its clips are cached under, for the service to match
         self.assertIsNotNone(timeout)
         for text, _ in todo:
             self.assertTrue(clipcache.cached(self.cache_path(text)))
@@ -211,7 +212,7 @@ class Remote(unittest.TestCase):
 
     def test_a_refused_token_or_request_is_never_retried(self):
         todo = [("Set your feet, and press.", 42)]
-        for code in (401, 400, 404, 422):
+        for code in (401, 400, 404, 409, 422):
             opener = FakeOpener(self.voice, [http_error(code)])
             with self.assertRaises(errors.RenderStopped if code == 422 else errors.EngineError) as e:
                 self.render(opener, todo)
@@ -221,6 +222,16 @@ class Remote(unittest.TestCase):
         with self.assertRaises(errors.EngineError):
             self.render(opener, todo)
         self.assertEqual(len(opener.sent), 1)
+
+    def test_a_voice_key_the_service_doesnt_share_caches_nothing(self):
+        todo = [("Set your feet, and press.", 42)]
+        opener = FakeOpener(self.voice, [http_error(409, b'{"error": "the voice here differs"}')])
+        with self.assertRaises(errors.VoiceServiceError) as e:
+            self.render(opener, todo)
+        self.assertIn("409", str(e.exception))
+        self.assertIn("the voice here differs", str(e.exception))
+        self.assertEqual(len(opener.sent), 1)
+        self.assertFalse(clipcache.cached(self.cache_path(todo[0][0])))
 
     def test_the_token_is_scrubbed_like_a_key(self):
         import redact
@@ -242,7 +253,7 @@ class Remote(unittest.TestCase):
         self.assertEqual(opener.sent, [])
 
     def test_an_answer_that_doesnt_fit_caches_nothing(self):
-        todo = [("Set your feet, and press.", 42)]
+        todo = [("Set your feet, and press.", 42), ("Good. Rest now.", 42)]
 
         def broken(change):
             opener = FakeOpener(self.voice, [])
@@ -262,10 +273,14 @@ class Remote(unittest.TestCase):
                        lambda a: a["clips"][0].update(verdict={"ok": True}),
                        lambda a: a["clips"][0].update(verdict={"ok": False, "missed_cues": [],
                                                                "checker": verify.checker_id()}),
+                       lambda a: a["clips"][-1]["verdict"].update(takes="2"),
+                       lambda a: a["clips"][-1]["verdict"].update(takes=True),
+                       lambda a: a["clips"][-1]["verdict"].update(takes=0),
                        lambda a: a.pop("busy_s")):
             with self.assertRaises(errors.HarmonicFitnessError):
                 self.render(broken(change), todo)
-            self.assertFalse(clipcache.cached(self.cache_path(todo[0][0])))
+            for text, _ in todo:   # checked before any is cached: not even the first, when the last doesn't fit
+                self.assertFalse(clipcache.cached(self.cache_path(text)))
 
     def test_a_line_too_long_for_one_request_sends_nothing(self):
         opener = FakeOpener(self.voice, [])

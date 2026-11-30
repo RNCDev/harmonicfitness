@@ -253,6 +253,42 @@ class Sides(unittest.TestCase):
                 "[/story]\n[count 3 switch sides]\nOther knee down, squeeze that glute. [story] He went off"
                 f"{other}\n[count 3 rest]")
         self.assertEqual(self.issues(even), [])
+        cued = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. {half} "
+                "[/story]\n[count 3 switch sides]\nOther knee down, and go. [story] He went off"
+                f"{other}\n[count 3 rest]")
+        self.assertEqual(self.issues(cued), [])   # a go said right after the switch starts the second side
+
+    def test_a_switch_said_in_words_is_held_the_same(self):
+        """A switch said as a clause of its own ("and switch,", "Switch sides, and go.") is a switch: a story on
+        one side only is refused, as with [count 3 switch sides]."""
+        for switch in ("Ease out of it, and switch, other knee down, squeeze that glute.",
+                       "Switch sides, and go. Other knee down, squeeze that glute.",
+                       "Switch sides. [count 3 go]\nOther knee down, squeeze that glute."):
+            uneven = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. "
+                      f"{self.STORY}\n{switch} [hold 4s] [count 3 rest]")
+            self.assertEqual(len(self.issues(uneven)), 1, switch)
+        half, other = self.STORY.split(" He went off")
+        even = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. {half} "
+                "[/story]\nEase out of it, and switch, other knee down, squeeze that glute. [story] He went off"
+                f"{other}\n[count 3 rest]")
+        self.assertEqual(self.issues(even), [])
+
+    def test_what_isnt_a_switch_isnt_compared(self):
+        """A switch in a story, "swap" and "the other side" (an alternating set says them every rep), and "switch
+        to" a movement aren't the set's switch; nor is anything in a counted set, which its reps time."""
+        for line in ("[story] He called for one particular switch, and the data came back. [/story]",
+                     "Step in, arms down, and the other side.", "Brace, and swap.",
+                     "Then switch to the left foot forward."):
+            body = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. "
+                    f"{self.STORY}\n{line} [hold 4s] [count 3 rest]")
+            self.assertEqual(self.issues(body), [], line)
+        told = ("Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. [story] The "
+                "referee waved it off, and stop, said the coach, get set, go. [/story]\n[hold 4s] [count 3 switch "
+                f"sides]\nOther knee down. {self.STORY}\n[count 3 rest]")
+        self.assertEqual(self.issues(told), [])   # the story's "and stop," and "go." are no cues: sides even
+        counted = (f"Kneel on one knee. [count 3 go] [reps 10]\nSqueeze the glute. {self.STORY}\n"
+                   "[count 3 switch sides]\nOther knee down. [hold 4s] [count 3 rest]")
+        self.assertEqual(self.issues(counted), [])
 
 
 if __name__ == "__main__":

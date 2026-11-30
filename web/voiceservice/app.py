@@ -3,14 +3,19 @@ stock local coaches with Phonon and runs the take check, so the site's worker ne
 
 It answers the engine's own client (tools/voiceclient.py), in its wire format:
     POST /render, Authorization: Bearer <HARMONICFITNESS_VOICE_TOKEN>
-    {"coach": slug, "slow": float, "check": bool, "clips": [{"text": str, "seed": int}]}
+    {"coach": slug, "slow": float, "check": bool, "key": str (optional), "clips": [{"text": str, "seed": int}]}
     -> {"runtime": str, "busy_s": float, "clips": [{"text", "seed", "pcm_b64", "verdict", "speech_s"}]}
     GET /healthz -> {"ok": bool, "runtime": str, "problems": [str]}, a 503 while ok is false
 
 Each clip is spoken and checked as a local build does it: the first take with its seed, then render.best_take (the
 take check's own loop, up to render.CHECK_TAKES takes, the best one kept), its verdict exactly what check_one caches.
 A coach is named by its stock folder (coaches/<slug>/), never a path, and only a shipped local coach speaks. The
-model loads at the first request and stays for the machine's life; one batch renders at a time.
+model loads at the first request and stays for the machine's life, with one voice per coach (a different pace
+replaces it); one batch renders at a time. `key` is the client's clip key for the coach (personas.clip_key, the hash of
+its voice file and pace): a key that isn't this machine's is a 409, so no clip is cached under a voice it wasn't
+spoken in; a request without one (an older client) is spoken as before. A batch whose client has gone (it timed out
+and may be sending it again) is skipped if it hasn't started, and stops between clips if it has, so its retry doesn't
+queue behind a render nobody will read.
 
 The token is compared in constant time and never logged; a missing or wrong one is a 401 before anything in the
 request is read. A refusal is a 4xx, so the client never sends it twice (a 422, a line that came out empty, names the line: the
@@ -23,6 +28,7 @@ which would shadow tools/voice.py for any `import voice` made from web/. HARMONI
 here: this machine is the voice service.
 """
 import base64
+import asyncio
 import hmac
 import json
 import logging
@@ -48,6 +54,9 @@ TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"
 BATCH, MAX_CHARS = voiceclient.BATCH, voiceclient.MAX_CHARS   # the client's limits are the service's
 MAX_BODY = 256 * 1024   # bytes a request may run: a full batch of the longest lines, every character escaped, fits
 SLOW_RANGE = (0.0, 2.0)  # what a coach's [local] slow may be
+SLOW_DIGITS = 3          # a pace is told apart to this many decimals when a loaded voice is reused
+GONE_POLL = 1.0          # seconds between looks at whether a batch's client is still there
+GONE = 499               # the status a batch whose client left is answered with (nobody reads it)
 log = logging.getLogger("harmonicfitness.voice")
 
 
@@ -65,6 +74,15 @@ class Refused(Exception):
     def __init__(self, status, why):
         super().__init__(why)
         self.status, self.why = status, why
+
+
+def _json(raw):
+    """A request's JSON, or Refused(400): nesting too deep to parse (a RecursionError) is a bad request, not a 500
+    the client would send again."""
+    try:
+        return json.loads(raw)
+    except (ValueError, RecursionError):
+        raise Refused(400, "the request isn't JSON") from None
 
 
 def _authorized(settings, header):
@@ -93,11 +111,8 @@ def _number(v):
 
 
 def _request(raw, coaches):
-    """(slug, slow, check, [(text, seed)]) from a request's bytes, or Refused naming what doesn't fit."""
-    try:
-        req = json.loads(raw)
-    except ValueError:
-        raise Refused(400, "the request isn't JSON") from None
+    """(slug, slow, check, key or None, [(text, seed)]) from a request's bytes, or Refused naming what doesn't fit."""
+    req = _json(raw)
     if not isinstance(req, dict):
         raise Refused(400, "the request isn't an object")
     slug = req.get("coach")
@@ -109,6 +124,9 @@ def _request(raw, coaches):
     check = req.get("check", True)
     if not isinstance(check, bool):
         raise Refused(400, "check isn't true or false")
+    key = req.get("key")
+    if key is not None and not isinstance(key, str):
+        raise Refused(400, "key isn't a clip key")
     clips = req.get("clips")
     if not isinstance(clips, list) or not clips:
         raise Refused(400, "no clips")
@@ -125,7 +143,7 @@ def _request(raw, coaches):
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2 ** 31:
             raise Refused(400, "a clip with no seed")
         out.append((text, seed))
-    return slug, float(slow), check, out
+    return slug, float(slow), check, key, out
 
 
 class Voices:
@@ -135,37 +153,72 @@ class Voices:
         self.coaches = coaches
         self.lock = threading.Lock()
         self.loaded = {}   # the Phonon model, once loaded (engines.speaker's `loaded`)
-        self.says = {}     # (slug, slow) -> say, each a voice added to that one model
+        self.says = {}     # slug -> (its pace, rounded, say): one voice per coach, replaced at another pace
         self.hear = None
+        self.warming = set()          # slugs a warm is loading or waiting to load
+        self.warming_lock = threading.Lock()
 
     def voice(self, slug, slow):
         """The coach's voice dict as a local build takes it, at `slow`: spoken here, never sent on."""
         return dict(personas.voice_for(self.coaches[slug], "local"), backend="phonon", slow=slow)
 
+    def key(self, slug):
+        """The coach's clip key here (personas.clip_key): the client keys its cache on the same."""
+        return personas.clip_key(self.coaches[slug])[0]
+
+    def _say(self, slug, slow, voice=None):
+        """The coach's loaded voice at `slow`, loaded now when it isn't (under the lock)."""
+        pace = round(slow, SLOW_DIGITS)
+        got = self.says.get(slug)
+        if got is None or got[0] != pace:
+            got = self.says[slug] = (pace, engines.speaker(voice or self.voice(slug, slow), loaded=self.loaded))
+        return got[1]
+
+    def ready(self, slug, slow):
+        """Whether a warm would load nothing: the coach's voice at `slow` and the recognizer are loaded."""
+        got = self.says.get(slug)
+        return self.hear is not None and got is not None and got[0] == round(slow, SLOW_DIGITS)
+
+    def start_warm(self, slug, slow):
+        """Whether a warm for `slug` should start: not when it would load nothing, nor while one for it is pending."""
+        with self.warming_lock:
+            if slug in self.warming or self.ready(slug, slow):
+                return False
+            self.warming.add(slug)
+            return True
+
     def warm(self, slug, slow):
         """Load the model, this coach's voice at `slow` and the recognizer before the first batch, so a recording
         doesn't wait for them (a cold first batch took about 38 s of loading). Under the render's lock: a batch that
         comes in meanwhile waits for the load it would have done itself."""
-        with self.lock:
-            started = time.monotonic()
-            if (slug, slow) not in self.says:
-                self.says[(slug, slow)] = engines.speaker(self.voice(slug, slow), loaded=self.loaded)
-            if self.hear is None:
-                self.hear = engines.listener()
-        log.info("warmed %s in %.1fs", slug, time.monotonic() - started)
+        try:
+            with self.lock:
+                started = time.monotonic()
+                self._say(slug, slow)
+                if self.hear is None:
+                    self.hear = engines.listener()
+            log.info("warmed %s in %.1fs", slug, time.monotonic() - started)
+        finally:
+            with self.warming_lock:
+                self.warming.discard(slug)
 
-    def render(self, slug, slow, check, todo):
+    def render(self, slug, slow, check, todo, gone=None):
+        """The batch's answer. `gone`, a threading.Event set once the client has left, is looked at before the
+        batch starts and between its clips: once set, nothing more is spoken (Refused(GONE))."""
         with self.lock:
             started = time.monotonic()
             voice = self.voice(slug, slow)
-            say = self.says.get((slug, slow))
-            if say is None:
-                say = self.says[(slug, slow)] = engines.speaker(voice, loaded=self.loaded)
+            if gone is not None and gone.is_set():
+                raise Refused(GONE, "the client left before the batch started")
+            say = self._say(slug, slow, voice)
             if check and self.hear is None:
                 self.hear = engines.listener()
             rate = voices.pace(voice)[0]
             clips = []
             for text, seed in todo:
+                if gone is not None and gone.is_set():
+                    log.info("client left: stopped after %d of %d clip(s)", len(clips), len(todo))
+                    raise Refused(GONE, "the client left")
                 pcm = say(text, seed)
                 if len(pcm) < clipcache.MIN_BYTES:
                     words = " ".join(text.split()[:6])
@@ -183,6 +236,15 @@ class Voices:
         # The pinned runtime: the service won't render unless its ptts is the pin (pinned_problems), so this is the
         # string the client keys its cache on.
         return {"runtime": engines.runtime(dict(voice, backend="remote")), "busy_s": round(busy, 3), "clips": clips}
+
+
+async def _watch(request, gone):
+    """Set `gone` once `request`'s client has disconnected, looking every GONE_POLL seconds until cancelled."""
+    while not gone.is_set():
+        if await request.is_disconnected():
+            gone.set()
+            return
+        await asyncio.sleep(GONE_POLL)
 
 
 def _local_coaches():
@@ -221,11 +283,9 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if problems:
             return JSONResponse({"error": "the voice service isn't at the pinned runtime"}, status_code=503)
         try:
-            req = json.loads(await _body(request))
+            req = _json(await _body(request))
         except Refused as e:
             return JSONResponse({"error": e.why}, status_code=e.status)
-        except ValueError:
-            return JSONResponse({"error": "the request isn't JSON"}, status_code=400)
         slug = req.get("coach") if isinstance(req, dict) else None
         slow = req.get("slow", voices.SLOW) if isinstance(req, dict) else None
         if not isinstance(slug, str) or slug not in state.coaches:
@@ -233,9 +293,12 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
         if not _number(slow) or not SLOW_RANGE[0] <= slow <= SLOW_RANGE[1]:
             return JSONResponse({"error": "slow isn't a coach's pace"}, status_code=400)
 
+        if not state.start_warm(slug, float(slow)):   # loaded already, or a warm for it is on its way
+            return JSONResponse({"warming": slug}, status_code=202)
+
         def load():
             try:
-                state.warm(slug, slow)
+                state.warm(slug, float(slow))
             except errors.PROBLEMS as e:   # the first batch loads it again and says why it can't
                 log.error("warm failed: %s", e)
         threading.Thread(target=load, daemon=True).start()
@@ -247,14 +310,27 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             return JSONResponse({"error": "unauthorized"}, status_code=401)
         if problems:
             return JSONResponse({"error": "the voice service isn't at the pinned runtime"}, status_code=503)
+        gone = threading.Event()   # set once the client has left: the batch stops between clips
+        watcher = None
         try:
-            slug, slow, check, todo = _request(await _body(request), state.coaches)
-            answer = await run_in_threadpool(state.render, slug, slow, check, todo)
+            slug, slow, check, key, todo = _request(await _body(request), state.coaches)
+            if key is not None and key != state.key(slug):   # clips the client would cache under another voice
+                raise Refused(409, "the coach's voice here isn't the one the client keys its cache on: deploy both "
+                                   "at the same version")
+            if await request.is_disconnected():   # it timed out waiting, and may be sending this batch again
+                raise Refused(GONE, "the client left before the batch started")
+            watcher = asyncio.create_task(_watch(request, gone))
+            answer = await run_in_threadpool(state.render, slug, slow, check, todo, gone)
         except Refused as e:
+            if e.status == GONE:
+                log.info("batch skipped: %s", e.why)
             return JSONResponse({"error": e.why}, status_code=e.status)
         except errors.PROBLEMS as e:   # the model wouldn't load, or a line wouldn't speak: worth one more try
             log.error("render failed: %s", e)
             return JSONResponse({"error": "the voice couldn't render that batch"}, status_code=500)
+        finally:
+            if watcher is not None:
+                watcher.cancel()
         return Response(json.dumps(answer).encode("utf-8"), media_type="application/json")
 
     return app

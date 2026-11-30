@@ -46,7 +46,7 @@ def _speak(voice_id, model, text):
     body = json.dumps({"model": model, "input": [{"type": "text", "text": text}], "response_modalities": ["audio"],
                        "generation_config": {"speech_config": [{"voice": voice_id}]}}).encode()
     _, headers, data = cloud.request("POST", cloud.base_url(SERVICE) + "/v1beta/interactions", _headers(), body,
-                                     timeout=120, service=SERVICE)
+                                     timeout=120, service=SERVICE, billed=True)
     try:
         answer = json.loads(data)
     except ValueError:   # audio itself, not JSON: raw 16-bit PCM (what Gemini speaks) only if it's typed as audio

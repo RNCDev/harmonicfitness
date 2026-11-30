@@ -343,12 +343,9 @@ class MenuGate(unittest.TestCase):
     def test_todays_menu_with_unchanged_health_passes(self):
         self.assertEqual(self.gate(), ([], []))
 
-    def test_an_older_menu_is_an_issue_on_a_render_and_a_warning_on_a_lint(self):
+    def test_an_older_menu_is_an_issue(self):
         issues, warnings = self.gate(today="2026-10-21")
         self.assertTrue(any("2026-10-20" in i and "brief" in i for i in issues), issues)
-        issues, warnings = self.gate(today="2026-10-21", strict=False)
-        self.assertEqual(issues, [])
-        self.assertTrue(any("2026-10-20" in w for w in warnings), warnings)
 
     def test_a_changed_health_file_is_an_issue(self):
         with open(self.health, "a", encoding="utf-8") as f:

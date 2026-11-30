@@ -450,26 +450,84 @@ def _clocked(paras, voice, rate, lead, extra, share):
 SIDE_SLACK = (6.0, 0.25)
 SWITCH_MARK = re.compile(r"\[(?:count\s+\d+\s+|cue\s+)switch(?:\s+sides)?\s*\]", re.IGNORECASE)
 GO_MARK = re.compile(r"\[(?:count\s+\d+\s+|cue\s+)go\s*\]", re.IGNORECASE)
+# A switch said in words, as a clause of its own: "Switch sides, and go.", "Ease out of it, and switch, left ankle
+# over the right knee.", "Hands down, and switch sides now." Only the cue word the engine records ("switch", "switch
+# sides"), never "swap" or "the other side", which alternating sets say every rep, nor "switch to" a movement.
+SPOKEN_SWITCH = re.compile(r"(?:^|(?<=[.!?,;:]))\s*(?:(?:and|now|then)\s+)?switch(?:\s+sides)?(?:\s+now)?\s*"
+                           r"(?=[.!?,;:]|$)", re.IGNORECASE)
+# A go said in words, as a clause of its own ("And go.", "Roll onto your right side, and go."), and a rest or a stop
+# ("Last one, push it up, and rest."): "let it go" or "the arm rests" are no cue.
+SPOKEN_GO = re.compile(r"(?:^|(?<=[.!?,;:]))\s*(?:(?:and|now|then|ready)\s+)?go\s*(?=[.!?,;:]|$)", re.IGNORECASE)
+SPOKEN_END = re.compile(r"(?:^|(?<=[.!?,;:]))\s*(?:(?:and|now|then)\s+)?(?:rest|stop)\s*(?=[.!?,;:]|$)",
+                        re.IGNORECASE)
+
+
+def _side_events(seg, items):
+    """[(kind, seconds, said in words)] for a segment's clocked spans, in order: "go" where work starts, "switch"
+    where the sides change, "end" where the work stops, each at the moment it's heard (a mark's end; a clause said
+    in words at its place in the clip, as time_checks places a time said). A spoken clause counts only when its
+    sentence is the coaching's, outside a [story] (a story may say "and stop,"), and a spoken switch beside a
+    switch's count or cue is that one switch."""
+    coaching = " ".join(story_split(seg)[0].split()).lower()
+    events = []
+    for k, (text, start, stop) in enumerate(items):
+        if is_mark(text):
+            if SWITCH_MARK.fullmatch(text.strip()):
+                events.append(("switch", stop, False))
+            elif GO_MARK.fullmatch(text.strip()):
+                events.append(("go", stop, False))
+            elif count_of(text) or cue_of(text):
+                events.append(("end", stop, False))
+            continue
+        if not spoken(text):
+            continue
+        found = []
+        for kind, rx in (("switch", SPOKEN_SWITCH), ("go", SPOKEN_GO), ("end", SPOKEN_END)):
+            for m in rx.finditer(text):
+                if m.group(0).strip():
+                    found.append((m.end(), kind, m))
+        for at, kind, m in sorted(found, key=lambda f: f[0]):
+            # the whole sentence holding the clause must be the coaching's, so a story's "and stop," isn't the
+            # listener's (a bare "go" or "stop" is in nearly any coaching)
+            began = max(text.rfind(c, 0, m.start()) for c in ".!?") + 1
+            ended = min((x for x in (text.find(c, m.end()) for c in ".!?") if x >= 0), default=len(text))
+            sentence = " ".join(text[began:ended].split()).lower()
+            if not sentence or not re.search(r"(?<!\w)" + re.escape(sentence) + r"(?!\w)", coaching):
+                continue
+            if kind == "switch" and any(SWITCH_MARK.fullmatch(items[j][0].strip())
+                                        for j in (k - 1, k + 1) if 0 <= j < len(items) and is_mark(items[j][0])):
+                continue   # "Switch sides. [count 3 switch sides]": the mark is the switch
+            events.append((kind, start + (stop - start) * at / max(len(text), 1), True))
+    return events
 
 
 def side_checks(i, seg, paras, voice, rate, lead, extra, share, end):
-    """[issue] for a timed set whose sides, as the render lays them out, run unequal: from its go's marker to its
-    switch's, against from the switch to the next count or cue (or the segment's end). Counted sets are timed by
-    their reps instead, so only a set without [reps] is read."""
+    """[issue] for a timed set whose sides, as the render lays them out, run unequal: from its go (or the switch
+    before) to its switch, against from the switch (or the go after it, when the switch is said in words or the go
+    comes within SIDE_SLACK's seconds: "Switch sides, and go.", "Switch sides. [count 3 go]") to what comes next, a go, switch or end, said or a count or cue (or the
+    segment's end). A switch, go or rest counts as a mark ([count 3 switch sides]) or as a clause said in words ("and
+    switch,"). A set with no go before its switch isn't read: its first side has no start the listener hears.
+
+    A counted set isn't read either: _reps times each [reps N] stretch as a whole, at the listener's pace, never one
+    side against the other, so a [reps N] for each side is held to its reps, while one [reps N] spanning both sides
+    (both counted) isn't split here; a segment with any [reps] is skipped."""
     if rep_stretches(seg):
         return []
-    items = _clocked(paras, voice, rate, lead, extra, share)
+    events = _side_events(seg, _clocked(paras, voice, rate, lead, extra, share))
     issues = []
-    marks = [(k, x) for k, x in enumerate(items) if is_mark(x[0])]
-    for n, (k, (text, start, stop)) in enumerate(marks):
-        if not SWITCH_MARK.fullmatch(text.strip()):
+    for n, (kind, at, said) in enumerate(events):
+        if kind != "switch":
             continue
-        go = next((e for _, (x, _, e) in reversed(marks[:n]) if GO_MARK.fullmatch(x.strip())
-                   or SWITCH_MARK.fullmatch(x.strip())), None)
+        go = next((t for k, t, _ in reversed(events[:n]) if k in ("go", "switch")), None)
         if go is None:
             continue
-        ends = next((e for _, (x, _, e) in marks[n + 1:] if count_of(x) or cue_of(x)), end)
-        first, second = stop - go, ends - stop
+        after = events[n + 1:]
+        began = at
+        if after and after[0][0] == "go" and (said or after[0][1] - at <= SIDE_SLACK[0]):
+            # "Switch sides, and go.", "[count 3 switch sides] Other knee down, and go.": side two starts at its go
+            began, after = after[0][1], after[1:]
+        ends = after[0][1] if after else end
+        first, second = at - go, ends - began
         longer = max(first, second)
         if abs(first - second) > max(SIDE_SLACK[0], SIDE_SLACK[1] * longer):
             issues.append(
