@@ -13,7 +13,8 @@ A coach is named by its stock folder (coaches/<slug>/), never a path, and only a
 model loads at the first request and stays for the machine's life; one batch renders at a time.
 
 The token is compared in constant time and never logged; a missing or wrong one is a 401 before anything in the
-request is read. A refusal is a 4xx, so the client never sends it twice; a 5xx (the model wouldn't load) is tried once
+request is read. A refusal is a 4xx, so the client never sends it twice (a 422, a line that came out empty, names the line: the
+client passes it on as the script's to fix); a 5xx (the model wouldn't load) is tried once
 more. At its start the service checks its ptts and model files against the pins (engines.pinned_problems): while
 any is off, /healthz says ok false and /render answers 503, so no clip is cached under a key it doesn't match.
 
@@ -155,7 +156,8 @@ class Voices:
             for text, seed in todo:
                 pcm = say(text, seed)
                 if len(pcm) < clipcache.MIN_BYTES:
-                    raise Refused(422, "a line came out empty: reword it")
+                    words = " ".join(text.split()[:6])
+                    raise Refused(422, f'a line came out empty ("{words}..."): reword it')
                 verdict = None
                 if check:
                     predicted = voices.clip_seconds(text, voice, rate)

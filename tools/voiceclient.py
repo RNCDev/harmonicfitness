@@ -1,8 +1,8 @@
 """A stock local coach spoken by the voice service (HARMONICFITNESS_VOICE_URL) instead of this computer's engine: the
 site's private machine on Fly, which runs Phonon and the take check and sleeps between recordings.
 
-render.run hands over the clips it still needs; they go in batches (BATCH at most, each line at most MAX_CHARS), each
-answered with every clip's PCM and the take check's verdict, which land in the clip cache exactly where the local
+render.run hands over the clips it still needs; they go in batches (BATCH clips at most, each line at most MAX_CHARS,
+and a batch closes before its predicted speech passes BATCH_SECONDS, so no one request runs long), each answered with every clip's PCM and the take check's verdict, which land in the clip cache exactly where the local
 path leaves them (clipcache.cache_path, clipcache.check_path). Assembly, loudness and the encode stay here.
 
 The wire format, which the voice service answers:
@@ -11,8 +11,12 @@ The wire format, which the voice service answers:
     -> {"runtime": str, "busy_s": float, "clips": [{"text", "seed", "pcm_b64", "verdict": {...}, "speech_s"}]}
 
 A batch that finds the service cold, or loses it mid-answer (a dropped connection, a timeout, a 5xx), is sent once
-more: its compute isn't billed by the clip. A second failure, a refused token, any other answer, or a redirect stops
-the render with a VoiceServiceError (an EngineError, exit 1, whose message the web app reads as "isn't answering"); the batches already answered stay cached, so a rerun sends only the rest.
+more, after RETRY_WAIT seconds: its compute isn't billed by the clip. A second failure, a refused token, any other
+answer, or a redirect stops the render with a VoiceServiceError (an EngineError, exit 1, whose message the web app
+reads as "isn't answering"); the batches already answered stay cached, so a rerun sends only the rest. A 422 is the
+one refusal that is the script's, not the service's (a line that came out empty): it stops the render with a
+RenderStopped carrying the service's reason, which the web app passes on as it is, so the line is reworded rather than
+the listener told to try later.
 """
 import base64
 import binascii
@@ -39,13 +43,19 @@ import voices  # noqa: E402
 TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"
 BATCH = 24                     # clips a request carries at most
 MAX_CHARS = 600                # characters a line may run, as the service takes it
-# Seconds a request may wait on the service: a cold start (about 60 s) and then a batch with its retakes (a full batch,
-# about four minutes of speech at 0.31 s a second, takes about 75 s), with room to spare. The site's shortest recording
-# limit (webapp agent.tools.BUILD_TIMEOUT, 900 s) holds a short workout's batches and one batch tried twice (480 s), so
-# a service that stops answering fails the build here, with its failed line written, before the site kills it. A
-# service that answered slowly all along and then dropped a late batch can still meet the site's limit first.
+BATCH_SECONDS = 120            # predicted seconds of speech a batch closes before (voices.clip_seconds); a longer line goes alone
+# Seconds a request may wait on the service: a cold start (about 38 s of model loading, measured on Fly 2026-11-29),
+# then a batch of at most BATCH_SECONDS of speech at about 0.33 s a second with the take check (some 40 s), a few
+# lines taking up to four takes, and a batch waiting behind another recording's on the service's lock, with room to
+# spare. Fly's proxy holds a silent request longer than this (fly.voice.toml, idle_timeout). The site's shortest
+# recording limit (webapp agent.tools.BUILD_TIMEOUT, 900 s) holds a short workout's batches and one batch tried twice
+# (2 x TIMEOUT + RETRY_WAIT), so a service that stops answering fails the build here, with its failed line written,
+# before the site kills it. A service that answered slowly all along and then dropped a late batch can still meet the
+# site's limit first.
 TIMEOUT = 240
+RETRY_WAIT = 3                 # seconds before a batch is sent the second time: a machine starting gets a moment
 ANSWER_LIMIT = 256 * 1024 * 1024   # bytes an answer may run: a batch of long lines, base64'd, is well under it
+REASON_LIMIT = 4096            # bytes of a refusal's body read for its reason
 TRIES = 2                      # a batch is sent once more after a dropped connection or a 5xx, never again
 
 # what a request's failure can be that a second try may fix: the machine starting, or stopped mid-batch
@@ -90,11 +100,16 @@ def _send(url, token, body):
         except net.TooLarge as e:
             raise errors.VoiceServiceError(f"its answer was too long ({e}).") from None
         except urllib.error.HTTPError as e:
+            why = _reason(e) if e.code == 422 else None
             with contextlib.suppress(Exception):
                 e.close()
             if e.code >= 500 and again:
                 print(f"  the voice service answered HTTP {e.code}; sending that batch once more", flush=True)
+                time.sleep(RETRY_WAIT)
                 continue
+            if e.code == 422:   # the script's to fix, not the service down: never "try again later"
+                raise errors.RenderStopped(f"The voice couldn't speak a line ({why or 'no reason given'}). Reword it "
+                                           "and rerun; the clips already rendered are cached.") from None
             if e.code in (401, 403):
                 raise errors.VoiceServiceError(f"it refused its token (HTTP {e.code}): check {TOKEN_VAR} on both "
                                                "apps. Nothing was rendered.") from None
@@ -103,11 +118,41 @@ def _send(url, token, body):
             if again:
                 print(f"  the voice service didn't answer ({type(e).__name__}); sending that batch once more",
                       flush=True)
+                time.sleep(RETRY_WAIT)
                 continue
             raise errors.VoiceServiceError(f"it didn't answer twice ({type(e).__name__}): it may be starting or "
                                            "down. The clips already rendered are cached; rerun to send the rest.") \
                 from None
     raise AssertionError("unreachable")   # every try returns, continues or raises
+
+
+def _reason(e):
+    """The service's `error` from a refusal's JSON body, as one short printable line, or None."""
+    try:
+        got = json.loads(e.read(REASON_LIMIT)).get("error")
+    except Exception:   # noqa: BLE001 - a body that isn't the service's JSON gives no reason
+        return None
+    if not isinstance(got, str):
+        return None
+    text = " ".join("".join(ch if ch.isprintable() else " " for ch in got).split())
+    return text[:300] or None
+
+
+def _batches(voice, todo):
+    """`todo` in order, as the batches it's sent in: each at most BATCH clips, and closed before its predicted speech
+    would pass BATCH_SECONDS (a line predicted longer than that goes alone)."""
+    rate = voices.pace(voice)[0]
+    out, batch, secs = [], [], 0.0
+    for item in todo:
+        clip = voices.clip_seconds(item[0], voice, rate)
+        if batch and (len(batch) >= BATCH or secs + clip > BATCH_SECONDS):
+            out.append(batch)
+            batch, secs = [], 0.0
+        batch.append(item)
+        secs += clip
+    if batch:
+        out.append(batch)
+    return out
 
 
 def _bad(why):
@@ -178,8 +223,7 @@ def render(voice, todo, cache_path, check=True, tally=None):
     slow = float(voices.SLOW if voice.get("slow") is None else voice["slow"])
     busy_s = speech_s = 0.0
     retakes = done = 0
-    for at in range(0, len(todo), BATCH):
-        batch = todo[at:at + BATCH]
+    for batch in _batches(voice, todo):
         started = time.time()
         raw = _send(url, token, {"coach": voice["persona"], "slow": slow, "check": bool(check),
                                  "clips": [{"text": t, "seed": s} for t, s in batch]})

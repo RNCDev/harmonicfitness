@@ -84,8 +84,8 @@ class FakeOpener:
         return _Response(json.dumps(answer_for(self.voice, body, **self.answer)).encode())
 
 
-def http_error(code):
-    return urllib.error.HTTPError(URL + "/render", code, "status", {}, io.BytesIO(b'{"detail": "no"}'))
+def http_error(code, body=b'{"detail": "no"}'):
+    return urllib.error.HTTPError(URL + "/render", code, "status", {}, io.BytesIO(body))
 
 
 class Remote(unittest.TestCase):
@@ -97,6 +97,7 @@ class Remote(unittest.TestCase):
         stack.enter_context(helpers.home(os.path.join(self.d, "me")))
         os.makedirs(paths.CACHE, exist_ok=True)
         stack.enter_context(mock.patch.object(paths, "VOICE_URL", URL))
+        stack.enter_context(mock.patch.object(voiceclient, "RETRY_WAIT", 0))
         stack.enter_context(mock.patch.dict(os.environ, {"HARMONICFITNESS_VOICE_URL": URL,
                                                          "HARMONICFITNESS_VOICE_TOKEN": TOKEN}))
         self.voice = personas.voice_for(personas.lookup("Coach Mike"), "local")
@@ -145,6 +146,53 @@ class Remote(unittest.TestCase):
         self.assertEqual(len(opener.sent), 2)
         self.assertTrue(all(len(body["clips"]) <= voiceclient.BATCH for _, body, _ in opener.sent))
 
+    def test_batches_close_on_predicted_speech_as_well_as_count(self):
+        short = [(f"Line {n}, go.", 42) for n in range(12)]
+        long = [(f"Line {n}: " + "keep the hips square and the ribs down, breathing slow and steady, " * 8, 42)
+                for n in range(12)]
+        rate = voices.pace(self.voice)[0]
+        per = voices.clip_seconds(long[0][0], self.voice, rate)
+        cap = voiceclient.BATCH_SECONDS
+        with mock.patch.object(voiceclient, "BATCH_SECONDS", max(cap, 3.5 * per)):   # some long lines share a batch
+            sent = {}
+            for name, todo in (("short", short), ("long", long)):
+                opener = FakeOpener(self.voice, [])
+                self.render(opener, todo)
+                sent[name] = [body["clips"] for _, body, _ in opener.sent]
+                self.assertEqual([(c["text"], c["seed"]) for b in sent[name] for c in b], todo)   # every line, in order
+                for batch in sent[name]:
+                    self.assertLessEqual(len(batch), voiceclient.BATCH)
+                    secs = [voices.clip_seconds(c["text"], self.voice, rate) for c in batch]
+                    self.assertTrue(len(batch) == 1 or sum(secs) <= voiceclient.BATCH_SECONDS, name)
+            self.assertGreater(len(sent["long"]), len(sent["short"]))
+        with mock.patch.object(voiceclient, "BATCH_SECONDS", per / 2):   # a line over the cap goes alone
+            opener = FakeOpener(self.voice, [])
+            self.render(opener, long[:3])
+            self.assertEqual([len(body["clips"]) for _, body, _ in opener.sent], [1, 1, 1])
+
+    def test_a_retry_waits_a_moment_first(self):
+        todo = [("Set your feet, and press.", 42)]
+        with mock.patch.object(voiceclient.time, "sleep") as slept:
+            self.render(FakeOpener(self.voice, [ConnectionResetError("reset")]), todo)
+        slept.assert_called_once_with(voiceclient.RETRY_WAIT)
+
+    def test_a_line_the_voice_cant_speak_is_the_scripts_to_fix_not_the_service_down(self):
+        todo = [("Set your feet, and press.", 42)]
+        body = json.dumps({"error": 'a line came out empty ("Set your feet, and press....): reword it'}).encode()
+        for given in (body, b"not json"):
+            opener = FakeOpener(self.voice, [http_error(422, given)])
+            with self.assertRaises(errors.RenderStopped) as e:
+                self.render(opener, todo)
+            self.assertEqual(len(opener.sent), 1)   # never sent twice
+            self.assertNotIsInstance(e.exception, errors.VoiceServiceError)
+            self.assertNotIn(errors.VoiceServiceError.DOWN.casefold(), str(e.exception).casefold())
+        self.assertIn("Set your feet", str(self._refused(body)))
+
+    def _refused(self, body):
+        with self.assertRaises(errors.RenderStopped) as e:
+            self.render(FakeOpener(self.voice, [http_error(422, body)]), [("Set your feet, and press.", 42)])
+        return e.exception
+
     def test_a_cold_or_dropped_voice_service_retries_once_then_fails(self):
         todo = [("Set your feet, and press.", 42)]
         for drop in (urllib.error.URLError(ConnectionRefusedError("refused")), ConnectionResetError("reset"),
@@ -163,9 +211,9 @@ class Remote(unittest.TestCase):
 
     def test_a_refused_token_or_request_is_never_retried(self):
         todo = [("Set your feet, and press.", 42)]
-        for code in (401, 400, 422):
+        for code in (401, 400, 404, 422):
             opener = FakeOpener(self.voice, [http_error(code)])
-            with self.assertRaises(errors.EngineError) as e:
+            with self.assertRaises(errors.RenderStopped if code == 422 else errors.EngineError) as e:
                 self.render(opener, todo)
             self.assertEqual(len(opener.sent), 1, code)
             self.assertNotIn(TOKEN, str(e.exception))
@@ -332,6 +380,7 @@ class RemoteRender(unittest.TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(helpers.home(self.home))
         stack.enter_context(mock.patch.object(render, "preflight", return_value="ffmpeg"))
+        stack.enter_context(mock.patch.object(voiceclient, "RETRY_WAIT", 0))
         stack.enter_context(mock.patch.object(render, "encode", side_effect=self.fake_encode))
         stack.enter_context(mock.patch.object(engines, "speaker", side_effect=AssertionError("spoke locally")))
         stack.enter_context(mock.patch.object(engines, "listener", side_effect=AssertionError("heard locally")))

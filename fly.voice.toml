@@ -6,7 +6,7 @@
 # it costs nothing between recordings.
 # Secrets (fly secrets -a harmonicfitness-voice): HARMONICFITNESS_VOICE_TOKEN, the same as on the main app. Never set
 # HARMONICFITNESS_VOICE_URL here.
-# Deploy: fly deploy -c fly.voice.toml
+# Deploy: fly deploy -c fly.voice.toml --ha=false (CI also passes --env HARMONICFITNESS_VOICE_COMMIT=<commit>)
 # The process is the image's CMD: uvicorn voiceservice.app:create_app --factory (from web/) on port 8080, one worker.
 
 app = "harmonicfitness-voice"
@@ -27,6 +27,11 @@ kill_timeout = 60
   [[services.ports]]
     port = 80
     handlers = ["http"]
+
+    # The proxy keeps a request open while a batch renders silently: a cold batch with its retakes is well under the
+    # client's wait (tools/voiceclient.py TIMEOUT, 240 s), and this outlasts that with room to spare
+    [services.ports.http_options]
+      idle_timeout = 600
 
   # one batch renders at a time; a second waits on the service's lock rather than starting another machine
   [services.concurrency]

@@ -24,10 +24,10 @@ WRITE_LIMIT = 200_000   # the most a write may hold, in characters
 LIST_LIMIT = 500        # files a listing names
 CUT = "[cut]"
 TIMEOUT = 300           # seconds for one engine command; the engine's cold start can be slow
-# The least a full build gets: the voice service's cold start (about 60 s) and every batch of a short workout (a ten-minute
-# one speaks about five minutes, some 90 s of machine time), with room for one batch dropped twice (2 x voiceclient.TIMEOUT,
-# 480 s) and the lint, assembly and encode around them, so the engine itself says the service isn't answering and notes
-# what it spent, before this limit kills it
+# The least a full build gets: the voice service's cold start (about 38 s) and every batch of a short workout (a ten-minute
+# one speaks about five minutes, some 100 s of machine time), with room for one batch dropped twice (2 x voiceclient.TIMEOUT
+# and its RETRY_WAIT, about 485 s) and the lint, assembly and encode around them, so the engine itself says the service
+# isn't answering and notes what it spent, before this limit kills it
 BUILD_TIMEOUT = 900
 RECORD_SHARE = 1.0      # a recording may take up to the workout's own length: thirty minutes for a thirty-minute one
 TURN_FINISH = 120       # seconds the turn keeps past its recording's limit, to keep the MP3 and end
@@ -945,7 +945,9 @@ def _sends(text: str) -> int | None:
 
 def build_timeout(path: str) -> float:
     """How long a full build of the draft at `path` may run: the workout's own length, never under BUILD_TIMEOUT.
-    A slow voice takes most of it: Gemini, two clips at a time, spoke a thirty-minute workout in 506 s."""
+    The voice service takes most of it: about a third of a second a second of speech with the take check, so a
+    forty-minute workout (some 1,500 to 2,400 s of speech) is busy some 500 to 800 s, plus a cold start (about 38 s)
+    and one batch tried twice (2 x voiceclient.TIMEOUT), well inside its own 2,400 s."""
     try:
         with open(path, encoding="utf-8") as f:
             seconds = sum(int(m.group(1)) for m in LABEL.finditer(f.read()))
