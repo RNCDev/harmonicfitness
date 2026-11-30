@@ -55,7 +55,8 @@ function Stage({ c, current, player, onCoach }: { c: StartCoach; current?: Start
   );
 }
 
-/** Who makes the voices, for the page's foot: "Voices by Google Gemini, through OpenRouter". */
+/** Who makes the voices, for the page's foot: "Voices by Phonon" for the site's coaches (its voice service), or
+ *  "Voices by X, through Y" when a service names who powers it. */
 function credit(list: StartCoach[]): string | null {
   const c = list[0];
   if (!c || list.some((x) => x.service !== c.service || x.powered_by !== c.powered_by)) return null;

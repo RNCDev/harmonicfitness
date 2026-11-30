@@ -137,24 +137,49 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0   # to see whether this push changed what the voice service is built from
+          fetch-depth: 0   # to see whether what the voice service is built from changed since the commit it runs
       - uses: superfly/flyctl-actions/setup-flyctl@1.5
         with:
           version: "0.4.123"
       # The voice service (fly.voice.toml) goes first, so the site's new worker never meets an older one. Only when
-      # what its image is built from changed: each build downloads both models again. Its own deploy token (fly tokens
-      # create deploy -a harmonicfitness-voice), the FLY_VOICE_API_TOKEN secret; flyctl waits for its /healthz.
+      # what its image is built from differs from the commit it runs now (HARMONICFITNESS_VOICE_COMMIT, set on each
+      # deploy and read back from its machines): each build downloads both models again. Anything unclear (no
+      # machines, no commit, one this checkout doesn't have, machines on different commits) deploys. Its own deploy
+      # token (fly tokens create deploy -a harmonicfitness-voice), the FLY_VOICE_API_TOKEN secret.
       - name: The voice service, when what it's built from changed
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_VOICE_API_TOKEN }}
-          BEFORE: ${{ github.event.before }}
+          APP: harmonicfitness-voice
         run: |
-          if [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
-             && git diff --quiet "$BEFORE" HEAD -- tools coaches knowledge web/voiceservice pyproject.toml uv.lock \
-                .python-version Dockerfile.voice fly.voice.toml; then
-            echo "the voice service's files are unchanged"; exit 0
+          inputs="tools coaches knowledge web/voiceservice web/webapp/__init__.py web/webapp/enginelib.py
+                  pyproject.toml uv.lock .python-version Dockerfile.voice fly.voice.toml .dockerignore"
+          running="$( (flyctl machines list -a "$APP" --json || true) \
+            | (jq -r '[.[]? | .config.env.HARMONICFITNESS_VOICE_COMMIT // ""] | unique
+                      | if length == 1 then .[0] else "" end' 2>/dev/null || true) )"
+          echo "the voice service runs: ${running:-unknown}"
+          # shellcheck disable=SC2086
+          if [ -n "$running" ] && git cat-file -e "$running^{commit}" 2>/dev/null \
+             && git diff --quiet "$running" HEAD -- $inputs; then
+            echo "the voice service's files are unchanged since $running"; exit 0
           fi
-          flyctl deploy --config fly.voice.toml --remote-only --ha=false
+          flyctl deploy --config fly.voice.toml --remote-only --ha=false --env HARMONICFITNESS_VOICE_COMMIT="$GITHUB_SHA"
+          # The machine stops when idle, so a deploy can end before its check has run: start it, and wait until every
+          # machine runs this commit with its /healthz check passing (a 503 while its runtime or models are off the pins)
+          for id in $(flyctl machines list -a "$APP" --json | jq -r '.[].id'); do
+            flyctl machine start "$id" -a "$APP" || true
+          done
+          for i in $(seq 1 30); do
+            state="$( (flyctl machines list -a "$APP" --json || true) | (jq -r --arg sha "$GITHUB_SHA" '
+              if (type == "array") and length > 0 and all(.[];
+                   .state == "started" and .config.env.HARMONICFITNESS_VOICE_COMMIT == $sha
+                   and ((.checks // []) | length > 0 and all(.[]; .status == "passing")))
+              then "passing" else "waiting" end' 2>/dev/null || true) )"
+            if [ "$state" = "passing" ]; then echo "the voice service runs $GITHUB_SHA, healthy"; exit 0; fi
+            sleep 6
+          done
+          echo "the voice service isn't healthy at $GITHUB_SHA three minutes after its deploy" >&2
+          flyctl machines list -a "$APP" || true
+          exit 1
       - run: flyctl deploy --remote-only --build-arg GIT_COMMIT_SHA="${GITHUB_SHA::7}"
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
