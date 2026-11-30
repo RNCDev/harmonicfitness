@@ -16,6 +16,9 @@ the site holds now, and what both held at the last sync (me/web/sync-state.json,
                              (--settled-health then sends this computer's). --prefer web or --prefer local
                              takes one side's whole file instead.
 
+A workout folder this computer made, never synced, whose name the web app has for a different workout (another
+draft) is renamed to the next free name (-2, -3) before it's sent.
+
 The settings that belong to one computer live in me/this-computer.toml, which never syncs; in a settings.toml from
 before 0.101.0 they're never taken from the site. The first sync has no record, so it merges with nothing to start from: every line of the logs
 from both sides is kept, and nothing is deleted. Only the files the site keeps are synced: never .env, MP3s (each web coach's sample.mp3 excepted),
@@ -184,6 +187,32 @@ def save_state(home, account_key, state):
          "files": dict(sorted(state.items()))}, indent=1) + "\n")
 
 
+def clashing_folders(local, remote, state):
+    """{stem: a free name} for each workout folder this computer made that the web app also has under the same name
+    with another draft (two computers offline on the same day, or a computer and the web app): this computer's has
+    never been synced (no record of its draft), so it's a different workout, renamed before it's sent. Pure."""
+    out, taken = {}, {p.split("/")[1] for p in list(local) + list(remote) if p.startswith("workouts/") and p.count("/") >= 2}
+    for p in sorted(local):
+        parts = p.split("/")
+        if len(parts) != 3 or parts[0] != "workouts" or parts[2] != f"{parts[1]}.draft.txt":
+            continue
+        if p in remote and remote[p][1] != local[p] and p not in state:
+            new = workouts.next_free(parts[1], taken | set(out.values()))
+            out[parts[1]] = new
+    return out
+
+
+def _moved(rel, renamed):
+    """A path's place once its workout folder is renamed (workouts.rename): the folder, and a file named for it."""
+    parts = rel.split("/")
+    if len(parts) >= 3 and parts[0] == "workouts" and parts[1] in renamed:
+        old, new = parts[1], renamed[parts[1]]
+        parts[1] = new
+        if parts[-1].startswith(old + "."):
+            parts[-1] = new + parts[-1][len(old):]
+    return "/".join(parts)
+
+
 def plan(local, remote, state, prefer=None):
     """What to do with each path, from this computer's {path: sha}, the site's {path: (version, sha)} and the
     last sync's {path: {"version", "sha"}}: {"push": [...], "pull": [...], "delete_here": [...],
@@ -339,6 +368,13 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
         local = local_files(home)
         remote = site.listing()
         _check_named(remote)
+        renamed = clashing_folders(local, remote, state)
+        if renamed and not dry_run:   # a different workout under a name the web app has: it goes under a free name
+            for stem, new in renamed.items():
+                workouts.rename(stem, new, os.path.join(home, "workouts"))
+            local = local_files(home)
+        elif renamed:   # a dry run plans as if they were renamed
+            local = {_moved(p, renamed): v for p, v in local.items()}
         todo = plan(local, remote, state, prefer)
         if held is not None:   # health.md waits for the listener: neither copy moves until they settle it
             for v in todo.values():
@@ -346,7 +382,8 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
                     v.remove(syncrules.HEALTH)
             report_health = held.get("aside")
         report = {k: list(v) for k, v in todo.items()}
-        report.update(conflict_folder=None, refused=[], lost=[], merged=[], clashes=[], health_conflict=report_health)
+        report.update(conflict_folder=None, refused=[], lost=[], merged=[], clashes=[], health_conflict=report_health,
+                      renamed=sorted(renamed.items()))
         for p in todo["conflict"]:
             if syncrules.kind(p) == "health":
                 report["health_conflict"] = report["health_conflict"] or "health.md"
@@ -585,6 +622,13 @@ def main(argv=None):
             print(f"{len(got[key])} {verb + ' ' if verb else ''}{what}:")
             for p in got[key]:
                 print(f"  {p}")
+    if got["renamed"]:
+        said = True
+        print(f"{len(got['renamed'])} workout folder{'s' if len(got['renamed']) != 1 else ''} made here "
+              f"{'would be' if args.dry_run else 'was'} renamed, since the web app has a different workout under "
+              "the same name:")
+        for old, new in got["renamed"]:
+            print(f"  workouts/{old} -> workouts/{new}")
     if got["merged"]:
         said = True
         print(f"{len(got['merged'])} changed on both sides, {'would be ' if args.dry_run else ''}merged:")

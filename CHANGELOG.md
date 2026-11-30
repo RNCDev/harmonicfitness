@@ -16,6 +16,8 @@ The start of 0.101.0, keeping many computers and the web app in step (`docs/sync
 
 - **Each computer's own settings moved to `me/this-computer.toml`:** `render`, `deliver_to`, `keep_mp3` and `cloud_max_chars`. The file is never synced to the web app or backed up, so each computer keeps its own audio routes, delivery folders and recordings. `settings.toml` keeps what's the same everywhere (`setup`, `words_per_minute`, `bed`). The tools still read the four from `settings.toml` until `migrate` moves them, and `check` notes any left there. The template, the setup skill, `setup`'s route check and the README follow.
 
+- **A different workout under a name the web app already has is renamed before it's sent.** Two computers offline on the same day, or a computer and the web app, can both make `2026-12-01-strength-25`. Sync renames the folder this computer made, which was never synced, to the next free name (`-2`, `-3`), with its draft, brief and menu and the paths in its build records, and says so. Nothing else names a folder: log lines and the told log carry the build id. The same workout edited on both sides is never renamed.
+
 ### Added
 - **`health.md` is never merged.** When it changed on both sides, sync keeps both copies, sends neither, and `brief` and the build's menu check refuse until the listener says which limits hold. Then `sync --settled-health` sends this computer's copy. A limit is never dropped by a merge.
 

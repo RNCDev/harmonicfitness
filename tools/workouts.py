@@ -131,3 +131,45 @@ def prune_mp3s(keep, workouts=None):
         except FileNotFoundError:
             pass
     return removed
+
+
+STEM = re.compile(r"^(\d{4}-\d{2}-\d{2}-[a-z0-9-]+?-\d+)(?:-(\d+))?$")   # <date>-<goal>-<minutes>, then -2, -3
+
+
+def next_free(stem, taken):
+    """The next of `stem`'s names (<date>-<goal>-<minutes>-2, -3, ...) not in `taken`."""
+    m = STEM.match(stem)
+    base, n = (m.group(1), int(m.group(2) or 1)) if m else (stem, 1)
+    while True:
+        n += 1
+        name = f"{base}-{n}"
+        if name not in taken:
+            return name
+
+
+def rename(stem, new, workouts=None):
+    """Move workout folder `stem` to `new`, with the files named for it (its draft, brief and menu) and the paths in its
+    build records; ContextError when `new` exists already. Nothing outside the folder names it: log lines and the told
+    log carry the build id."""
+    root = workouts or paths.WORKOUTS
+    old_dir, new_dir = os.path.join(root, stem), os.path.join(root, new)
+    if os.path.exists(new_dir):
+        raise errors.ContextError(f"{paths.show(new_dir)} exists already.")
+    os.rename(old_dir, new_dir)
+    for f in sorted(os.listdir(new_dir)):
+        path = os.path.join(new_dir, f)
+        if f.startswith(stem + "."):
+            os.rename(path, os.path.join(new_dir, new + f[len(stem):]))
+        elif f.endswith(".build.json"):
+            try:
+                rec = fileio.read_json(path)
+            except (OSError, errors.ContextError):
+                continue
+            for k in ("draft", "out"):
+                v = rec.get(k)
+                if isinstance(v, str):
+                    v = v.replace(f"/{stem}/", f"/{new}/").replace(f"{os.sep}{stem}{os.sep}", f"{os.sep}{new}{os.sep}")
+                    rec[k] = v.replace(f"/{stem}.draft", f"/{new}.draft").replace(f"{os.sep}{stem}.draft",
+                                                                                 f"{os.sep}{new}.draft")
+            fileio.write_json(path, rec)
+    return new_dir

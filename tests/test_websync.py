@@ -300,6 +300,41 @@ class Merges(unittest.TestCase):
         self.assertEqual(site.files["health.md"][1], settled)
         self.assertIsNone(syncrules.open_health_conflict(self.home))
 
+    def test_a_different_workout_under_the_same_name_is_renamed_before_it_goes(self):
+        import json
+        site = self.agreed({"workouts/2026-12-01-strength-25-2/2026-12-01-strength-25-2.draft.txt": b"taken too"})
+        stem = "2026-12-01-strength-25"
+        self.put(f"workouts/{stem}/{stem}.draft.txt", b"mine")
+        self.put(f"workouts/{stem}/{stem}.menu.json", b"{}")
+        self.put(f"workouts/{stem}/W.build.json", json.dumps(
+            {"build_id": "abcdef123456", "draft": f"me/workouts/{stem}/{stem}.draft.txt",
+             "out": f"me/workouts/{stem}/W.mp3"}).encode())
+        site.files[f"workouts/{stem}/{stem}.draft.txt"] = (1, b"theirs")
+        with self.subTest("a dry run says so and moves nothing"):
+            got = self.sync(site, dry_run=True)
+            self.assertEqual(got["renamed"], [(stem, f"{stem}-3")])
+            self.assertEqual((got["conflict"], got["merged"]), ([], []))
+            self.assertEqual(self.get(f"workouts/{stem}/{stem}.draft.txt"), b"mine")
+        got = self.sync(site)
+        new = f"{stem}-3"   # -2 is taken on the web app
+        self.assertEqual(got["renamed"], [(stem, new)])
+        self.assertEqual(self.get(f"workouts/{stem}/{stem}.draft.txt"), b"theirs")      # the web app's, here too
+        self.assertEqual(site.files[f"workouts/{new}/{new}.draft.txt"][1], b"mine")    # this computer's, both sides
+        self.assertIn(f"workouts/{new}/{new}.menu.json", site.files)
+        rec = json.loads(self.get(f"workouts/{new}/W.build.json"))
+        self.assertEqual(rec["draft"], f"me/workouts/{new}/{new}.draft.txt")
+        self.assertEqual(rec["out"], f"me/workouts/{new}/W.mp3")
+        self.assertEqual(self.sync(site)["renamed"], [])
+
+    def test_the_same_workout_edited_on_both_sides_is_never_renamed(self):
+        stem = "2026-12-01-strength-25"
+        site = self.agreed({f"workouts/{stem}/{stem}.draft.txt": b"v1"})
+        self.put(f"workouts/{stem}/{stem}.draft.txt", b"v2 here")
+        site.files[f"workouts/{stem}/{stem}.draft.txt"] = (5, b"v2 there")
+        got = self.sync(site)
+        self.assertEqual(got["renamed"], [])
+        self.assertEqual(got["conflict"], [f"workouts/{stem}/{stem}.draft.txt"])   # one workout: the web app's wins
+
     def test_the_merge_rules_never_lose_a_line_on_a_first_sync(self):
         self.put("workouts/research/interests.jsonl", b'{"a": 1}\n{"b": 2}\n')
         site = FakeSite({"workouts/research/interests.jsonl": b'{"a": 1}\n{"c": 3}\n'})
