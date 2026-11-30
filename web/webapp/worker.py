@@ -833,7 +833,7 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
         later = dict({k: v for k, v in (conv.later or {}).items() if k in ("at", "local", "due")}, done=True)
     done = dataclasses.replace(conv, state="waiting" if outcome.question else "idle", later=later,
                                history=outcome.history_json, lines=lines, question=outcome.question,
-                               plan=outcome.plan, stem=outcome.stem, offer=deps.offer,
+                               plan=outcome.plan, stem=outcome.stem, offer=deps.offer, asked=agent.asks(outcome.reply),
                                coach=deps.coach and not deps.coach_done)   # as returned: None after a failed brief
 
     def save_turn() -> None:

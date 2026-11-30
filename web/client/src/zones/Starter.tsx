@@ -11,7 +11,7 @@ import { Fragment, useRef, useState, type ReactNode } from "react";
 import type { Level as Experience, StartInfo } from "../lib/api";
 import { dayPart } from "../lib/format";
 import { LEVEL_SAID, LEVELS } from "../lib/levels";
-import { aboutMe, areaName, kitWords, MINUTES, requestParts, sentence, suggested, TYPES, whenWords, type About,
+import { aboutMe, areaName, kitWords, MINUTES, requestParts, sentence, lastType, TYPES, whenWords, type About,
   type Level, type SlotKey } from "../lib/request";
 import { privacyNote } from "../lib/site";
 import { Quiet, useAction } from "../lib/useAction";
@@ -120,7 +120,7 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
     coach: coach ?? cur?.first ?? (info ? "Coach" : "…"),
     minutes: minutes ?? info?.minutes ?? 25,
     place: place ?? (kits[0] ? kitWords(kits[0]) : "at home"),
-    type: type ?? suggested(info) ?? "full-body workout",
+    type: type ?? lastType(info) ?? "full-body workout",
     body: body ?? floor,
     when: whenWords(at),
   };
@@ -173,7 +173,6 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
       onClick={() => { setAsked(line); void ask.run(line); }}>{label}</Button>
   );
 
-  const hint = !type && info?.suggest?.reason;
   const shownCoach = ready.find((c) => c.first === v.coach);
 
   // no coach can speak: choose one, unless the answer never came, which says so with Try again instead
@@ -195,11 +194,12 @@ export function Starter({ info, onStart, onCoach, coachError = null, loadError =
     <section className="starter" ref={wrap} aria-label="Plan a workout" aria-busy={!info}>
       {isNew && <AboutYou name={aboutName} level={aboutLevel} home={aboutHome} service={shownCoach?.service}
         onName={setAboutName} onLevel={setAboutLevel} onHome={setAboutHome} />}
-      <p className="label eyebrow">{dayPart(new Date())}{shownCoach ? ` · Coach ${shownCoach.first}, voiced by ${shownCoach.service_name}` : ""}</p>
+      <p className="label eyebrow">{dayPart(new Date())}{shownCoach && <> · Coach {shownCoach.first}, voiced by {shownCoach.service_url
+        ? <a className="eyebrow-a" href={shownCoach.service_url} target="_blank" rel="noopener noreferrer">{shownCoach.service_name}</a>
+        : shownCoach.service_name}</>}</p>
       <RequestLine parts={requestParts(v)} className="mad" blank={(p) => (
         <Slot k={p.key!} label={p.label!} text={p.blank!} open={open === p.key} onOpen={openSlot} tone={p.tone} />
       )} />
-      {hint && <p className="hint">Suggested because of your log: {hint}.</p>}
       <div className="start-row">
         <Button variant="primary" size="lg" onClick={() => void begin.run()} busy={begin.busy} busyLabel="Planning…"
           disabled={ready.length === 0}>{at ? "Plan it for later" : "Plan my workout"}</Button>

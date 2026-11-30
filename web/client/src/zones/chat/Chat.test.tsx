@@ -249,7 +249,7 @@ describe("the chat", () => {
   it("shows the starter once what it's filled in with is known, and the box stays open", () => {
     const { rerender } = render(<Chat {...base} first={{}} />);
     expect(screen.queryByRole("region", { name: "Plan a workout" })).toBeNull();
-    rerender(<Chat {...base} first={{ start: { coaches: [], kits: [], minutes: 25, limits: [], suggest: null, setup_quick: false } }} />);
+    rerender(<Chat {...base} first={{ start: { coaches: [], kits: [], minutes: 25, limits: [], last: null, setup_quick: false } }} />);
     expect(screen.getByRole("region", { name: "Plan a workout" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
   });

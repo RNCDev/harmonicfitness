@@ -174,6 +174,18 @@ def topics_job(first: str | None, line: str | None) -> bool:
     return wants_topics(first)
 
 
+# A question as this coach asks one (instructions.md, "one question a reply"): in bold, ending on its question mark
+_BOLD_QUESTION = re.compile(r"(\*\*|__)[^*_\n]*\?\s*\1")
+
+
+def asks(reply: str | None) -> bool:
+    """Whether a reply leaves the listener something to answer: it holds a question in bold (how this coach asks),
+    or ends on a question mark. A reply that only reports ("You're fully set up...") asks nothing, so the page
+    doesn't offer its conversation to pick up again."""
+    text = (reply or "").strip()
+    return bool(_BOLD_QUESTION.search(text)) or text.endswith("?")
+
+
 def opener_turn(line: str) -> "TurnOutcome":
     """The bare "update my interests" answered at once, with no model request: the opener, kept in the history
     as the model's own reply, so the next turn reads it as a conversation already under way."""

@@ -2,9 +2,9 @@
 
     "Hey [coach], give me [25 minutes] of [strength] at [home]. Go easy on my [left knee]."
 
-`gather` writes the listener's files to a temporary folder and runs two read-only engine commands there
-(`coaches list --json`, `coverage --json`), side by side, each in its own process, so HARMONICFITNESS_HOME is
-never set in this one. `shape` turns the files and those two answers into the response; it is pure (no
+`gather` writes the listener's files to a temporary folder and runs one read-only engine command there
+(`coaches list --json`), in its own process, so HARMONICFITNESS_HOME is
+never set in this one. `shape` turns the files and that answer into the response; it is pure (no
 database, no paths) and is what the tests exercise. Only the site's own coaches speak (hosted.coaches), each
 ready, on the site's key.
 
@@ -20,7 +20,6 @@ import threading
 import time
 import tomllib
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor
 
 from . import engine, enginelib, folder, hosted
 
@@ -64,12 +63,12 @@ def forget(user_id) -> None:
 PRESET_LABELS = {"bodyweight": "the park", "hotel-room": "a hotel room", "hotel-gym": "a hotel gym",
                  "full-gym": "the gym"}
 
-# Body parts a suggestion can name, in the order they're offered, and the movement patterns that train each
-# (the catalog's patterns; mobility, breathing, balance, locomotion and skill name no body part).
-REGIONS = (("legs", ("squat", "hinge", "lunge")), ("back", ("horizontal-pull", "vertical-pull")),
-           ("chest", ("horizontal-push",)), ("shoulders", ("vertical-push",)),
-           ("core", ("anti-extension", "anti-rotation", "rotation")))
-REST_DAYS = 4   # with every body part trained lately, a gap this long still earns a suggestion
+# What a workout's focus (its brief's --target: the catalog's patterns and muscles) reads as on the first screen
+FOCUS = (("legs", {"squat", "hinge", "lunge", "hips", "quads", "hamstrings", "glutes", "adductors", "abductors",
+                   "calves"}),
+         ("upper body", {"horizontal-push", "vertical-push", "horizontal-pull", "vertical-pull", "arms", "chest",
+                         "back", "lats", "shoulders", "biceps", "triceps", "forearms"}),
+         ("core", {"rotation", "anti-rotation", "anti-extension", "core"}))
 
 _UNITS = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
           "sixteen seventeen eighteen nineteen").split()
@@ -185,7 +184,7 @@ def _coaches(listed: list, keyed, used: list[tuple[str, str]], services: list[st
     rank = {s: n for n, s in enumerate(services)}
     web.sort(key=lambda c: (bool(c.get("shipped", True)), rank.get(c.get("service"), len(rank))))
     coaches = [{"slug": c["slug"], "name": c["name"], "first": _first(c["name"]), "service": c.get("service"),
-                "service_name": c.get("service_name"), "ready": bool(c.get("speaks_here")) or c.get("service") in keyed,
+                "service_name": c.get("service_name"), "service_url": c.get("service_url"), "ready": bool(c.get("speaks_here")) or c.get("service") in keyed,
                 # own: one the listener made (a stand-in whose voice was made in their account, as Reed's, isn't)
                 "own": not c.get("shipped", True) and not c.get("placeholder"), "current": False,
                 "_stand_in": bool(c.get("placeholder")),
@@ -222,24 +221,32 @@ def _coaches(listed: list, keyed, used: list[tuple[str, str]], services: list[st
     return ordered
 
 
-def _suggest(coverage: dict | None, goals) -> dict | None:
-    """A body part not trained this week (or left out last time), else a gap since the last session;
-    None with no log or nothing to say."""
-    if not isinstance(coverage, dict) or not coverage.get("sessions"):
+def _last(files: dict[str, bytes]) -> dict | None:
+    """What the newest workout was asked for, from its menu (workouts/<stem>/<stem>.menu.json, the brief's own
+    record of the request): its goal, and its focus when that's one the first screen names. None with no
+    workout yet, so the first screen opens on its own default."""
+    newest = None
+    for path, body in files.items():
+        parts = path.split("/")
+        if len(parts) != 3 or parts[0] != "workouts" or parts[2] != parts[1] + ".menu.json":
+            continue
+        try:
+            menu = json.loads(body)
+        except ValueError:
+            continue
+        request = menu.get("request") if isinstance(menu, dict) else None
+        if not isinstance(request, dict) or not isinstance(request.get("goal"), str):
+            continue
+        made = (str(menu.get("date") or ""), parts[1])
+        if newest is None or made > newest[0]:
+            newest = (made, request)
+    if newest is None:
         return None
-    week = coverage.get("week") if isinstance(coverage.get("week"), dict) else {}
-    last = coverage.get("covered") if isinstance(coverage.get("covered"), dict) else {}
-    if "strength" in goals:
-        for part, patterns in REGIONS:
-            if all(not week.get(p) for p in patterns):
-                return {"goal": "strength", "target": part, "reason": f"{part}: not trained this week"}
-        for part, patterns in REGIONS:
-            if all(not last.get(p) for p in patterns):
-                return {"goal": "strength", "target": part, "reason": f"{part}: left out last time"}
-    since = coverage.get("days_since")
-    if isinstance(since, int) and since >= REST_DAYS and "general" in goals:
-        return {"goal": "general", "target": None, "reason": f"{since} days since your last session"}
-    return None
+    request = newest[1]
+    target = request.get("target")
+    words = {w for w in target if isinstance(w, str)} if isinstance(target, list) else set()
+    focus = next((name for name, group in FOCUS if words and words <= group), None)
+    return {"goal": request["goal"], "target": focus}
 
 
 _mods: dict[str, list] = {}
@@ -252,11 +259,10 @@ def _modules(engine_root: str) -> list:
     return _mods[engine_root]
 
 
-def shape(files: dict[str, bytes], coaches: list, coverage: dict | None, *, engine_root: str,
-          presets, goals, services: list[str], chosen: tuple[str, str] | None = None, voiced: bool = True) -> dict:
-    """The response, from the listener's files (path -> bytes), `coaches list --json`'s coaches and
-    `coverage --json` (None when it didn't run); `presets`, `goals` and `services` are the engine's lists
-    (enginelib.lists, enginelib.services); `chosen` is the coach picked on the web app, as (slug, day), or None.
+def shape(files: dict[str, bytes], coaches: list, *, engine_root: str,
+          presets, services: list[str], chosen: tuple[str, str] | None = None, voiced: bool = True) -> dict:
+    """The response, from the listener's files (path -> bytes), and `coaches list --json`'s coaches; `presets` and
+    `services` are the engine's lists (enginelib.lists, enginelib.services); `chosen` is the coach picked on the web app, as (slug, day), or None.
     Only the site's own coaches speak (hosted.coaches), every one ready, and a workout costs minutes, so no coach
     carries a price."""
     fm, ctx, _ = _modules(engine_root)
@@ -281,7 +287,7 @@ def shape(files: dict[str, bytes], coaches: list, coverage: dict | None, *, engi
         # a new listener (no level yet) is offered the quick start's ten-minute first workout
         "minutes": _minutes(fm, training_prose) if profile.get("experience") else FIRST_MINUTES,
         "limits": _limits(health),
-        "suggest": _suggest(coverage, goals),
+        "last": _last(files),
         "setup_quick": setup == "quick",
         # no level yet: the first screen asks the quick start's first questions with the request
         "new": not profile.get("experience"),
@@ -301,18 +307,15 @@ def _json(r: engine.Result) -> dict | None:
 def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | None = None,
            voiced: bool = True) -> dict:
     """Blocking: the listener's files (over the starter template, so the engine always sees a whole folder)
-    in a temporary folder, the two engine reads (side by side: both only read), then `shape`. Neither
-    command's output leaves here."""
-    goals, presets = enginelib.lists(engine_root)
+    in a temporary folder, the engine's read of the coaches, then `shape`. The command's output never leaves
+    here."""
+    _, presets = enginelib.lists(engine_root)
     with tempfile.TemporaryDirectory(prefix="wt-start-") as tmp:
         home = os.path.join(tmp, "me")
         os.mkdir(home)
         folder.materialize(hosted.engine_files({**folder.seed(engine_root), **files}), home)
-        with ThreadPoolExecutor(2) as pool:
-            reads = [pool.submit(engine.run, engine_root, home, argv, timeout=READ_TIMEOUT)
-                     for argv in (["coaches", "list", "--json"], ["coverage", "--json"])]
-            listed, coverage = (_json(r.result()) for r in reads)
+        listed = _json(engine.run(engine_root, home, ["coaches", "list", "--json"], timeout=READ_TIMEOUT))
     coaches = listed.get("coaches") if listed else None
-    return shape(files, coaches if isinstance(coaches, list) else [], coverage,
-                 engine_root=engine_root, presets=presets, goals=goals,
+    return shape(files, coaches if isinstance(coaches, list) else [],
+                 engine_root=engine_root, presets=presets,
                  services=list(enginelib.services(engine_root)), chosen=chosen, voiced=voiced)

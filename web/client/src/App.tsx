@@ -5,7 +5,7 @@ import { api, APP_NAME, NotSignedIn, setAuthLost, type Me } from "./lib/api";
 import { ChoosePassword, SignIn } from "./zones/SignIn";
 import { Mark } from "./ui/Mark";
 import { Sky, type SkyKind } from "./ui/Sky";
-import { useConversation } from "./lib/conversation";
+import { toSchedule, useConversation } from "./lib/conversation";
 import { SiteContext } from "./lib/site";
 import { planOf, stepsOf } from "./lib/steps";
 import { useSaved } from "./lib/useAction";
@@ -213,7 +213,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             start, starting: start === null,
             onCoach: (slug) => void chooseCoach(slug), coachError,
             startError, onRetryStart: reloadStart,
-            waiting: waiting && !conv ? { offer: !!waiting.offer, at: waiting.updated_at } : null, onResume: resume,
+            waiting: waiting && !conv ? { offer: !!waiting.offer, later: toSchedule(waiting), at: waiting.updated_at } : null, onResume: resume,
           }}
           offers={{
             offer: !working ? conv?.offer ?? null : null, onRecord: record,

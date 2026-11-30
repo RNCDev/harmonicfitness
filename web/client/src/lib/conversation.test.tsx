@@ -131,12 +131,14 @@ describe("useConversation", () => {
     // resumable: working, or today's and waiting on the listener; never failed, recorded or yesterday's
     const asked = [{ role: "user" as const, text: "hi" }, { role: "agent" as const, text: "Which kit?" }];
     expect(resumable(conv({ state: "working", job_id: 1 }))).toBe(true);
-    expect(resumable(conv({ lines: asked }))).toBe(true);
+    expect(resumable(conv({ lines: asked, asked: true }))).toBe(true);
+    expect(resumable(conv({ lines: asked }))).toBe(false);   // the coach spoke last, and asked nothing
+    expect(resumable(conv({ later: { at: "2099-01-01T07:00:00Z", local: "2099-01-01 Thursday 07:00", minutes: 25 } }))).toBe(true);
     expect(resumable(conv({ offer: { name: "Legs", coach: "Coach Reed", service: "fish" } }))).toBe(true);
     expect(resumable(conv({}))).toBe(false);   // the listener spoke last, nothing pending
-    expect(resumable(conv({ state: "failed", lines: asked }))).toBe(false);
-    expect(resumable(conv({ lines: asked, updated_at: yesterday() }))).toBe(false);
-    expect(resumable(conv({ lines: [...asked, { role: "agent", text: "", audio: { id: "a", name: "Legs", expires_at: "2099-01-01T00:00:00Z" } },
+    expect(resumable(conv({ state: "failed", lines: asked, asked: true }))).toBe(false);
+    expect(resumable(conv({ lines: asked, asked: true, updated_at: yesterday() }))).toBe(false);
+    expect(resumable(conv({ asked: true, lines: [...asked, { role: "agent", text: "", audio: { id: "a", name: "Legs", expires_at: "2099-01-01T00:00:00Z" } },
       { role: "agent", text: "Earbuds in." }] }))).toBe(false);
 
     // history: an earlier local day only, never a working turn
@@ -172,7 +174,7 @@ describe("useConversation", () => {
   });
 
   it("the first screen offers today's waiting conversation, and a new message there drops it", async () => {
-    m.latest.mockResolvedValue(conv({ lines: [{ role: "user", text: "hi" }, { role: "agent", text: "1. How's the knee?" }] }));
+    m.latest.mockResolvedValue(conv({ asked: true, lines: [{ role: "user", text: "hi" }, { role: "agent", text: "1. How's the knee?" }] }));
     const resumed = renderHook(() => useConversation());
     await waitFor(() => expect(resumed.result.current.waiting?.id).toBe(7));
     expect(resumed.result.current.conv).toBeNull();
@@ -183,7 +185,7 @@ describe("useConversation", () => {
     resumed.unmount();
 
     fresh();
-    m.latest.mockResolvedValue(conv({ lines: [{ role: "agent", text: "Which kit?" }] }));
+    m.latest.mockResolvedValue(conv({ asked: true, lines: [{ role: "agent", text: "Which kit?" }] }));
     m.start.mockResolvedValue({ id: 8, job_id: 50 });
     const { result } = renderHook(() => useConversation());
     await waitFor(() => expect(result.current.waiting?.id).toBe(7));

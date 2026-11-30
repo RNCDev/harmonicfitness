@@ -33,9 +33,9 @@ export function kitWords(k: StartKit): string {
 /** "left knee", "low back": a limit's area as the request says it. */
 export const areaName = (area: string, side: string | null) => `${side ? side + " " : ""}${area.replace(/-/g, " ")}`;
 
-/** The workout type a suggestion picks, when it names one we offer. */
-export function suggested(info: StartInfo | null): string | null {
-  const s = info?.suggest;
+/** The last workout's type, when it's one we offer: what the request opens on. */
+export function lastType(info: StartInfo | null): string | null {
+  const s = info?.last;
   if (!s) return null;
   return (s.target && TARGET_WORDS[s.target]) || GOAL_WORDS[s.goal] || null;
 }

@@ -14,7 +14,7 @@ const info: StartInfo = {
   kits: [{ id: "home", label: "home", preset: false }, { id: "hotel-room", label: "a hotel room", preset: true }],
   minutes: 30,
   limits: [{ area: "knee", side: "left", level: "delicate" }],
-  suggest: { goal: "targeted", target: "legs", reason: "legs: last trained 6 days ago" },
+  last: { goal: "targeted", target: "legs" },
   setup_quick: false,
 };
 
@@ -30,7 +30,6 @@ describe("the starter", () => {
     expect(slot(/^Workout: leg workout$/)).toBeInTheDocument();
     expect(slot(/^Go easy on: left knee$/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /How you feel/ })).toBeNull();
-    expect(screen.getByText("Suggested because of your log: legs: last trained 6 days ago.")).toBeInTheDocument();
 
     fireEvent.click(slot(/^Coach:/));
     const opts = within(screen.getByRole("listbox", { name: "Coach" })).getAllByRole("option");

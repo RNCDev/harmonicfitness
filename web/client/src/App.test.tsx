@@ -45,7 +45,7 @@ describe("the app", () => {
     expect(starts).toHaveLength(1);
     starts[0](new Response(JSON.stringify({ coaches: [{ slug: "coach-wade-openrouter", name: "Coach Wade", first: "Wade",
       service: "openrouter", service_name: "OpenRouter", ready: true, own: false, current: true }], kits: [], minutes: 30,
-      limits: [], suggest: null, setup_quick: false })));
+      limits: [], last: null, setup_quick: false })));
     await waitFor(() => expect(screen.getByRole("button", { name: "Plan my workout" })).toBeEnabled());
     expect(screen.getByRole("region", { name: "Plan a workout" })).toHaveAttribute("aria-busy", "false");
     expect(screen.getByRole("button", { name: "Coach: Wade" })).toBeInTheDocument();

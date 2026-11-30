@@ -2,6 +2,15 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.99.4] - 2026-11-30
+
+### Fixed
+- **"Pick up where you left off" shows only when something waits on you.** The first screen offered any conversation from today in which the coach spoke last, which is nearly all of them, so a finished one ("You're fully set up...") came back as "Your coach asked you something". The worker now marks a conversation `asked` when the coach's last reply holds a question in bold (how the site's coach asks) or ends on a question mark (`agent.asks`), and the page offers one that was asked something, has a Record offer open, or holds a workout for later not yet scheduled ("Your workout is ready to schedule"). A conversation saved before this version carries no mark, so it's offered only for an open offer.
+
+### Changed
+- **The Workout blank opens on what you asked for last,** read from the newest workout's menu (its goal, and its focus when that's legs, upper body or core), and on "full-body workout" before a first workout. The suggestion from the log, a body part not trained this week with its "Suggested because of your log" line, is gone: balancing the week is the plan's job, and the line often named a part the request didn't. The first screen no longer runs `coverage` (`web/webapp/start.py`).
+- **"Voiced by Phonon" on the first screen links to the model's page,** the repo the engine pins (`hosted.VOICE_PAGE`).
+
 ## [0.99.3] - 2026-11-30
 
 ### Fixed

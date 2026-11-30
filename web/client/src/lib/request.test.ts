@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { StartInfo } from "./api";
-import { areaName, kitWords, lineText, requestParts, sentence, suggested, type RequestValues } from "./request";
+import { areaName, kitWords, lineText, requestParts, sentence, lastType, type RequestValues } from "./request";
 
 const V: RequestValues = { coach: "Nolan", minutes: 25, place: "at home", type: "leg workout", body: {} };
-/** A start screen's answer that suggests `suggest`, the rest empty. */
-const info = (suggest: StartInfo["suggest"]): StartInfo =>
-  ({ coaches: [], kits: [], minutes: 25, limits: [], suggest, setup_quick: false });
+/** A start screen's answer whose last workout was `last`, the rest empty. */
+const info = (last: StartInfo["last"]): StartInfo =>
+  ({ coaches: [], kits: [], minutes: 25, limits: [], last, setup_quick: false });
 const blanks = (v: RequestValues) => requestParts(v).flat().filter((p) => p.blank);
 
 describe("the request's parts", () => {
@@ -18,7 +18,7 @@ describe("the request's parts", () => {
 });
 
 describe("the request's words", () => {
-  it("for kits, the request, a limit's area and a suggestion", () => {
+  it("for kits, the request, a limit's area and the last workout's type", () => {
     expect(kitWords({ id: "bodyweight", label: "the park", preset: true })).toBe("with no equipment");
     expect(kitWords({ id: "travel", label: "travel", preset: false })).toBe("with my travel kit");
     expect(kitWords({ id: "Home", label: "home", preset: false })).toBe("at home");
@@ -26,13 +26,13 @@ describe("the request's words", () => {
       .toBe("Hey, coach Nolan, I'd like a 20-minute cardio workout at home, right now. No physical limitations at the moment.");
     expect(sentence({ coach: "Nolan", minutes: 18, place: "at home", type: "core workout", body: { "left knee": "easy", "right knee": "easy", neck: "off" } }))
       .toBe("Hey, coach Nolan, I'd like an 18-minute core workout at home, right now. Go easy on my left knee and right knee, and keep off my neck at the moment.");
-    // a limit's area and a suggestion
+    // a limit's area and the last workout's type
     expect(areaName("low-back", null)).toBe("low back");
     expect(areaName("knee", "left")).toBe("left knee");
-    expect(suggested(info({ goal: "targeted", target: "legs", reason: "" }))).toBe("leg workout");
-    expect(suggested(info({ goal: "mobility", reason: "" }))).toBe("mobility session");
-    expect(suggested(info({ goal: "targeted", target: "balance", reason: "" }))).toBeNull();   // not one we offer
-    expect(suggested(info(null))).toBeNull();
-    expect(suggested(null)).toBeNull();
+    expect(lastType(info({ goal: "targeted", target: "legs" }))).toBe("leg workout");
+    expect(lastType(info({ goal: "mobility" }))).toBe("mobility session");
+    expect(lastType(info({ goal: "targeted", target: "balance" }))).toBeNull();   // not one we offer
+    expect(lastType(info(null))).toBeNull();
+    expect(lastType(null)).toBeNull();
   });
 });

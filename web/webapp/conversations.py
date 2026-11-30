@@ -28,6 +28,7 @@ class Conversation:
     stem: str | None = None
     offer: dict | None = None   # a priced recording waiting for the listener's Record button
     coach: bool = False         # a coach is being made: the coach skill comes with the next turn too
+    asked: bool = False         # the coach's last reply asked something (agent.asks): the page offers to pick it up
     # a workout for later (0.60.0): {"at": UTC ISO, "local": "YYYY-MM-DD Weekday HH:MM", "offset": minutes east of
     # UTC}, and once the check-in is done the plan's estimate ("minutes", "coach", "chars", "usd", "ceiling_chars",
     # "ceiling_usd"); "due" (UTC ISO, when the turn that writes it starts) once it's scheduled; "done" once that
@@ -43,7 +44,7 @@ def _aad(uk: UserKey, cid: int) -> bytes:
 
 def _seal(uk: UserKey, c: Conversation) -> bytes:
     body = {"history": c.history, "lines": c.lines, "question": c.question,
-            "plan": c.plan, "stem": c.stem, "offer": c.offer, "coach": c.coach, "later": c.later}
+            "plan": c.plan, "stem": c.stem, "offer": c.offer, "coach": c.coach, "later": c.later, "asked": c.asked}
     return crypto.seal(uk.key, json.dumps(body).encode("utf-8"), _aad(uk, c.id))
 
 
@@ -51,7 +52,7 @@ def _open(uk: UserKey, cid: int, state: str, version: int, job_id, sealed, updat
     body = json.loads(crypto.open_(uk.key, bytes(sealed), _aad(uk, cid)).decode("utf-8"))
     return Conversation(id=cid, state=state, version=version, history=body.get("history"),
                         lines=body.get("lines") or [], question=body.get("question"),
-                        plan=body.get("plan"), stem=body.get("stem"), offer=body.get("offer"), coach=body.get("coach") is True, job_id=job_id, updated_at=updated_at,
+                        plan=body.get("plan"), stem=body.get("stem"), offer=body.get("offer"), coach=body.get("coach") is True, asked=body.get("asked") is True, job_id=job_id, updated_at=updated_at,
                         later=body.get("later") if isinstance(body.get("later"), dict) else None)
 
 
@@ -153,6 +154,7 @@ def begin_turn(conn, uk: UserKey, cid: int, line: str | None, answer: dict | Non
     if text:
         c.lines.append(_said(text, photos if answer is None else 0))
     c.question = None
+    c.asked = False
     c.state = "working"
     return save(conn, uk, c, c.version)
 

@@ -25,12 +25,18 @@ export function isHistory(c: Conversation | null, today: Date = new Date()): boo
 }
 
 /** True when a conversation is worth picking up again: it's still working, or it's from today, hasn't failed, has
- * no workout recorded yet, and waits on the listener (a Record offer, or the coach spoke last). Only a working one
+ * no workout recorded yet, and waits on the listener (a Record offer, a workout for later not yet scheduled, or a
+ * question the coach's last reply asked). Only a working one
  * reopens on its own; the rest are offered on the first screen. */
 export function resumable(c: Conversation, today: Date = new Date()): boolean {
   if (c.state === "working" || c.state === "scheduled") return true;
   if (c.state === "failed" || isHistory(c, today) || c.lines.some((l) => l.audio)) return false;
-  return !!c.offer || c.lines[c.lines.length - 1]?.role === "agent";
+  return !!c.offer || toSchedule(c) || !!c.asked;
+}
+
+/** True when a workout for later is planned and waits for its Schedule it. */
+export function toSchedule(c: Conversation): boolean {
+  return c.later?.minutes != null && !c.later.due && !c.later.done;
 }
 
 /** A refusal more minutes answer. */

@@ -97,7 +97,7 @@ def coach_sample(st: St, uk: User, slug: str, request: Request):
 @router.get("/api/start")
 async def start_screen(st: St, uk: User):
     """What the first screen's sentence is filled in with: the web coaches (current first), the kits,
-    the usual length, today's limits, a suggestion from the log, and whether setup is still quick. Kept
+    the usual length, today's limits, what the last workout was asked for, and whether setup is still quick. Kept
     per listener until a file, the chosen coach or the day changes (start.cached)."""
     def work() -> dict:
         with read(st) as conn:

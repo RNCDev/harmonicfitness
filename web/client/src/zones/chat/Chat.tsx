@@ -21,7 +21,7 @@ import { Working } from "./Working";
 /** What the first screen shows before any line: the conversation waiting from earlier today, and the request. */
 type FirstScreen = {
   /** Today's conversation waiting on the listener, and opening it. */
-  waiting?: { offer: boolean; at: string | null } | null;
+  waiting?: { offer: boolean; later?: boolean; at: string | null } | null;
   onResume?: () => void;
   /** What the request is filled in with (null until it arrives); `starting`: show it anyway, blanks rolling in. */
   start?: StartInfo | null;
@@ -193,7 +193,8 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
         {lines.length === 0 && !working && waiting && onResume && (
           <Button variant="bare" className="resume" onClick={onResume}>
             <span className="resume-h">Pick up where you left off</span>
-            <span className="resume-s">{waiting.offer ? "Your workout is ready to record" : "Your coach asked you something"}{at && ` at ${at}`}.</span>
+            <span className="resume-s">{waiting.offer ? "Your workout is ready to record" : waiting.later ? "Your workout is ready to schedule"
+              : "Your coach asked you something"}{at && ` at ${at}`}.</span>
             <span className="resume-go" aria-hidden="true">→</span>
           </Button>
         )}

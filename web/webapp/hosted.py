@@ -12,6 +12,8 @@ URL_VAR = "HARMONICFITNESS_VOICE_URL"      # how the engine is handed the voice 
 TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"  # and its token (scrubbed from what the engine prints, as the key is)
 VOICE_ROUTE = "voice-service"      # the route a build on the voice service prices and records under (tools/records.py)
 VOICE_NAME = "Phonon"               # the voice the site's coaches speak with, as the pages name it
+# the model's own page, which the pages' "voiced by Phonon" opens: the repo the engine pins (tools/voices.PHONON_REPO)
+VOICE_PAGE = "https://huggingface.co/gradium/phonon-31m-en"
 DEFAULT = "coach-mike-local"       # the site's coach when a listener has chosen none, or chose one no longer here
 CHARS_A_MINUTE = 650               # about what a minute of a workout speaks: a length, when no plan gives one
 
@@ -87,7 +89,7 @@ def coaches(listed: list, voiced: bool = True) -> list[dict]:
     speaks them), whatever the listing said of this computer, on the voice service, by Phonon. None when the site
     has no voice service."""
     rows = [{**c, "speaks_here": True, "default": c.get("slug") == DEFAULT, "service": VOICE_ROUTE,
-             "service_name": VOICE_NAME, "sample": True}   # every stock coach's sample is on the media bucket
+             "service_name": VOICE_NAME, "service_url": VOICE_PAGE, "sample": True}   # every stock coach's sample is on the media bucket
             for c in listed if isinstance(c, dict) and speaks(c, voiced)]
     return sorted(rows, key=lambda c: not c["default"])
 

@@ -73,6 +73,8 @@ export type Conversation = {
   lines: ChatLine[];
   /** A priced recording waiting for the Record button. */
   offer?: Offer | null;
+  /** The coach's last reply asked the listener something. */
+  asked?: boolean;
   /** When it last changed (ISO); null only on a server from before it was sent. */
   updated_at: string | null;
 };
@@ -80,6 +82,8 @@ export type When = { today: string; now: string };
 /** What the first screen's sentence is filled in with (GET /api/start). */
 export type StartCoach = { slug: string; name: string; first: string; service: string; service_name: string;
   ready: boolean; own: boolean; current: boolean;
+  /** The page of the model that speaks, which "voiced by Phonon" opens. */
+  service_url?: string | null;
   /** For the gallery: how the coach sounds and talks, and whether a sample ships. */
   description?: string | null; tone?: string | null; sample?: boolean;
   /** Who makes the voices, where the service is a go-between: OpenRouter's "ElevenLabs". */
@@ -107,7 +111,8 @@ export type Books = { days: number; from: string; to: string;
 export type StartKit = { id: string; label: string; preset: boolean };
 type StartLimit = { area: string; side: string | null; level: "delicate" | "off-limits" };
 export type StartInfo = { coaches: StartCoach[]; kits: StartKit[]; minutes: number; limits: StartLimit[];
-  suggest: { goal: string; target?: string | null; reason: string } | null; setup_quick: boolean;
+  /** What the last workout was asked for: its goal, and its focus when it's one the request names. */
+  last?: { goal: string; target?: string | null } | null; setup_quick: boolean;
   /** No level yet: the first screen asks the setup's first questions with the request. */
   new?: boolean };
 

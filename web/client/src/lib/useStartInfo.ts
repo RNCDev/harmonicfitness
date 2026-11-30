@@ -6,7 +6,7 @@ import { localDate } from "./when";
 import { optimistic } from "./useAction";
 
 /** The request's defaults when the server can't say more. */
-const NO_START: StartInfo = { coaches: [], kits: [], minutes: 25, limits: [], suggest: null, setup_quick: false };
+const NO_START: StartInfo = { coaches: [], kits: [], minutes: 25, limits: [], last: null, setup_quick: false };
 
 /** Asked at once, and again whenever `reload` is called; only the latest ask is used. If it can't be had, the
  * request still comes, with plain defaults, and `error` says why: a screen that lists coaches shows it with Try

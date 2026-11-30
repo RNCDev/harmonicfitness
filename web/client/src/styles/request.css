@@ -4,6 +4,8 @@
 .starter { position: relative; margin: 0; padding: clamp(var(--s-2), 3vh, var(--s-6)) 0 var(--s-2); flex: 1 0 auto; display: flex; flex-direction: column }
 .eyebrow, .demo-eyebrow { font-size: var(--fs-md); font-weight: var(--w-medium) }
 .eyebrow { margin: 0 0 var(--s-4h) }
+a.eyebrow-a { color: inherit; text-underline-offset: 0.25em }
+a.eyebrow-a:hover { color: var(--text) }
 .mad {
   margin: 0; font: var(--w-medium) var(--fs-ask)/var(--lh-head) var(--display); letter-spacing: var(--track-tight); text-transform: uppercase;
   color: var(--request-fixed); text-wrap: balance;   /* its lines share the width evenly, however wide the screen */

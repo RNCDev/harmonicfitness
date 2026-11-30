@@ -139,7 +139,7 @@ def shown(conn, uk: store.UserKey, c: conversations.Conversation) -> dict:
         offer["minutes"] = minutes.for_offer(c.offer)
         offer["charge"] = minutes.owed(conn, uk.user_id, minutes.offer_tag(uk, c.offer), offer["minutes"])
     return {"id": c.id, "state": c.state, "job_id": c.job_id if c.state == "working" else None,
-            "lines": lines, "question": c.question, "plan": c.plan, "offer": offer,
+            "lines": lines, "question": c.question, "asked": c.asked, "plan": c.plan, "offer": offer,
             "later": {k: c.later[k] for k in ("at", "local", "due", "done", "minutes", "coach", "usd", "ceiling_usd")
                       if k in c.later} if c.later else None,
             "updated_at": c.updated_at.isoformat() if c.updated_at else None}
