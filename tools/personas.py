@@ -202,11 +202,19 @@ def persona_dirs(folder):
 def find(name, pool, hidden=()):
     """The coach in `pool` that `name` means (a folder name, a name or an alias, in any case), or None. A name
     wins over an alias: a listener's own Coach Maya stays theirs, though a stock coach answers to that old name.
-    `hidden` (shadowed()) is reached by its aliases alone, last: a stock coach whose name a listener's own coach
-    took still answers to its old names, so a log naming one stays on that free local coach."""
+    `hidden` (shadowed()) is reached last, by its folder name or its aliases only: a stock coach whose name a
+    listener's own coach took still answers to its old names and to handle(), so a log naming one stays on that
+    free local coach."""
+    want = name.strip().lower()
     return next((p for p in pool if _match(p, name, aliases=False)), None) \
         or next((p for p in pool if _match(p, name)), None) \
-        or next((p for p in hidden if name.strip().lower() in (a.lower() for a in p.aliases)), None)
+        or next((p for p in hidden if want == p.slug or want in (a.lower() for a in p.aliases)), None)
+
+
+def handle(name, slug, folder=None):
+    """What a coach is passed on and logged by (get coach, a build's record): its name, or, for a stock coach a
+    listener's own coach hides by that name (shadowed()), its folder name, which lookup() finds again."""
+    return slug if slug and any(p.slug == slug for p in shadowed(folder)) else name
 
 
 def load_all(folder):

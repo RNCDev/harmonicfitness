@@ -74,7 +74,7 @@ def cue_folder(slug, folder):
 
 def best_takes(slug, lines, work, speak=True):
     """Each line spoken in SEEDS at the coach's slow, trimmed as a build trims a clip, and the first take the
-    recognizer hears right (else the one with fewest errors): ({line: trimmed PCM}, [verdicts]). With `render`
+    recognizer hears right (else the one with fewest errors): ({line: trimmed PCM}, [verdicts]). With `speak`
     off, the takes already in `work` (a sample's own, as heard) are scored again, and none is spoken."""
     import numpy as np
     import asr

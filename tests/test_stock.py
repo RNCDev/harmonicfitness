@@ -189,6 +189,29 @@ class RealStock(unittest.TestCase):
         notes = [i for i in check.check_coaches() if "ships" in i.message]
         self.assertEqual(len(notes), 1, notes)
 
+    def test_a_shadowed_stock_coach_survives_the_round_trip(self):
+        """With an own web Coach Jess: the default from a log naming Coach Maya, the handle get coach gives it, and
+        what a build of it records (which log-session logs), each passed back, all land on the free coach-jess-local."""
+        folder = os.path.join(paths.PERSONAS, "coach-jess-gemini")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "persona.md"), "w", encoding="utf-8") as f:
+            f.write(context.persona_text({"name": "Coach Jess", "kind": "web", "service": "gemini",
+                                          "voice_id": "g1"}, ""))
+        import render
+
+        def default_after(name):
+            with mock.patch.object(coachpick.sessionlog, "sessions", return_value=[mock.Mock(voice=name)]):
+                return coachpick.default(), context._get(SimpleNamespace(what="coach"), None)
+
+        first, handed = default_after("Coach Maya")
+        self.assertEqual(first.slug, "coach-jess-local")
+        self.assertEqual(personas.lookup(handed).slug, "coach-jess-local")   # --coach "<what get coach printed>"
+        logged = render._logged_name(personas.voice_for(personas.lookup(handed), "local"))
+        again, _ = default_after(logged)
+        self.assertEqual(again.slug, "coach-jess-local")
+        self.assertEqual(personas.lookup("Coach Jess").slug, "coach-jess-gemini")   # an own coach keeps its name
+        self.assertEqual(personas.handle("Coach Mike", "coach-mike-local"), "Coach Mike")   # unshadowed: its name
+
 
 class StockAndOwn(unittest.TestCase):
     """personas.all() merges the stock coaches with the listener's own; a coach of their own wins a name."""

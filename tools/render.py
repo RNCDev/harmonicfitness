@@ -147,13 +147,19 @@ def engine_version():
         return None
 
 
+def _logged_name(voice):
+    """The coach as a build records it, for log-session: its name, or a shadowed stock coach's folder name."""
+    import personas
+    return personas.handle(voice["name"], voice.get("persona"))
+
+
 def build_record(draft_path, draft_sha256, out, voice, seed, clips_total, clips_rendered, planned, actual, drift,
                  render_seconds, started):
     """How an MP3 was made: enough to tell later what produced it. `draft_sha256` is the hash of the text
     that was rendered (the caller parsed it)."""
     show = paths.show
     return {"out": show(os.path.abspath(out)), "engine_version": engine_version(), "draft": show(os.path.abspath(draft_path)),
-            "draft_sha256": draft_sha256, "voice": voice["name"], "voice_key": voice["key"],
+            "draft_sha256": draft_sha256, "voice": _logged_name(voice), "voice_key": voice["key"],
             "engine": voice["engine"], "model": voice["model"], "revision": voice["revision"],
             "backend": voice.get("backend"), "runtime": engines.runtime(voice),
             "ffmpeg": ffmpeg_version(), "seed": seed,

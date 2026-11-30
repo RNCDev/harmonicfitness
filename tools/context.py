@@ -762,7 +762,7 @@ def _get(args, p):
     if args.what == "coach":
         import coachpick
         coach = coachpick.default()
-        return coach.name if coach else None
+        return coachpick.handle(coach) if coach else None
     if args.what == "web-builds":
         return web_builds()
     if args.what == "limits":

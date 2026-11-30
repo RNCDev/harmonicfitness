@@ -67,6 +67,12 @@ def default(folder=None):
     return next((p for p in ordered if _usable_here(p)), next((p for p in ordered if p.is_web), found[0]))
 
 
+def handle(p):
+    """What coach `p` is handed back to the assistant by (get coach): personas.handle, its name or, for a stock coach
+    an own coach hides by name, its folder name."""
+    return personas.handle(p.name, p.slug)
+
+
 def coach(name=None):
     """Coach `name` (a folder name, name or alias), else the default; None when there are no coaches."""
     return personas.lookup(name) if name else default()
