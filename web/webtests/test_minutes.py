@@ -580,6 +580,39 @@ class HostedAgent(unittest.TestCase):
                     self.assertEqual(tools.run(self.deps(), args).code, 64)
                 self.assertEqual(calls, [])
 
+    def test_the_site_and_the_engine_name_the_voice_service_alike(self):
+        from webapp import enginelib
+        errors, records = enginelib.modules(test_api.ROOT, "errors", "records")
+        self.assertEqual(hosted.VOICE_ROUTE, records.REMOTE_ROUTE)
+        self.assertIn(tools.VOICE_SERVICE_DOWN, str(errors.VoiceServiceError("it didn't answer twice")).casefold())
+
+    def test_a_recording_the_voice_service_drops_tells_the_listener_it_isnt_answering(self):
+        from webapp import enginelib
+        errors, = enginelib.modules(test_api.ROOT, "errors")
+        down = f"{errors.VoiceServiceError('it did not answer twice (URLError)')}\n"
+        lost = "1 line(s) lost a cue word in every take (4 each):\n  \"Rest.\"\n"   # the script's to fix: said as is
+        for name, code, stderr, told in (("dropped", 1, down, True), ("out of time", tools.engine.TIMED_OUT, "", True),
+                                         ("a lost cue", 1, lost, False), ("stopped", tools.engine.STOPPED, "", False)):
+            with self.subTest(name):
+                deps = self.deps()
+                deps.approved = {"draft": "me/workouts/a/a.draft.txt", "coach": "Coach Mike", "chars": 3000}
+                deps.hosted_rows = hosted.coaches(self.ROWS)
+                with mock.patch.object(tools.engine, "run", return_value=tools.engine.Result(code, "", stderr)):
+                    r = tools.run(deps, [*self.BUILD, "Coach Mike"])
+                self.assertEqual(r.code, code)
+                self.assertEqual(hosted.DOWN in r.error, told, r.error)
+                self.assertIsNone(deps.recorded)
+
+    def test_the_first_screen_lists_the_sites_coaches_with_the_default_current(self):
+        from webapp import start
+        for used in ([], [("2026-11-01", "Coach Ana")]):   # none yet, or one the site no longer has
+            with self.subTest(used=used):
+                shown = start._coaches(hosted.coaches(self.ROWS), frozenset({hosted.SERVICE}), used, [hosted.SERVICE])
+                self.assertEqual([c["slug"] for c in shown], [hosted.DEFAULT, "coach-amy-local"])
+                self.assertTrue(shown[0]["current"] and all(c["ready"] for c in shown))
+        self.assertEqual(start._coaches(hosted.coaches(self.ROWS, voiced=False), frozenset({hosted.SERVICE}), [],
+                                        [hosted.SERVICE]), [])
+
     def test_no_voice_service_means_no_recording_offered(self):
         self.assertEqual(hosted.coaches(self.ROWS, voiced=False), [])
         for args in ([*self.BUILD, "Coach Mike"], ["brief", "--goal", "strength", "--minutes", "20"]):

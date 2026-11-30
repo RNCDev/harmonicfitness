@@ -571,8 +571,8 @@ def remote_check(clips, cache_path, checked_now, retried):
     verdicts = {t: clipcache.verdict(check_path(cache_path, t)) for t in dict.fromkeys(clips)}
     lost = [t for t, v in verdicts.items() if v is None]
     if lost:
-        raise errors.EngineError(f"The voice service left {len(lost)} line(s) without a take check this engine reads "
-                                 f"(\"{_short(lost[0])}\"): deploy it at this engine's version and rerun.")
+        raise errors.VoiceServiceError(f"it left {len(lost)} line(s) without a take check this engine reads "
+                                       f"(\"{_short(lost[0])}\"): deploy it at this engine's version and rerun.")
     return take_summary(verdicts, checked_now, retried)
 
 

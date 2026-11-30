@@ -51,6 +51,16 @@ class EngineError(HarmonicFitnessError):
     """The local engine or the take checker can't be loaded."""
 
 
+class VoiceServiceError(EngineError):
+    """The voice service (HARMONICFITNESS_VOICE_URL) couldn't speak a build: down, dropped twice, refused or set up
+    wrong. Every message starts with DOWN, which the web app reads (webapp.agent.tools) to tell the listener only that
+    the service isn't answering, never the details, which are for the maintainer's log."""
+    DOWN = "The voice service isn't answering"
+
+    def __init__(self, detail):
+        super().__init__(f"{self.DOWN}: {detail}")
+
+
 class DraftError(HarmonicFitnessError):
     """A draft isn't in the draft format (tools/draft.py)."""
 

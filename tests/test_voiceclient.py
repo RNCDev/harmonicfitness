@@ -155,8 +155,9 @@ class Remote(unittest.TestCase):
             self.assertTrue(clipcache.cached(self.cache_path(todo[0][0])))
             os.remove(self.cache_path(todo[0][0]))
         opener = FakeOpener(self.voice, [ConnectionResetError("reset"), ConnectionResetError("reset")])
-        with self.assertRaises(errors.EngineError):
+        with self.assertRaises(errors.VoiceServiceError) as e:   # the web app tells the listener it isn't answering
             self.render(opener, todo)
+        self.assertTrue(str(e.exception).startswith(errors.VoiceServiceError.DOWN))
         self.assertEqual(len(opener.sent), 2)
         self.assertFalse(clipcache.cached(self.cache_path(todo[0][0])))
 

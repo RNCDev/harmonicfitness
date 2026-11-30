@@ -24,7 +24,11 @@ WRITE_LIMIT = 200_000   # the most a write may hold, in characters
 LIST_LIMIT = 500        # files a listing names
 CUT = "[cut]"
 TIMEOUT = 300           # seconds for one engine command; the engine's cold start can be slow
-BUILD_TIMEOUT = 600     # the least a full build gets: the voice service's cold start, then every batch (voiceclient.TIMEOUT)
+# The least a full build gets: the voice service's cold start (about 60 s) and every batch of a short workout (a ten-minute
+# one speaks about five minutes, some 90 s of machine time), with room for one batch dropped twice (2 x voiceclient.TIMEOUT,
+# 480 s) and the lint, assembly and encode around them, so the engine itself says the service isn't answering and notes
+# what it spent, before this limit kills it
+BUILD_TIMEOUT = 900
 RECORD_SHARE = 1.0      # a recording may take up to the workout's own length: thirty minutes for a thirty-minute one
 TURN_FINISH = 120       # seconds the turn keeps past its recording's limit, to keep the MP3 and end
 
@@ -967,6 +971,21 @@ def _flag(args: list[str], name: str) -> str | None:
     return None
 
 
+VOICE_DOWN_NOTE = (f"Not recorded: the voice service didn't answer. Tell the listener, in a line: \"{hosted.DOWN}\" "
+                   "Their minutes are handed back; don't build again this turn.")
+
+
+VOICE_SERVICE_DOWN = "the voice service isn't answering"   # how every voice service failure starts (errors.VoiceServiceError)
+
+
+def _voice_down(r: engine.Result) -> bool:
+    """Whether a recording failed because the site's voice service didn't answer (or the build ran out of time
+    waiting on it), not because of the script: the listener is told the service is down, never the engine's words."""
+    if r.code in MADE_MP3 or r.code == engine.STOPPED:
+        return False
+    return r.code == engine.TIMED_OUT or VOICE_SERVICE_DOWN in r.stderr.casefold()
+
+
 RECORDING = threading.Lock()   # one recording at a time in a worker (0.77.0): its render and encode are the memory
 WAIT_SLICE = 0.5               # seconds between looks at the listener's Stop while another recording finishes
 
@@ -1009,6 +1028,8 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
         out, err = (_mine_text(deps, t) for t in (r.stdout, r.stderr))
         if r.code in MADE_MP3:
             out += "\n" + RECORDED_NOTE
+        elif _voice_down(r):
+            err = (err.rstrip("\n") + "\n" if err.strip() else "") + VOICE_DOWN_NOTE
         return _result(r.code, out, err)
     seen = deps.linted
     if seen and seen[3] is not None and seen[:3] == (draft, coach, _digest(argv[1])):

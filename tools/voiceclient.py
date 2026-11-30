@@ -12,7 +12,7 @@ The wire format, which the voice service answers:
 
 A batch that finds the service cold, or loses it mid-answer (a dropped connection, a timeout, a 5xx), is sent once
 more: its compute isn't billed by the clip. A second failure, a refused token, any other answer, or a redirect stops
-the render with an EngineError; the batches already answered stay cached, so a rerun sends only the rest.
+the render with a VoiceServiceError (an EngineError, exit 1, whose message the web app reads as "isn't answering"); the batches already answered stay cached, so a rerun sends only the rest.
 """
 import base64
 import binascii
@@ -40,9 +40,10 @@ TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"
 BATCH = 24                     # clips a request carries at most
 MAX_CHARS = 600                # characters a line may run, as the service takes it
 # Seconds a request may wait on the service: a cold start (about 60 s) and then a batch with its retakes (a full batch,
-# about four minutes of speech at 0.31 s a second, takes about 75 s), with room to spare. Two tries of one batch (480 s)
-# still end inside the site's shortest recording limit (agent.tools.BUILD_TIMEOUT, 600 s), so a service that stops
-# answering fails the build here, with its failed line written, before the site kills it.
+# about four minutes of speech at 0.31 s a second, takes about 75 s), with room to spare. The site's shortest recording
+# limit (webapp agent.tools.BUILD_TIMEOUT, 900 s) holds a short workout's batches and one batch tried twice (480 s), so
+# a service that stops answering fails the build here, with its failed line written, before the site kills it. A
+# service that answered slowly all along and then dropped a late batch can still meet the site's limit first.
 TIMEOUT = 240
 ANSWER_LIMIT = 256 * 1024 * 1024   # bytes an answer may run: a batch of long lines, base64'd, is well under it
 TRIES = 2                      # a batch is sent once more after a dropped connection or a 5xx, never again
@@ -54,21 +55,22 @@ _DROPPED = (urllib.error.URLError, ConnectionError, TimeoutError, socket.timeout
 def _token():
     token = (os.environ.get(TOKEN_VAR) or "").strip()
     if not token:
-        raise errors.EngineError(f"The voice service is set (HARMONICFITNESS_VOICE_URL) but its token isn't: set "
-                                 f"{TOKEN_VAR}. Nothing was sent.")
+        raise errors.VoiceServiceError(f"its address is set (HARMONICFITNESS_VOICE_URL) but its token isn't: set "
+                                       f"{TOKEN_VAR}. Nothing was sent.")
     if not all(33 <= ord(ch) < 127 for ch in token):
-        raise errors.EngineError(f"{TOKEN_VAR} holds a character a token can't (a space or a stray symbol): set it "
-                                 "again. Nothing was sent.")
+        raise errors.VoiceServiceError(f"{TOKEN_VAR} holds a character a token can't (a space or a stray symbol): "
+                                       "set it again. Nothing was sent.")
     return token
 
 
 def _url():
     url = paths.VOICE_URL
     if not url:
-        raise errors.EngineError("No voice service is set (HARMONICFITNESS_VOICE_URL), so a remote voice can't speak.")
+        raise errors.VoiceServiceError("none is set (HARMONICFITNESS_VOICE_URL), so a remote voice can't speak.")
     if not net.allowed_base(url, voice_url=url):
-        raise errors.EngineError("HARMONICFITNESS_VOICE_URL must be https, this computer, or plain http on Fly's "
-                                 "private network (a host ending in .flycast or .internal). Nothing was sent.")
+        raise errors.VoiceServiceError("HARMONICFITNESS_VOICE_URL must be https, this computer, or plain http on "
+                                       "Fly's private network (a host ending in .flycast or .internal). Nothing was "
+                                       "sent.")
     return url.rstrip("/")
 
 
@@ -83,10 +85,10 @@ def _send(url, token, body):
             with net.opener("never").open(req, timeout=TIMEOUT) as resp:
                 return net.read_capped(resp, ANSWER_LIMIT)
         except net.Redirected as e:   # never followed: the token goes nowhere else
-            raise errors.EngineError(f"The voice service answered with a redirect (HTTP {e.status}), which isn't "
-                                     "followed. Check HARMONICFITNESS_VOICE_URL.") from None
+            raise errors.VoiceServiceError(f"it answered with a redirect (HTTP {e.status}), which isn't followed. "
+                                           "Check HARMONICFITNESS_VOICE_URL.") from None
         except net.TooLarge as e:
-            raise errors.EngineError(f"The voice service's answer was too long ({e}).") from None
+            raise errors.VoiceServiceError(f"its answer was too long ({e}).") from None
         except urllib.error.HTTPError as e:
             with contextlib.suppress(Exception):
                 e.close()
@@ -94,24 +96,23 @@ def _send(url, token, body):
                 print(f"  the voice service answered HTTP {e.code}; sending that batch once more", flush=True)
                 continue
             if e.code in (401, 403):
-                raise errors.EngineError(f"The voice service refused its token (HTTP {e.code}): check "
-                                         f"{TOKEN_VAR} on both apps. Nothing was rendered.") from None
-            raise errors.EngineError(f"The voice service answered HTTP {e.code}"
-                                     + (" twice" if e.code >= 500 else "") + ".") from None
+                raise errors.VoiceServiceError(f"it refused its token (HTTP {e.code}): check {TOKEN_VAR} on both "
+                                               "apps. Nothing was rendered.") from None
+            raise errors.VoiceServiceError(f"it answered HTTP {e.code}" + (" twice" if e.code >= 500 else "") + ".") from None
         except _DROPPED as e:
             if again:
                 print(f"  the voice service didn't answer ({type(e).__name__}); sending that batch once more",
                       flush=True)
                 continue
-            raise errors.EngineError(f"The voice service didn't answer twice ({type(e).__name__}): it may be "
-                                     "starting or down. The clips already rendered are cached; rerun to send the rest.") \
+            raise errors.VoiceServiceError(f"it didn't answer twice ({type(e).__name__}): it may be starting or "
+                                           "down. The clips already rendered are cached; rerun to send the rest.") \
                 from None
     raise AssertionError("unreachable")   # every try returns, continues or raises
 
 
 def _bad(why):
-    return errors.EngineError(f"The voice service's answer doesn't fit what was asked ({why}); nothing from that batch "
-                              "was cached.")
+    return errors.VoiceServiceError(f"its answer doesn't fit what was asked ({why}); nothing from that batch was "
+                                    "cached.")
 
 
 def _clips(voice, batch, raw, check):
@@ -124,8 +125,9 @@ def _clips(voice, batch, raw, check):
     if not isinstance(answer, dict):
         raise _bad("not an object")
     if answer.get("runtime") != engines.runtime(voice):   # its clips would be cached under another voice's key
-        raise errors.EngineError(f"The voice service speaks with {str(answer.get('runtime'))[:80]!r}, not the pinned "
-                                 f"{engines.runtime(voice)!r}; nothing was cached. Deploy it at this engine's version.")
+        raise errors.VoiceServiceError(f"it speaks with {str(answer.get('runtime'))[:80]!r}, not the pinned "
+                                       f"{engines.runtime(voice)!r}; nothing was cached. Deploy it at this engine's "
+                                       "version.")
     busy = answer.get("busy_s")
     if isinstance(busy, bool) or not isinstance(busy, (int, float)) or busy < 0:
         raise _bad("no busy_s")
@@ -155,8 +157,8 @@ def _clips(voice, batch, raw, check):
                     or not isinstance(verdict.get("heard"), str) or not isinstance(verdict.get("problems"), list):
                 raise _bad("a clip with no verdict")   # the take check's summary reads every one of these
             if verdict.get("checker") != checker:
-                raise errors.EngineError("The voice service's take check isn't this engine's (its checker differs): "
-                                         "deploy it at this engine's version. Nothing from that batch was cached.")
+                raise errors.VoiceServiceError("its take check isn't this engine's (its checker differs): deploy it at "
+                                               "this engine's version. Nothing from that batch was cached.")
             verdict = dict(verdict, seed=seed, takes=verdict.get("takes") or 1)
         out.append((text, pcm, verdict))
     return out, float(busy)
