@@ -24,7 +24,7 @@ WRITE_LIMIT = 200_000   # the most a write may hold, in characters
 LIST_LIMIT = 500        # files a listing names
 CUT = "[cut]"
 TIMEOUT = 300           # seconds for one engine command; the engine's cold start can be slow
-BUILD_TIMEOUT = 600     # the least a full build gets: a pending coach's voice design, then the web voice renders every line
+BUILD_TIMEOUT = 600     # the least a full build gets: the voice service's cold start, then every batch (voiceclient.TIMEOUT)
 RECORD_SHARE = 1.0      # a recording may take up to the workout's own length: thirty minutes for a thirty-minute one
 TURN_FINISH = 120       # seconds the turn keeps past its recording's limit, to keep the MP3 and end
 
@@ -142,6 +142,8 @@ class Deps:
     # for when it names none; `minutes_refused`: Record without asking found too few minutes
     hosted_rows: list | None = None
     hosted_coach: str | None = None
+    # the site has its voice service (config.voice_url), so a workout can be recorded; without it none is written
+    voiced: bool = True
     minutes_refused: bool = False
 
 
@@ -230,19 +232,19 @@ def hosted_rows(deps: Deps) -> list[dict]:
             found = None
         if not isinstance(found, list):
             return []
-        deps.hosted_rows = hosted.coaches(found)
+        deps.hosted_rows = hosted.coaches(found, deps.voiced)
     return deps.hosted_rows
 
 
 def hosted_coach(deps: Deps, name: str | None) -> tuple[str | None, str]:
     """(The coach to use, "") or (None, why this one can't be). With no name it's this turn's
-    coach, else the site's first. A listing that can't be read refuses nothing: the price's own check (in _record)
-    is what keeps a dearer voice from recording."""
+    coach, else the site's default (hosted.DEFAULT). A listing that can't be read refuses nothing: the price's own
+    check (in _record) is what keeps another voice from recording."""
     rows = hosted_rows(deps)
     if not rows:
         return name, ""
     if not name:
-        return deps.hosted_coach or rows[0]["name"], ""
+        return deps.hosted_coach or hosted.default(rows)["name"], ""
     found = hosted.find(rows, name)
     if found is None:
         return None, (f"{name} doesn't speak on this site. The coaches here: " + ", ".join(c["name"] for c in rows)
@@ -269,6 +271,8 @@ def run(deps: Deps, args: list[str]) -> ToolResult:
         return _refuse(f"{command} {sub} isn't available in the web client yet")
     if command == "keys" or (command, sub) == ("coaches", "make"):
         return _refuse(HOSTED_ONLY)
+    if command in ("brief", "build") and not deps.voiced:   # nothing could record it: no workout is written
+        return _refuse(hosted.UNAVAILABLE)
     if command in ("brief", "build"):
         named = _flag(args, "--coach")
         coach, why = hosted_coach(deps, named)
@@ -1029,8 +1033,9 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
     except ValueError:
         return _result(priced.code or 1, priced.stdout, priced.stderr)
     usd = float(cost.get("usd") or 0) + (float(cost.get("design_usd") or 0) if cost.get("pending_design") else 0)
-    # the site's money rule: a minute is sold against one voice's price, so no other voice records here
-    if (cost.get("service"), cost.get("model")) != (hosted.SERVICE, hosted.VOICE_MODEL):
+    # the site's money rule: a minute is sold against the voice service's machine time, so no other voice records
+    # here. Its price is the house estimate of that time (tools/cost.py), the busy seconds known only once it renders
+    if cost.get("service") != hosted.VOICE_ROUTE:
         return _refuse(hosted_coach(deps, coach)[1] or f"{coach} doesn't speak on this site: use one of its coaches "
                                                        "(coaches list)")
     if deps.chars_left is not None and chars > deps.chars_left:

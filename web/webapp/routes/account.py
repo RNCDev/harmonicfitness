@@ -108,7 +108,7 @@ async def start_screen(st: St, uk: User):
             if kept is not None:
                 return kept
             files = {p: body for p, (_, body) in store.read_all(conn, uk).items()}
-        answer = start.gather(st.settings.engine_root, files, chosen)
+        answer = start.gather(st.settings.engine_root, files, chosen, voiced=bool(st.settings.voice_url))
         start.remember(uk.user_id, made_from, answer)
         return answer
     return await anyio.to_thread.run_sync(work)

@@ -78,7 +78,7 @@ class Run(AgentCase):
         def run(root, home, argv, extra_env={}, timeout=120, cancel=None):
             calls.append((argv, timeout))
             if argv[:2] == ["get", "cost"]:
-                return tools.engine.Result(0, json.dumps({"service": "openrouter", "model": hosted.VOICE_MODEL,
+                return tools.engine.Result(0, json.dumps({"service": hosted.VOICE_ROUTE, "model": "kyutai/pocket-tts",
                                                           "chars": speaks, "usd": 0.045}), "")
             if "--max-chars" in argv and argv[argv.index("--max-chars") + 1] == "1":
                 return tools.engine.Result(64, f"  the script speaks {speaks:,} characters; this build may send at most 1", "")
@@ -101,7 +101,7 @@ class Run(AgentCase):
                 self.assertIn("Not recorded yet", r.output)
                 self.assertEqual(self.deps.offer, {"draft": "me/workouts/a/a.draft.txt", "name": "Workout A",
                                                    "coach": "Coach Reed", "chars": 3000, "usd": 0.045,
-                                                   "service": "openrouter", "design": False, "minutes": 5})
+                                                   "service": hosted.VOICE_ROUTE, "design": False, "minutes": 5})
                 self.assertFalse(any("--lint-only" not in a and a[0] == "build" for a, _ in calls))   # nothing recorded
 
     def test_nothing_is_offered_after_a_lint_problem_or_over_todays_allowance(self):
@@ -309,7 +309,7 @@ class DraftCase(AgentCase):
         def run(root, home, argv, extra_env={}, timeout=120, cancel=None):
             calls.append(argv)
             if argv[:2] == ["get", "cost"]:
-                return tools.engine.Result(0, json.dumps({"service": "openrouter", "model": hosted.VOICE_MODEL,
+                return tools.engine.Result(0, json.dumps({"service": hosted.VOICE_ROUTE, "model": "kyutai/pocket-tts",
                                                           "chars": 3000, "usd": 0.05}), "")
             if "--max-chars" in argv and argv[argv.index("--max-chars") + 1] == "1":
                 return tools.engine.Result(1, "  the script speaks 3,000 characters; this build may send at most 1", "")

@@ -488,21 +488,36 @@ class Hosted(SiteCase):
 class HostedWorker(unittest.TestCase):
     def test_the_sites_key_is_the_only_one_a_job_gets(self):
         from webapp import worker
-        ctx = types.SimpleNamespace(settings=types.SimpleNamespace(openrouter_key="sk-or-site"), conn=None, uk=None)
+        ctx = types.SimpleNamespace(settings=types.SimpleNamespace(openrouter_key="sk-or-site", voice_url="",
+                                                                   voice_token=""), conn=None, uk=None)
         self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site"})   # no connection: nothing read
+        ctx.settings.voice_url, ctx.settings.voice_token = "http://voice.flycast", "voice-token-0123456789"
+        self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site",
+                                                   hosted.URL_VAR: "http://voice.flycast",
+                                                   hosted.TOKEN_VAR: "voice-token-0123456789"})
+
+
+def _local(slug: str, name: str, shipped: bool = True) -> dict:
+    """A local coach's row as `coaches list --json` gives it on the site, which runs no local engine of its own."""
+    return {"name": name, "slug": slug, "kind": "local", "service": None, "model": None, "shipped": shipped,
+            "placeholder": False, "speaks_here": False}
 
 
 class HostedAgent(unittest.TestCase):
-    """The site's voice: a minute is sold against one model's price, so no other records."""
+    """The site's voice: a minute is sold against the voice service's machine time, so no other voice records."""
     BUILD = ["build", "me/workouts/a/a.draft.txt", "Workout A", "--coach"]
-    ROWS = [{"name": "Coach Dean", "slug": "coach-dean-openrouter", "service": "openrouter", "shipped": True,
-             "model": hosted.VOICE_MODEL, "placeholder": False},
-            {"name": "Coach Graham", "slug": "coach-graham-openrouter", "service": "openrouter", "shipped": True,
-             "model": "elevenlabs/eleven-turbo-v2.5", "placeholder": False},
-            {"name": "Coach Mine", "slug": "coach-mine", "service": "openrouter", "shipped": False,
-             "model": hosted.VOICE_MODEL, "placeholder": False}]
+    ROWS = [_local("coach-amy-local", "Coach Amy"), _local("coach-mike-local", "Coach Mike"),
+            {"name": "Coach Dean", "slug": "coach-dean-openrouter", "kind": "web", "service": "openrouter",
+             "shipped": True, "model": "google/gemini-3.8-flash-lite-tts", "placeholder": False, "speaks_here": True},
+            {"name": "Coach Graham", "slug": "coach-graham-openrouter", "kind": "web", "service": "openrouter",
+             "shipped": True, "model": "elevenlabs/eleven-turbo-v2.5", "placeholder": False, "speaks_here": True},
+            {"name": "Coach Mine", "slug": "coach-mine", "kind": "web", "service": "openrouter", "shipped": False,
+             "model": "google/gemini-3.8-flash-lite-tts", "placeholder": False, "speaks_here": True}]
+    REMOTE = {"service": hosted.VOICE_ROUTE, "model": "kyutai/pocket-tts-without-voice-cloning", "chars": 12000,
+              "speech_s": 900.0, "usd": 0.007, "pending_design": False}
+    WEB = {"service": "openrouter", "model": "elevenlabs/eleven-turbo-v2.5", "chars": 12000, "usd": 0.27}
 
-    def engine(self, listing=True, model=hosted.VOICE_MODEL, seconds=1150):
+    def engine(self, listing=True, cost=None, seconds=1150):
         calls = []
 
         def run(root, home, argv, extra_env={}, timeout=120, cancel=None):
@@ -510,25 +525,29 @@ class HostedAgent(unittest.TestCase):
             if argv[:2] == ["coaches", "list"]:
                 return tools.engine.Result(0, json.dumps({"coaches": self.ROWS}) if listing else "not json", "")
             if argv[:2] == ["get", "cost"]:
-                return tools.engine.Result(0, json.dumps({"service": "openrouter", "model": model, "chars": 12000,
-                                                          "usd": 0.27}), "")
+                return tools.engine.Result(0, json.dumps(cost or self.REMOTE), "")
             if argv[:2] == ["get", "plan"]:
                 return tools.engine.Result(0, json.dumps({"rows": [], "seconds": seconds}), "")
             if "--lint-only" in argv:
-                return tools.engine.Result(0, "lint ok: the script speaks 12,000 characters", "")
-            if argv[0] == "build":
-                raise AssertionError("recorded without an approval")
+                return tools.engine.Result(0, "lint ok\nSends 12,000 characters to the voice service", "")
+            if argv[0] in ("build", "brief"):
+                raise AssertionError(f"{argv[0]} ran without what it needs")
             return tools.engine.Result(0, "{}", "")
         return mock.patch.object(tools.engine, "run", side_effect=run), calls
 
-    def deps(self):
+    def deps(self, voiced=True):
         return tools.Deps(engine_root=test_api.ROOT, home=os.path.join(test_api.ROOT, "me.example"), keys={},
-                          today="2026-10-28", now="2026-10-28 Wednesday 08:00", writers="three")
+                          today="2026-10-28", now="2026-10-28 Wednesday 08:00", writers="three", voiced=voiced)
 
     def test_only_the_sites_voice_is_offered_and_in_minutes(self):
-        self.assertEqual([c["name"] for c in hosted.coaches(self.ROWS)], ["Coach Dean"])
-        with self.subTest("a coach on a dearer voice, or a listener's own, is refused before anything is priced"):
-            for name in ("Coach Graham", "Coach Mine", "Coach Reed"):
+        listed = hosted.coaches(self.ROWS)
+        self.assertEqual([c["slug"] for c in listed], [hosted.DEFAULT, "coach-amy-local"])   # the default first
+        self.assertTrue(all(c["speaks_here"] for c in listed))
+        self.assertEqual([c["slug"] for c in listed if c["default"]], [hosted.DEFAULT])
+        self.assertIsNone(hosted.find(self.ROWS, "Coach Dean"))   # a Gemini coach no longer speaks on the site
+        self.assertEqual(hosted.find(self.ROWS, "mike")["slug"], hosted.DEFAULT)
+        with self.subTest("a coach on another voice, or a listener's own, is refused before anything is priced"):
+            for name in ("Coach Dean", "Coach Graham", "Coach Mine", "Coach Reed"):
                 deps = self.deps()
                 patch, calls = self.engine()
                 with patch:
@@ -537,7 +556,7 @@ class HostedAgent(unittest.TestCase):
                 self.assertNotIn(["get", "cost"], [c[:2] for c in calls])
         with self.subTest("the price's own check holds when the listing can't be read"):
             deps = self.deps()
-            patch, _ = self.engine(listing=False, model="elevenlabs/eleven-turbo-v2.5")
+            patch, _ = self.engine(listing=False, cost=self.WEB)
             with patch:
                 r = tools.run(deps, [*self.BUILD, "Coach Graham"])
             self.assertEqual((r.code, deps.offer), (64, None))
@@ -545,15 +564,34 @@ class HostedAgent(unittest.TestCase):
             deps = self.deps()
             patch, _ = self.engine()
             with patch:
-                r = tools.run(deps, [*self.BUILD, "Coach Dean"])
-            self.assertEqual((r.code, deps.offer["minutes"], deps.offer["coach"]), (0, 20, "Coach Dean"))
+                r = tools.run(deps, [*self.BUILD, "Coach Mike"])
+            self.assertEqual((r.code, deps.offer["minutes"], deps.offer["coach"]), (0, 20, "Coach Mike"))
+            self.assertEqual(deps.offer["service"], hosted.VOICE_ROUTE)
             self.assertNotIn("$", r.output)
+        with self.subTest("with no coach named, the site's default"):
+            deps = self.deps()
+            patch, _ = self.engine()
+            with patch:
+                self.assertEqual(tools.hosted_coach(deps, None), ("Coach Mike", ""))
         with self.subTest("no keys and no coach of their own"):
             for args in (["keys"], ["coaches", "make", "--slug", "x"]):
                 patch, calls = self.engine()
                 with patch:
                     self.assertEqual(tools.run(self.deps(), args).code, 64)
                 self.assertEqual(calls, [])
+
+    def test_no_voice_service_means_no_recording_offered(self):
+        self.assertEqual(hosted.coaches(self.ROWS, voiced=False), [])
+        for args in ([*self.BUILD, "Coach Mike"], ["brief", "--goal", "strength", "--minutes", "20"]):
+            with self.subTest(args=args[0]):
+                deps = self.deps(voiced=False)
+                patch, calls = self.engine()
+                with patch:
+                    r = tools.run(deps, args)
+                self.assertEqual((r.code, deps.offer), (64, None))
+                self.assertIn(hosted.UNAVAILABLE, r.output + r.error)
+                self.assertNotIn(["get", "cost"], [c[:2] for c in calls])
+                self.assertFalse(any(c[0] in ("build", "brief") for c in calls))
 
 
 if __name__ == "__main__":

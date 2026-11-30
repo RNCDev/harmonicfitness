@@ -172,18 +172,18 @@ def _words(v) -> str | None:
 
 def _coaches(listed: list, keyed, used: list[tuple[str, str]], services: list[str],
              chosen: tuple[str, str] | None = None) -> list[dict]:
-    """The web coaches, current first, then those whose service has a key, then the rest; within each, the
+    """The site's coaches (hosted.coaches: the stock local ones its voice service speaks), current first, then those whose service has a key, then the rest; within each, the
     listener's own first, then by service in services.toml's order (the order the engine takes stand-ins in).
     `used` is the logged sessions' (date, coach), oldest first; `chosen` the (slug, day) picked on the web app.
     Current: the chosen coach while it can speak and no session logged on a later day used another; else the
     newest logged session's coach, if it's one of these (passed over, as the engine does, for a coach of
     their own that can speak when that one was a stand-in); else the first ready; else the first."""
-    web = [c for c in listed if isinstance(c, dict) and c.get("kind") == "web"
+    web = [c for c in listed if isinstance(c, dict) and c.get("kind") in ("web", "local")
            and isinstance(c.get("name"), str) and isinstance(c.get("slug"), str)]
     rank = {s: n for n, s in enumerate(services)}
     web.sort(key=lambda c: (bool(c.get("shipped", True)), rank.get(c.get("service"), len(rank))))
     coaches = [{"slug": c["slug"], "name": c["name"], "first": _first(c["name"]), "service": c.get("service"),
-                "service_name": c.get("service_name"), "ready": c.get("service") in keyed,
+                "service_name": c.get("service_name"), "ready": bool(c.get("speaks_here")) or c.get("service") in keyed,
                 # own: one the listener made (a stand-in whose voice was made in their account, as Reed's, isn't)
                 "own": not c.get("shipped", True) and not c.get("placeholder"), "current": False,
                 "_stand_in": bool(c.get("placeholder")),
@@ -251,7 +251,7 @@ def _modules(engine_root: str) -> list:
 
 
 def shape(files: dict[str, bytes], coaches: list, coverage: dict | None, *, engine_root: str,
-          presets, goals, services: list[str], chosen: tuple[str, str] | None = None) -> dict:
+          presets, goals, services: list[str], chosen: tuple[str, str] | None = None, voiced: bool = True) -> dict:
     """The response, from the listener's files (path -> bytes), `coaches list --json`'s coaches and
     `coverage --json` (None when it didn't run); `presets`, `goals` and `services` are the engine's lists
     (enginelib.lists, enginelib.services); `chosen` is the coach picked on the web app, as (slug, day), or None.
@@ -259,7 +259,7 @@ def shape(files: dict[str, bytes], coaches: list, coverage: dict | None, *, engi
     carries a price."""
     fm, ctx, _ = _modules(engine_root)
     keyed = {hosted.SERVICE}
-    coaches = [{**c, "usd_per_workout": None} for c in hosted.coaches(coaches)]
+    coaches = [{**c, "usd_per_workout": None} for c in hosted.coaches(coaches, voiced)]
     profile, _ = _front(fm, _text(files, "profile.md"))
     training, training_prose = _front(fm, _text(files, "training.md"))
     health, _ = _front(fm, _text(files, "health.md"))
@@ -294,7 +294,8 @@ def _json(r: engine.Result) -> dict | None:
     return out if isinstance(out, dict) else None
 
 
-def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | None = None) -> dict:
+def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | None = None,
+           voiced: bool = True) -> dict:
     """Blocking: the listener's files (over the starter template, so the engine always sees a whole folder)
     in a temporary folder, the two engine reads (side by side: both only read), then `shape`. Neither
     command's output leaves here."""
@@ -310,4 +311,4 @@ def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | 
     coaches = listed.get("coaches") if listed else None
     return shape(files, coaches if isinstance(coaches, list) else [], coverage,
                  engine_root=engine_root, presets=presets, goals=goals,
-                 services=list(enginelib.services(engine_root)), chosen=chosen)
+                 services=list(enginelib.services(engine_root)), chosen=chosen, voiced=voiced)

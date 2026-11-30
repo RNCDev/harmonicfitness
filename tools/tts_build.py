@@ -362,7 +362,7 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
         total_tolerance = max(total_tolerance - (LINT_HEADROOM if exact else LINT_HEADROOM_ESTIMATED), 0.0)
     report = Report(rows, strict, guide_wpm, voice, rate, exact,
                     total_tolerance=total_tolerance, word_wpm=wpm)
-    if voice and voice.get("backend") == "cloud":
+    if voice and voice.get("backend") in ("cloud", "remote"):   # sent to a service: the build's allowance counts it
         said = {t if not is_mark(t) else counts.in_words(t, voice)
                 for plan_ in plans for para in plan_ for t, _ in para if (spoken(t) or is_mark(t))}
         sent = report.sent = sum(len(t) for t in said if t)

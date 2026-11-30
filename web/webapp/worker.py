@@ -143,8 +143,13 @@ class Ctx:
         self.events_conn = None
 
     def key_env(self) -> dict[str, str]:
-        """The engine's keys for a job's extra_env: the site's own OpenRouter key, and nothing else."""
-        return {hosted.KEY_VAR: self.settings.openrouter_key}
+        """The engine's keys for a job's extra_env: the site's own OpenRouter key, which writes, and its voice service's
+        address and token, which speak (when it has one), and nothing else. engine.run scrubs each from what the
+        engine prints, as the engine's own redact does the token."""
+        env = {hosted.KEY_VAR: self.settings.openrouter_key}
+        if self.settings.voice_url and self.settings.voice_token:
+            env.update({hosted.URL_VAR: self.settings.voice_url, hosted.TOKEN_VAR: self.settings.voice_token})
+        return env
 
     def save(self, changes: dict[str, bytes | None], base: dict[str, int]) -> None:
         """Files to write back to the store: run_one writes them in the same transaction that marks the
@@ -643,6 +648,7 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
                       keys=dict(ctx.keys, **({"TZ": zone} if zone else {})), today=today,
                       now=now, say=lambda text, tool, code, step=None, think=False: _step(ctx, text, tool, code, step, think),
                       cancel=ctx.cancel, picked=picked, event=lambda stage, **fields: ctx.say(stage, **fields),
+                      voiced=bool(ctx.keys.get(hosted.URL_VAR)),
                       log=lambda text: print(f"worker: job {ctx.job_id} {text}", file=sys.stderr, flush=True))
     deps.setup = agent.needs_setup(ctx.home) or agent.wants_setup(line)   # the setup skill comes too
     opening = next((x.get("text") for x in conv.lines if x.get("role") == "user"), None)

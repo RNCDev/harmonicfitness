@@ -108,10 +108,9 @@ class Remote(unittest.TestCase):
 
     def test_a_local_coach_speaks_remotely_when_a_voice_url_is_set(self):
         self.assertEqual(self.voice["backend"], "remote")
-        self.assertEqual(self.voice["voice_url"], URL)
         with mock.patch.object(paths, "VOICE_URL", None):
             plain = personas.voice_for(personas.lookup("Coach Mike"), "local")
-        self.assertNotIn("voice_url", plain)
+        self.assertEqual(set(plain), set(self.voice))   # the same shape: the address is read from paths, not the dict
         self.assertEqual(plain["backend"], "phonon")
         with mock.patch.object(engines, "_version", return_value=voices.PHONON_VERSION):   # a pinned local install
             self.assertEqual(clipcache.clip_cache(plain, 42)("Hello."), self.cache_path("Hello."))   # one clip, either way
@@ -288,6 +287,35 @@ class WebMode(unittest.TestCase):
 DRAFT = os.path.join(ROOT, "tests", "fixtures", "example.draft.txt")
 
 
+class RemoteCost(unittest.TestCase):
+    """What a recording on the voice service is offered at: its speech, at the bench's machine time a second of
+    speech, at the machine's price. Busy time is unknown until the render, so this is the house estimate."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.d)
+        home = os.path.join(self.d, "me")
+        shutil.copytree(os.path.join(ROOT, "me.example"), home)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(helpers.home(home))
+
+    def test_a_remote_coach_is_priced_by_its_speech(self):
+        import cost
+        mike = personas.lookup("Coach Mike")
+        with mock.patch.object(paths, "VOICE_URL", URL):
+            got = cost.cost("Coach Mike", 6000)
+            rate, _ = voices.pace(personas.voice_for(mike, "local"))
+        self.assertEqual(got["service"], "voice-service")
+        self.assertEqual(got["chars"], 6000)
+        self.assertFalse(got["pending_design"])
+        self.assertAlmostEqual(got["speech_s"], 6000 / rate, places=0)
+        self.assertAlmostEqual(got["usd"], got["speech_s"] * voices.VOICE_BUSY_SHARE * voices.VOICE_USD_PER_SECOND,
+                               places=4)
+        with mock.patch.object(paths, "VOICE_URL", None), self.assertRaises(errors.UsageError):
+            cost.cost("Coach Mike", 6000)   # spoken on this computer: nothing to price
+
+
 class RemoteRender(unittest.TestCase):
     """render.run with a stock local coach on a voice service (a fake one on this computer): the record says the
     route, the estimate and the service's take check; a line that lost its cue in every take stops the build."""
@@ -358,6 +386,54 @@ class RemoteRender(unittest.TestCase):
         self.assertEqual(code, cli.OK, out)
         self.assertEqual(again, [])
         self.assertEqual(self.record()["usd_estimate"], 0)
+
+    def failed(self):
+        log = os.path.join(self.home, "workouts", ".logs", "builds.jsonl")
+        if not os.path.exists(log):
+            return []
+        with open(log, encoding="utf-8") as f:
+            return [r for r in map(json.loads, filter(str.strip, f)) if r.get("kind") == "failed"]
+
+    def test_a_remote_render_that_stops_partway_records_its_machine_time(self):
+        import records
+        answered = []
+
+        def first_only(req):
+            if answered:
+                return 503, {}, b"{}"
+            answered.append(req)
+            return self.serve()(req)
+        with mock.patch.object(voiceclient, "BATCH", 1):
+            code, out, sent = self.run_on(first_only)
+        self.assertNotEqual(code, cli.OK, out)
+        self.assertEqual(len(sent), 3)   # one batch answered, the next tried twice
+        failed = self.failed()
+        self.assertEqual(len(failed), 1, out)
+        self.assertIsNotNone(records.parse(failed[0]))
+        self.assertEqual(failed[0]["route"], "voice-service")
+        self.assertAlmostEqual(failed[0]["usd_estimate"], 2.0 * voices.VOICE_USD_PER_SECOND, places=6)
+        self.assertNotIn(TOKEN, json.dumps(failed[0]))
+
+    def test_a_remote_render_with_no_mp3_after_it_records_its_machine_time(self):
+        with mock.patch.object(self.render, "encode", side_effect=OSError("disk full")):
+            code, out, sent = self.run_on(self.serve())
+        self.assertNotEqual(code, cli.OK, out)
+        failed = self.failed()
+        self.assertEqual(len(failed), 1, out)
+        self.assertAlmostEqual(failed[0]["usd_estimate"], 2.0 * len(sent) * voices.VOICE_USD_PER_SECOND, places=6)
+
+    def test_a_remote_render_keeps_to_the_approved_characters(self):
+        import draft
+        with FakeService(self.serve()) as fake:
+            with mock.patch.object(paths, "VOICE_URL", fake.url), \
+                    mock.patch.dict(os.environ, {"HARMONICFITNESS_VOICE_URL": fake.url,
+                                                 "HARMONICFITNESS_VOICE_TOKEN": TOKEN}):
+                self.voice = personas.voice_for(personas.lookup("Coach Mike"), "local")
+                with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(errors.RenderStopped):
+                    self.render.run(draft.parse(self.text), self.voice, os.path.join(self.d, "x.mp3"), DRAFT,
+                                    hashlib.sha256(self.text.encode("utf-8")).hexdigest(), max_chars=10)
+            self.assertEqual(fake.requests, [])   # nothing sent, nothing spent
+        self.assertEqual(self.failed(), [])
 
     def test_a_cue_lost_in_every_remote_take_stops_the_build(self):
         code, out, _ = self.run_on(self.serve(ok=False, missed=["rest"], takes=4))

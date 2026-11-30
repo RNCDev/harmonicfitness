@@ -35,6 +35,9 @@ PHONON_VOICES = ("gradium/phonon-voices", "da6c9ec0d47be8df5c87c730a3aa97187f322
 # What a second of the voice service's machine time costs (Fly performance-2x list price, 2026-11-29, house default):
 # a remote render's usd_estimate is its reported busy seconds times this.
 VOICE_USD_PER_SECOND = 0.0917 / 3600
+# Seconds of the voice service's machine time a second of speech takes, the take check and its retakes included (Fly
+# bench, 2026-11-29, house default): what a recording is offered at before its busy time is known (tools/cost.py).
+VOICE_BUSY_SHARE = 0.31
 SLOW = 0.4      # the default [local] slow: how much slower than its natural pace a coach speaks
 # The local model each engine renders with, pinned to the revision tested; part of every pace and clip key.
 LOCAL_MODELS = {"phonon": (PHONON_REPO, PHONON_REVISION)}

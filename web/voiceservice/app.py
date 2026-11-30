@@ -139,9 +139,7 @@ class Voices:
 
     def voice(self, slug, slow):
         """The coach's voice dict as a local build takes it, at `slow`: spoken here, never sent on."""
-        made = personas.voice_for(self.coaches[slug], "local")
-        made.pop("voice_url", None)
-        return dict(made, backend="phonon", slow=slow)
+        return dict(personas.voice_for(self.coaches[slug], "local"), backend="phonon", slow=slow)
 
     def render(self, slug, slow, check, todo):
         with self.lock:

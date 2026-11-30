@@ -620,7 +620,8 @@ def render_and_deliver(b, segments, voice, out_dir, smoke):
     if off:   # a workout off plan is still a workout: delivered as it is, and exit 2 says so
         b.fail(render.drift_message(drift, opts.tolerance))
     if smoke:   # a voice check, not a workout: no copy
-        b.note("measured", voice=voice.get("name"), route=voice.get("route", "local"), drift=round(drift, 4))
+        import records
+        b.note("measured", voice=voice.get("name"), route=records.route(voice), drift=round(drift, 4))
         return BuildResult(cli.OK, None, b.lines)
     web = (opts.web or paths.REMOTE) and not opts.no_web
     record = {}
@@ -680,7 +681,8 @@ def main(argv=None):
                     help="show the engines' loading and rendering chatter here, not only in the build log")
     ap.add_argument("--max-chars", type=cli.positive_int, default=None,
                     help="a web voice's allowance: stop, before anything is sent, if the script is over this many "
-                         "characters (the profile's cloud_max_chars still applies); a local voice ignores it")
+                         "characters (the profile's cloud_max_chars still applies), as with a local coach on the voice "
+                         "service; a local voice on this computer ignores it")
     args = ap.parse_args(argv)
     return run_build(BuildOptions.from_args(args)).code   # each line is printed as it's said
 

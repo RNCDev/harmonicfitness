@@ -250,10 +250,13 @@ class ParseAndLint(unittest.TestCase):
         segs = parse("@@ 20 | A\nHello there, and welcome in.\n")
         web = {"name": "x", "key": "x", "engine": "gemini", "model": "m", "backend": "cloud"}
         local = {"name": "x", "key": "x", "engine": "phonon", "model": "m"}
+        remote = dict(local, backend="remote")   # a local coach the voice service speaks: its allowance is in characters
         with mock.patch("voices.pace", return_value=(14.5, False)):
             sent = tts_build.lint(segs, web)
             kept = tts_build.lint(segs, local)
+            served = tts_build.lint(segs, remote)
         self.assertEqual(sent.sent, len("Hello there, and welcome in."))
+        self.assertEqual(served.sent, sent.sent)
         self.assertIn(f"Sends {sent.sent:,} characters to the voice service", "\n".join(tts_build.render_report(sent)))
         self.assertIsNone(kept.sent)
         self.assertFalse(any("Sends" in line for line in tts_build.render_report(kept)))

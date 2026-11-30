@@ -19,6 +19,15 @@ import fileio  # noqa: E402
 import paths  # noqa: E402
 import redact  # noqa: E402
 import services  # noqa: E402  (services.toml's reader, not the HTTP engine in cloud.py)
+import voices  # noqa: E402
+
+REMOTE_ROUTE = "voice-service"   # the route a stock local coach takes when the voice service speaks it
+
+
+def route(voice):
+    """The route a build with `voice` names in each of its lines (the MP3's record, a failed render's, the outcome):
+    the voice service for a remote local coach, else the voice's own."""
+    return REMOTE_ROUTE if voice.get("backend") == "remote" else voice.get("route", "local")
 
 KINDS = ("mp3", "failed", "outcome")
 
@@ -110,21 +119,28 @@ def save_build_record(record, out, log=None):
 
 
 def save_failed_record(voice, out, draft_path, draft_sha256, sent, started, error, build_id=None):
-    """A cloud render that stopped partway: one line in builds.jsonl with the characters already sent, of kind
-    "failed" (no MP3, no <name>.build.json). A reader counting MP3s skips it."""
+    """A paid render that stopped partway: one line in builds.jsonl of kind "failed" (no MP3, no <name>.build.json),
+    with what was already spent: a cloud voice's characters sent, or the voice service's machine seconds
+    (`sent["busy_s"]`, a remote local coach's). A reader counting MP3s skips it."""
     if isinstance(error, SystemExit):
         reason = str(error.code) if not isinstance(error.code, int) else f"exit {error.code}"
     elif isinstance(error, errors.HarmonicFitnessError):
         reason = str(error)
     else:
         reason = type(error).__name__ + (f": {error}" if str(error) else "")
-    usd = services.estimate(voice["service"], voice["model"], ["x" * sent["started"]])[1]
+    remote = voice.get("backend") == "remote"
+    if remote:   # the machine time the answered batches took, at its list price, as the MP3's record has it
+        usd = round(sent["busy_s"] * voices.VOICE_USD_PER_SECOND, 6)
+    else:
+        usd = round(services.estimate(voice["service"], voice["model"], ["x" * sent["started"]])[1], 4)
     record = {"kind": "failed", "failed": True, "out": paths.show(os.path.abspath(out)),
               "draft": paths.show(os.path.abspath(draft_path)), "draft_sha256": draft_sha256,
               "voice": voice["name"], "voice_key": voice["key"], "engine": voice["engine"], "model": voice["model"],
-              "route": voice.get("route"), "chars_sent": sent["started"], "chars_rendered": sent["chars"],
-              "usd_estimate": round(usd, 4), "reason": redact.scrub(reason)[:300],
+              "route": route(voice) if remote else voice.get("route"), "chars_sent": sent.get("started", 0),
+              "chars_rendered": sent.get("chars", 0), "usd_estimate": usd, "reason": redact.scrub(reason)[:300],
               "started_at": dt.datetime.fromtimestamp(started).astimezone().isoformat(timespec="seconds")}
+    if remote:
+        record["busy_s"] = round(sent["busy_s"], 1)
     if build_id:
         record["build_id"] = build_id
     try:

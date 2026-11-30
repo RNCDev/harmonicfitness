@@ -39,7 +39,11 @@ import voices  # noqa: E402
 TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"
 BATCH = 24                     # clips a request carries at most
 MAX_CHARS = 600                # characters a line may run, as the service takes it
-TIMEOUT = 600                  # seconds a request may wait on the service: a cold start, then a batch with retakes
+# Seconds a request may wait on the service: a cold start (about 60 s) and then a batch with its retakes (a full batch,
+# about four minutes of speech at 0.31 s a second, takes about 75 s), with room to spare. Two tries of one batch (480 s)
+# still end inside the site's shortest recording limit (agent.tools.BUILD_TIMEOUT, 600 s), so a service that stops
+# answering fails the build here, with its failed line written, before the site kills it.
+TIMEOUT = 240
 ANSWER_LIMIT = 256 * 1024 * 1024   # bytes an answer may run: a batch of long lines, base64'd, is well under it
 TRIES = 2                      # a batch is sent once more after a dropped connection or a 5xx, never again
 
@@ -158,11 +162,12 @@ def _clips(voice, batch, raw, check):
     return out, float(busy)
 
 
-def render(voice, todo, cache_path, check=True):
+def render(voice, todo, cache_path, check=True, tally=None):
     """Have the voice service speak `todo` ([(text, seed)]) as `voice` (a stock local coach whose backend is
     "remote"), and cache each clip, with its take check's verdict when `check`, under `cache_path`. Returns
     {"busy_s": the service's machine seconds, "speech_s": seconds of speech cached, "retakes": lines that took more
-    than one take}."""
+    than one take}. `tally["busy_s"]`, when given, grows by each batch's machine seconds as it's answered, so a render
+    that stops partway still has what the answered batches took (a batch that never answered reports none)."""
     long = [t for t, _ in todo if len(t) > MAX_CHARS]
     if long:
         raise errors.RenderStopped(f"A paragraph runs {len(long[0])} characters, over the voice service's {MAX_CHARS} "
@@ -189,6 +194,8 @@ def render(voice, todo, cache_path, check=True):
                     os.remove(where)
             secs += len(pcm) / 2 / engines.SR
         busy_s += busy
+        if tally is not None:
+            tally["busy_s"] = tally.get("busy_s", 0.0) + busy
         speech_s += secs
         done += len(batch)
         print(f"  [{done}/{len(todo)}] {secs:5.1f}s audio, {busy:5.1f}s on the voice service "

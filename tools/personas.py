@@ -370,5 +370,5 @@ def _local(p):
         slow=slow(p), key=key, pace_file=p.pace_file,
         pace_seed=p.shipped_pace if p.shipped else None, cues=counts.folder(p.folder)).as_dict()
     if paths.VOICE_URL:   # spoken by the voice service (tools/voiceclient.py), not this computer's engine
-        made.update(backend="remote", voice_url=paths.VOICE_URL)
+        made.update(backend="remote")   # the address and its token are read where they're sent (voiceclient)
     return made

@@ -37,6 +37,10 @@ class Settings:
     stripe_webhook_secret: str = field(default="", repr=False)
     # The site's own OpenRouter key: it writes and speaks every workout, paid for in minutes (webapp.hosted)
     openrouter_key: str = field(default="", repr=False)
+    # The site's voice service (webapp.hosted, Fly's private network) and its token: every recording is spoken there.
+    # Unset, the site records nothing (hosted.coaches is empty) and says so
+    voice_url: str = ""
+    voice_token: str = field(default="", repr=False)
     # The admin screen (0.87.0): the account ids (never usernames, which can be taken again) that may open it
     admins: tuple[str, ...] = ()
     # A read-only Fly token, for the admin screen's estimate of what the site's machines and volumes cost
@@ -96,6 +100,19 @@ def _admins(env: Mapping[str, str]) -> tuple[str, ...]:
     return tuple(out)
 
 
+def _voice(env: Mapping[str, str]) -> tuple[str, str]:
+    """(HARMONICFITNESS_VOICE_URL, HARMONICFITNESS_VOICE_TOKEN), or ("", "") when either is missing: one without the
+    other can't record, so the site offers no recording and says so in the log. It never stops the site, which is
+    live while the two secrets are set one after the other."""
+    url = env.get("HARMONICFITNESS_VOICE_URL", "").strip().rstrip("/")
+    token = env.get("HARMONICFITNESS_VOICE_TOKEN", "").strip()
+    if bool(url) != bool(token):
+        print("config: HARMONICFITNESS_VOICE_URL and HARMONICFITNESS_VOICE_TOKEN go together; with one alone the site "
+              "records nothing", file=sys.stderr, flush=True)
+        return "", ""
+    return url, token
+
+
 def load(env: Mapping[str, str]) -> Settings:
     database_url = _required(env, "DATABASE_URL")
     base_url = _required(env, "HARMONICFITNESS_BASE_URL")
@@ -119,11 +136,12 @@ def load(env: Mapping[str, str]) -> Settings:
     if bool(clerk[0]) != bool(clerk[1]):
         raise ConfigError("CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY go together: set both, or neither")
     stripe = (get("STRIPE_SECRET_KEY", "STRIPE_API_SECRET_KEY"), get("STRIPE_WEBHOOK_SECRET"))
-    openrouter = _required(env, "OPENROUTER_API_KEY")   # the site's own key: it writes and speaks every workout
+    openrouter = _required(env, "OPENROUTER_API_KEY")   # the site's own key: it writes every workout
+    voice = _voice(env)
     return Settings(database_url=database_url, master_key=master, base_url=base_url,
                     role=role, engine_root=root, registration=reg == "open",
                     daily_chars=_daily_chars(env), writers=_writers(env),
                     worker_slots=_worker_slots(env), clerk_publishable_key=clerk[0], clerk_secret_key=clerk[1],
                     stripe_secret_key=stripe[0], stripe_webhook_secret=stripe[1],
-                    openrouter_key=openrouter, admins=_admins(env), fly_token=get("FLY_API_TOKEN"),
+                    openrouter_key=openrouter, voice_url=voice[0], voice_token=voice[1], admins=_admins(env), fly_token=get("FLY_API_TOKEN"),
                     fly_app=get("FLY_APP_NAME"))

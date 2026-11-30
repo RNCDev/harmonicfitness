@@ -48,7 +48,7 @@ from audio import add_pulse, assemble, chime, end_tone, level  # noqa: E402
 # tools/coachmaker still reaches these two through this module
 from audio import SPEECH_LEVEL, speech_level  # noqa: E402,F401
 from clipcache import cached, check_path, clip_cache, render_clip  # noqa: E402
-from records import save_build_record, save_failed_record  # noqa: E402
+from records import route as record_route, save_build_record, save_failed_record  # noqa: E402
 
 BREAKER = 3           # web requests failing in a row ("unavailable") before a render stops sending
 TARGET_LUFS = -16.0   # podcast level
@@ -542,12 +542,19 @@ def _render_local(voice, todo, seed, cache_path, keep=False, on_clip=None):
     return say
 
 
-def _render_remote(voice, todo, seed, cache_path, check=True):
+def _render_remote(voice, todo, seed, cache_path, check=True, spent=None, max_chars=None):
     """Voice `todo` on the voice service (tools/voiceclient.py), with the take check there when `check`, and fold
-    the measurements into the pace file as the local render does. Returns voiceclient.render's figures."""
+    the measurements into the pace file as the local render does. Within the build's own `max_chars` (the
+    allowance approved on the site), or nothing is sent. `spent["busy_s"]` grows as each batch is answered, so a
+    render that stops partway still says what machine time it took. Returns voiceclient.render's figures."""
     import voiceclient
-    print(f"sending {len(todo)} clip(s) to the voice service", flush=True)
-    got = voiceclient.render(voice, [(t, seed) for t in todo], cache_path, check=check)
+    chars = sum(len(t) for t in todo)
+    if max_chars and chars > max_chars:
+        raise errors.RenderStopped(f"That's {chars:,} characters, over this build's allowance of {max_chars:,} "
+                                   "(--max-chars), so nothing was sent. Shorten the script, or raise the allowance "
+                                   "and rerun.")
+    print(f"sending {len(todo)} clip(s), {chars:,} characters, to the voice service", flush=True)
+    got = voiceclient.render(voice, [(t, seed) for t in todo], cache_path, check=check, tally=spent)
     for text in todo:
         if not cached(cache_path(text)):
             raise empty_clip(text, cache_path(text))
@@ -588,6 +595,21 @@ def drift_message(drift, tolerance):
 
 def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL_TOLERANCE, no_chime=False,
         check=True, build_id=None, max_chars=None, bed=False, quiet=None):
+    """_run, below; and when the voice service spent machine time on a build that then made no MP3 (a batch it
+    dropped twice, a lost cue, a failed encode), one "failed" line in builds.jsonl says what that time cost."""
+    started = time.time()
+    spent = {"busy_s": 0.0, "recorded": False, "voice": voice}
+    try:
+        return _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chime, check, build_id,
+                    max_chars, bed, quiet, spent)
+    except BaseException as e:
+        if spent["busy_s"] and not spent["recorded"]:
+            save_failed_record(spent["voice"], out, draft_path, draft_sha256, spent, started, e, build_id)
+        raise
+
+
+def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chime, check, build_id, max_chars, bed,
+         quiet, spent):
     """Render parsed `segments` with `voice` to `out` (.mp3, .m4a or .wav): the clips not cached yet (on the
     voice's service, or the local engine, under the render lock), the layout on the plan's clock, the pulse bed
     when `bed` (settings.toml), the loudness pass, the encode, and the build record. Each silence the laid-out
@@ -598,6 +620,7 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
     preflight(out)
     started = time.time()
     voice, cache_path = prepare_voice(voice, seed)
+    spent["voice"] = voice
     engine = voice["engine"]
     clips = spoken_clips(segments, voice)
     remote = voice.get("backend") == "remote"   # a stock local coach, spoken by the voice service
@@ -619,7 +642,7 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
                 raise
         remotely = {"busy_s": 0.0, "retakes": 0}
         if todo and remote:
-            remotely = _render_remote(voice, todo, seed, cache_path, check=check)
+            remotely = _render_remote(voice, todo, seed, cache_path, check=check, spent=spent, max_chars=max_chars)
         say = None   # the local model, kept loaded from the render into the take check, then released once
         hearing, heard = None, {}
         try:
@@ -692,7 +715,7 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
     planned_total = sum(seg["seconds"] for seg in segments)
     record = build_record(draft_path, draft_sha256, out, voice, seed, len(clips), len(todo), planned_total,
                           planned_total * (1 + drift), drift, time.time() - started, started)
-    record["route"] = voice.get("route", "local")
+    record["route"] = record_route(voice)
     if build_id:
         record["build_id"] = build_id
     record["check"] = checked
@@ -703,9 +726,10 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
     if voice.get("backend") == "cloud":
         record.update(chars_sent=sent["chars"], usd_estimate=round(sent["usd"], 4))
     if remote:   # the voice service's machine time, at its list price: an estimate, as a web voice's is
-        record.update(route="voice-service", busy_s=round(remotely["busy_s"], 1),
+        record.update(busy_s=round(remotely["busy_s"], 1),
                       usd_estimate=round(remotely["busy_s"] * VOICE_USD_PER_SECOND, 6))
     save_build_record(record, out)
+    spent["recorded"] = True   # its cost is in the MP3's record now
     print(f"\nWrote {out}: {total / 60:.1f} min audio, {drift:+.1%} of plan, "
           f"total time {(time.time() - started) / 60:.1f} min")
     return drift   # the caller says what a drift past its tolerance means (drift_message), and exits 2

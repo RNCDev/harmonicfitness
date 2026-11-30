@@ -944,13 +944,12 @@ def _coaches(r: ToolResult) -> ToolResult:
     if keyless:
         lines.append("Not here without a key (never offer these by name; say \"add a key in Settings for more "
                      "voices\" instead): " + ", ".join(f"{c['name']} ({c.get('service_name')})" for c in keyless) + ".")
-    lines.append("Local coaches don't speak on this site.")
     return ToolResult(code=r.code, output="\n".join(lines))
 def _hosted_listing(deps: Deps, r: ToolResult) -> ToolResult:
     """`coaches list --json` as the site's coaches alone (hosted.coaches), kept for the turn's own checks
     (tools.hosted_coach). The raw result when it can't be read."""
     try:
-        rows = tools.hosted.coaches(json.loads(r.output)["coaches"])
+        rows = tools.hosted.coaches(json.loads(r.output)["coaches"], deps.voiced)
     except (ValueError, KeyError, TypeError):
         return r
     deps.hosted_rows = rows
@@ -1044,8 +1043,8 @@ def prefetch(deps: Deps, line: str | None = None) -> str:
         name = picked
     if deps.hosted_rows:
         here = tools.hosted.find(deps.hosted_rows, name)
-        if here is None:   # the coach used last was on a key of their own, or there is none yet
-            name = deps.hosted_rows[0]["name"]
+        if here is None:   # the coach used last is no longer on the site, or there is none yet: the site's default
+            name = tools.hosted.default(deps.hosted_rows)["name"]
             results.append(("the coach for this workout", ToolResult(code=0, output=(
                 f"{name}: use this coach unless the listener names another of the coaches above. `get coach` "
                 "above names one that doesn't speak on this site."))))

@@ -30,15 +30,19 @@ def now() -> str:
 
 
 SITE_KEY = "sk-or-site-0123456789abcdef"   # the site's own OpenRouter key: the only key there is
-COACH = "Coach Ana"   # a stock coach that speaks on the site (hosted.speaks)
-PRICED = json.dumps({"service": "openrouter", "model": hosted.VOICE_MODEL, "usd": 0.03, "pending_design": False})
+VOICE_URL = "http://harmonicfitness-voice.flycast"   # the site's voice service (never reached: builds are faked)
+VOICE_TOKEN = "voice-token-0123456789abcdef"
+SITE_ENV = {"OPENROUTER_API_KEY": SITE_KEY, hosted.URL_VAR: VOICE_URL, hosted.TOKEN_VAR: VOICE_TOKEN}   # key_env
+COACH = "Coach Mike"   # the site's default coach, a stock local one the voice service speaks (hosted.speaks)
+PRICED = json.dumps({"service": hosted.VOICE_ROUTE, "model": "kyutai/pocket-tts-without-voice-cloning",
+                     "usd": 0.007, "speech_s": 900.0, "pending_design": False})
 
 
 class JobsCase(DBCase):
     def setUp(self):
         self.settings = config.Settings(database_url=dbcase.URL, master_key=MASTER,
                                         base_url="http://localhost", role="worker", engine_root=ROOT,
-                                        openrouter_key=SITE_KEY)
+                                        openrouter_key=SITE_KEY, voice_url=VOICE_URL, voice_token=VOICE_TOKEN)
         self.conn.rollback()
         self.conn.execute("delete from jobs")   # each test starts with an empty queue
         self.conn.commit()
@@ -178,7 +182,7 @@ class Worker(JobsCase):
             self.run_one()
             enqueue(self.conn, other, "brief", self.brief_args())
             self.run_one()
-        self.assertEqual(seen, [{"OPENROUTER_API_KEY": SITE_KEY}] * 2)
+        self.assertEqual(seen, [SITE_ENV] * 2)
         self.assertEqual(self.state(job), ("failed", "the engine stopped (exit 1)"))
         self.assertEqual(jobs.result(self.conn, uk, job), {"stderr": "something about the listener\n"})
         self.assertEqual(store.read_all(self.conn, uk), before)
@@ -825,7 +829,7 @@ class Turn(JobsCase):
         from webapp.agent import tools as agent_tools
         for command, env in seen:   # the site's key, and the listener's clock (TZ)
             # and no key at all for a command that fetches pages (0.76.0)
-            want = {} if command in agent_tools.FETCHERS else {"OPENROUTER_API_KEY": SITE_KEY}
+            want = {} if command in agent_tools.FETCHERS else SITE_ENV
             self.assertIn("TZ", env, command)
             self.assertEqual({k: v for k, v in env.items() if k != "TZ"}, want, command)
             self.assertRegex(env.get("TZ", ""), r"^LCL[+-]\d+(:\d\d)?$")
