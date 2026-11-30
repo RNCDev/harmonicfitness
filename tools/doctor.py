@@ -54,6 +54,8 @@ def _context_lines(home):
         lines.append(f"  Delivery folder {pattern}: " + ("there" if here else "not on this computer"))
     if not context.delivery_patterns(p):
         lines.append("  Delivery folder: none set; MP3s stay in me/workouts/")
+    import websync
+    lines += websync.status_lines(home)
     return lines
 
 

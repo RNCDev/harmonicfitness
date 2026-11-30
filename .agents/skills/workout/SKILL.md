@@ -16,6 +16,10 @@ Rules that always hold:
 <!-- web: skip -->
 ## 1. Read just enough to ask (one message, in parallel)
 
+<!-- web: skip -->
+First, on its own: `./harmonicfitness sync --if-linked`. On a computer linked to the web app it brings in what changed there (another computer's workout, a limit added on the web), so the check-in reads today's health and log; elsewhere it does nothing and says nothing. A line it prints (it couldn't reach the web app) is said once, and the workout goes on. A health.md it reports waiting is settled at the check-in, before the brief.
+<!-- web: end -->
+
 This step reads only what the check-in's questions need.
 - `date "+%Y-%m-%d %A %H:%M"`: morning previews the day, evening recaps.
 - `./harmonicfitness check`: a `me/health.md` issue (a malformed `[[limits]]` row applies no limit; a prose injury with no row gets no rule) is fixed at the check-in, then checked again. Notes are fine; with no experience level the default is novice until set, so offer to set it.
@@ -128,5 +132,6 @@ A web build prints its cost before sending. A warning that a segment "holds N s 
 - After a video series part, `./harmonicfitness youtube done <id>`.
 - Feedback (too long, a topic they loved): `./harmonicfitness workouts feedback 1 "<what they said>"`.
 <!-- web: skip -->
+- Then `./harmonicfitness sync --if-linked`, which sends the workout, its log line and its MP3 to the web app and the listener's other computers (nothing on a computer that isn't linked).
 - Last, `./harmonicfitness backup -m "Workout <YYYY-MM-DD> <Focus> <N> min"` (on the web it also carries the web copy's parts to the private repo). If it couldn't confirm the remote is private, ask once (AskUserQuestion) whether it is, and on yes rerun with `--unverified` (remembered on this computer). If `me/` isn't its own repo, or the push fails, say so in one line and don't retry; run it again after any later change to `me/`.
 <!-- web: end -->

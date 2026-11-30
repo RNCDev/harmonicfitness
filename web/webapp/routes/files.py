@@ -41,12 +41,18 @@ def _syncable(path: str) -> bool:
 
 
 @router.get("/api/sync")
-def sync_listing(st: St, uk: Synced):
+def sync_listing(st: St, uk: Synced, since: Annotated[str | None, Query(max_length=64)] = None):
     """Every file `./harmonicfitness sync` keeps in step: its path, version and sha256 (the bodies come
-    from /api/sync/read, only those the computer lacks). From each file's sealed digest: no body is opened."""
+    from /api/sync/read, only those the computer lacks). From each file's sealed digest: no body is opened.
+    With `since`, the fingerprint the computer last saw: when nothing has changed since, {"unchanged": true} alone,
+    so a sync with nothing to do costs one small request."""
     with read(st) as conn:
+        mark = store.fingerprint(conn, uk)
+        if since is not None and since == mark:
+            return {"fingerprint": mark, "unchanged": True}
         files = store.digests(conn, uk)
-    return {"files": [{"path": p, "version": v, "sha256": d} for p, (v, d) in files.items() if _syncable(p)]}
+    return {"fingerprint": mark,
+            "files": [{"path": p, "version": v, "sha256": d} for p, (v, d) in files.items() if _syncable(p)]}
 
 
 @router.post("/api/sync/read", **SYNC_POST)
@@ -93,8 +99,9 @@ def sync_write(st: St, uk: Synced, body: SyncWrite):
     with tx(st) as conn:
         conflicts = store.write_back(conn, uk, changes, base)
         versions = {p: v for p, v, _ in store.listing(conn, uk)}
+        mark = store.fingerprint(conn, uk)
     written = {p: versions.get(p) for p in changes if p not in conflicts}
-    return {"written": written, "conflicts": sorted(conflicts), "refused": sorted(refused)}
+    return {"written": written, "conflicts": sorted(conflicts), "refused": sorted(refused), "fingerprint": mark}
 
 
 # A build's id, as the engine makes them (uuid4 hex, 12 characters; up to the 64 media.put keeps)

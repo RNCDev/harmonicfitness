@@ -39,7 +39,11 @@ class FakeSite:
         self.mp3s = {b: a for b, a in self.mp3s.items() if b in newest}
         return build_id in self.mp3s
 
-    def listing(self):
+    def listing(self, since=None):
+        self.listed = getattr(self, "listed", 0) + 1
+        self.fingerprint = h(repr(sorted((p, v) for p, (v, _) in self.files.items())).encode())
+        if since is not None and since == self.fingerprint:
+            return None
         return {p: (v, h(b)) for p, (v, b) in self.files.items()}
 
     def read(self, paths):
@@ -57,6 +61,7 @@ class FakeSite:
             else:
                 self.files[path] = ((have[0] if have else 0) + 1, data)
                 written[path] = self.files[path][0]
+        self.fingerprint = h(repr(sorted((p, v) for p, (v, _) in self.files.items())).encode())
         return written, conflicts, []
 
 
@@ -134,6 +139,21 @@ class Sync(unittest.TestCase):
         self.assertIn("web/", self.get(".gitignore").decode())             # never backed up
         got = self.sync(site)
         self.assertEqual(sum(len(got[k]) for k in ("push", "pull", "conflict", "delete_here", "delete_there")), 0)
+
+    def test_nothing_changed_on_either_side_is_one_small_request(self):
+        self.put("a.md", b"1")
+        site = FakeSite({"b.md": b"2"})
+        self.sync(site)
+        reads = []
+        site.read = lambda paths: reads.append(paths) or {}
+        got = self.sync(site)
+        self.assertEqual((got["push"], got["pull"], reads), ([], [], []))
+        self.assertEqual(sorted(got["same"]), ["a.md", "b.md"])
+        site.files["b.md"] = (9, b"3")                                     # changed there: a full sync again
+        del site.read
+        self.assertEqual(self.sync(site)["pull"], ["b.md"])
+        self.put("a.md", b"edited")                                        # changed here: a full sync again
+        self.assertEqual(self.sync(site)["push"], ["a.md"])
 
     def test_edits_and_deletes_travel(self):
         site = FakeSite({"a.md": b"1", "b.md": b"1", "c.md": b"1"})
@@ -251,6 +271,46 @@ class ComputerKey(unittest.TestCase):
         with self.assertRaises(websync.errors.UsageError) as e:
             websync.sync({"HARMONIC_URL": "https://example.org"}, home=tempfile.mkdtemp(prefix="hf-sync-"))
         self.assertIn("Link a computer", str(e.exception))
+
+
+class IfLinked(unittest.TestCase):
+    """The workout's own sync: nothing at all on a computer that isn't linked, and never a stop."""
+
+    def run_main(self, account, sync=None):
+        import contextlib
+        import io
+        out = io.StringIO()
+        calls = []
+
+        def fake(*a, **kw):
+            calls.append(kw)
+            if sync:
+                raise sync
+            return {k: [] for k in ("push", "pull", "delete_here", "delete_there", "conflict", "merged", "clashes",
+                                    "refused", "lost", "renamed", "mp3_sent", "mp3_fetched", "mp3_removed",
+                                    "mp3_unplaced", "mp3_too_old", "same")} | {"conflict_folder": None,
+                                                                              "health_conflict": None}
+        with unittest.mock.patch.object(websync.keys, "web_account", return_value=account), \
+                unittest.mock.patch.object(websync, "sync", fake), \
+                unittest.mock.patch.object(websync.paths, "WEB", False), \
+                unittest.mock.patch.object(websync.paths, "REMOTE", False), contextlib.redirect_stdout(out):
+            code = websync.main(["--if-linked"])
+        return code, out.getvalue(), calls
+
+    def test_not_linked_does_nothing_and_says_nothing(self):
+        code, out, calls = self.run_main({"HARMONIC_URL": None})
+        self.assertEqual((code, out, calls), (0, "", []))
+
+    def test_a_sync_that_cant_run_never_stops_the_workout(self):
+        code, out, calls = self.run_main({"HARMONIC_COMPUTER_KEY": "hfc_x"},
+                                         sync=websync.errors.HarmonicFitnessError("Couldn't reach the web app."))
+        self.assertEqual((code, len(calls)), (0, 1))
+        self.assertIn("Didn't sync", out)
+
+    def test_linked_syncs(self):
+        code, _, calls = self.run_main({"HARMONIC_COMPUTER_KEY": "hfc_x"})
+        self.assertEqual((code, len(calls)), (0, 1))
+        self.assertNotIn("link", calls[0])   # never a one-time link: the key signs it
 
 
 class Merges(unittest.TestCase):

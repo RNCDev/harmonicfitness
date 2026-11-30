@@ -35,6 +35,10 @@ none), and older ones are removed once a delivery folder or the site has them.
     ./harmonicfitness sync --dry-run
     ./harmonicfitness sync --prefer web
     ./harmonicfitness sync --link     sign in with the one-time link on the clipboard (an app that uses Clerk)
+    ./harmonicfitness sync --if-linked
+                                      the workout's own sync, before the check-in and after logging: nothing at
+                                      all on a computer that isn't linked, and never a stop (a sync that can't
+                                      run says why in a line, and the workout goes on with this computer's copy)
 
 Sync keeps to the account it first synced with (me/web/sync-state.json names it): another account is refused,
 since a first sync with it would merge both folders, until --switch-account says that's meant.
@@ -157,6 +161,17 @@ def _locked(home, rel):
     return locks.file_lock(_inside(home, rel)) if rel in LOCKED else contextlib.nullcontext()
 
 
+def load_fingerprint(home, account_key):
+    """The site's fingerprint at the end of the last sync with this account, or None."""
+    try:
+        with open(os.path.join(home, STATE), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    ok = isinstance(data, dict) and data.get("account") == account_key and isinstance(data.get("fingerprint"), str)
+    return data["fingerprint"] if ok else None
+
+
 def load_state(home, account_key):
     """The last sync's record, {path: {"version", "sha"}}; empty when there is none, or it was for another
     account or app (a first sync, then)."""
@@ -181,10 +196,10 @@ def last_account(home):
     return data.get("account") if isinstance(data, dict) and isinstance(data.get("account"), str) else None
 
 
-def save_state(home, account_key, state):
+def save_state(home, account_key, state, fingerprint=None):
     fileio.atomic_write(os.path.join(home, STATE), json.dumps(
         {"account": account_key, "synced_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-         "files": dict(sorted(state.items()))}, indent=1) + "\n")
+         "fingerprint": fingerprint, "files": dict(sorted(state.items()))}, indent=1) + "\n")
 
 
 def clashing_folders(local, remote, state):
@@ -249,6 +264,7 @@ class Site:
 
     def __init__(self, app):
         self.app = app
+        self.fingerprint = None   # the site's folder as last seen (listing or write): unchanged since means nothing to do
 
     def _post(self, path, body):
         status, _, data = self.app._request("POST", path, body)
@@ -258,9 +274,15 @@ class Site:
                                               + (f": {detail}" if detail else "."))
         return json.loads(data)
 
-    def listing(self):
-        _, data = self.app.get("/api/sync")
-        return {f["path"]: (f["version"], f["sha256"]) for f in json.loads(data)["files"]}
+    def listing(self, since=None):
+        """{path: (version, sha256)}; None when the site's folder is unchanged since the fingerprint `since`."""
+        path = "/api/sync" + (f"?since={urllib.parse.quote(since, safe='')}" if since else "")
+        _, data = self.app.get(path)
+        got = json.loads(data)
+        self.fingerprint = got.get("fingerprint")
+        if got.get("unchanged"):
+            return None
+        return {f["path"]: (f["version"], f["sha256"]) for f in got["files"]}
 
     def read(self, paths_):
         out = {}
@@ -303,6 +325,7 @@ class Site:
 
         def send():
             got = self._post("/api/sync/write", {"changes": batch})
+            self.fingerprint = got.get("fingerprint") or self.fingerprint
             written.update(got["written"])
             conflicts.extend(got["conflicts"])
             refused.extend(got["refused"])
@@ -376,7 +399,16 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
                 os.remove(os.path.join(home, syncrules.HEALTH_CONFLICT))
             held = None
         local = local_files(home)
-        remote = site.listing()
+        quiet = held is None and local == {p: e["sha"] for p, e in state.items()}   # nothing changed here since
+        remote = site.listing(since=load_fingerprint(home, account_key) if quiet else None)
+        if remote is None:   # nor on the site: one small request, and nothing to do
+            report = {k: [] for k in ("push", "pull", "delete_here", "delete_there", "conflict", "merged", "clashes",
+                                      "refused", "lost", "renamed", "mp3_sent", "mp3_fetched", "mp3_removed",
+                                      "mp3_unplaced", "mp3_too_old")}
+            report.update(same=sorted(local), conflict_folder=None, health_conflict=None)
+            if not dry_run:
+                save_state(home, account_key, state, getattr(site, "fingerprint", None))
+            return report
         _check_named(remote)
         renamed = clashing_folders(local, remote, state)
         if renamed and not dry_run:   # a different workout under a name the web app has: it goes under a free name
@@ -474,7 +506,7 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
                 new_state[p] = state[p]
         for p in refused:
             new_state.pop(p, None)
-        save_state(home, account_key, new_state)
+        save_state(home, account_key, new_state, getattr(site, "fingerprint", None))
         _save_bases(home, new_state)
         _ignore_web(home)
         if os.path.abspath(home) == os.path.abspath(paths.HOME) and (set(report["pull"]) | set(report["merged"])) & {
@@ -554,6 +586,46 @@ def sync_audio(site, home, keep=None, dry_run=False):
     return report
 
 
+def linked(account):
+    """Whether this computer can sign in to the web app by itself: its key, or a username and password."""
+    return bool(account.get("HARMONIC_COMPUTER_KEY")
+                or (account.get("HARMONIC_USERNAME") and account.get("HARMONIC_PASSWORD")))
+
+
+def last_synced(home):
+    """(the account, when) of this computer's last sync, or (None, None)."""
+    try:
+        with open(os.path.join(home, STATE), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None, None
+    return (data.get("account"), data.get("synced_at")) if isinstance(data, dict) else (None, None)
+
+
+def status_lines(home=None, account=None):
+    """What doctor says about syncing: linked or not, when and as whom it last synced, and a health.md waiting."""
+    home = home or paths.HOME
+    account = keys.web_account() if account is None else account
+    who, when = last_synced(home)
+    when = (when or "").replace("T", " ")[:16]
+    if account.get("HARMONIC_COMPUTER_KEY"):
+        out = ["  Web app: this computer is linked (its key is in me/.env), so each workout syncs by itself"
+               + (f"; last synced {when} as {who}" if who else "; not synced yet")]
+    elif linked(account):
+        out = ["  Web app: syncs with a username and password" + (f"; last synced {when} as {who}" if who else "")]
+    elif who:
+        out = [f"  Web app: last synced {when} as {who}, with a sign-in link. Link this computer (Settings > "
+               "Account > Computers) and each workout syncs by itself."]
+    else:
+        out = ["  Web app: not linked (optional): Settings > Account > Computers in the web app, then \"link this "
+               "computer\"."]
+    held = syncrules.open_health_conflict(home)
+    if held is not None:
+        out.append("  health.md is waiting: it changed here and on the web app, and no workout is planned until the "
+                   "listener says which limits hold (./harmonicfitness sync --settled-health after).")
+    return out
+
+
 def _read_base(home, rel):
     try:
         with open(_inside(os.path.join(home, BASE), rel), "rb") as f:
@@ -612,6 +684,8 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true", help="say what would change; change nothing")
     ap.add_argument("--switch-account", action="store_true",
                     help="sync with an account other than the one this computer last synced with (merges both)")
+    ap.add_argument("--if-linked", action="store_true",
+                    help="only on a linked computer, saying nothing otherwise; never stops (a workout's own sync)")
     ap.add_argument("--link", action="store_true",
                     help="sign in with the one-time link on the clipboard (Settings > Account in the web app), for an "
                          "app that signs in through Clerk")
@@ -620,8 +694,20 @@ def main(argv=None):
     if args.link and not link:
         raise errors.UsageError("The clipboard is empty: copy the sign-in link from the web app (Settings > Account) "
                                 "and rerun.")
-    got = sync(keys.web_account(), prefer=args.prefer, dry_run=args.dry_run, link=link,
-               switch_account=args.switch_account, settled_health=args.settled_health)
+    account = keys.web_account()
+    if args.if_linked:
+        if paths.WEB or paths.REMOTE or not linked(account):   # not linked: nothing at all, not even a line
+            return errors.OK
+        try:
+            got = sync(account, prefer=args.prefer, dry_run=args.dry_run, settled_health=args.settled_health)
+        except errors.PROBLEMS as e:   # the workout goes on with this computer's copy
+            _, when = last_synced(paths.HOME)
+            print(f"Didn't sync with the web app: {e}" + (f" This computer's files are as of its last sync, "
+                  f"{when.replace('T', ' ')[:16]}." if when else ""))
+            return errors.OK
+    else:
+        got = sync(account, prefer=args.prefer, dry_run=args.dry_run, link=link,
+                   switch_account=args.switch_account, settled_health=args.settled_health)
     verb = "would be" if args.dry_run else ""
     rows = (("push", "sent to the web app"), ("delete_there", "deleted on the web app"),
             ("pull", "written here from the web app"), ("delete_here", "deleted here"))

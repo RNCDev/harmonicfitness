@@ -104,3 +104,9 @@ Then, once every approved one is kept: `./harmonicfitness coaches forget-auditio
 Since HarmonicFitness 0.15.0 the local coaches are the ten that ship: a listener can't design one or bring a clip (a cloned voice is where local engines garbled words, and a real person's voice needs consent). For a voice of their own, make a web coach (above); it needs a voice key. A local coach from an older HarmonicFitness was moved to `me/coaches/.archive/` by `./harmonicfitness migrate`.
 
 A workout that asked for a new coach continues with them, passing `--coach "<name>"` to the build.
+
+<!-- web: skip -->
+## Sync
+
+After a coach is kept, set, made or archived, run `./harmonicfitness sync --if-linked`, so the web app and the listener's other computers have it (nothing on a computer that isn't linked).
+<!-- web: end -->

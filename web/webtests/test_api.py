@@ -1083,6 +1083,18 @@ class Computers(ApiCase):
         self.assertIn("Settings", r.json()["detail"])
         self.assertEqual(self.client.get("/api/computers").json()["computers"], [])
 
+    def test_nothing_changed_since_is_one_small_answer(self):
+        self.signed_in()
+        first = self.client.get("/api/sync").json()
+        same = self.client.get("/api/sync", params={"since": first["fingerprint"]}).json()
+        self.assertEqual(same, {"fingerprint": first["fingerprint"], "unchanged": True})
+        w = self.client.post("/api/sync/write", json={"changes": [{"path": "notes.md", "body": "aGk="}]},
+                             headers=self.origin()).json()
+        self.assertNotEqual(w["fingerprint"], first["fingerprint"])
+        after = self.client.get("/api/sync", params={"since": first["fingerprint"]}).json()
+        self.assertIn("notes.md", [f["path"] for f in after["files"]])
+        self.assertEqual(after["fingerprint"], w["fingerprint"])
+
     def test_a_made_up_key_or_none_is_no_sign_in(self):
         app = self.other_client()
         for key in ("hfc_" + "A" * 43, "hfc_short", "Bearer", "not-a-key"):

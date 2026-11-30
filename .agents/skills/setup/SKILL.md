@@ -138,3 +138,9 @@ If doctor (or `./harmonicfitness models adopt --dry-run`) found HarmonicFitness'
 
 - Ask whether they have a GitHub account. Without one, say `me/` stays on this computer and everything works; to keep a copy, they can copy the `me` folder now and then to somewhere private (it holds their health notes). With one, suggest backing up `me/` as its own private git repo: `git init` inside `me/`, commit, and push to a private remote (`gh repo create harmonicfitness-me --private --source . --push`). The engine's git ignores `me/`, so the two never mix, and the pre-push hook blocks `me/` from the public repo.
 - Summarize what was written, in a few lines, and where to change it later ("ask me to update your profile").
+
+<!-- web: skip -->
+## Sync
+
+After any change to `me/` here (the profile, health, kits, topics, delivery, a coach), run `./harmonicfitness sync --if-linked`: on a computer linked to the web app it sends the change to the account and the listener's other computers; elsewhere it does nothing.
+<!-- web: end -->
