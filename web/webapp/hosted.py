@@ -68,6 +68,14 @@ def successor(name: str | None) -> str | None:
     return None
 
 
+def engine_files(files: dict) -> dict:
+    """A listener's files as the engine sees them on the site: without their own coaches' folders (coaches/<slug>/...,
+    copied up from a computer by `sync`). None of those can record here, and an own coach named as a stock one
+    would hide that stock coach from the site's list (personas.shadowed). They stay in the listener's files: what
+    isn't written to the engine's folder is never read back, so nothing deletes them."""
+    return {p: b for p, b in files.items() if not (p.startswith("coaches/") and p.count("/") >= 2)}
+
+
 def speaks(coach: dict, voiced: bool = True) -> bool:
     """Whether a coach (a row of the engine's `coaches list --json`) records on the site: a stock local coach, which
     the voice service speaks, while the site has one (`voiced`)."""
@@ -79,7 +87,7 @@ def coaches(listed: list, voiced: bool = True) -> list[dict]:
     speaks them), whatever the listing said of this computer, on the voice service, by Phonon. None when the site
     has no voice service."""
     rows = [{**c, "speaks_here": True, "default": c.get("slug") == DEFAULT, "service": VOICE_ROUTE,
-             "service_name": VOICE_NAME}
+             "service_name": VOICE_NAME, "sample": True}   # every stock coach's sample is on the media bucket
             for c in listed if isinstance(c, dict) and speaks(c, voiced)]
     return sorted(rows, key=lambda c: not c["default"])
 

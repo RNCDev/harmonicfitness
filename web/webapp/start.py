@@ -305,7 +305,7 @@ def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | 
     with tempfile.TemporaryDirectory(prefix="wt-start-") as tmp:
         home = os.path.join(tmp, "me")
         os.mkdir(home)
-        folder.materialize({**folder.seed(engine_root), **files}, home)
+        folder.materialize(hosted.engine_files({**folder.seed(engine_root), **files}), home)
         with ThreadPoolExecutor(2) as pool:
             reads = [pool.submit(engine.run, engine_root, home, argv, timeout=READ_TIMEOUT)
                      for argv in (["coaches", "list", "--json"], ["coverage", "--json"])]

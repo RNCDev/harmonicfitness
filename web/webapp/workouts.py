@@ -15,7 +15,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from . import engine, folder
+from . import engine, folder, hosted
 
 TIMEOUT = 60   # seconds per engine command
 RATINGS = ("positive", "neutral", "negative", "none")
@@ -84,7 +84,7 @@ def _run(engine_root: str, files: dict[str, bytes], argv: list[str]):
     with tempfile.TemporaryDirectory(prefix="wt-workouts-") as tmp:
         home = os.path.join(tmp, "me")
         os.mkdir(home)
-        written = folder.materialize({**folder.seed(engine_root), **files}, home)
+        written = folder.materialize(hosted.engine_files({**folder.seed(engine_root), **files}), home)
         result = engine.run(engine_root, home, argv, timeout=TIMEOUT)
         changed = folder.harvest(home, written)
     # the starter files the listener never had stay unwritten unless the command changed them

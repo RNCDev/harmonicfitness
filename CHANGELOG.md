@@ -2,6 +2,11 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.96.1] - 2026-11-29
+
+### Fixed
+- **The site's Coaches page shows all ten coaches, each with its sample.** A listener whose copy of their folder on the site held a coach of their own (synced from a computer before 0.95.0) named as a stock coach, as "Coach Jess", lost that stock coach from the page: an own coach hides a stock one of the same name. On the site no own coach can record, so the engine there no longer sees their folders (`hosted.engine_files`); they stay in the listener's files, untouched. And every stock coach now offers its sample, which is on the media bucket, where the page had looked only for one in the coach's own folder ("No sample yet").
+
 ## [0.96.0] - 2026-11-29
 
 ### Changed

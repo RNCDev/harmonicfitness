@@ -258,7 +258,7 @@ def brief(ctx: Ctx) -> dict:
     files = store.read_all(ctx.conn, ctx.uk)
     ctx.conn.commit()
     base = {path: version for path, (version, _) in files.items()}
-    written = folder.materialize({path: body for path, (_, body) in files.items()}, ctx.home)
+    written = folder.materialize(hosted.engine_files({path: body for path, (_, body) in files.items()}), ctx.home)
     ctx.say("brief")
     draft = os.path.join(ctx.home, "workouts", stem, f"{stem}.draft.txt")
     r = engine.run(ctx.settings.engine_root, ctx.home,
@@ -357,7 +357,7 @@ def _materialize(ctx: Ctx) -> tuple:
     files = store.read_all(ctx.conn, ctx.uk)
     ctx.conn.commit()
     base = {path: version for path, (version, _) in files.items()}
-    written = folder.materialize({path: body for path, (_, body) in files.items()}, ctx.home)
+    written = folder.materialize(hosted.engine_files({path: body for path, (_, body) in files.items()}), ctx.home)
     return files, base, written
 
 
@@ -641,7 +641,7 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
     files = store.read_all(ctx.conn, ctx.uk)
     ctx.conn.commit()
     base = {path: version for path, (version, _) in files.items()}
-    written = folder.materialize({path: body for path, (_, body) in files.items()}, ctx.home)
+    written = folder.materialize(hosted.engine_files({path: body for path, (_, body) in files.items()}), ctx.home)
     ctx.builds_before = costs.builds_lines(ctx.home)
     zone = listener_zone(now)   # the engine's clock is the listener's: the brief's time, today's date for the menu
     deps = agent.Deps(engine_root=ctx.settings.engine_root, home=ctx.home, writers=ctx.settings.writers,
