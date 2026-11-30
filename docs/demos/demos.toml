@@ -18,7 +18,7 @@
 
 version = 2            # raise by one each time the set is re-made; the web manifest carries it
 built = "2026-11-29"   # the day the set was built
-engine = "0.93.0"      # the engine's VERSION it was built with
+engine = "0.95.0"      # the engine's VERSION it was built with
 service = "local"
 model = "phonon"       # Phonon 31M, on this computer: free, no keys, each coach with its recorded counts and cues
 coaches = ["Coach Tina", "Coach Chris", "Coach Zoey"]   # three of the ten stock local coaches (coaches/): nothing installed

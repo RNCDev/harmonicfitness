@@ -5,8 +5,8 @@ shouldn't go into the private backup), or wherever HARMONICFITNESS_MODELS points
 Hugging Face's cache there for every download and load. models/ may be a symlink to a shared place.
 
 `adopt` moves HarmonicFitness's pinned models out of Hugging Face's usual cache (~/.cache/huggingface/hub)
-rather than downloading them again. Since 0.93.0 there are none: Phonon and the take checker are plain folders
-(tools/voices.py), and a cache folder of a model no longer used (Pocket's, before 0.93.0) is listed as such. Only HarmonicFitness's repos move. A cache with shared blobs keeps a
+rather than downloading them again. Since 0.95.0 there are none: Phonon and the take checker are plain folders
+(tools/voices.py), and a cache folder of a model no longer used (Pocket's, before 0.95.0) is listed as such. Only HarmonicFitness's repos move. A cache with shared blobs keeps a
 repo's files in the cache's own blobs/ folder, linked from the repo by relative paths; those blobs move
 with the repo, so the links still resolve, and a blob another repo also uses is copied instead. On the
 same disk a move is a rename, so it's instant.

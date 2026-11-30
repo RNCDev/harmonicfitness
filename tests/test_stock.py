@@ -122,7 +122,7 @@ class ShippedCoaches(unittest.TestCase):
                 self.assertEqual(a.read(), b.read(), f"{slug}/persona.md")
 
 
-# the stock local coaches before 0.93.0, and the new coach each name now finds (a log or a "last coach" still resolves)
+# the stock local coaches before 0.95.0, and the new coach each name now finds (a log or a "last coach" still resolves)
 OLD_NAMES = {"Coach Andy": "Coach Mike", "Coach Demo": "Coach Mike", "Coach Marcus": "Coach Danny",
              "Coach Theo": "Coach Jake", "Coach Sam": "Coach Russell", "Coach Callum": "Coach Chris",
              "Coach Maya": "Coach Jess", "Coach Claire": "Coach Tina", "Coach Rosa": "Coach Harper",

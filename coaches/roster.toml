@@ -5,7 +5,7 @@
 # picked by ear on 2026-11-29, never designed: five women and five men, all neutral American.
 # voice_id: the catalog's id; tools/coachmaker/phonon_voice.py copies voices/<voice_id>.safetensors to the coach's
 # voice.safetensors and checks it against sha256. catalog, catalog_says: the voice's catalog name and description.
-# who, sound, energy: the persona's [voice] table. aliases: the names of the stock coaches it replaced (0.93.0), so a
+# who, sound, energy: the persona's [voice] table. aliases: the names of the stock coaches it replaced (0.95.0), so a
 # log or a last coach still finds it.
 # [coach.character]: how the coach talks, the persona's [character] table (what the script writer follows): tone only.
 # tools/coachmaker/persona.py writes each persona.md from here.

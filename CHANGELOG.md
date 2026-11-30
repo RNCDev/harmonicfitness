@@ -2,7 +2,7 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
-## [0.93.0] - 2026-11-29
+## [0.95.0] - 2026-11-29
 
 ### Changed
 - **The local voice is Phonon 31M, not Pocket TTS.** Phonon (Gradium, Apache 2.0, built on Kyutai's Pocket TTS and Mimi) runs through the `ptts` 0.8.0 runtime, with no PyTorch, from the public `gradium/phonon-31m-en` (8-bit, about 65 MB, pinned) in `models/phonon-31m-en/`: fetched with no login and no Authorization header, each file checked by SHA-256.
@@ -15,7 +15,7 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 - **A build with nothing that speaks here** still takes a web coach, never a local one that can't run.
 - **The smoke test's opening is ten words shorter,** so it fits the slower coaches.
 - **Each stock local coach's pace is measured from about three minutes of speech:** its sample's takes with the lines of the smoke test and `knowledge/pace-sample.draft.txt`, spoken only to be measured. The sample's five lines alone read about 5 percent faster than the demo renders did, pooled per coach (Coach Zoey 12.10 weighted characters a second, her renders 11.50; Coach Chris 12.76, his 12.15).
-- **The home page's seven demo clips are re-made (demos v2),** voiced by the stock local coaches Tina (Jo, Ines, Frank), Chris (Lena, Mo) and Zoey (Ben, Ravi): rendered on this computer, free, with no keys, the same scripts with only the coach's name changed and lines trimmed to the slower pace. The v1 clips (ElevenLabs) stay at `demos/v1/`; the sign-in page plays `demos/v2/`. The five ready-made workouts are unchanged, still on ElevenLabs' stock voices.
+- **The home page's seven demo clips are re-made (demos v2),** voiced by the stock local coaches Tina (Jo, Ines, Frank), Chris (Lena, Mo) and Zoey (Ben, Ravi): rendered on this computer, free, with no keys, the same scripts with only the coach's name changed and lines trimmed to the slower pace. The v1 clips (ElevenLabs) stay at `demos/v1/`; the sign-in page plays `demos/v2/`. Jo's full draft moves two "halfway" lines, outside its clip, so it passes 0.93.0's time-check lint at Coach Tina's pace. The five ready-made workouts are unchanged, still on ElevenLabs' stock voices.
 - **All ten new coaches' 45-second samples** are on the media bucket and listed in `coaches/samples.json`.
 - **Every Phonon model file is pinned by SHA-256** (`config.json` and `tokenizer.json` were not), and setup fetches a damaged one again. `./harmonicfitness models` lists `models/phonon-31m-en/`, and `models adopt` moves no Phonon cache.
 - **A recorded number is chosen** from the takes heard alone when any pass, and from takes heard only in a short count otherwise (maintainer's cue tools; four clips changed).
@@ -27,7 +27,7 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 - **`build --model`** (a local coach's model is the one pinned in `tools/voices.py`).
 
 ### Docs
-- `CLAUDE.md`, `README.md`, `knowledge/voices.md`, `knowledge/tts-rules.md`, `docs/`, the `setup` and `coach` skills and `SHARE-HARMONIC.md` name Phonon, the ten coaches, the demos on local coaches and the new download size; the Codex rule no longer says a local voice needs the Mac's GPU.
+- `CLAUDE.md`, `README.md`, `knowledge/voices.md`, `knowledge/tts-rules.md`, `docs/`, the `setup` and `coach` skills and `SHARE-HARMONIC.md` name Phonon, the ten coaches, the demos on local coaches and the new download size; the Codex rule no longer says a local voice needs a GPU.
 
 ### For forks
 - **Setup:** the `cpu` and `cuda` extras are one `local` extra. `./harmonicfitness setup` rewrites `.venv/.harmonicfitness-extra`; run it again, then `./harmonicfitness setup --local` to fetch Phonon. PyTorch and `pocket-tts` leave `uv.lock`; the old `models/` Pocket folder can be deleted (`./harmonicfitness models` lists it).
@@ -35,6 +35,39 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 - **Code:** `build --model` and `BuildOptions.model` are gone. `engines.public_only`, `torch_device`, `cuda_available` and the Pocket pins (`voices.POCKET_*`, `GATED_POCKET`, `BACKEND`) are gone. `counts.folder` takes the coach's folder, not its clip. `Persona.has_clip` and `clip` (and `clip_words`) are replaced by `has_voice` and `voice_file`. The local voice dict has no `generate` key.
 - **A hidden stock coach:** `personas.lookup` and `coachpick.default()` find a stock coach an own coach's name hid by its old names and its folder name, never by its name, and `context` (`get coach`) returns `coachpick.handle(coach)`, the folder name, for it. `./harmonicfitness check` notes the clash. The `experimental` value of the readiness check's `local_hw` is gone.
 - **Clip cache:** every local clip is voiced again once: the cache key holds the voice's identity and runtime.
+
+## [0.94.0] - 2026-11-28
+
+### Added
+- **`./harmonicfitness` runs from PowerShell on Windows,** so Codex and Antigravity, whose shells are PowerShell there, can run HarmonicFitness on a PC. `harmonicfitness.cmd`, beside the shell script, finds Git for Windows' own `bash.exe` (by `where git`, then its usual install folders; never the `bash` on PATH, which in PowerShell is often WSL's), hands it the same command and passes its exit code back. PowerShell 7 and Windows PowerShell 5.1 both pick the `.cmd` for `./harmonicfitness`, so the command is typed, allowed and matched the same on every system, and `.codex/rules/` and the Antigravity allow list are unchanged. In cmd it's `.\harmonicfitness`. Without Git for Windows it says where to get it and exits 1. `HARMONICFITNESS_BASH` names another `bash.exe`.
+
+### Changed
+- **`.gitattributes` checks out `*.cmd` with CRLF** (everything else stays LF), since cmd reads a batch file with LF endings wrongly; `test_contract` holds it.
+- **`AGENTS.md` has an "On Windows" section** (`tools/harness.py`): type `./harmonicfitness` as written, never through `bash`, `sh` or `wsl`; ask the listener to install Git for Windows when it's missing; the PowerShell forms of the skills' other shell lines (`Test-Path`, `Get-Command git`, `$HOME`).
+- **The setup skill** says what to do on a PC without Git for Windows, and gives each delivery service's folder on Windows as well as a Mac (iCloud for Windows `~/iCloudDrive`, Dropbox `~/Dropbox`, Google Drive `G:/My Drive`).
+- **`me.example/settings.toml`** shows `deliver_to` examples for a Mac, Windows and both.
+
+### Docs
+- The README (What you need, Start here for Antigravity, the terminal line, Where it runs, and the steps for an assistant setting someone up, now naming Antigravity in the first), `CLAUDE.md`, `docs/index.html` and `SHARE-HARMONIC.md` say Git for Windows comes first on a PC and how the commands reach Git Bash from PowerShell.
+
+### For forks
+- **Keep `harmonicfitness.cmd` and the `*.cmd text eol=crlf` line in `.gitattributes`**: without them, Codex and Antigravity on Windows can't run any command. If you renamed the entry point, rename the `.cmd` to match and change its `HF_SCRIPT` line.
+- **Your own `me/settings.toml` is unchanged;** the new examples are only in the template. A Windows listener's `deliver_to` uses forward slashes, as before.
+
+## [0.93.0] - 2026-11-28
+
+### Changed
+- **A time the coach says is true when it's heard.** A web script of 2026-11-22 said "twenty-two seconds down", "fifteen seconds left" and "ten seconds left" a few seconds apart: each line was placed by its words, and a timed set's spare time went to its bare `[hold]` before them, so they all played just before the rest cue. The lint (`tts_build.time_checks`) now lays each segment out as the render will and refuses a time check more than four seconds off, or three tenths of the time said (`TIME_SLACK`):
+  - "N seconds left", "to go", "remaining", "last N seconds", "N more seconds" and "a minute left", measured to the next cue or count, or the segment's end;
+  - "N seconds down", "in" or "done", measured from the go or switch;
+  - "halfway", against the middle of the work.
+  
+  Not checked: a story's own clock ("ten seconds left in the final"), anything before the go (a tempo like "three seconds down"), a tempo under five seconds, and halfway in a set counted by `[reps]`.
+- **The writers are told where a time check goes:** `knowledge/tts-rules.md` (Markers, "A time said is a time true"), `knowledge/script.md` (the timed set's worked example now ends `Last ten seconds, ... [hold 4s] [count 5 rest]`), and the web app's trainer and review prompts. After "ten seconds left", only short cues and fixed holds up to the cue, about ten seconds in all; the bare `[hold]` goes before the time check, never after it.
+- **The demo and ready-made drafts are fixed to pass it** (frank, jo, lena, mo, ravi, ready-strength): time checks with nothing after them say no number ("Last few seconds"), "last ten seconds" followed by a four-second hold now gets seven, and halfway lines that came early or late have moved. The published clips and workouts are unchanged.
+
+### For forks
+- **A draft that linted clean may now be refused** for a time check in the wrong place. Run `./harmonicfitness build <draft> "<name>" --lint-only --coach "<coach>"` on any draft you keep and re-make; for each "takes the coach's word for the time" line, move the time check, give it fixed holds up to the cue, or drop its number. Your own worked examples or prompts that end a set with "Last ten seconds. [cue rest]" teach the old way: follow `knowledge/script.md`'s example.
 
 ## [0.92.1] - 2026-11-26
 
