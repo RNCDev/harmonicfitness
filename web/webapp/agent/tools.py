@@ -40,7 +40,7 @@ ENGINE_READ = ("knowledge/", ".claude/skills/", "coaches/")
 # never made (since 0.46.2): no `audition` or `keep`; `forget-audition` stays, to close one opened before.
 COMMANDS = {"brief", "build", "check", "content", "coaches", "coverage", "feeds", "get", "help", "interests", "keys",
             "log-session", "movements", "topics", "workouts", "youtube"}
-SUBCOMMANDS = {"coaches": {None, "list", "last", "measured", "make", "forget-audition", "archive"},
+SUBCOMMANDS = {"coaches": {None, "list", "last", "measured", "make", "forget-audition", "archive", "warm"},
                "keys": {None}}
 MADE_MP3 = (0, 2)   # the build's exits that made an MP3 (2: its total ran a little off plan)
 RECORDED_NOTE = ("Recorded: the MP3 is saved and shows in the chat by itself. This workout is final: don't lint, "
@@ -137,6 +137,8 @@ class Deps:
     log: Callable[[str], None] | None = field(default=None, repr=False)
     # the writers' room started by a clean skeleton (agent._chain): its future, cancelled when the turn ends
     room_job: object = field(default=None, repr=False)
+    voice_warmed: bool = False   # `coaches warm` sent this turn (agent._warm_voice)
+    places: int | None = None    # the skeleton's places for a piece, once the writers know them (writers.write)
     ended: threading.Event = field(default_factory=threading.Event, repr=False)   # set as the turn's run ends
     # a job event other than a step, for the chat (the skeleton's plan while the writers' room fills it): (stage,
     # **fields); None in tests

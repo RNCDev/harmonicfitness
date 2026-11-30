@@ -33,6 +33,7 @@ def _zip():
 
 class FakeApp(BaseHTTPRequestHandler):
     seen = []
+    redeemed = False
 
     def log_message(self, *a):
         pass
@@ -58,6 +59,12 @@ class FakeApp(BaseHTTPRequestHandler):
             return self._send(204, headers=[("Set-Cookie", "wt_session=tok; Path=/; HttpOnly")])
         if self.path == "/api/sign-out":
             return self._send(204)
+        if self.path == "/api/link/redeem":   # a one-time link: 303 to the app with the session, once
+            if json.loads(body).get("token") != "link-tok_1" or FakeApp.redeemed:
+                return self._send(410, b'{"detail": "This link has expired or was already used."}')
+            FakeApp.redeemed = True
+            return self._send(303, headers=[("Location", "https://elsewhere.test/"),
+                                             ("Set-Cookie", "wt_session=tok; Path=/; HttpOnly")])
         self._send(404)
 
     def do_GET(self):
@@ -87,6 +94,7 @@ class Pull(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         FakeApp.seen = []
+        FakeApp.redeemed = False
 
     def account(self, password=PASSWORD):
         return {"HARMONIC_USERNAME": "harmonic1", "HARMONIC_PASSWORD": password, "HARMONIC_URL": self.url}
@@ -105,6 +113,17 @@ class Pull(unittest.TestCase):
         self.assertFalse([p for p in everything if p.endswith((".env", "escape.txt"))], everything)
         self.assertEqual(FakeApp.seen[0], ("POST", "/api/sign-in", self.url))   # the app's same-origin rule
         self.assertEqual(FakeApp.seen[-1], ("POST", "/api/sign-out", self.url))
+
+    def test_a_sign_in_link_signs_in_once_without_following_its_redirect(self):
+        link = f"{self.url}/link/link-tok_1"
+        got = webpull.pull({"HARMONIC_URL": self.url}, dest_root=self.d, link=link)
+        self.assertEqual(len(got["mp3s"]), 1)
+        self.assertEqual(FakeApp.seen[0], ("POST", "/api/link/redeem", self.url))
+        self.assertEqual(FakeApp.seen[-1], ("POST", "/api/sign-out", self.url))
+        with self.assertRaises(webpull.SignInRefused):   # used up
+            webpull.pull({"HARMONIC_URL": self.url}, dest_root=os.path.join(self.d, "again"), link=link)
+        for bad in ("https://x.test/other/thing", "not a/link", ""):
+            self.assertIsNone(webpull.link_token(bad), bad)
 
     def test_a_wrong_password_is_exit_4_and_never_shown_and_missing_ones_are_named(self):
         with self.assertRaises(webpull.SignInRefused) as e:

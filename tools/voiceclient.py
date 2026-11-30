@@ -209,6 +209,26 @@ def _clips(voice, batch, raw, check):
     return out, float(busy)
 
 
+WARM_TIMEOUT = 20   # the service answers a warm at once, once its machine is up (about 2 s stopped, over Flycast)
+
+
+def warm(voice):
+    """Ask the voice service to load `voice` (a stock local coach whose backend is "remote") and the take checker now,
+    so the first batch of the recording that follows doesn't wait about 38 s for them. Sent once, never retried; True
+    when the service took it. Renders nothing, so nothing is billed but the machine's seconds, which the recording
+    would spend anyway."""
+    url, token = _url(), _token()
+    slow = float(voices.SLOW if voice.get("slow") is None else voice["slow"])
+    req = urllib.request.Request(f"{url}/warm", data=json.dumps({"coach": voice["persona"], "slow": slow}).encode(),
+                                 method="POST", headers={"Content-Type": "application/json",
+                                                         "Authorization": f"Bearer {token}"})
+    try:
+        with net.opener("never").open(req, timeout=WARM_TIMEOUT) as resp:
+            return resp.status == 202
+    except (urllib.error.HTTPError, net.Redirected) + _DROPPED:
+        return False
+
+
 def render(voice, todo, cache_path, check=True, tally=None):
     """Have the voice service speak `todo` ([(text, seed)]) as `voice` (a stock local coach whose backend is
     "remote"), and cache each clip, with its take check's verdict when `check`, under `cache_path`. Returns

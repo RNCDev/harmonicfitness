@@ -228,5 +228,32 @@ class TimeChecks(unittest.TestCase):
         self.assertEqual(self.issues(told, 50), [])
 
 
+class Sides(unittest.TestCase):
+    """A timed set that switches gives both sides the same time (2026-11-30: a stretch told its whole story on the
+    first side, which ran about three times the second)."""
+    V = {"name": "x", "key": "x", "engine": "chatterbox", "model": "m"}
+    STORY = ("[story] Before masks, goalies took the puck on bare skin, and one night a backhand caught a netminder "
+             "across the nose. He went off bleeding and came back only once he could wear the shield he had made "
+             "himself, and the coach who had banned masks gave in. [/story]")
+
+    def issues(self, body, seconds=70):
+        with mock.patch("voices.pace", return_value=(14.5, True)):
+            report = tts_build.lint(draft.parse(f"@@ {seconds} | Hip flexor stretch, thirty seconds a side\n{body}\n"),
+                                    self.V, headroom=False)
+        return [i for r in report.rows for i in r.clip_issues if "the sides run" in i]
+
+    def test_a_story_on_one_side_only_is_refused(self):
+        uneven = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. {self.STORY}\n"
+                  "[count 3 switch sides]\nOther knee down, squeeze that glute. [hold 4s] [count 3 rest]")
+        self.assertEqual(len(self.issues(uneven)), 1)
+
+    def test_a_story_told_half_on_each_side_passes(self):
+        half, other = self.STORY.split(" He went off")
+        even = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. {half} "
+                "[/story]\n[count 3 switch sides]\nOther knee down, squeeze that glute. [story] He went off"
+                f"{other}\n[count 3 rest]")
+        self.assertEqual(self.issues(even), [])
+
+
 if __name__ == "__main__":
     unittest.main()

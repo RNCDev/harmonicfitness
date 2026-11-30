@@ -72,3 +72,48 @@ class Stock(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Retold(unittest.TestCase):
+    """A story told before doesn't come back: the Plante mask story, logged twice by title alone, came back a third
+    time told from another angle, and the researcher's second pass was never checked (2026-11-30)."""
+    TOLD = [{"title": "Jacques Plante introduces the goalie face mask", "keys": []}]
+
+    def story(self, n, title, text):
+        return writers.Told(number=n, topic="USA Hockey", format="profile", title=title, source="-", text=text)
+
+    def test_a_retelling_from_another_angle_is_caught(self):
+        again = self.story(1, "The night a goalie refused to go back out", (
+            "Why it's theirs: a lifelong hockey fan who follows the Devils and USA Hockey, and loves the old stories "
+            "about how the game changed, the ones told between periods by the broadcasters, about the nights that "
+            "changed what players wear and how they play.\nNovember 1959, the Rangers game: Andy Bathgate's "
+            "backhand cut him.\n"
+            "Jacques Plante came back only wearing his own fiberglass face mask; goalie masks were banned."))
+        self.assertEqual(writers.retold(again, self.TOLD), self.TOLD[0]["title"])
+        new = self.story(2, "BepiColombo reaches Mercury", "The probe entered orbit after nine flybys.")
+        self.assertIsNone(writers.retold(new, self.TOLD))
+
+    def test_the_second_research_pass_is_checked_too(self):
+        import asyncio
+        from unittest import mock
+        first = [self.story(1, "Plante's mask", "Jacques Plante, goalie, face mask, 1959."),
+                 self.story(2, "Mercury orbit", "BepiColombo entered orbit.")]
+        second = [self.story(1, "Plante again", "Jacques Plante put on his goalie face mask.")]
+
+        class Answer:
+            def __init__(self, stories):
+                self.output = type("Out", (), {"stories": stories})()
+
+            def all_messages(self):
+                return []
+        answers = iter([Answer(first), Answer(second)])
+
+        async def ask(*a, **k):
+            return next(answers)
+        deps = tools.Deps(engine_root=ROOT, home=ROOT, keys={}, today="2026-11-30", now="2026-11-30 Monday 08:00")
+        quiet = tools.ToolResult(code=0, output="", error="")
+        with mock.patch.object(writers, "_ask", ask), mock.patch.object(writers.tools, "run", lambda *a, **k: quiet), \
+                mock.patch.object(writers, "checked_told", lambda *a, **k: self.TOLD), \
+                mock.patch.object(writers.tools, "_mine", lambda *a, **k: (None, None)):
+            got = asyncio.run(writers.stories(deps, None, None, "me/x.draft.txt", 20))
+        self.assertEqual([s.title for s in got], ["Mercury orbit"])   # the retelling asked again came back: dropped

@@ -331,6 +331,7 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
             else:
                 extras, share = extra, 0.0
             row.clip_issues += time_checks(i, seg, plans[i - 1], voice, rate, lead, extras, share, length)
+            row.clip_issues += side_checks(i, seg, plans[i - 1], voice, rate, lead, extras, share, length)
         has_cues = bool(voice and voice.get("cues"))
         for para in plans[i - 1]:
             for text, _ in para:
@@ -428,12 +429,8 @@ def _anchor(text):
     return None
 
 
-def time_checks(i, seg, paras, voice, rate, lead, extra, share, end):
-    """[issue] for each time said in words outside a [story] that the segment, as the render lays it out, makes
-    untrue: "N seconds left" (or "last N seconds") measured to the next cue or count (or the segment's end), "N
-    seconds down" from the last go or switch (or the segment's start), "halfway" between the two. `extra` is the
-    break each paragraph break adds (one number or a list), `share` each bare hold's seconds, `end` the
-    segment's laid-out length."""
+def _clocked(paras, voice, rate, lead, extra, share):
+    """[(text, start, stop)] for each span of a segment, on its clock as the render lays it out."""
     from voices import clip_seconds
     items, t = [], lead
     for j, para in enumerate(paras):
@@ -444,6 +441,52 @@ def time_checks(i, seg, paras, voice, rate, lead, extra, share, end):
                  mark_seconds(text, voice, rate) if is_mark(text) else 0.0)
             items.append((text, t, t + d))
             t += d + (share if text == HOLD and not pause else 0.0) + pause
+    return items
+
+
+# The two sides of a timed set that switches must last about the same: a stretch told its whole story on the first
+# side, which then ran about three times the second (2026-11-30). Further apart than this many seconds, or this share
+# of the longer side, is refused.
+SIDE_SLACK = (6.0, 0.25)
+SWITCH_MARK = re.compile(r"\[(?:count\s+\d+\s+|cue\s+)switch(?:\s+sides)?\s*\]", re.IGNORECASE)
+GO_MARK = re.compile(r"\[(?:count\s+\d+\s+|cue\s+)go\s*\]", re.IGNORECASE)
+
+
+def side_checks(i, seg, paras, voice, rate, lead, extra, share, end):
+    """[issue] for a timed set whose sides, as the render lays them out, run unequal: from its go's marker to its
+    switch's, against from the switch to the next count or cue (or the segment's end). Counted sets are timed by
+    their reps instead, so only a set without [reps] is read."""
+    if rep_stretches(seg):
+        return []
+    items = _clocked(paras, voice, rate, lead, extra, share)
+    issues = []
+    marks = [(k, x) for k, x in enumerate(items) if is_mark(x[0])]
+    for n, (k, (text, start, stop)) in enumerate(marks):
+        if not SWITCH_MARK.fullmatch(text.strip()):
+            continue
+        go = next((e for _, (x, _, e) in reversed(marks[:n]) if GO_MARK.fullmatch(x.strip())
+                   or SWITCH_MARK.fullmatch(x.strip())), None)
+        if go is None:
+            continue
+        ends = next((e for _, (x, _, e) in marks[n + 1:] if count_of(x) or cue_of(x)), end)
+        first, second = stop - go, ends - stop
+        longer = max(first, second)
+        if abs(first - second) > max(SIDE_SLACK[0], SIDE_SLACK[1] * longer):
+            issues.append(
+                f"  #{i} {seg['label']}: the sides run {first:.0f} s and {second:.0f} s, as the render lays them out; "
+                "both sides of a set get the same time. Move words across the switch (a story told half on each "
+                "side, each half in its own [story] ... [/story]) or give the shorter side its cues and fixed holds "
+                "([hold 5s]), so each runs about the same")
+    return issues
+
+
+def time_checks(i, seg, paras, voice, rate, lead, extra, share, end):
+    """[issue] for each time said in words outside a [story] that the segment, as the render lays it out, makes
+    untrue: "N seconds left" (or "last N seconds") measured to the next cue or count (or the segment's end), "N
+    seconds down" from the last go or switch (or the segment's start), "halfway" between the two. `extra` is the
+    break each paragraph break adds (one number or a list), `share` each bare hold's seconds, `end` the
+    segment's laid-out length."""
+    items = _clocked(paras, voice, rate, lead, extra, share)
     coaching = " ".join(story_split(seg)[0].split()).lower()
     reps = bool(rep_stretches(seg))
     issues = []

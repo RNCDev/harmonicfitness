@@ -2,6 +2,26 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.98.0] - 2026-11-30
+
+### Changed
+- **Both sides of a set get the same time.** The lint lays out each timed set that switches sides, as the render will, and refuses one whose sides run more than six seconds or a quarter apart (`tts_build.side_checks`). A 20-minute stretch had told each story whole on the first side, so in all four two-sided stretches the first side ran about three times the second, under a label that said "thirty seconds a side". In the writers' room, the host now tells a story in such a set half on each side, each half in its own `[story]` ... `[/story]`, and the trainer's review knows how to fix one that comes back uneven. `knowledge/script.md` says the same for every writer.
+- **A story told before stays told.** The Plante mask story was told three times in a month: it was logged by title alone ("Jacques Plante introduces the goalie face mask"), and the repeat check looked only in a story's opening 40 words, so a retelling from another angle got past it. The check now looks for a told title's words anywhere in the story's notes (`writers.retold`). The researcher is shown every story told in the last year, as a list never to come back to. And a story the researcher writes again in place of a repeat is checked too: before, that second pass went to the host unchecked.
+- **The host writes closer to what's true.** The host's guide now forbids moving a date to make a story timely ("late November" for the first), rounding a claim up past the notes ("standard for every goalie"), or tying a story to the listener's other topics with a fact of its own. It also covers leading a breathing set breath by breath rather than leaving it quiet, greeting for the real time of day (not "this morning" at 1 AM), and naming only the sounds the workout has (no "buzzer"). The researcher drops a piece whose source leaves a person half-named or doesn't say why it matters.
+
+### Fixed
+- **`pull` works with Clerk sign-in.** The site signs in through Clerk, so `pull`'s username and password sign-in had answered 404. `./harmonicfitness pull --link` signs in instead with a one-time link from the site (Settings > Account, a link for another device), read from the clipboard and never shown. A password sign-in that meets Clerk now says so. `sync` still needs a password.
+
+### Faster
+- **The voice service loads while the writers write.** When a skeleton goes to the writers, the site sends `coaches warm` (a new engine command): the voice service's new `POST /warm` (token-guarded, like `/render`) loads the coach and the take checker in the background. The recording's first batch no longer waits about 38 s for them. Nothing is rendered or billed beyond the machine's seconds, which the recording would spend anyway.
+- **No second research request when the places are already covered.** Once the skeleton is known, its places for a piece tell the researcher's repeat handling how many new stories it needs. Enough left after the repeats are dropped means no rewrite (one had held the host up 16 s), and a shortfall asks again for only that many.
+- **The worker's log names what a failed lint found** (silence, a time check, uneven sides, a long paragraph, reps timing and more), where it had said "no line issue".
+
+### For forks
+- **Drafts:** a draft whose timed set runs its two sides unequal is now refused by the lint. Tell a set's story half on each side, or give the shorter side cues and fixed holds. No shipped draft trips it.
+- **The voice app** has a new route, `POST /warm`, and must be redeployed with the site (CI does it, since its source changed); a site on 0.98.0 talking to an older voice app just gets a 404 from `coaches warm` and loads on the first batch as before.
+- **`net.opener("stay")`** is a new redirect mode: a redirect is handed back as the answer (an `HTTPError` with its headers), never followed. `pull`'s link sign-in uses it to read the session cookie from the site's 303.
+
 ## [0.97.0] - 2026-11-30
 
 ### Changed

@@ -14,7 +14,12 @@ me/web/<date>-<time>/:
 and signs out. Nothing in me/ itself is overwritten. The password goes to the app and nowhere else, and is
 scrubbed from anything printed.
 
+Where the app signs in through Clerk (no username or password), sign in with a one-time link instead: Settings >
+Account > a link for another device, copied, then `pull --link`, which reads it from the clipboard (never shown) and
+uses it up. It lasts ten minutes and signs in once.
+
     ./harmonicfitness pull
+    ./harmonicfitness pull --link
     ./harmonicfitness pull --conversation 12
 """
 import datetime
@@ -101,8 +106,41 @@ class App:
                                 "password. Fix them in me/.env (./harmonicfitness keys open).")
         if status == 429:
             raise SignInRefused(self._detail(body) or "Too many sign-in tries; wait 15 minutes.")
+        if status == 404:
+            raise errors.UsageError("The web app signs in through Clerk, so there's no password to use: make a "
+                                    "sign-in link in the app (Settings > Account, a link for another device), copy "
+                                    "it, and run ./harmonicfitness pull --link.")
         if status != 204:
             raise errors.HarmonicFitnessError(f"The web app's sign-in answered HTTP {status}.")
+        self._keep_session(headers)
+
+    def sign_in_link(self, link):
+        """Sign in with a one-time link from the app's Settings (its /link/<token> address, or the token alone): the
+        app answers 303 with the session's cookie, which is kept, and the redirect isn't followed."""
+        token = link_token(link)
+        if not token:
+            raise errors.UsageError("That isn't a sign-in link from the web app (Settings > Account, a link for "
+                                    "another device): copy it again and rerun.")
+        req = urllib.request.Request(self.url + "/api/link/redeem", data=json.dumps({"token": token}).encode("utf-8"),
+                                     method="POST", headers={"Content-Type": "application/json", "Accept": "*/*",
+                                                             "Origin": self.url})
+        try:
+            with net.opener("stay").open(req, timeout=TIMEOUT) as r:
+                status, headers = r.status, r.headers
+        except urllib.error.HTTPError as e:
+            status, headers = e.code, e.headers
+            e.close()
+        except (urllib.error.URLError, OSError) as e:
+            raise errors.HarmonicFitnessError(f"Couldn't reach the web app at {self.url}: "
+                                              f"{getattr(e, 'reason', e)}") from None
+        if status == 410:
+            raise SignInRefused("That sign-in link has expired or was already used: make a new one in the web app "
+                                "(Settings > Account) and rerun within ten minutes.")
+        if status not in (200, 204, 303):
+            raise errors.HarmonicFitnessError(f"The web app's sign-in link answered HTTP {status}.")
+        self._keep_session(headers)
+
+    def _keep_session(self, headers):
         for value in headers.get_all("Set-Cookie") or []:
             jar = http.cookies.SimpleCookie()
             jar.load(value)
@@ -126,6 +164,14 @@ class App:
             except errors.HarmonicFitnessError:
                 pass
             self.session = None
+
+
+def link_token(link):
+    """The token in a sign-in link (https://<app>/link/<token>), or a bare token; None when it's neither."""
+    text = (link or "").strip()
+    path = urllib.parse.urlsplit(text).path if "://" in text else text
+    token = path.rstrip("/").rsplit("/link/", 1)[-1] if "/link/" in path else (path if "/" not in path else "")
+    return token if token and all(c.isalnum() or c in "-_" for c in token) and len(token) <= 200 else None
 
 
 def _safe(name, fallback):
@@ -154,11 +200,12 @@ def _unzip(data, dest):
     return count
 
 
-def pull(account, conversation=None, dest_root=None, app=None, now=None):
-    """Sign in, save the files, the conversation and its MP3s under a new folder; what was saved, as a dict."""
+def pull(account, conversation=None, dest_root=None, app=None, now=None, link=None):
+    """Sign in (with `link`, a one-time sign-in link, else the account's username and password), save the files, the
+    conversation and its MP3s under a new folder; what was saved, as a dict."""
     username, password = account.get("HARMONIC_USERNAME"), account.get("HARMONIC_PASSWORD")
     missing = [v for v, x in (("HARMONIC_USERNAME", username), ("HARMONIC_PASSWORD", password)) if not x]
-    if missing:
+    if missing and not link:
         raise errors.UsageError(f"Add {' and '.join(missing)} to me/.env (./harmonicfitness keys open), "
                                 "one NAME=value per line, to sign in to the web app.")
     app = app or App(base_url(account.get("HARMONIC_URL")))
@@ -166,7 +213,10 @@ def pull(account, conversation=None, dest_root=None, app=None, now=None):
     dest = os.path.join(dest_root or os.path.join(paths.HOME, "web"), stamp)
     if os.path.exists(dest):
         raise errors.UsageError(f"{paths.show(dest)} already exists; pull again in a second.")
-    app.sign_in(username, password)
+    if link:
+        app.sign_in_link(link)
+    else:
+        app.sign_in(username, password)
     try:
         _, data = app.get("/api/export")
         files = _unzip(data, dest)
@@ -209,8 +259,15 @@ def main(argv=None):
                             formatter_class=__import__("argparse").RawDescriptionHelpFormatter)
     ap.add_argument("--conversation", type=cli.positive_int, metavar="N",
                     help="the conversation's number (default the latest)")
+    ap.add_argument("--link", action="store_true",
+                    help="sign in with the one-time link on the clipboard (Settings > Account in the web app), for an "
+                         "app that signs in through Clerk")
     args = ap.parse_args(argv)
-    got = pull(keys.web_account(), conversation=args.conversation)
+    link = keys.read_clipboard().strip() if args.link else None
+    if args.link and not link:
+        raise errors.UsageError("The clipboard is empty: copy the sign-in link from the web app (Settings > Account) "
+                                "and rerun.")
+    got = pull(keys.web_account(), conversation=args.conversation, link=link)
     print(f"Saved in {paths.show(got['folder'])}:")
     print(f"  {got['files']} files from the web app (under me/)")
     if got["conversation"] is None:

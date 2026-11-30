@@ -142,6 +142,18 @@ class Voices:
         """The coach's voice dict as a local build takes it, at `slow`: spoken here, never sent on."""
         return dict(personas.voice_for(self.coaches[slug], "local"), backend="phonon", slow=slow)
 
+    def warm(self, slug, slow):
+        """Load the model, this coach's voice at `slow` and the recognizer before the first batch, so a recording
+        doesn't wait for them (a cold first batch took about 38 s of loading). Under the render's lock: a batch that
+        comes in meanwhile waits for the load it would have done itself."""
+        with self.lock:
+            started = time.monotonic()
+            if (slug, slow) not in self.says:
+                self.says[(slug, slow)] = engines.speaker(self.voice(slug, slow), loaded=self.loaded)
+            if self.hear is None:
+                self.hear = engines.listener()
+        log.info("warmed %s in %.1fs", slug, time.monotonic() - started)
+
     def render(self, slug, slow, check, todo):
         with self.lock:
             started = time.monotonic()
@@ -198,6 +210,36 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     def healthz():   # a 503 while anything is off, so Fly's check marks the machine unhealthy
         return JSONResponse({"ok": not problems, "runtime": runtime, "problems": problems},
                             status_code=503 if problems else 200)
+
+    @app.post("/warm", status_code=202)
+    async def warm(request: Request):
+        """Load what the coach's first batch needs, in the background, and answer at once: the site sends it as the
+        writers start, so the machine is warm by the time the script is ready. It renders nothing and bills nothing
+        beyond the machine's seconds; a second one while the first loads waits on the same lock and does nothing."""
+        if not _authorized(settings, request.headers.get("authorization")):
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        if problems:
+            return JSONResponse({"error": "the voice service isn't at the pinned runtime"}, status_code=503)
+        try:
+            req = json.loads(await _body(request))
+        except Refused as e:
+            return JSONResponse({"error": e.why}, status_code=e.status)
+        except ValueError:
+            return JSONResponse({"error": "the request isn't JSON"}, status_code=400)
+        slug = req.get("coach") if isinstance(req, dict) else None
+        slow = req.get("slow", voices.SLOW) if isinstance(req, dict) else None
+        if not isinstance(slug, str) or slug not in state.coaches:
+            return JSONResponse({"error": "not a shipped local coach"}, status_code=404)
+        if not _number(slow) or not SLOW_RANGE[0] <= slow <= SLOW_RANGE[1]:
+            return JSONResponse({"error": "slow isn't a coach's pace"}, status_code=400)
+
+        def load():
+            try:
+                state.warm(slug, slow)
+            except errors.PROBLEMS as e:   # the first batch loads it again and says why it can't
+                log.error("warm failed: %s", e)
+        threading.Thread(target=load, daemon=True).start()
+        return JSONResponse({"warming": slug}, status_code=202)
 
     @app.post("/render")
     async def render_batch(request: Request):

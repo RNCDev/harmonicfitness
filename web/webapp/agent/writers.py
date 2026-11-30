@@ -321,6 +321,18 @@ def _key(text: str) -> set[str]:
     return {w for w in re.findall(r"[a-z0-9']+", text.lower()) if len(w) > 3 and w not in STOP}
 
 
+def _words(text: str) -> set[str]:
+    """A text's content words as story_keys reads them (a plural taken back to its singular, "Plante's" to
+    "plante"), uncapped: what a told title is looked for in."""
+    out = set()
+    for w in re.findall(r"[a-z0-9][a-z0-9']*", text.lower()):
+        w = w[:-2] if w.endswith("'s") else w.strip("'")
+        if len(w) <= 3 or w in STOP:
+            continue
+        out.add(w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w)
+    return out
+
+
 def story_keys(title: str, text: str) -> list[str]:
     """A story's key words, in the order said: the names, numbers and content words that stay when it's
     reworded (a plural taken back to its singular), for content log and the repeat check."""
@@ -360,14 +372,16 @@ class ToldIndex:
 
 
 def retold(story, told) -> str | None:
-    """The told title a story repeats, or None: most of a told title's words in the story's title and opening, or,
+    """The told title a story repeats, or None: most of a told title's words anywhere in the story's title and notes
+    (only its opening was read until 0.98.0, and the Plante mask story, told twice before under "Jacques Plante
+    introduces the goalie face mask", came back a third time as Plante refusing to go back on the ice), or,
     for an item logged with its key words, enough of them that it's the same story reworded."""
     index = told if isinstance(told, ToldIndex) else ToldIndex(told)
-    opening = _key(story.title + " " + " ".join(story.text.split()[:40]))
+    said = _words(story.title + " " + story.text)
     mine = set(story_keys(story.title, story.text))
     for title, keys in index.items:
-        key = _key(title)
-        if key and len(key & opening) >= max(2, 0.6 * len(key)):
+        key = _words(title)
+        if key and len(key & said) >= max(2, 0.6 * len(key)):
             return title
         if keys and index.same(mine, keys):
             return title
@@ -473,6 +487,11 @@ def _plan_table(segs: list, budget: dict, rests: dict, marked: frozenset = froze
     return "\n".join(rows)
 
 
+# a set's switch to the other side, as a skeleton marks it: its two sides must last the same, so its story is
+# told half on each (a stretch told its whole story on the first side, which ran three times the second, 2026-11-30)
+SWITCHES = re.compile(r"\[(?:count\s+\d+\s+|cue\s+)switch(?:\s+sides)?\s*\]", re.IGNORECASE)
+
+
 def host_plan(segs: list, budget: dict, notes: dict[int, str], placed: dict, marked: frozenset = frozenset(),
               rests: dict | None = None, model=None) -> str:
     """The plan as the host reads it: each segment's time, label, words and markers, the trainer's notes, and the
@@ -497,8 +516,11 @@ def host_plan(segs: list, budget: dict, notes: dict[int, str], placed: dict, mar
                 f"Write about {words} words.{share} Markers, in order: {marks}.",
                 "Trainer's notes:\n" + (notes.get(n, "").strip() or "none")]
         if story is not None:
-            part.append(f"Tell this story here ({'during the set, after the first cue' if n in marked else 'in the rest'}"
-                        f"; {story.format}, {story.topic}):\n{story.text.strip()}")
+            where = ("in two halves, one on each side: the first after the first cue and the rest after the switch, "
+                     "each half in its own [story] ... [/story], so both sides last the same" if n in marked
+                     and SWITCHES.search("\n".join(body)) else
+                     "during the set, after the first cue" if n in marked else "in the rest")
+            part.append(f"Tell this story here ({where}; {story.format}, {story.topic}):\n{story.text.strip()}")
         out.append("\n".join(part))
         at += secs
     return "\n\n".join(out)
@@ -655,6 +677,8 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=()) -> li
         asyncio.to_thread(tools.run, plain, ["feeds"]),
         asyncio.to_thread(checked_told, plain, minutes))
     research = _home_text(deps, f"workouts/research/daily/{deps.today}.md")
+    titles = ToldIndex([*told_titles(plan.output), *checked])   # what the plan lists, and the last year's
+    never = "\n".join(f"- {t}" for t in dict.fromkeys(t for t, _ in titles.items))
     count = pieces_for(minutes)
     plan_text = re.sub(r"\n## Restock.*", "", plan.output, flags=re.DOTALL).strip()
     prompt = (f"Now: {deps.now}.\n\n{brief.split(chr(10) + '## ', 1)[0].strip()}\n\n{_section(brief, 'The listener')}\n\n"
@@ -663,7 +687,10 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=()) -> li
               + (f"# The stock\n\n{_stock(deps, plan.output)}\n\n" if STOCK.search(plan.output) else "")
               + (f"# Today's research sheet\n\n{research.strip()}\n\n" if research else "")
               + f"# Today's feeds sheet\n\n{(feeds.output if feeds.code == 0 else '').strip() or 'none today'}\n\n"
-              f"# What to write\n\nThe session runs {minutes} minutes, with about {count} places for a piece: some during "
+              + (f"# Told before: never again\n\nEvery item they've heard in the last year. None of these comes back, "
+                 f"from any angle (the same person, event or record told another way is the same story):\n\n{never}\n\n"
+                 if never else "")
+              + f"# What to write\n\nThe session runs {minutes} minutes, with about {count} places for a piece: some during "
               f"steady timed work, while they move, and some in the rests. {count} pieces, each with notes enough for "
               f"about {STORY_WORDS} words once told (anywhere from {STORY_WORDS // 2} to {STORY_WORDS * 4 // 3}), each "
               "marked steady or rest by where it suits (the plan's formats say where each kind lands). The last two are spares, told only if "
@@ -671,19 +698,29 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=()) -> li
     told = await _ask(deps, "research", RESEARCHER, model, prompt, usage, LEVEL["research"], capabilities=search)
     deps.research_history = told.all_messages()   # what a top-up goes on from, once the skeleton's places are known
     found = {s.number: s for s in told.output.stories}
-    titles = ToldIndex([*told_titles(plan.output), *checked])   # what the plan lists, and the last year's
     repeats = {n: t for n, s in found.items() if (t := retold(s, titles))}
-    kept = without_retold(found, repeats, count)
+    # the skeleton's places, when the writers know them by now (the skeleton is usually done before the research):
+    # enough new stories for those need no second request (2026-11-30: 14 new for 10 places waited 16 s on one)
+    places = getattr(deps, "places", None) if isinstance(getattr(deps, "places", None), int) else None
+    kept = without_retold(found, repeats, count if places is None else places + 2)
     if kept is not None:
         logline(deps, f"research: {len(repeats)} told before, dropped for spares")
         return kept
     if repeats:
-        logline(deps, f"research: {len(repeats)} told before, asked again")
+        short = len(repeats) if places is None else max(1, places - (len(found) - len(repeats)))
+        ask = dict(list(repeats.items())[:short])
+        logline(deps, f"research: {len(repeats)} told before, {len(ask)} asked again")
         again = await _ask(deps, "research", RESEARCHER, model, (
-            "Write these again, whole, each about another item, and return only these: "
-            + "; ".join(f"story {n} retells \"{t}\", told before" for n, t in repeats.items()) + "."),
+            "Write these again, whole, each about another item, none of them on the told-before list, and return "
+            "only these: " + "; ".join(f"story {n} retells \"{t}\", told before" for n, t in ask.items()) + "."),
             usage, LEVEL["research"], capabilities=search, history=told.all_messages())
-        found.update({s.number: s for s in again.output.stories if s.number in repeats})
+        # the second pass is checked as the first was: a retelling there is dropped, never told
+        fresh = {s.number: s for s in again.output.stories if s.number in ask and not retold(s, titles)}
+        for n in repeats:
+            found.pop(n)
+        found.update(fresh)
+        if len(fresh) < len(ask):
+            logline(deps, f"research: {len(ask) - len(fresh)} retold again, dropped")
         deps.research_history = again.all_messages()
     return [found[n] for n in sorted(found)]
 
@@ -779,6 +816,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         budget[n] = budget.get(n, 0) + round(secs * rate)
 
     rests, marked = slots(segs, budget), steady(segs)
+    deps.places = len(rests)   # the research, still running, needs no more new stories than these (stories)
     began = time.monotonic()
     about, feeds = await asyncio.gather(asyncio.to_thread(tools.run, plain, ["movements", "--about", ",".join(ids)]),
                                         asyncio.to_thread(tools.run, plain, ["feeds"]))
@@ -899,6 +937,22 @@ async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str 
 ISSUE = re.compile(r"^\s*line \d+: ([^:(]{1,40})", re.MULTILINE)
 
 
+# the segment-level issues a lint names, by a phrase each one's wording holds (tts_build, menu), for the log:
+# a failed host draft logged as "no line issue" hid which check the review was paying 12 s to fix (2026-11-30)
+LINT_KINDS = [(re.compile(p, re.IGNORECASE), kind) for p, kind in (
+    (r"s of silence (?:after|at the segment)", "silence"),
+    (r"as the render lays it out; a listener with no screen takes", "time check"),
+    (r"\bthe sides run\b", "uneven sides"),
+    (r"paragraph \".*?\" speaks for", "long paragraph"),
+    (r"is one word between markers", "one-word clip"),
+    (r"counts down in words", "countdown in words"),
+    (r"reps of .{1,60}? take about \d+ s", "reps timing"),
+    (r"the segments add up to", "seconds off the request"),
+    (r"ties today's care to the|the opening never names the (?:left|right)", "side named"),
+    (r"the opening never says the session was made by AI", "AI line"),
+)]
+
+
 def issue_kinds(lint: str) -> str:
     """What a failed lint found, by kind only ("digits x2, an ellipsis"), for the worker's log: never the script's
     words, which may be the listener's. Which kinds the host's draft misses most is what its guide should say."""
@@ -910,6 +964,10 @@ def issue_kinds(lint: str) -> str:
                         ("menu issue", "off the menu")):
         if words in lint:
             kinds[kind] = 1
+    for rx, kind in LINT_KINDS:   # the segment-level issues ("#4 Rest: 12s of silence ..."), by kind
+        n = len(rx.findall(lint))
+        if n:
+            kinds[kind] = kinds.get(kind, 0) + n
     return ", ".join(f"{k} x{n}" if n > 1 else k for k, n in kinds.items()) or "no line issue (see the check)"
 
 

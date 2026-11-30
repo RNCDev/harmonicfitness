@@ -210,6 +210,9 @@ def main(argv=None):
     s.add_argument("setting", help="for example elevenlabs.model, or description")
     s.add_argument("value")
     sub.add_parser("download", help="fetch the local voice (Phonon) and the take checker (setup does it)")
+    w = sub.add_parser("warm", help="have the voice service load a stock local coach before a recording (the site "
+                                    "sends it as the writers start); nothing to do without the service")
+    w.add_argument("coach")
     sf = sub.add_parser("sample-file", help="a coach's 45-second sample as a file to play: a stock coach's fetched "
                                           "once from the media bucket, a coach of your own's own sample.mp3")
     sf.add_argument("coach")
@@ -274,6 +277,16 @@ def main(argv=None):
         value = _value(args.value)
         personas.set_setting(p, args.setting, value)
         print(f"{p.name}: {args.setting} = {value}")
+        return cli.OK
+    if args.cmd == "warm":
+        p = personas.lookup(args.coach)
+        v = personas.voice_for(p, "local") if not p.is_web else None
+        if not (v and v.get("backend") == "remote"):
+            print(f"{p.name} doesn't speak through the voice service here: nothing to warm.")
+            return cli.OK
+        import voiceclient
+        print(f"{p.name}: " + ("the voice service is loading it." if voiceclient.warm(v) else
+                               "the voice service didn't answer; the recording loads it instead."))
         return cli.OK
     if args.cmd == "sample-file":
         p = personas.lookup(args.coach)

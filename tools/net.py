@@ -12,7 +12,7 @@ import urllib.request
 
 MACOS_ROOTS = "/etc/ssl/cert.pem"
 LOCAL_HOSTS = ("localhost", "127.0.0.1", "::1")
-FOLLOW = ("never", "web", "same-host", "any")
+FOLLOW = ("never", "stay", "web", "same-host", "any")
 
 
 class Redirected(OSError):
@@ -57,6 +57,14 @@ class _Never(urllib.request.HTTPRedirectHandler):
         raise Redirected(urllib.parse.urljoin(req.full_url, newurl), code)
 
 
+class _Stay(urllib.request.HTTPRedirectHandler):
+    """Follows no redirect, and hands it back as the answer (an HTTPError with its status and headers), for a caller
+    that wants what the redirect carries (the web app's sign-in link answers 303 with the session's cookie)."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class _Web(urllib.request.HTTPRedirectHandler):
     """Follows a redirect only to another http or https address (the default handler would follow ftp too)."""
 
@@ -77,11 +85,12 @@ class _SameHost(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_REDIRECTS = {"never": _Never, "web": _Web, "same-host": _SameHost, "any": urllib.request.HTTPRedirectHandler}
+_REDIRECTS = {"never": _Never, "stay": _Stay, "web": _Web, "same-host": _SameHost, "any": urllib.request.HTTPRedirectHandler}
 
 
 def opener(follow: str = "never", *handlers) -> urllib.request.OpenerDirector:
-    """An opener that follows redirects as `follow` says ("never": raise Redirected; "web": only to http or https;
+    """An opener that follows redirects as `follow` says ("never": raise Redirected; "stay": hand
+    it back unfollowed, as an HTTPError with its headers; "web": only to http or https;
     "same-host": only to the same host; "any": as urllib does), with HTTPS on tls_context(). `handlers` are added
     after; one of them that opens https (feeds' vetted handler) is then the only one that does."""
     if follow not in _REDIRECTS:

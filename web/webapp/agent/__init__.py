@@ -805,6 +805,7 @@ def _chain(ctx: RunContext[Deps], path: object, result: ToolResult, name: str | 
                                          "(with build_name and coach), which goes on to the writers; or, where the "
                                          "day's heavy lifts need their counted sets, send it again as it is."})
     writers.logline(deps, "skeleton clean: straight to the writers")
+    _warm_voice(deps, coach or deps.brief_coach)
     job = deps.room_job = asyncio.run_coroutine_threadsafe(_fill(ctx, path, name, coach), deps.loop)
     tools.show_plan(deps, path)   # the workout's shape, in the chat while the room writes its words
     while True:   # this tool's thread waits, looking each second for Stop or the turn's end, which cancel the room
@@ -821,6 +822,17 @@ def _chain(ctx: RunContext[Deps], path: object, result: ToolResult, name: str | 
         return filled
     return filled.model_copy(update={"output": "The skeleton's lint was clean, so the writers filled it at once.\n\n"
                                                + filled.output})
+
+
+def _warm_voice(deps: Deps, coach: str | None) -> None:
+    """The voice service loads the coach while the writers write (`coaches warm`), so the recording's first batch
+    doesn't wait about 38 s for it (2026-11-30). In the background, and only once a turn: a failure costs nothing,
+    since the recording loads it anyway."""
+    if not coach or deps.voice_warmed:
+        return
+    deps.voice_warmed = True
+    plain = replace(deps, say=None)
+    threading.Thread(target=lambda: tools.run(plain, ["coaches", "warm", coach]), daemon=True).start()
 
 
 async def _fill(ctx: RunContext[Deps], path: str, build_name: str | None, coach: str | None) -> ToolResult:

@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 from unittest import mock
@@ -219,6 +220,22 @@ class VoiceService(unittest.TestCase):
             for _ in range(3):
                 self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
         self.assertEqual((fakes.loads, fakes.hears), (1, 1))
+
+    def test_warm_needs_the_token_and_loads_what_the_first_batch_uses(self):
+        fakes = Fakes()
+        warm = {"coach": SLUG, "slow": voices.SLOW}
+        with fakes.on(), TestClient(app()) as c:
+            for headers in ({}, auth("wrong")):
+                self.assertEqual(c.post("/warm", json=warm, headers=headers).status_code, 401)
+            self.assertEqual(c.post("/warm", json=dict(warm, coach="../x"), headers=auth()).status_code, 404)
+            self.assertEqual((fakes.loads, fakes.hears), (0, 0))
+            self.assertEqual(c.post("/warm", json=warm, headers=auth()).status_code, 202)
+            for _ in range(100):   # it loads in the background
+                if fakes.hears:
+                    break
+                time.sleep(0.02)
+            self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
+        self.assertEqual((fakes.loads, fakes.hears), (1, 1))   # the batch used what the warm loaded
 
     def test_healthz_reports_a_pin_mismatch(self):
         folder = os.path.join(self.tmp, "phonon")
