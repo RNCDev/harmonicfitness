@@ -364,8 +364,11 @@ def _local(p):
                                 "(git pull).")
     model, revision = voices.LOCAL_MODELS[engine]
     key, _ = clip_key(p)
-    return voice.LocalVoice(
+    made = voice.LocalVoice(
         name=p.name, persona=p.slug, engine=engine, backend="phonon", route="local", model=model,
         revision=revision, quant=voices.PHONON_QUANT, voice_file=p.voice_file, voice_id=local.get("voice_id"),
         slow=slow(p), key=key, pace_file=p.pace_file,
         pace_seed=p.shipped_pace if p.shipped else None, cues=counts.folder(p.folder)).as_dict()
+    if paths.VOICE_URL:   # spoken by the voice service (tools/voiceclient.py), not this computer's engine
+        made.update(backend="remote", voice_url=paths.VOICE_URL)
+    return made

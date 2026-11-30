@@ -488,6 +488,10 @@ def _run(b, text):
             return BuildResult(cli.USAGE, None, b.lines)
         b.stage = "render-ahead"
         voice = personas.voice_for(coach, route)
+        if voice.get("backend") == "remote":
+            b.fail(f"Rendering ahead is off for {coach.name} here: the voice service (HARMONICFITNESS_VOICE_URL) "
+                   "speaks them, a whole build at a time. Run the full build once the lint passes.")
+            return BuildResult(cli.USAGE, None, b.lines)
         with log_to(b.log, opts.name, b.build_id, opts.verbose):   # no lint, no MP3
             if opts.follow:
                 render.follow(voice, opts.draft, seed=opts.seed, check=not opts.no_check,

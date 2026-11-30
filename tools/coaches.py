@@ -108,6 +108,8 @@ def listing(last=None, facts=None):
     local = {}   # whether local voices run here, asked once and only when a local coach is listed
 
     def local_ok(p):
+        if paths.VOICE_URL:   # spoken by the voice service, whatever this computer runs
+            return routes.usable("local", p)[0]
         if paths.WEB or paths.REMOTE:
             return False
         if "facts" not in local:

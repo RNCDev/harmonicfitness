@@ -92,11 +92,28 @@ def opener(follow: str = "never", *handlers) -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(_REDIRECTS[follow], *first, *handlers)
 
 
-def allowed_base(url: str) -> bool:
-    """Whether a base address may be used: https, or plain http only to this computer."""
+PRIVATE_SUFFIXES = (".flycast", ".internal")   # Fly's private network: the voice service's only address
+
+
+def allowed_base(url: str, voice_url: str | None = None) -> bool:
+    """Whether a base address may be used: https, or plain http only to this computer. A caller that names the
+    configured voice service (`voice_url`, HARMONICFITNESS_VOICE_URL) may also use plain http to that address
+    alone, and only when its host is on Fly's private network (.flycast or .internal), where nothing is public."""
     parts = urllib.parse.urlsplit(url or "")
     scheme = parts.scheme.lower()
-    return scheme == "https" or (scheme == "http" and parts.hostname in LOCAL_HOSTS)
+    if scheme == "https" or (scheme == "http" and parts.hostname in LOCAL_HOSTS):
+        return True
+    if scheme != "http" or not voice_url or parts.username is not None or parts.password is not None:
+        return False
+    host = (parts.hostname or "").lower()
+    if not host.endswith(PRIVATE_SUFFIXES) or host in PRIVATE_SUFFIXES or host.startswith("."):
+        return False
+    want = urllib.parse.urlsplit(voice_url)
+    same = lambda p: (p.scheme.lower(), (p.hostname or "").lower(), p.port, p.path.rstrip("/"), p.query, p.fragment)
+    try:
+        return same(parts) == same(want)
+    except ValueError:   # a port that isn't a number
+        return False
 
 
 def read_capped(resp, limit: int) -> bytes:

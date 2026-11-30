@@ -1,0 +1,194 @@
+"""A stock local coach spoken by the voice service (HARMONICFITNESS_VOICE_URL) instead of this computer's engine: the
+site's private machine on Fly, which runs Phonon and the take check and sleeps between recordings.
+
+render.run hands over the clips it still needs; they go in batches (BATCH at most, each line at most MAX_CHARS), each
+answered with every clip's PCM and the take check's verdict, which land in the clip cache exactly where the local
+path leaves them (clipcache.cache_path, clipcache.check_path). Assembly, loudness and the encode stay here.
+
+The wire format, which the voice service answers:
+    POST {VOICE_URL}/render, Authorization: Bearer <HARMONICFITNESS_VOICE_TOKEN>
+    {"coach": slug, "slow": float, "check": bool, "clips": [{"text": str, "seed": int}]}
+    -> {"runtime": str, "busy_s": float, "clips": [{"text", "seed", "pcm_b64", "verdict": {...}, "speech_s"}]}
+
+A batch that finds the service cold, or loses it mid-answer (a dropped connection, a timeout, a 5xx), is sent once
+more: its compute isn't billed by the clip. A second failure, a refused token, any other answer, or a redirect stops
+the render with an EngineError; the batches already answered stay cached, so a rerun sends only the rest.
+"""
+import base64
+import binascii
+import contextlib
+import http.client
+import json
+import os
+import socket
+import sys
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clipcache  # noqa: E402
+import engines  # noqa: E402
+import errors  # noqa: E402
+import fileio  # noqa: E402
+import net  # noqa: E402
+import paths  # noqa: E402
+import verify  # noqa: E402
+import voices  # noqa: E402
+
+TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"
+BATCH = 24                     # clips a request carries at most
+MAX_CHARS = 600                # characters a line may run, as the service takes it
+TIMEOUT = 600                  # seconds a request may wait on the service: a cold start, then a batch with retakes
+ANSWER_LIMIT = 256 * 1024 * 1024   # bytes an answer may run: a batch of long lines, base64'd, is well under it
+TRIES = 2                      # a batch is sent once more after a dropped connection or a 5xx, never again
+
+# what a request's failure can be that a second try may fix: the machine starting, or stopped mid-batch
+_DROPPED = (urllib.error.URLError, ConnectionError, TimeoutError, socket.timeout, http.client.HTTPException)
+
+
+def _token():
+    token = (os.environ.get(TOKEN_VAR) or "").strip()
+    if not token:
+        raise errors.EngineError(f"The voice service is set (HARMONICFITNESS_VOICE_URL) but its token isn't: set "
+                                 f"{TOKEN_VAR}. Nothing was sent.")
+    if not all(33 <= ord(ch) < 127 for ch in token):
+        raise errors.EngineError(f"{TOKEN_VAR} holds a character a token can't (a space or a stray symbol): set it "
+                                 "again. Nothing was sent.")
+    return token
+
+
+def _url():
+    url = paths.VOICE_URL
+    if not url:
+        raise errors.EngineError("No voice service is set (HARMONICFITNESS_VOICE_URL), so a remote voice can't speak.")
+    if not net.allowed_base(url, voice_url=url):
+        raise errors.EngineError("HARMONICFITNESS_VOICE_URL must be https, this computer, or plain http on Fly's "
+                                 "private network (a host ending in .flycast or .internal). Nothing was sent.")
+    return url.rstrip("/")
+
+
+def _send(url, token, body):
+    """The service's answer to one batch, as bytes: sent once more after a dropped connection or a 5xx."""
+    data = json.dumps(body).encode("utf-8")
+    for attempt in range(1, TRIES + 1):
+        req = urllib.request.Request(f"{url}/render", data=data, method="POST",
+                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+        again = attempt < TRIES
+        try:
+            with net.opener("never").open(req, timeout=TIMEOUT) as resp:
+                return net.read_capped(resp, ANSWER_LIMIT)
+        except net.Redirected as e:   # never followed: the token goes nowhere else
+            raise errors.EngineError(f"The voice service answered with a redirect (HTTP {e.status}), which isn't "
+                                     "followed. Check HARMONICFITNESS_VOICE_URL.") from None
+        except net.TooLarge as e:
+            raise errors.EngineError(f"The voice service's answer was too long ({e}).") from None
+        except urllib.error.HTTPError as e:
+            with contextlib.suppress(Exception):
+                e.close()
+            if e.code >= 500 and again:
+                print(f"  the voice service answered HTTP {e.code}; sending that batch once more", flush=True)
+                continue
+            if e.code in (401, 403):
+                raise errors.EngineError(f"The voice service refused its token (HTTP {e.code}): check "
+                                         f"{TOKEN_VAR} on both apps. Nothing was rendered.") from None
+            raise errors.EngineError(f"The voice service answered HTTP {e.code}"
+                                     + (" twice" if e.code >= 500 else "") + ".") from None
+        except _DROPPED as e:
+            if again:
+                print(f"  the voice service didn't answer ({type(e).__name__}); sending that batch once more",
+                      flush=True)
+                continue
+            raise errors.EngineError(f"The voice service didn't answer twice ({type(e).__name__}): it may be "
+                                     "starting or down. The clips already rendered are cached; rerun to send the rest.") \
+                from None
+    raise AssertionError("unreachable")   # every try returns, continues or raises
+
+
+def _bad(why):
+    return errors.EngineError(f"The voice service's answer doesn't fit what was asked ({why}); nothing from that batch "
+                              "was cached.")
+
+
+def _clips(voice, batch, raw, check):
+    """[(text, pcm, verdict or None)] from the service's answer to `batch`, and its busy seconds: every clip checked
+    before any is cached, so an answer that doesn't fit caches nothing."""
+    try:
+        answer = json.loads(raw)
+    except ValueError:
+        raise _bad("not JSON") from None
+    if not isinstance(answer, dict):
+        raise _bad("not an object")
+    if answer.get("runtime") != engines.runtime(voice):   # its clips would be cached under another voice's key
+        raise errors.EngineError(f"The voice service speaks with {str(answer.get('runtime'))[:80]!r}, not the pinned "
+                                 f"{engines.runtime(voice)!r}; nothing was cached. Deploy it at this engine's version.")
+    busy = answer.get("busy_s")
+    if isinstance(busy, bool) or not isinstance(busy, (int, float)) or busy < 0:
+        raise _bad("no busy_s")
+    got = answer.get("clips")
+    if not isinstance(got, list) or len(got) != len(batch):
+        raise _bad(f"{len(got) if isinstance(got, list) else 'no'} clips for {len(batch)}")
+    checker = verify.checker_id()
+    out = []
+    for (text, _), clip in zip(batch, got):
+        if not isinstance(clip, dict) or clip.get("text") != text:
+            raise _bad("a clip for another line")
+        seed = clip.get("seed")
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise _bad("a clip with no seed")
+        try:
+            pcm = base64.b64decode(clip.get("pcm_b64") or "", validate=True)
+        except (binascii.Error, TypeError, ValueError):
+            raise _bad("audio that isn't base64") from None
+        if len(pcm) % 2 or len(pcm) < clipcache.MIN_BYTES:
+            raise _bad("a clip too short to be a take")
+        verdict = None
+        if check:
+            verdict = clip.get("verdict")
+            if not isinstance(verdict, dict) or not isinstance(verdict.get("ok"), bool) \
+                    or not isinstance(verdict.get("missed_cues"), list):
+                raise _bad("a clip with no verdict")
+            if verdict.get("checker") != checker:
+                raise errors.EngineError("The voice service's take check isn't this engine's (its checker differs): "
+                                         "deploy it at this engine's version. Nothing from that batch was cached.")
+            verdict = dict(verdict, seed=seed, takes=verdict.get("takes") or 1)
+        out.append((text, pcm, verdict))
+    return out, float(busy)
+
+
+def render(voice, todo, cache_path, check=True):
+    """Have the voice service speak `todo` ([(text, seed)]) as `voice` (a stock local coach whose backend is
+    "remote"), and cache each clip, with its take check's verdict when `check`, under `cache_path`. Returns
+    {"busy_s": the service's machine seconds, "speech_s": seconds of speech cached, "retakes": lines that took more
+    than one take}."""
+    long = [t for t, _ in todo if len(t) > MAX_CHARS]
+    if long:
+        raise errors.RenderStopped(f"A paragraph runs {len(long[0])} characters, over the voice service's {MAX_CHARS} "
+                                   f"a line: split \"{' '.join(long[0].split()[:6])}...\" and rerun. Nothing was sent.")
+    url, token = _url(), _token()
+    slow = float(voices.SLOW if voice.get("slow") is None else voice["slow"])
+    busy_s = speech_s = 0.0
+    retakes = done = 0
+    for at in range(0, len(todo), BATCH):
+        batch = todo[at:at + BATCH]
+        started = time.time()
+        raw = _send(url, token, {"coach": voice["persona"], "slow": slow, "check": bool(check),
+                                 "clips": [{"text": t, "seed": s} for t, s in batch]})
+        clips, busy = _clips(voice, batch, raw, check)
+        secs = 0.0
+        for text, pcm, verdict in clips:
+            clipcache.write(cache_path(text), pcm)
+            where = clipcache.check_path(cache_path, text)
+            if verdict is not None:
+                fileio.atomic_write(where, json.dumps(verdict) + "\n")
+                retakes += verdict["takes"] > 1
+            else:   # a new take hasn't been checked
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(where)
+            secs += len(pcm) / 2 / engines.SR
+        busy_s += busy
+        speech_s += secs
+        done += len(batch)
+        print(f"  [{done}/{len(todo)}] {secs:5.1f}s audio, {busy:5.1f}s on the voice service "
+              f"({time.time() - started:4.1f}s here)", flush=True)
+    return {"busy_s": busy_s, "speech_s": speech_s, "retakes": retakes}

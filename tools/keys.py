@@ -102,7 +102,7 @@ def _from_services() -> dict:
     table = services.settings()
     service_vars = {s: v["key_var"] for s, v in table.items()}
     return {"SERVICE_VARS": service_vars, "KEY_PAGES": {s: v["key_page"] for s, v in table.items()},
-            "SECRET_VARS": tuple(service_vars.values()) + tuple(WRITER_VARS.values()) + ("HARMONIC_PASSWORD",)}
+            "SECRET_VARS": tuple(service_vars.values()) + tuple(WRITER_VARS.values()) + ("HARMONIC_PASSWORD", "HARMONICFITNESS_VOICE_TOKEN")}
 
 
 def _service_vars() -> dict:

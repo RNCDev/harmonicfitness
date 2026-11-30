@@ -42,7 +42,8 @@ from engines import SR  # noqa: E402
 import paths  # noqa: E402
 import verify  # noqa: E402
 import wav  # noqa: E402
-from voices import EDGE, check_pace_file, clip_seconds, pace, record_beat, record_rate, weight  # noqa: E402
+from voices import (EDGE, VOICE_USD_PER_SECOND, check_pace_file, clip_seconds, pace, record_beat, record_rate,  # noqa: E402
+                    weight)
 from audio import add_pulse, assemble, chime, end_tone, level  # noqa: E402
 # tools/coachmaker still reaches these two through this module
 from audio import SPEECH_LEVEL, speech_level  # noqa: E402,F401
@@ -337,13 +338,21 @@ def check_takes(voice, clips, seed, cache_path, say=None, heard=None):
             engines.release()
         print(f"checked {len(todo)} take(s) in {(time.time() - started) / 60:.1f} min, {retried} rendered again",
               flush=True)
+    return take_summary(verdicts, len(todo), retried)
+
+
+def take_summary(verdicts, checked_now, retried):
+    """The take check's summary for the build record, from each line's verdict ({text: verdict}, every line of
+    the build), saying which lines came out unclear; stops the build (exit 1) when a line's best take still
+    misses a cue word, naming the line to reword. The local check and the voice service's share it."""
+    lines = list(verdicts)
     missed = [(t, v) for t, v in verdicts.items() if v["missed_cues"]]
     unclear = [(t, v) for t, v in verdicts.items() if not v["ok"] and not v["missed_cues"]]
     for t, v in unclear:
         print(f"  Unclear after {v.get('takes', 1)} takes, kept the best: \"{_short(t)}\" heard as "
               f"\"{_short(v['heard'], 12)}\"{' (' + '; '.join(v['problems']) + ')' if v['problems'] else ''}",
               flush=True)
-    summary = {"checked": True, "lines": len(lines), "checked_now": len(todo), "rendered_again": retried,
+    summary = {"checked": True, "lines": len(lines), "checked_now": checked_now, "rendered_again": retried,
                "unclear": [t for t, _ in unclear], "missed_cues": [t for t, _ in missed]}
     if missed:
         lines = [f"{len(missed)} line(s) lost a cue word in every take ({CHECK_TAKES} each):"]
@@ -524,6 +533,33 @@ def _render_local(voice, todo, seed, cache_path, keep=False, on_clip=None):
     return say
 
 
+def _render_remote(voice, todo, seed, cache_path, check=True):
+    """Voice `todo` on the voice service (tools/voiceclient.py), with the take check there when `check`, and fold
+    the measurements into the pace file as the local render does. Returns voiceclient.render's figures."""
+    import voiceclient
+    print(f"sending {len(todo)} clip(s) to the voice service", flush=True)
+    got = voiceclient.render(voice, [(t, seed) for t in todo], cache_path, check=check)
+    for text in todo:
+        if not cached(cache_path(text)):
+            raise empty_clip(text, cache_path(text))
+    record_rate(voice, sum(weight(t) for t in todo), got["speech_s"] - EDGE * len(todo),
+                render_seconds=got["busy_s"] or None)
+    print(f"rendered {got['speech_s'] / 60:.1f} min of speech in {got['busy_s'] / 60:.1f} min on the voice service, "
+          f"{got['retakes']} rendered again", flush=True)
+    return got
+
+
+def remote_check(clips, cache_path, checked_now, retried):
+    """The take check's summary for a build the voice service checked: every line's verdict is in the cache by now
+    (one that isn't means the service and this engine disagree, never a local re-hear: nothing hears here)."""
+    verdicts = {t: clipcache.verdict(check_path(cache_path, t)) for t in dict.fromkeys(clips)}
+    lost = [t for t, v in verdicts.items() if v is None]
+    if lost:
+        raise errors.EngineError(f"The voice service left {len(lost)} line(s) without a take check this engine reads "
+                                 f"(\"{_short(lost[0])}\"): deploy it at this engine's version and rerun.")
+    return take_summary(verdicts, checked_now, retried)
+
+
 def preflight(out):
     """What must hold before a single clip is rendered (or billed), and again at the encode: the output's
     extension is one we encode, and ffmpeg is here to encode it. Returns ffmpeg's path."""
@@ -555,9 +591,12 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
     voice, cache_path = prepare_voice(voice, seed)
     engine = voice["engine"]
     clips = spoken_clips(segments, voice)
+    remote = voice.get("backend") == "remote"   # a stock local coach, spoken by the voice service
     with render_lock(paths.CACHE):
-        # Counted after the lock, so clips a render that ran first cached aren't redone.
-        todo = list(dict.fromkeys(t for t in clips if not cached(cache_path(t))))
+        # Counted after the lock, so clips a render that ran first cached aren't redone. On the voice service, a
+        # clip cached with no take check this engine reads is sent again: nothing here can hear it.
+        todo = list(dict.fromkeys(t for t in clips if not cached(cache_path(t)) or (
+            remote and check and clipcache.verdict(check_path(cache_path, t)) is None)))
         print(f"{len(clips)} clips, {len(todo)} to render ({len(clips) - len(todo)} cached), "
               f"voice {voice['name']} on {engine}", flush=True)
         sent = {"chars": 0, "started": 0, "usd": 0.0}
@@ -569,10 +608,13 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
                 if sent["started"]:   # characters went out (and may be billed): builds.jsonl keeps a line for them
                     save_failed_record(voice, out, draft_path, draft_sha256, sent, started, e, build_id)
                 raise
+        remotely = {"busy_s": 0.0, "retakes": 0}
+        if todo and remote:
+            remotely = _render_remote(voice, todo, seed, cache_path, check=check)
         say = None   # the local model, kept loaded from the render into the take check, then released once
         hearing, heard = None, {}
         try:
-            if todo and voice.get("backend") != "cloud":
+            if todo and voice.get("backend") not in ("cloud", "remote"):
                 if check:   # hear each take while the next renders
                     hearing = Hearing(cache_path)
                 try:
@@ -586,6 +628,8 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
                 checked = {"checked": False, "reason": "a web voice (each take is billed)"}
             elif not check:
                 checked = {"checked": False, "reason": "--no-check"}
+            elif remote:
+                checked = remote_check(clips, cache_path, len(todo), remotely["retakes"])
             else:
                 checked = check_takes(voice, clips, seed, cache_path, say=say, heard=heard)
                 heard = None
@@ -649,6 +693,9 @@ def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL
         record["long_silences"] = [{"segment": n, "label": label, "seconds": secs} for n, label, secs, _ in long_quiet]
     if voice.get("backend") == "cloud":
         record.update(chars_sent=sent["chars"], usd_estimate=round(sent["usd"], 4))
+    if remote:   # the voice service's machine time, at its list price: an estimate, as a web voice's is
+        record.update(route="voice-service", busy_s=round(remotely["busy_s"], 1),
+                      usd_estimate=round(remotely["busy_s"] * VOICE_USD_PER_SECOND, 6))
     save_build_record(record, out)
     print(f"\nWrote {out}: {total / 60:.1f} min audio, {drift:+.1%} of plan, "
           f"total time {(time.time() - started) / 60:.1f} min")

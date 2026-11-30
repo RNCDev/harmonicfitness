@@ -71,6 +71,8 @@ def test_env(env):
     no me/), unless it's already set, so no test can read or write the real context folder."""
     env = dict(env)
     env.pop("HARMONICFITNESS_KEYS", None)   # a key file outside the test home would be read by the tests
+    for var in ("HARMONICFITNESS_VOICE_URL", "HARMONICFITNESS_VOICE_TOKEN"):   # a voice service would change every voice
+        env.pop(var, None)
     if not env.get("HARMONICFITNESS_HOME"):
         env["HARMONICFITNESS_HOME"] = os.path.join(tempfile.mkdtemp(prefix="harmonicfitness-tests-"), "me")
     # The stock coaches the tests see: a fixture set, so a test never depends on the real ten.

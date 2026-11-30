@@ -15,6 +15,9 @@ import errors
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REMOTE = os.environ.get("CLAUDE_CODE_REMOTE") == "true"   # Claude Code on the web
 WEB = os.environ.get("HARMONICFITNESS_WEB") == "1"   # the HarmonicFitness web client's worker
+# The voice service a stock local coach speaks through instead of this computer's engine (the site's private one on
+# Fly, tools/voiceclient.py), or None: with it unset, a local coach renders here, as it always has.
+VOICE_URL = (os.environ.get("HARMONICFITNESS_VOICE_URL") or "").strip().rstrip("/") or None
 
 
 def find_home(root, env):

@@ -59,6 +59,10 @@ def default(folder=None):
     order = lambda p: (not p.is_web, cloud.SERVICES.index(p.service) if p.service in cloud.SERVICES else 99,
                        p.slug != STAND_IN)
     ordered = sorted(found, key=order)
+    if paths.WEB and paths.VOICE_URL:   # the site's stock local coaches speak through its voice service: STAND_IN first
+        local = sorted((p for p in found if not p.is_web and _usable_here(p)), key=lambda p: p.slug != STAND_IN)
+        if local:
+            return local[0]
     if paths.WEB:   # the web client has no local voice: a web stand-in, whose key the app adds
         return next((p for p in ordered if p.is_web and _usable_here(p)),
                     next((p for p in ordered if p.is_web), found[0]))

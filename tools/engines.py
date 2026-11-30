@@ -45,7 +45,11 @@ def runtime(voice):
         return f"{voice['service']} {voice['model']}"
     revision = voice.get("revision") or voices.PHONON_REVISION
     slow = voices.SLOW if voice.get("slow") is None else voice["slow"]
-    return (f"ptts {_version('ptts')} {voice.get('model') or voices.PHONON_REPO}@{revision[:7]} "
+    # A remote voice (the voice service) speaks with the pinned ptts, which it checks at its start: its clips are
+    # keyed on the pin, never on what this computer has installed (nothing, on the site's worker), so they're the
+    # clips a pinned local install would cache.
+    version = voices.PHONON_VERSION if voice.get("backend") == "remote" else _version("ptts")
+    return (f"ptts {version} {voice.get('model') or voices.PHONON_REPO}@{revision[:7]} "
             f"{voice.get('quant') or voices.PHONON_QUANT} slow={slow}")
 
 
@@ -77,6 +81,9 @@ def speaker(voice, trimmed=True):
     if voice.get("backend") == "cloud":
         import cloud
         return cloud.speaker(voice)
+    if voice.get("backend") == "remote":
+        raise errors.EngineError(f"{voice['name']} speaks through the voice service here (HARMONICFITNESS_VOICE_URL), "
+                                 "which renders a whole build: rendering ahead and retakes on this computer are off.")
     try:
         import ptts
     except ImportError as e:

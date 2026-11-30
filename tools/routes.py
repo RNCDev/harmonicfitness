@@ -69,6 +69,12 @@ def usable(route, persona=None, facts=None):
     if route == "local":
         if persona is not None and persona.is_web:
             return False, f"local: {persona.name} is a web coach, which speaks only through {persona.service}."
+        if paths.VOICE_URL:   # a stock local coach speaks through the voice service: nothing local need run here
+            if persona is not None and not persona.has_voice:
+                return False, f"local: {persona.name} has no voice file of their own."
+            if persona is not None and not persona.shipped:
+                return False, f"local: {persona.name} isn't a stock coach, and the voice service speaks only those."
+            return True, ""
         f = computer(facts)
         installed = local_installed()
         if f.get("local") == "no" and not (installed and f.get("local_hw") == "fast"):

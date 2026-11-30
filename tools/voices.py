@@ -32,6 +32,9 @@ PHONON_REPO = "gradium/phonon-31m-en"
 PHONON_REVISION = "8f7a37c94a4c58b04c8287300c53f11d2e208eae"
 PHONON_QUANT = "q8"
 PHONON_VOICES = ("gradium/phonon-voices", "da6c9ec0d47be8df5c87c730a3aa97187f3229c3")
+# What a second of the voice service's machine time costs (Fly performance-2x list price, 2026-11-29, house default):
+# a remote render's usd_estimate is its reported busy seconds times this.
+VOICE_USD_PER_SECOND = 0.0917 / 3600
 SLOW = 0.4      # the default [local] slow: how much slower than its natural pace a coach speaks
 # The local model each engine renders with, pinned to the revision tested; part of every pace and clip key.
 LOCAL_MODELS = {"phonon": (PHONON_REPO, PHONON_REVISION)}
