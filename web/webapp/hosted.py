@@ -22,6 +22,52 @@ UNAVAILABLE = ("Recording isn't available on this site just now: " + DOWN + " Te
                "write no workout until it is.")
 
 
+# The coaches the site spoke before the ten Phonon coaches (0.96.0), each with its match among the ten: the same
+# gender, then the closest energy and tone (migration 028 moves a saved choice by this same table). A log or a coach
+# used last that names one of these finds its match here, so the listener keeps the coach the site moved them to,
+# rather than the default. The old local coaches' folders follow their new coach (their names are its aliases).
+RETIRED = {
+    "coach-cole-openrouter": "coach-russell-local",
+    "coach-hank-openrouter": "coach-mike-local",
+    "coach-dev-openrouter": "coach-jake-local",
+    "coach-ben-openrouter": "coach-mike-local",
+    "coach-drew-openrouter": "coach-chris-local",
+    "coach-paul-openrouter": "coach-russell-local",
+    "coach-ana-openrouter": "coach-zoey-local",
+    "coach-zoe-openrouter": "coach-jess-local",
+    "coach-ruth-openrouter": "coach-zoey-local",
+    "coach-lena-openrouter": "coach-tina-local",
+    "coach-elise-openrouter": "coach-harper-local",
+    "coach-jo-openrouter": "coach-amy-local",
+    "coach-maya-local": "coach-jess-local",
+    "coach-kate-local": "coach-amy-local",
+    "coach-helen-local": "coach-zoey-local",
+    "coach-claire-local": "coach-tina-local",
+    "coach-rosa-local": "coach-harper-local",
+    "coach-theo-local": "coach-jake-local",
+    "coach-marcus-local": "coach-danny-local",
+    "coach-callum-local": "coach-chris-local",
+    "coach-andy-local": "coach-mike-local",
+    "coach-demo-local": "coach-mike-local",
+    "coach-sam-local": "coach-russell-local",
+}
+
+
+def successor(name: str | None) -> str | None:
+    """The folder name of the hosted coach that took over from retired coach `name` (its folder, name or first name,
+    any case, as a log names it), or None when `name` isn't one of RETIRED."""
+    want = (name or "").strip().casefold()
+    if not want:
+        return None
+    if want in RETIRED:
+        return RETIRED[want]
+    for old, new in RETIRED.items():
+        first = old.split("-")[1]
+        if want in (first, f"coach {first}"):
+            return new
+    return None
+
+
 def speaks(coach: dict, voiced: bool = True) -> bool:
     """Whether a coach (a row of the engine's `coaches list --json`) records on the site: a stock local coach, which
     the voice service speaks, while the site has one (`voiced`)."""
@@ -44,14 +90,17 @@ def default(rows: list[dict]) -> dict | None:
 
 
 def find(listed: list, name: str | None, voiced: bool = True) -> dict | None:
-    """The hosted coach called `name` (its name, folder or first name, any case), or None."""
+    """The hosted coach called `name` (its name, folder or first name, any case), else the one that took over from
+    retired coach `name` (successor), or None."""
     want = (name or "").strip().casefold()
     if not want:
         return None
-    for c in coaches(listed, voiced):
+    rows = coaches(listed, voiced)
+    for c in rows:
         full = str(c.get("name") or "")
         first = full.removeprefix("Coach ").split(" ")[0] if full else ""
         if want in (full.casefold(), str(c.get("slug") or "").casefold(), first.casefold(),
                     f"coach {first}".casefold()):
             return c
-    return None
+    after = successor(name)
+    return next((c for c in rows if c.get("slug") == after), None) if after else None

@@ -6,12 +6,14 @@ import base64
 import dataclasses
 import hashlib
 import hmac
+import io
 import json
 import os
 import sys
 import time
 import types
 import unittest
+import urllib.error
 import uuid
 from unittest import mock
 
@@ -591,8 +593,18 @@ class HostedAgent(unittest.TestCase):
         errors, = enginelib.modules(test_api.ROOT, "errors")
         down = f"{errors.VoiceServiceError('it did not answer twice (URLError)')}\n"
         lost = "1 line(s) lost a cue word in every take (4 each):\n  \"Rest.\"\n"   # the script's to fix: said as is
+        # a line the service refused (422), as the engine says it: the script's too, never "try again later"
+        voiceclient, = enginelib.modules(test_api.ROOT, "voiceclient")
+        refused = urllib.error.HTTPError("http://voice/render", 422, "status", {},
+                                         io.BytesIO(b'{"error": "a line came out empty: reword it"}'))
+        with mock.patch.object(voiceclient.net, "opener") as opener:
+            opener.return_value.open.side_effect = refused
+            with self.assertRaises(errors.RenderStopped) as said:
+                voiceclient._send("http://voice", "t", {})
+        empty = f"{said.exception}\n"
         for name, code, stderr, told in (("dropped", 1, down, True), ("out of time", tools.engine.TIMED_OUT, "", True),
-                                         ("a lost cue", 1, lost, False), ("stopped", tools.engine.STOPPED, "", False)):
+                                         ("a lost cue", 1, lost, False), ("stopped", tools.engine.STOPPED, "", False),
+                                         ("a line it can't speak", 1, empty, False)):
             with self.subTest(name):
                 deps = self.deps()
                 deps.approved = {"draft": "me/workouts/a/a.draft.txt", "coach": "Coach Mike", "chars": 3000}
@@ -612,6 +624,36 @@ class HostedAgent(unittest.TestCase):
                 self.assertTrue(shown[0]["current"] and all(c["ready"] for c in shown))
         self.assertEqual(start._coaches(hosted.coaches(self.ROWS, voiced=False), frozenset({hosted.SERVICE}), [],
                                         [hosted.SERVICE]), [])
+
+    def test_the_retired_coaches_table_is_migration_028s(self):
+        import re
+        from pathlib import Path
+        from webapp import db
+        sql = (Path(db.MIGRATIONS) / "028_phonon_coaches.sql").read_text(encoding="utf-8")
+        moved = dict(re.findall(r"when '([a-z0-9-]+)'\s+then '([a-z0-9-]+)'", sql))
+        self.assertEqual(moved, hosted.RETIRED)
+
+    def test_a_log_naming_a_retired_coach_keeps_its_phonon_match(self):
+        """028 moved a saved coach, but a workout logged after the day it was chosen names the old one: the listener
+        keeps the match (Cole's is Russell), not the default; a coach with no match gets the default."""
+        from webapp import start
+        rows = hosted.coaches(self.ROWS + [_local("coach-russell-local", "Coach Russell")])
+        keyed, services = frozenset({hosted.SERVICE}), [hosted.SERVICE]
+        for logged_as in ("Coach Cole", "coach-cole-openrouter", "cole"):
+            used = [("2026-11-20", logged_as)]
+            with self.subTest(logged_as=logged_as):
+                for chosen in (("coach-russell-local", "2026-11-01"), None):   # moved by 028, or never chosen
+                    shown = start._coaches(rows, keyed, used, services, chosen)
+                    self.assertEqual(shown[0]["slug"], "coach-russell-local", chosen)
+                self.assertEqual(hosted.find(rows, logged_as)["slug"], "coach-russell-local")
+                deps = self.deps()
+                deps.hosted_rows = rows
+                self.assertEqual(tools.hosted_coach(deps, logged_as), ("Coach Russell", ""))
+        used = [("2026-11-20", "Coach Luke")]   # a coach the site dropped with no match
+        self.assertEqual(start._coaches(rows, keyed, used, services, ("coach-russell-local", "2026-11-01"))[0]["slug"],
+                         hosted.DEFAULT)
+        self.assertEqual(start._coaches(rows, keyed, used, services)[0]["slug"], hosted.DEFAULT)
+        self.assertIsNone(hosted.find(rows, "Coach Luke"))
 
     def test_no_voice_service_means_no_recording_offered(self):
         self.assertEqual(hosted.coaches(self.ROWS, voiced=False), [])

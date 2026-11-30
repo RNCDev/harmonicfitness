@@ -147,9 +147,11 @@ def _first(name: str) -> str:
 
 
 def names(voice: str, coach: dict) -> bool:
-    """Whether a logged session's coach (its name, folder or first name, any case) is this coach."""
+    """Whether a logged session's coach (its name, folder or first name, any case) is this coach, or a retired one
+    this coach took over from (hosted.successor)."""
     v = voice.strip().casefold()
-    return v in (coach["name"].casefold(), coach["slug"].casefold(), _first(coach["name"]).casefold())
+    return v in (coach["name"].casefold(), coach["slug"].casefold(), _first(coach["name"]).casefold()) \
+        or hosted.successor(voice) == coach["slug"]
 
 
 def chosen_holds(coach: dict, day: str, used: list[tuple[str, str]]) -> bool:

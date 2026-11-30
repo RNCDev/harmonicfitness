@@ -1048,6 +1048,11 @@ def prefetch(deps: Deps, line: str | None = None) -> str:
             results.append(("the coach for this workout", ToolResult(code=0, output=(
                 f"{name}: use this coach unless the listener names another of the coaches above. `get coach` "
                 "above names one that doesn't speak on this site."))))
+        elif here["name"] != name and tools.hosted.successor(name):   # retired: the site moved them to its match
+            results.append(("the coach for this workout", ToolResult(code=0, output=(
+                f"{here['name']}: use this coach unless the listener names another of the coaches above. `get coach` "
+                f"above names {name}, who no longer speaks on this site; {here['name']} took over from them."))))
+            name = here["name"]
         else:
             name = here["name"]
         deps.hosted_coach = name
