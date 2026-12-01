@@ -55,6 +55,16 @@ Each workout is planned and screened for safety, but little carries from one wee
 - **Now:** the site is at `harmonicfitness.fly.dev`, where Clerk allows only a development instance, so the sign-in form carries Clerk's development badge.
 - **Plan:** a custom domain, a production Clerk instance and its new keys (`web/README.md`, Sign-in).
 
+## Voices
+
+### 7. Bench two open voices against Phonon
+- **Now:** Phonon 31M speaks every local coach and the site (Apache 2.0; on Fly's voice machine about 0.33 s of machine time per second of speech, take check included).
+- **Candidates:**
+  - **Libra-TTS** (Apache 2.0, about 0.3B parameters, acting styles; reported about 2.4 times faster than real time on a processor). The question is speed: worth it if a 40-minute workout records in about 20 minutes with the take check, on the voice machine.
+  - **ZONOS3-Mini** (Zyphra, Apache 2.0, 100M active parameters, runs on a device). It speaks by cloning a reference clip, so each of the ten coaches would get a synthetic reference voice (never a real person's), made once and kept fixed. Check the terms of whatever makes those references first.
+- **Plan:** the same 45-second sample and a 40-minute script on both, by ear against Phonon, then timed on the voice machine with the take check. A winner keeps the ten coaches' names and personas; their counts and cues are recorded again (`tools/coachmaker/`).
+- **Watch, not bench:** Reverb-TTS, whose licence (CC BY-NC) rules out the paid site unless it changes.
+
 ## Music
 
 - **Now:** the coach talks over silence or the optional pulse bed. Many people train to their own music.
