@@ -340,6 +340,16 @@ class TwoComputers(unittest.TestCase):
 
 
 class Template(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("git") and os.path.isdir(os.path.join(ROOT, ".git")), "not a git checkout")
+    def test_every_template_file_is_committed(self):
+        """The template's own .gitignore keeps a listener's per-computer files out of their backup; it must never
+        keep the template's files out of the engine (0.101.0 shipped without this-computer.toml at first)."""
+        tracked = set(git(ROOT, "ls-files", "-z", "me.example").split("\0"))
+        on_disk = {os.path.relpath(os.path.join(r, n), ROOT).replace(os.sep, "/")
+                   for r, _, names in os.walk(paths.EXAMPLE) for n in names if n != ".DS_Store"}
+        self.assertEqual(sorted(on_disk - tracked), [])
+
+
     def test_example_gitignore_keeps_the_pace_and_drops_clips(self):
         with open(os.path.join(paths.EXAMPLE, ".gitignore"), encoding="utf-8") as f:
             lines = f.read().split("\n")
