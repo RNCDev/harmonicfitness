@@ -37,7 +37,7 @@ Setup asks four questions (your name, experience, equipment, injuries), lets you
 - **A voice**, one of two kinds:
   - **On your own computer** (a Mac, Apple Silicon or Intel, or a Windows or Linux PC, on the processor alone): free and private, after a one-time download of about 2.6 GB (the voice, Phonon, about 65 MB, and the speech recognizer that checks every line, about 2.5 GB). A 30-minute workout renders in a few minutes on a Mac, about ten on an ordinary PC. The readiness check wants at least 6 GB free. You choose from ten coaches that ship with harmonicfitness.
   - **A web coach**, on any computer: a voice service with a pay-as-you-go key of your own, no subscription. The assistant suggests Fish Audio (about $0.30 a workout, no minimum) and walks you through getting the key.
-- **No programming, and no GitHub account** (that's only for a private backup of your profile).
+- **No programming, and no GitHub account** (that's only for keeping your profile in a private repo; the web app can keep it in step instead).
 - **With ChatGPT,** turn off "Improve the model for everyone" (Settings, Data Controls) if you'd rather your health notes weren't used for training. Codex reminds you before the first workout.
 
 ## Where it runs
@@ -93,13 +93,16 @@ Everything about you lives in `me/` (or wherever `HARMONICFITNESS_HOME` points).
 
 `./harmonicfitness check` says what's still to fill in. When a release changes a file's format, `./harmonicfitness migrate` (or rerunning `./harmonicfitness setup`) brings `me/` up to date, backing up the originals first.
 
-**Back it up.** Without a GitHub account, `me/` stays on your computer and everything works; copy the folder somewhere private now and then (it holds your health notes). With one, keep `me/` as its own private repo and the workout's last step, `./harmonicfitness backup`, pushes each session. With the [GitHub CLI](https://cli.github.com) logged in:
+**Keep it safe, and on more than one computer.** Choose one of three, and move between them any time ([docs/sync-design.md](docs/sync-design.md)):
+- **One computer, nothing else:** `me/` stays on your computer and everything works. Copy the folder somewhere private now and then (it holds your health notes).
+- **The web app as the hub:** with an account at [harmonicfitness.fly.dev](https://harmonicfitness.fly.dev), make a key in Settings > Account > Computers and say "link this computer". Each workout then syncs `me/` with the web app before the check-in and after it's logged, and every linked computer and the web app stay in step. No repo needed.
+- **Several computers, no account:** keep `me/` as its own private repo, and the workout's last step, `./harmonicfitness backup`, merges what the other computers pushed and pushes each session. With the [GitHub CLI](https://cli.github.com) logged in:
 
-```
-cd me && git init && git add -A && git commit -m "My harmonicfitness" && gh repo create harmonicfitness-me --private --source . --push
-```
+  ```
+  cd me && git init && git add -A && git commit -m "My harmonicfitness" && gh repo create harmonicfitness-me --private --source . --push
+  ```
 
-`./harmonicfitness backup` refuses a repo GitHub reports as public. Another computer gets your profile by cloning that repo into `me/`.
+  `./harmonicfitness backup` refuses a repo GitHub reports as public. Another computer joins by cloning that repo into `me/`.
 
 ## Coaches and voices
 

@@ -1,9 +1,9 @@
 # Keeping a listener's folder in step: one computer, many computers, and the web app
 
-**Status:** a design, 2026-11-30, for 0.101.0 (a minor release: it moves settings out of `settings.toml` and adds a
-key per computer). Nothing here is built yet. 0.100.1 is the starting point: `./harmonicfitness sync` compares whole
-files with the web app, carries the newest five workout MP3s both ways, signs in with a password or a one-time link,
-and keeps to one account per computer.
+**Status:** built in 0.101.0 (2026-11-30), except the web app's own merging (below, and `ROADMAP.md`). Before it,
+0.100.1's `./harmonicfitness sync` compared whole files with the web app, carried the newest five workout MP3s both
+ways, signed in with a password or a one-time link, and kept to one account per computer. This page is the design as
+it shipped; the code is the final word.
 
 ## The question
 
@@ -56,8 +56,8 @@ its own right way to come together.
 
 | | One computer | Several computers, no account | An account, any number of computers |
 |---|---|---|---|
-| Who it's for | Anyone who wants to stay local. Today's default. | Someone with a laptop and a desktop who wants no account. | Someone who also uses the web app, or wants no setup across computers. |
-| The hub | None | A private git repo of their own (`./harmonicfitness backup`) | The web app (a repo, if kept too, is history only) |
+| Who it's for | Anyone who wants to stay local. The default. | Someone with a laptop and a desktop who wants no account. | Someone who also uses the web app, or wants no setup across computers. |
+| The hub | None | A private git repo of their own (`./harmonicfitness backup`) | The web app (a repo, if kept too, is history only, and can be dropped) |
 | How copies come together | Nothing to bring together | git, with HarmonicFitness's merge rules installed as git merge drivers | `./harmonicfitness sync`, with the same merge rules |
 | When it runs | Never | Backup pulls, merges and pushes before the check-in and after the session is logged | Sync pulls before the check-in and pushes after the session is logged |
 | Sign-in | None | GitHub's own (an SSH key or the GitHub CLI) | A key for this computer, in `me/.env` |
@@ -75,15 +75,15 @@ listener brings it up or a computer is already linked.
 |---|---|---|
 | **Grows only** | `log.md` (the `## Sessions` lines, and the `## Feedback` lines), `workouts/research/told.jsonl`, `threads.jsonl`, `interests.jsonl`, `workouts/.logs/builds.jsonl`, `workouts/research/daily/`, `videos/`, `puzzles/`, `reserve/` | Every line from both sides, each once, in date order. A session line is identified by its build id (by date and name when it has none), so a line changed on one side (a rating or feedback added) replaces its own earlier copy instead of appearing twice. **Never a conflict.** |
 | **Written once** | each `workouts/<stem>/` folder: draft, brief, menu, the build's `.txt` and `.build.json`; the workout's MP3 | A folder is made by one computer and filled by its builds. Two folders of the same name with different drafts are two workouts: the one not yet sent is renamed to the next free `-N` before it goes (see below). An MP3 is identified by its build and never changes. |
-| **Edited by hand** | `profile.md`, `training.md`, `content.md` (Topics, Venues, Never bring up, Taste, feeds), `movements.toml`, `coaches/<slug>/persona.md` | Merged against the copy both sides last agreed on, setting by setting and section by section. Different settings or sections changed on each side: both kept. The same one changed on both: **the web app's wins**, and the computer's copy is saved in `me/web/conflicts/`, with sync naming the file. (0.100.1 kept the computer's; this reverses it.) Without an account, the copy being pulled wins the same way. |
+| **Edited by hand** | `profile.md`, `training.md`, `content.md` (Topics, Venues, Never bring up, Taste, feeds), `movements.toml`, `coaches/<slug>/persona.md` | Merged against the copy both sides last agreed on, setting by setting and section by section. Different settings or sections changed on each side: both kept. The same one changed on both: **the web app's wins**, and the computer's copy is saved in `me/web/conflicts/`, with sync naming the file. (0.100.1 kept the computer's.) Without an account, the copy being pulled wins the same way. |
 | **Safety: never merged** | `health.md` | Changed on one side only: that side wins, as with any file. Changed on both: **the build stops** (the brief refuses: "health.md changed here and on the web app since they last matched"), and the check-in shows both versions and asks which limits hold. No workout is planned against a health file that may be missing a limit. |
 | **Computed** | `## Learned from you` in `content.md` and `training.md`; `coaches/<slug>/pace.json` measured here; `workouts/.audio-cache/` | Never compared as text. After a sync the section is worked out again from the merged `interests.jsonl` (`./harmonicfitness interests` rewrites it), and its lines are left out when two copies are compared. A pace is measured per computer and voice and stays where it was measured, except a web coach's, which syncs. The clip cache never syncs. |
-| **This computer's own** | `render`, `deliver_to`, `keep_mp3`, `cloud_max_chars` (new home: `me/this-computer.toml`); `me/.env`; `me/web/`; `models/` | Never synced or committed. |
+| **This computer's own** | `render`, `deliver_to`, `keep_mp3`, `cloud_max_chars` (in `me/this-computer.toml`); `me/.env`; `me/web/`; `models/` | Never synced or committed. |
 | **Shared settings** | `setup`, `words_per_minute`, `bed` (stay in `settings.toml`) | Edited by hand, as above. |
 
-The table lives in one module, `tools/syncrules.py`, which `tools/websync.py`, the git merge driver and the web app
-all read. Today `tools/websync.py` and `web/webapp/folder.py` each keep their own copy of what never syncs, and a test
-keeps the two in step. That test holds the new table to the same rule.
+The table lives in one module, `tools/syncrules.py`, which `tools/websync.py`, `backup` and the git merge driver
+read. What never syncs is listed twice, in `tools/websync.py` and `web/webapp/folder.py`'s `SKIP`, and `test_websync`
+keeps the two in step.
 
 ### Workout folders of the same name
 
@@ -137,7 +137,7 @@ The workout skill already has the moments:
   app can't be reached, the workout goes ahead on this computer's copy, and the check-in says once that health and
   the log are as of the last sync (with its date). An open `health.md` conflict is the one thing that stops it.
 - **After the session is logged:** the same command again, so the new workout, its log line and its MP3 reach the
-  web app and the other computers. Backup runs right after, as today, for listeners who keep a repo.
+  web app and the other computers. Backup runs right after, for listeners who keep a repo.
 - **By hand:** `./harmonicfitness sync`, and `--dry-run` to see what would move.
 - **A quick "anything changed?":** sync asks the web app for one fingerprint of the whole folder (the store already
   computes one: `store.fingerprint`) and compares it with the one from the last sync. When neither side has changed,
@@ -152,7 +152,7 @@ For a listener who keeps a private repo (`./harmonicfitness backup`), the same t
 
 - `me/.gitattributes` names a driver for each kind: `merge=hf-lines` for the logs that only grow, `merge=hf-settings`
   for the hand-edited files, and `-merge` for `health.md`, so git leaves both versions for the listener.
-- `./harmonicfitness setup` writes the drivers into `me/.git/config`; each runs
+- `backup` writes the drivers into this computer's git (`me/.git/config`); each runs
   `./harmonicfitness merge-file <base> <ours> <theirs> <path>`, which applies `tools/syncrules.py`.
 - `backup` becomes: commit, pull with a merge (the drivers settle the logs and settings), push. A clash in
   `health.md` stops it, and the check-in asks, as with the web app.
@@ -172,9 +172,9 @@ sync with the web app.
 ## The web app
 
 - **The web app writes as one more computer:** after each turn the worker writes its files back only over the
-  versions it read, as it does now. Today, when a computer synced in between, the worker's write of that file is
-  refused and the turn's change to it is only reported as a conflict, so it's lost. With this design the worker
-  merges with the same rules and writes again, as it already does for `interests.jsonl` alone.
+  versions it read. When a computer synced in between, the worker's write of that file is refused and the turn's
+  change to it is reported as a conflict, so it's lost. The design has the worker merge with the same rules and
+  write again, as it already does for `interests.jsonl`. **Not built yet** (`ROADMAP.md`).
 - **Its own settings:** the web app has no `this-computer.toml`. Its routes, delivery and MP3s are its own, and it
   ignores the computer-only settings in any `settings.toml` it reads.
 - **MP3s:** as in 0.100.1, the web app keeps the newest five, by build.
@@ -189,9 +189,8 @@ sync with the web app.
 
 ### Settings > Account
 
-Settings has six tabs today (Minutes, Level, Recording, Podcast, Background, Files), and the account sits at the foot
-of the drawer: who's signed in, the password, a sign-in link for another device, signing out and deleting the
-account. Linked computers need room the foot doesn't have, so the account becomes a seventh tab:
+Settings had six tabs (Minutes, Level, Recording, Podcast, Background, Files), with the account at the foot of the
+drawer. Linked computers needed room the foot didn't have, so the account became a seventh tab:
 
 - **Account:** who's signed in and how (Clerk or a password); **Computers** (each linked computer with its name, when
   it last synced and **Revoke**, then **Link a computer**); **Another device** (the one-time sign-in link and its QR
@@ -221,25 +220,6 @@ account. Linked computers need room the foot doesn't have, so the account become
   the app has passwords. A setting changed on both sides now takes the web app's copy, the computer's saved aside.
 - **Build records and log lines** carry `built_on`; a reader of either should expect the new field.
 
-## The order to build it in
-
-1. **The merge table and merges by kind** (`tools/syncrules.py`; logs that only grow, settings merged against the last
-   agreed copy, the `health.md` stop, computed sections left out and worked out again). These remove almost every
-   false conflict, and every later step uses them.
-2. **Computer-only settings** moved to `this-computer.toml`, with the migration.
-3. **Clashing workout folder names** renamed before sending.
-4. **A key per computer:** the `computers` table, the scoped sign-in, Settings > Account with Computers,
-   `keys paste` for it.
-5. **Sync at the workout's moments:** `sync --if-linked` in the workout, setup and coach skills (then
-   `harness sync`), the fingerprint check, `doctor`'s line.
-6. **Where it was built, and Logs:** `built_on` in the build record and the log line, shown on Logs; the storage
-   line and the script and MP3 downloads; `keep_mp3 = "all"`.
-7. **The git merge drivers** for several computers without an account, and `backup` that pulls and merges (or only
-   pushes, on a linked computer).
-
-Steps 1 to 6 are what make many computers plus an account work without the listener thinking about it. Step 7 brings
-the same merging to listeners with no account.
-
 ## Tests
 
 As the suite's rules say, these guard what must never break:
@@ -262,4 +242,4 @@ As the suite's rules say, these guard what must never break:
 
 ## Not decided
 
-- More than five recordings kept on the web app: that's the Fly media bucket and a quota, out of scope here.
+- More than five recordings kept on the web app: that's the Fly media bucket and a quota (`ROADMAP.md`, Later).

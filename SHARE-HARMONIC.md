@@ -16,7 +16,13 @@ Copy and send:
 
 Google's Antigravity should work too, but it hasn't been tried end to end yet. The same line works there: open the home folder as the workspace and paste *Can you use https://github.com/RNCDev/harmonicfitness and set me up?* Let them know it's the newest route.
 
-## What they'll need
+## If they'd rather use a browser
+
+The web app needs no computer setup and runs on a phone: the ten stock coaches, 20 free minutes to start, then minute packs.
+
+> Try HarmonicFitness, a workout podcast made fresh for you each time: https://harmonicfitness.fly.dev (20 free minutes to start).
+
+## What they'll need, on a computer
 
 - **A Mac or a Windows PC.** Setup runs on their own computer, not on a phone or in a plain chat. On Windows, [Git for Windows](https://git-scm.com/download/win) too (free; the assistant asks them to install it if it's missing).
 - **The voice, either way:**
