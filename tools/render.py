@@ -221,7 +221,8 @@ def clip_cues(segments, voice=None):
 
 def measure_beat(segments, voice, cache_path):
     """Record the seconds a piece of this build's counts said in words take (voices.record_beat), from their
-    cached clips, so the next lint times them as this voice says them. Nothing for a coach with recorded counts."""
+    cached clips, so the next lint times them as this voice says them: every count of a coach without recorded counts,
+    and a short count into a cue (counts.spoken_count) of one with them."""
     pieces, secs = 0, 0.0
     for seg in segments:
         for para in plan(seg):

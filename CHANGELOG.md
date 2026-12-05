@@ -2,6 +2,16 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.102.1] - 2026-12-05
+
+A local coach says "three, two, one, go" in its own voice.
+
+### Changed
+- **A short count into a cue is spoken, not played from the recordings.** `[count 3 go]`, `[count 3 rest]`, `[count 2 switch sides]` and the like (at most three, with a cue: `counts.SPOKEN_MAX`) are now said in words by every coach, as web coaches already did. The recorded numbers, a second apart at another pace, sounded pasted in beside the coach's speech. Spoken in the coach's own speaking voice, the count carries on from the line before it, and it won all five blind listens (three coaches, a strength set, a stretch and an all-out effort, on 2026-12-05).
+  - **Longer countdowns,** a count with no cue and a cue alone still play the recorded clips, on the beat. A lone word is what a local voice garbles most.
+  - **The take check hears each spoken count like any coaching line.** Across the ten local coaches, 477 of 480 takes passed first time; the three misses were "…one, hold", which a retake fixes.
+  - **The lint times a spoken count at 0.7 s a word** (`counts.SPOKEN_PIECE`, measured as 0.55 to 0.77 by coach) until a build measures the coach's own (`voices.beat`, kept in `me/`). Drafts don't change, and the site follows on its own: the voice service speaks the count as any other line.
+
 ## [0.102.0] - 2026-12-05
 
 More movements, fewer repeats in a session, and a take check that no longer stops a recording over a number in a story.

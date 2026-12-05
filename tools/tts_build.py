@@ -88,6 +88,8 @@ def mark_seconds(text, voice, rate=None):
         measured = beat(voice) if named else None   # this voice's own beat, once a build measured it
         if measured:
             return len(mark_pieces(text)) * measured
+        if voice.get("cues"):   # a local coach says a short count at its talking voice, quicker than the beat
+            return len(mark_pieces(text)) * counts.SPOKEN_PIECE
         return max(clip_seconds(words, voice, rate), len(mark_pieces(text)) * BEAT)
     return 0.0 if counts.missing(text, voice) else counts.seconds(text, voice)
 
@@ -99,8 +101,8 @@ def mark_problem(text, voice):
         return issue
     if not voice:
         return None
-    if not voice.get("cues"):
-        return None   # said in words by the coach's voice (counts.in_words)
+    if counts.in_words(text, voice):
+        return None   # said in words by the coach's voice
     gone = counts.missing(text, voice)
     if gone:
         return f"{text}: {voice.get('name', 'this coach')}'s cues/ folder has no clip for " + ", ".join(gone)
@@ -356,7 +358,8 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
                 if run:
                     row.clip_issues.append(
                         f"  \"{run}\" counts down in words, which a voice rushes; use [count N] or [count N go], "
-                        "which plays the coach's recorded numbers a second apart")
+                        "which plays the coach's recorded numbers a second apart (a short count into a cue the coach says "
+                        "in its own voice)")
                     break
         rows.append(row)
     if voice and headroom:

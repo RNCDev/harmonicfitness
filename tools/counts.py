@@ -3,9 +3,12 @@
 A shipped coach keeps them in cues/ in its folder: one WAV per number (ten.wav ... one.wav) and per cue
 (go.wav, switch-sides.wav ...), 24 kHz mono 16-bit, already leveled, and cues.toml listing each one's words
 and seed (tools/coachmaker/cues.py makes them once, by ear). The lint reads each WAV's length and the render
-its audio, and both lay them out by draft.mark_pieces, so the prediction is exact. Nothing about a count is
-rendered or checked at build time. A coach without recorded counts (a web coach) says the same count in
-words instead, as one spoken line (in_words).
+its audio, and both lay them out by draft.mark_pieces, so the prediction is exact. A coach without recorded counts
+(a web coach) says the same count in words instead, as one spoken line (in_words), and so does every coach for a
+short count into a cue ("Three, two, one, go.", SPOKEN_MAX): said in the coach's own speaking voice it carries on
+from the line before it, where the recorded numbers, a second apart at another pace, sounded pasted in (three
+blind listening tests, three coaches, 2026-12-05). Such a line is rendered and heard by the take check like any
+other; a longer countdown and a cue alone stay recorded, on the beat.
 """
 import functools
 import os
@@ -41,12 +44,23 @@ def table(where):
     return out
 
 
+SPOKEN_MAX = 3   # a count into a cue this short is said in words by every coach ("Three, two, one, go.")
+SPOKEN_PIECE = 0.7   # seconds a piece of one, until this voice's own is measured (voices.beat): 0.55 to 0.77 by coach
+
+
+def spoken_count(text):
+    """True for a well-formed count of at most SPOKEN_MAX into a cue: every coach says it in words."""
+    got = draft.count_of(text)
+    return bool(got) and not draft.mark_issue(text) and got[1] is not None and got[0] <= SPOKEN_MAX
+
+
 def in_words(text, voice):
-    """What a coach without recorded counts (a web coach) says for a well-formed count or cue: "Three, two,
-    one, go." as one spoken clip, so one draft works with every coach. None when the coach plays its clips."""
-    if voice and voice.get("cues"):
-        return None
+    """What the coach says for a well-formed count or cue as one spoken clip ("Three, two, one, go."), so one draft
+    works with every coach: a coach without recorded counts says every one, a coach with them a short count into a
+    cue (spoken_count). None when the coach plays its clips."""
     if draft.mark_issue(text):
+        return None
+    if voice and voice.get("cues") and not spoken_count(text):
         return None
     return draft.mark_words(text)
 

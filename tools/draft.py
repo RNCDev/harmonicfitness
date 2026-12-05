@@ -11,7 +11,8 @@ planned length. A segment with only fixed holds ends early like any other. The l
 silence longer than MAX_SILENCE, so the coach talks through the work rather than going quiet. For a coach with recorded counts (a
 cues/ folder beside its clip), [count 5] plays five, four, three, two, one, a second apart, from where it
 sits; [count 5 go] adds the cue a second after "one" (go, rest, switch, switch sides, stop, hold); and
-[cue rest] plays one cue alone. [reps 10] marks where a set's reps start: silent, for the lint, which times
+[cue rest] plays one cue alone. A short count into a cue ([count 3 go]) is said in words by every coach
+(counts.spoken_count). [reps 10] marks where a set's reps start: silent, for the lint, which times
 the rest of its paragraph against ten of the movement's reps (rep_stretches).
 
 Before the first marker, a draft declares the movements it scripts, once, on one or more

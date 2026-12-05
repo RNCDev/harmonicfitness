@@ -109,6 +109,20 @@ class Lint(Base):
                     self.assertIn(refused, got[0])
 
 
+    def test_a_short_count_into_a_cue_is_spoken_and_heard_by_the_take_check(self):
+        """A short count into a cue is a spoken line for every coach, so the render voices it and the take check hears
+        it; a longer countdown, a count with no cue and a cue alone stay the recorded clips, on the beat."""
+        import render
+        self.assertEqual(counts.in_words("[count 3 go]", self.voice), "Three, two, one, go.")
+        self.assertEqual(counts.in_words("[count 2 switch sides]", self.voice), "Two, one, switch sides.")
+        for recorded in ("[count 5 go]", "[count 3]", "[cue rest]"):
+            with self.subTest(recorded=recorded):
+                self.assertIsNone(counts.in_words(recorded, self.voice))
+        segs = parse("@@ 30 | A\nKeep the elbows soft. [count 3 go] Drive up. [count 5 rest]\n")
+        self.assertIn("Three, two, one, go.", render.spoken_clips(segs, self.voice))
+        self.assertNotIn("Five, four, three, two, one, rest.", render.spoken_clips(segs, self.voice))
+
+
 class CoachMaker(unittest.TestCase):
     """The maintainer's count and sample tools (tools/coachmaker/): a number's take is never passed on the number
     before it, and a sample is kept only with the very counts and cues it was made with."""
