@@ -500,6 +500,26 @@ class RemoteRender(unittest.TestCase):
             self.assertEqual(fake.requests, [])   # nothing sent, nothing spent
         self.assertEqual(self.failed(), [])
 
+    def test_a_story_s_number_lost_in_every_take_never_stops_the_build(self):
+        story = "In nineteen sixty-nine, two people walked on the Moon while a third circled overhead, waiting to fly them home."
+        self.assertIn(story, self.text)
+        self.text = self.text.replace(story, f"[story] {story} [/story]")
+
+        def older_service(req):   # an older voice service: it ignores cues, so the story's "nineteen" misses in every take
+            body = json.loads(req.body)
+            answer = answer_for(self.voice, body, busy_s=2.0)
+            for c in answer["clips"]:
+                if "nineteen" in c["text"]:
+                    c["verdict"].update(ok=False, missed_cues=["nineteen"], takes=4)
+            return 200, {"Content-Type": "application/json"}, json.dumps(answer).encode()
+        code, out, sent = self.run_on(older_service)
+        self.assertEqual(code, cli.OK, out)
+        clips = [c for r in sent for c in json.loads(r.body)["clips"]]
+        told = [c for c in clips if "nineteen" in c["text"]]
+        self.assertEqual([c.get("cues") for c in told], ["Small circles forward, slow and smooth."])
+        self.assertTrue(all("cues" not in c for c in clips if "nineteen" not in c["text"]))
+        self.assertEqual(self.record()["check"]["missed_cues"], [])
+
     def test_a_cue_lost_in_every_remote_take_stops_the_build(self):
         code, out, _ = self.run_on(self.serve(ok=False, missed=["rest"], takes=4))
         self.assertEqual(code, cli.ISSUES, out)

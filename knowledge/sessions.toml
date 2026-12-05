@@ -49,6 +49,7 @@ work = "timed"   # each set the strength dose's timed_seconds, at a load that le
 # Between stations only the strength dose's transition_seconds, which carries the next station's setup: the loop
 # alternates muscles, so each rests while the others work. This is the rest between rounds, after the whole loop.
 loop_stations = [4, 6]    # house default: enough stations that the round's rest comes after a whole-body loop, not after every pair
+loop_rounds = 3           # house default, the listener's call (2026-12-05): a loop runs three rounds at most, and more work is another loop of different movements, never a fourth or fifth round of the same one. Volume is per muscle a week (programming.md, Volume), not per movement; planned variety keeps the gains and the listener (programming.md, Variety)
 rest_seconds = [60, 90]   # source: under 90 s for light-load endurance work, ACSM https://pubmed.ncbi.nlm.nih.gov/19204579/; past 60 s a small gain in muscle and none found past 90 s, Singer https://pubmed.ncbi.nlm.nih.gov/39205815/
 # House default, the listener's design (2026-11-02): timed work lets the coach set a movement up and then talk with
 # them through it, and stays in step with a listener who moves faster or slower than the plan, where a counted set
@@ -61,8 +62,9 @@ minutes = [10, 45]   # house default: the research note's table says fifteen; lo
 levels = ["novice", "experienced", "advanced"]
 warmup = { share = 0.15, seconds = [120, 360] }     # house default: short and specific, as Iversen advises; no opened source scales it with length
 cooldown = { share = 0.10, seconds = [120, 300] }   # house default: slow breathing to close; no opened source gives a length
-work = "rounds"   # rounds come from the strength dose's sets; between exercises only the strength dose's transition_seconds
+work = "rounds"   # rounds come from the strength dose's sets, up to loop_rounds; between exercises only the strength dose's transition_seconds
 loop_stations = [4, 6]    # house default: a whole-body loop before the round's rest, alternating upper with lower and push with pull
+loop_rounds = 3           # house default, as timed-sets: more work is another loop of different movements, not more rounds
 rest_seconds = [45, 90]   # house default: the rest between rounds, short as a circuit's "little rest" asks, under ACSM's 90 s for light-load endurance work https://pubmed.ncbi.nlm.nih.gov/19204579/; the strength dose's rest is for straight sets
 # Upper and lower alternate, push with pull, after HPRC's summary
 # https://www.hprc-online.org/physical-fitness/training-performance/choosing-right-exercises-optimize-your-resistance-training

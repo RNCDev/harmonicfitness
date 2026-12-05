@@ -320,6 +320,8 @@ def _method_shape(m) -> str:
     if m.work in ("timed", "rounds"):
         loop = f"a loop of {m.loop_stations[0]} to {m.loop_stations[1]} stations, never one pair repeated; " \
             if m.loop_stations else ""
+        if m.loop_rounds:
+            loop += f"at most {m.loop_rounds} rounds of a loop, and more work is another loop of different movements; "
         parts.append(f"{loop}between stations only the switch (the dose's switch between movements), which carries "
                      "the next station's setup (the first round's lesson may run longer)")
     if m.work == "pairs":
@@ -338,6 +340,21 @@ def _timed_set_seconds(sess: sessions.Sessions, level: str, m) -> int:
     if m.rest_seconds and m.loop_stations:
         return round(45 + switch + mid(m.rest_seconds) / mid(m.loop_stations))
     return round(45 + mid(dose.get("rest_seconds") or [60, 60]))
+
+
+def _loops_line(ranked, n_timed: int) -> str:
+    """How today's timed sets split into loops, for a format with a cap on a loop's rounds (sessions.toml loop_rounds):
+    variety comes from more loops of different movements, never more rounds of one."""
+    capped = next((x for x in ranked if x.loop_rounds and x.loop_stations), None)
+    if capped is None:
+        return ""
+    cap, most = capped.loop_rounds, capped.loop_stations[1]
+    moves = max(round(n_timed / cap), 1)
+    loops = -(-moves // most)
+    split = "one loop" if loops == 1 else f"{loops} loops of different movements, each whole-body on its own"
+    return (f" In a loop, {cap} rounds at most: {n_timed} timed sets are about {moves} different movements, so {split}, "
+            f"and no loop runs a fourth round. If the menu holds too few movements for that, a loop may come back, "
+            f"but only ever with movements from the menu.")
 
 
 def _lean() -> Optional[str]:
@@ -394,10 +411,12 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log) -> List
             work = total - screen.clamp(m.warmup, total) - screen.clamp(m.cooldown, total)
             sets = max(round(work / 120), 1)
             timed = _timed_set_seconds(sess, scr.level, m)
+            n_timed = max(round(work / timed), 1)
             out.append(f"- This session's work: about {sets} hard sets in its {work} s (a counted set with its rest is "
                        f"about two minutes; a timed set of forty-five seconds with its switch and its share of the "
-                       f"round's rest about {timed} s, so about {max(round(work / timed), 1)} of those): three sets of each main movement when the time "
-                       "holds them, never two, and no more movements than leaves room for that. Make most of them timed, "
+                       f"round's rest about {timed} s, so about {n_timed} of those): three sets of each main movement when the time "
+                       "holds them, never two, and no more movements than leaves room for that." + _loops_line(ranked, n_timed)
+                       + " Make most of them timed, "
                        "each carrying a piece, and keep counted sets for the heaviest lifts: a counted set carries cues "
                        "only, and about half the session's words are the stories. Rests and timed sets are the dose's, never longer to "
                        "fit a story, and the welcome stays under a minute: a story fits its moment, not the moment the "

@@ -44,6 +44,7 @@ class Method:
     needs: List[str] = field(default_factory=list)
     rest_seconds: Optional[List[int]] = None   # rounds and timed: the rest between rounds, in place of the dose's
     loop_stations: Optional[List[int]] = None  # rounds and timed: the stations in a loop before its round's rest
+    loop_rounds: Optional[int] = None          # rounds and timed: the most rounds of one loop; more work is another loop
 
 
 @dataclass
@@ -65,7 +66,8 @@ def _method(name: str, raw: dict) -> Method:
         finisher=dict(raw["finisher"]) if "finisher" in raw else None,
         needs=list(raw.get("needs", [])),
         rest_seconds=list(raw["rest_seconds"]) if "rest_seconds" in raw else None,
-        loop_stations=list(raw["loop_stations"]) if "loop_stations" in raw else None)
+        loop_stations=list(raw["loop_stations"]) if "loop_stations" in raw else None,
+        loop_rounds=raw.get("loop_rounds"))
 
 
 def load(path: Optional[str] = None) -> Sessions:
@@ -140,6 +142,11 @@ def problems(s: Sessions, cat: catalog.Catalog) -> List[str]:
                 out.append(f"The loop_stations of method {name} {fault}: {m.loop_stations}.")
             elif m.work not in ("rounds", "timed"):
                 out.append(f"Method {name} has loop_stations, which only a rounds or timed method uses.")
+        if m.loop_rounds is not None:
+            if not isinstance(m.loop_rounds, int) or isinstance(m.loop_rounds, bool) or m.loop_rounds < 1:
+                out.append(f"The loop_rounds of method {name} is {m.loop_rounds}; it needs a whole number above zero.")
+            elif m.work not in ("rounds", "timed"):
+                out.append(f"Method {name} has loop_rounds, which only a rounds or timed method uses.")
     pace = s.rep_pace
     if not isinstance(pace, (int, float)) or isinstance(pace, bool) or not 0.3 <= pace <= 2:
         out.append(f"The timing rep_pace is {pace}; it needs a number from 0.3 to 2.")

@@ -2,6 +2,20 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.102.0] - 2026-12-05
+
+More movements, fewer repeats in a session, and a take check that no longer stops a recording over a number in a story.
+
+### Changed
+- **A loop runs three rounds at most.** A timed loop or a circuit used to repeat one set of four to six stations as often as the session's time allowed, so a forty-minute whole-body session came out as one loop of five movements done five times. `sessions.toml` gives both methods `loop_rounds = 3`, and the brief now works out the split for the writer: at forty minutes, about twenty-four timed sets become about eight movements in two loops of different movements, each whole-body on its own, and no loop runs a fourth round. Volume is counted per muscle a week, not per movement (`programming.md`, Volume and Variety), so the dose is unchanged. A menu with too few movements may repeat a loop, only ever with movements from the menu. Heavy counted strength sets keep their dose (three to five at the advanced level).
+- **A story's words are never a cue in the take check.** The check treated every number word, and words like "left", "last", "start" and "side", as cue words in every line, stories included. A story line such as "noon to one fifteen" or "nineteen fifty-eight" was retaken four times and, misheard each time, stopped the build after all the voice work: two of the site's three forty-minute recordings on 4 and 5 December failed this way after about fourteen minutes. Now each clip's coaching is told apart from its story (`render.clip_cues`): only the coaching's cue words must be heard, and a story is heard for clarity only (a garbled one is still retaken, but never stops a build).
+  - **The voice service** takes the coaching as each clip's optional `cues` and retakes by the same rule. A service without it still works: the build's own summary reads every verdict the same way, so a story's number stops no build either way.
+
+### For forks
+- **No migration** of `me/` or the database.
+- **`knowledge/sessions.toml`:** a `timed` or `rounds` method may carry `loop_rounds` (a whole number above zero); `check` refuses another value.
+- **The voice service's wire format** gains an optional `cues` string on each clip, at most the line's length. `render.best_take`, `verify.judge` and `verify.score` take an optional `cues`; `Voices.render` takes `(text, seed, cues)` clips. Deploy the voice service and the site at this version together; either order is safe.
+
 ## [0.101.0] - 2026-11-30
 
 Many computers and the web app kept in step (`docs/sync-design.md`). There are three ways to use it, all on one folder layout: one computer, as before; several computers sharing a private repo with no account; or an account and any number of computers, with the web app as the hub.

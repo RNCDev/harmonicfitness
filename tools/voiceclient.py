@@ -238,12 +238,16 @@ def warm(voice):
         return False
 
 
-def render(voice, todo, cache_path, check=True, tally=None):
+def render(voice, todo, cache_path, check=True, tally=None, cues=None):
     """Have the voice service speak `todo` ([(text, seed)]) as `voice` (a stock local coach whose backend is
     "remote"), and cache each clip, with its take check's verdict when `check`, under `cache_path`. Returns
     {"busy_s": the service's machine seconds, "speech_s": seconds of speech cached, "retakes": lines that took more
     than one take}. `tally["busy_s"]`, when given, grows by each batch's machine seconds as it's answered, so a render
-    that stops partway still has what the answered batches took (a batch that never answered reports none)."""
+    that stops partway still has what the answered batches took (a batch that never answered reports none).
+    `cues` ({line: its coaching}, render.clip_cues) goes with each line that carries a story, so the service's take
+    check hears a story's numbers for clarity, never as cues; an older service ignores it (the build's own summary
+    reads its verdicts the same way)."""
+    cues = cues or {}
     long = [t for t, _ in todo if len(t) > MAX_CHARS]
     if long:
         raise errors.RenderStopped(f"A paragraph runs {len(long[0])} characters, over the voice service's {MAX_CHARS} "
@@ -255,7 +259,8 @@ def render(voice, todo, cache_path, check=True, tally=None):
     for batch in _batches(voice, todo):
         started = time.time()
         raw = _send(url, token, {"coach": voice["persona"], "slow": slow, "check": bool(check), "key": voice["key"],
-                                 "clips": [{"text": t, "seed": s} for t, s in batch]})
+                                 "clips": [dict({"text": t, "seed": s}, **({"cues": cues[t]} if t in cues else {}))
+                                           for t, s in batch]})
         clips, busy = _clips(voice, batch, raw, check)
         secs = 0.0
         for text, pcm, verdict in clips:

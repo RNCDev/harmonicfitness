@@ -3,7 +3,8 @@ stock local coaches with Phonon and runs the take check, so the site's worker ne
 
 It answers the engine's own client (tools/voiceclient.py), in its wire format:
     POST /render, Authorization: Bearer <HARMONICFITNESS_VOICE_TOKEN>
-    {"coach": slug, "slow": float, "check": bool, "key": str (optional), "clips": [{"text": str, "seed": int}]}
+    {"coach": slug, "slow": float, "check": bool, "key": str (optional),
+     "clips": [{"text": str, "seed": int, "cues": str (optional)}]}
     -> {"runtime": str, "busy_s": float, "clips": [{"text", "seed", "pcm_b64", "verdict", "speech_s"}]}
     GET /healthz -> {"ok": bool, "runtime": str, "problems": [str]}, a 503 while ok is false
 
@@ -15,7 +16,8 @@ replaces it); one batch renders at a time. `key` is the client's clip key for th
 its voice file and pace): a key that isn't this machine's is a 409, so no clip is cached under a voice it wasn't
 spoken in; a request without one (an older client) is spoken as before. A batch whose client has gone (it timed out
 and may be sending it again) is skipped if it hasn't started, and stops between clips if it has, so its retry doesn't
-queue behind a render nobody will read.
+queue behind a render nobody will read. A clip's `cues` is its coaching, sent when the line carries a story
+(render.clip_cues): the take check hears a story's numbers for clarity, never as cues; without it, every cue word counts.
 
 The token is compared in constant time and never logged; a missing or wrong one is a 401 before anything in the
 request is read. A refusal is a 4xx, so the client never sends it twice (a 422, a line that came out empty, names the line: the
@@ -111,7 +113,8 @@ def _number(v):
 
 
 def _request(raw, coaches):
-    """(slug, slow, check, key or None, [(text, seed)]) from a request's bytes, or Refused naming what doesn't fit."""
+    """(slug, slow, check, key or None, [(text, seed, cues or None)]) from a request's bytes, or Refused naming what
+    doesn't fit."""
     req = _json(raw)
     if not isinstance(req, dict):
         raise Refused(400, "the request isn't an object")
@@ -142,7 +145,10 @@ def _request(raw, coaches):
             raise Refused(413, f"a line over {MAX_CHARS} characters")
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2 ** 31:
             raise Refused(400, "a clip with no seed")
-        out.append((text, seed))
+        cues = clip.get("cues")
+        if cues is not None and (not isinstance(cues, str) or len(cues) > len(text)):
+            raise Refused(400, "a clip's cues aren't part of its line")
+        out.append((text, seed, cues))
     return slug, float(slow), check, key, out
 
 
@@ -215,7 +221,7 @@ class Voices:
                 self.hear = engines.listener()
             rate = voices.pace(voice)[0]
             clips = []
-            for text, seed in todo:
+            for text, seed, cues in todo:
                 if gone is not None and gone.is_set():
                     log.info("client left: stopped after %d of %d clip(s)", len(clips), len(todo))
                     raise Refused(GONE, "the client left")
@@ -227,7 +233,7 @@ class Voices:
                 if check:
                     predicted = voices.clip_seconds(text, voice, rate)
                     verdict, pcm, _, _ = render.best_take(voice, text, seed, pcm, self.hear(pcm), say, self.hear,
-                                                          predicted)
+                                                          predicted, cues)
                     seed = verdict["seed"]
                 clips.append({"text": text, "seed": seed, "pcm_b64": base64.b64encode(pcm).decode("ascii"),
                               "verdict": verdict, "speech_s": round(len(pcm) / 2 / engines.SR, 3)})

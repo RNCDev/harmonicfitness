@@ -150,11 +150,25 @@ def align(ref, hyp):
     return int(d[n][m]), list(reversed(missed))
 
 
-def score(line, heard):
-    """{"words", "errors", "missed_cues"} for the take of `line` the recognizer heard as `heard`."""
+def cue_words(cues):
+    """The cue words a take must say, from `cues`: the line's coaching (what the listener moves by), with any story
+    it carries left out. None: every cue word in the line counts, as before the coaching was told apart."""
+    return None if cues is None else {w for w in words(cues) if w in CUES}
+
+
+def missed_cues(missed, cues):
+    """The words of `missed` (what a take dropped) that are cue words in `cues` (cue_words): a story's numbers and
+    "left" or "last" are heard for clarity, never as a cue, so they never force a retake or stop a build."""
+    wanted = cue_words(cues)
+    return [w for w in missed if w in CUES and (wanted is None or w in wanted)]
+
+
+def score(line, heard, cues=None):
+    """{"words", "errors", "missed_cues"} for the take of `line` the recognizer heard as `heard`; `cues` is the
+    line's coaching (cue_words), None for all of it."""
     ref, hyp = words(line), words(heard)
     errors, missed = align(ref, hyp)
-    return {"words": len(ref), "errors": errors, "missed_cues": [w for w in missed if w in CUES]}
+    return {"words": len(ref), "errors": errors, "missed_cues": missed_cues(missed, cues)}
 
 
 def frame_db(pcm):
@@ -219,9 +233,10 @@ def clipped_samples(pcm):
     return len(a), sum(1 for x in a if x >= 32767 or x <= -32767)
 
 
-def judge(line, heard, pcm, predicted):
-    """The verdict on one take: score() plus "problems", and "ok" when it passes."""
-    v = score(line, heard)
+def judge(line, heard, pcm, predicted, cues=None):
+    """The verdict on one take: score() plus "problems", and "ok" when it passes. `cues`: the line's coaching
+    (cue_words), None for all of it."""
+    v = score(line, heard, cues)
     v["heard"] = heard
     v["problems"] = problems(pcm, predicted)
     v["ok"] = not v["missed_cues"] and not v["problems"] and v["errors"] * ERROR_SHARE <= v["words"]

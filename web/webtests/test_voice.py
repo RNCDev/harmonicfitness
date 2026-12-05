@@ -205,6 +205,22 @@ class VoiceService(unittest.TestCase):
         self.assertIn("left", v["missed_cues"])
         self.assertEqual(v["takes"], render.CHECK_TAKES)
 
+    def test_a_story_s_words_are_heard_for_clarity_never_as_cues(self):
+        cues = "Turn to the right."
+        line = (f"{cues} She left the stadium at noon that Sunday, waved once to the crowd in the stands, and never came "
+                "back to that ground again.")   # long enough that one dropped word is still clear
+        every = {42 + n for n in range(render.CHECK_TAKES)}   # every take drops "left"
+        with Fakes(every).on(), TestClient(app()) as c:
+            story = c.post("/render", json=body([{"text": line, "seed": 42, "cues": cues}]), headers=auth())
+            plain = c.post("/render", json=body([{"text": line, "seed": 42}]), headers=auth())
+            for bad in (7, line + " And more."):   # cues that aren't text, or more than the line
+                got = c.post("/render", json=body([{"text": line, "seed": 42, "cues": bad}]), headers=auth())
+                self.assertEqual(got.status_code, 400, bad)
+        v = story.json()["clips"][0]["verdict"]
+        self.assertEqual((v["missed_cues"], v["takes"]), ([], 1))   # the story's "left" forced no retake
+        v = plain.json()["clips"][0]["verdict"]
+        self.assertEqual((v["missed_cues"], v["takes"]), (["left"], render.CHECK_TAKES))   # without cues, as before
+
     def test_a_batch_without_the_check_hears_nothing(self):
         fakes = Fakes()
         with fakes.on(), TestClient(app()) as c:
@@ -286,7 +302,7 @@ class VoiceService(unittest.TestCase):
                 gone.set()   # the client leaves while the first clip is spoken
                 return tone(1.0, seed)
             return say
-        lines = [(f"Line {n}, and go.", 42) for n in range(3)]
+        lines = [(f"Line {n}, and go.", 42, None) for n in range(3)]
         with mock.patch.object(engines, "speaker", speaker):
             with self.assertRaises(service.Refused) as e:
                 state.render(SLUG, voices.SLOW, False, lines, gone)
