@@ -57,12 +57,12 @@ Each workout is planned and screened for safety, but little carries from one wee
 
 ## Voices
 
-### 7. Bench two open voices against Phonon
+### 7. Test Libra-TTS further against Phonon
 - **Now:** Phonon 31M speaks every local coach and the site (Apache 2.0; on Fly's voice machine about 0.33 s of machine time per second of speech, take check included).
-- **Candidates:**
-  - **Libra-TTS** (Apache 2.0, about 0.3B parameters, acting styles; reported about 2.4 times faster than real time on a processor). The question is speed: worth it if a 40-minute workout records in about 20 minutes with the take check, on the voice machine.
-  - **ZONOS3-Mini** (Zyphra, Apache 2.0, 100M active parameters, runs on a device). It speaks by cloning a reference clip, so each of the ten coaches would get a synthetic reference voice (never a real person's), made once and kept fixed. Check the terms of whatever makes those references first.
-- **Plan:** the same 45-second sample and a 40-minute script on both, by ear against Phonon, then timed on the voice machine with the take check. A winner keeps the ten coaches' names and personas; their counts and cues are recorded again (`tools/coachmaker/`).
+- **First listen (2026-12-07):** a five-minute stretch, the same lines and pauses on each, Phonon's Coach Harper against Libra-TTS's Nina in its `calm` style. Libra was liked by ear, but it changed the voice, the style and the pace at once (it read the lines about 22 percent slower), so it's not yet known whether the model or the voice won. Speed on an Apple Silicon Mac: Phonon 16 times faster than real time on the processor, Libra 3.3 times on the graphics chip (MLX).
+- **Candidate: Libra-TTS** (Apache 2.0, about 0.3B parameters, eight fixed voices, twelve styles; its maker reports 2.4 times faster than real time on a processor with ONNX, others about 0.6). Speed decides it: worth it only if a 40-minute workout records in about 20 minutes with the take check, on the voice machine.
+- **Plan:** separate the voice from the model by ear (Nina with no style, a second Libra voice, two more Phonon coaches against Harper, on the same short script); if the model wins, time Libra's ONNX build on a Linux processor like the voice machine's, with the take check. A winner keeps the ten coaches' names and personas; their counts and cues are recorded again (`tools/coachmaker/`).
+- **Ruled out:** ZONOS3-Mini (Zyphra, benched 2026-12-07): 0.4 times real time on a processor, so a 40-minute workout would take over an hour and a half before the take check; it needs a 6.1 GB codec beside its model, and its `transformers` support was still an unmerged pull request.
 - **Watch, not bench:** Reverb-TTS, whose licence (CC BY-NC) rules out the paid site unless it changes.
 
 ## Music
