@@ -58,7 +58,7 @@ Write years as spoken ("twenty twenty-six") and decades in words ("the nineteen 
 
 ## Words that trip a voice
 
-- Homographs: "lead", "live", "read", "close", "row", "tear". Rephrase when the meaning is unclear ("rowing machine", not "the row").
+- Homographs: "lead", "live", "read", "close", "row", "tear", "wind", "wound", "bow", "minute", "present", "content". A voice picks one reading and often picks wrong, so rephrase when the meaning is unclear ("rowing machine", not "the row"; "twist the band tight", not "wind it up"; "a breeze off the lake", not "the wind").
 - Exercise names with symbols: "90/90 hip switch" becomes "ninety-ninety hip switch".
 - Names likely to be mangled: write around them ("the Flyers' captain") rather than spelling them out phonetically.
 - Quotes: paraphrase. A short one gets an introduction ("as he put it,").

@@ -2,6 +2,16 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.102.2] - 2026-12-13
+
+More words a voice reads the wrong way are written around.
+
+### Changed
+- **The writer rewords six more homographs:** "wind", "wound", "bow", "minute", "present" and "content" join "lead", "live", "read", "close", "row" and "tear" (`knowledge/tts-rules.md`, Words that trip a voice). A voice picks one reading and often the wrong one: in a workout on 2026-12-13 Phonon read "wind" (as in winding a clock) as the wind that blows. The site's writers read the same section, so the site follows with no change of its own.
+
+### For forks
+- **No migration.**
+
 ## [0.102.1] - 2026-12-05
 
 A local coach says "three, two, one, go" in its own voice.
