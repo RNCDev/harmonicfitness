@@ -93,6 +93,14 @@ RETIME = True
 # the agent is handed a line, not the draft: what's left to fix, with only those segments.
 LEAN = False
 LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's left goes to the agent
+# code's skeleton puts a count at each set's go and rest, and the rules' "[hold 5s] between two cues of timed work"
+# had the host time every set itself: a hold between each cue, "Halfway." alone between two, sets 20 % long, and
+# both review rounds and the agent spent on them (two lean bench runs, 2026-12-16). In the lean harness code places
+# the quiet, so the writers are told so.
+LEAN_QUIET = ("In this script the build places the quiet: between a set's go and its rest, write the coaching as "
+              "short cues, a sentence or two to a paragraph, every one two words or more, and never a [hold 5s] or a "
+              "bare [hold] of your own. The build spreads the paragraphs over the work, holds a segment short of "
+              "words to its seconds, and puts each time check where it's true.")
 
 
 def web_copy(text: str) -> str:
@@ -945,7 +953,8 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         f"Now: {deps.now}.\n\n{_section(brief, 'The listener')}\n\n{never}{limits}\n\n# The weather\n\n{weather}\n\n"
         f"# The plan\n\nThis coach says about {rate:.1f} words a second, so each segment's words fill its seconds: a "
         f"hold or pause you add takes {rate:.1f} words a second from them.\n\n"
-        f"{host_plan(segs, budget, notes, placed, frozenset(marked), rests, host)}")
+        f"{host_plan(segs, budget, notes, placed, frozenset(marked), rests, host)}"
+        + (f"\n\n{LEAN_QUIET}" if getattr(deps, "lean", False) else ""))
     hosted = await _ask(deps, "host", HOST, model, host_prompt, usage, LEVEL["host"])
     edits, unasked = without_unasked(hosted.output.segments, placed)
     if unasked:
@@ -993,7 +1002,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
                      "# Your notes\n\n" + "\n\n".join(f"#{n}\n{notes[n].strip()}" for n in named
                                                          if notes.get(n, "").strip())
                      + "\n\n# The segments the check names, as they stand (the rest of the script passed)\n\n"
-                     + only_segments(draft, named))
+                     + only_segments(draft, named) + f"\n\n{LEAN_QUIET}")
                   + f"\n\n# The build's check\n\n{check}") if not attempt else (
                   f"The build's check after your edit:\n\n{check}\n\nFix what it names; return only those segments.")
         edited = await _ask(deps, "review", REVIEW, model, prompt, usage, LEVEL["review"], history=history)
@@ -1090,14 +1099,14 @@ def topup_prompt(short: dict[int, int], long_words: int, text: str) -> str:
                 f"can't hold them without a silence the listener would take for a dropped earbud:\n\n{asks}\n\n"
                 f"As they stand now:\n\n{only_segments(text, sorted(short))}\n\nWrite each of them again, whole, "
                 "with those words added: coaching from the trainer's notes (the movement, the breath, what's next), "
-                "never a new story and never a story's facts changed. Keep every marker where it is."
+                "never a new story and never a story's facts changed. Keep every marker where it is, and add no hold."
                 + (f" {cut}, beyond the segments above." if long_words else "")
                 + " Return only the segments you change, each whole.")
     return (f"The build's clock, after your script: {cut[0].lower()}{cut[1:]}, and return only the segments you "
             "change, each whole, every marker kept.")
 
 
-LONE_TIME = re.compile(r"(?m)^(Halfway)\.(?=\s*(?:\[hold [^\]]*\])?\s*$)")
+LONE_TIME = re.compile(r"(?m)(?:^|(?<=\]))(\s*Halfway)\.(?=[ \t]*(?:\[|$))")
 
 
 def lone_words(text: str) -> str:

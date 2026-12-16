@@ -614,7 +614,9 @@ class Lean(DraftCase):
         from webapp.agent import writers
         self.assertEqual(writers.lone_words("[/story]\n\nHalfway. [hold 2s]\n\n[story]"),
                          "[/story]\n\nHalfway there. [hold 2s]\n\n[story]")
-        for kept in ("Halfway. Nice and slow.", "Halfway through the set."):
+        self.assertEqual(writers.lone_words("[count 3 go] Lift. [hold 4s] Halfway. [hold 5s] Ribs down. [hold 5s]"),
+                         "[count 3 go] Lift. [hold 4s] Halfway there. [hold 5s] Ribs down. [hold 5s]")
+        for kept in ("Halfway. Nice and slow.", "Halfway through the set.", "Breathe. Halfway. [hold 2s]"):
             self.assertEqual(writers.lone_words(kept), kept)
 
     def test_the_room_finds_the_segments_a_check_names(self):
