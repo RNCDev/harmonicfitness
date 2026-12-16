@@ -1,0 +1,77 @@
+"""`skeleton` lays out an agent's plan as a skeleton draft (tools/skeleton.py). What it must never do: lay out a
+movement that isn't on today's menu, leave a one-sided movement on one side, or miss the request's length."""
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+
+import catalog  # noqa: E402
+import draft  # noqa: E402
+import errors  # noqa: E402
+import skeleton  # noqa: E402
+import tts_build  # noqa: E402
+
+CAT = catalog.load()
+MENU = {"seconds": 1800, "movements": [{"id": i, "name": CAT.movements[i].name, "aliases": []} for i in (
+    "cat-cow", "bird-dog", "glute-bridge", "band-row", "wall-push-up", "dead-bug", "side-plank", "reverse-lunge",
+    "air-squat", "childs-pose")]}
+PLAN = {"parts": [
+    {"name": "Warm-up", "rounds": 1, "items": [
+        {"movement": "cat-cow", "seconds": 45, "rest": 0}, {"movement": "bird-dog", "reps": 8, "rest": 0}]},
+    {"name": "Circuit", "rounds": 4, "rest_after": 60, "items": [
+        {"movement": "glute-bridge", "seconds": 45, "load": "bodyweight", "rest": 15},
+        {"movement": "band-row", "reps": 12, "load": "light band", "rest": 15},
+        {"movement": "side-plank", "seconds": 25, "load": "bodyweight", "rest": 15},
+        {"movement": "reverse-lunge", "reps": 8, "load": "bodyweight", "rest": 15},
+        {"movement": "wall-push-up", "seconds": 45, "load": "bodyweight", "rest": 15}]},
+    {"name": "Cool-down", "rounds": 1, "items": [{"movement": "childs-pose", "seconds": 60, "rest": 0}]}]}
+
+
+def lay(plan=PLAN, seconds=1800, in_work=0):
+    return skeleton.lay_out(plan, MENU, CAT, seconds, in_work)
+
+
+class LaidOut(unittest.TestCase):
+    def test_off_menu_is_refused(self):
+        plan = {"parts": [{"name": "Work", "rounds": 1, "items": [{"movement": "burpee", "reps": 10, "rest": 0}]}]}
+        with self.assertRaises(errors.HarmonicFitnessError) as caught:
+            lay(plan)
+        self.assertIn("burpee", str(caught.exception))
+
+    def test_a_one_sided_movement_switches(self):
+        segs = draft.parse(lay())
+        for seg in segs:
+            if seg["label"].lower().startswith(("side plank", "reverse lunge")):
+                body = "\n".join(line for _, line in seg["lines"])
+                self.assertIn("[cue switch]", body, seg["label"])
+
+    def test_the_total_is_the_request(self):
+        for seconds in (1750, 1800, 1900):
+            with self.subTest(seconds=seconds):
+                self.assertEqual(sum(s["seconds"] for s in draft.parse(lay(seconds=seconds))), seconds)
+
+    def test_a_plan_far_from_the_request_is_refused(self):
+        with self.assertRaises(errors.HarmonicFitnessError) as caught:
+            lay(seconds=3600)
+        self.assertIn("seconds", str(caught.exception))
+
+    def test_in_the_work_is_a_floor(self):
+        plan = {"parts": [{"name": "Work", "rounds": 3, "items": [
+            {"movement": "glute-bridge", "seconds": 30, "rest": 20}, {"movement": "air-squat", "seconds": 30, "rest": 20}]}]}
+        places = lambda text: text.count("[story] [/story]")
+        self.assertEqual(places(lay(plan, 540)), 0)
+        self.assertEqual(places(lay(plan, 540, in_work=2)), 2)
+
+    def test_it_lints_as_a_clean_skeleton(self):
+        text = lay()
+        with mock.patch("voices.pace", return_value=(14.5, True)):
+            report = tts_build.lint(draft.parse(text), {"name": "x", "key": "x", "engine": "chatterbox", "model": "m"},
+                                    headroom=False)
+        self.assertEqual([i for r in report.rows for i in r.clip_issues + r.line_issues], [])
+        self.assertTrue(text.startswith("movements: "))
+
+
+if __name__ == "__main__":
+    unittest.main()

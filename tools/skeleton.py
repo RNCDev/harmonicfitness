@@ -1,0 +1,229 @@
+"""An agent's plan laid out as a skeleton draft: `./harmonicfitness skeleton <draft> --plan <plan.json>`.
+
+The agent picks the session (each movement from today's menu, its dose, its load, the rest after it, the rounds);
+code lays out the clock, which a writer got wrong often enough to be refused and asked again (seconds that don't add
+up, a movement off the menu, a rest folded into a set). It prints the skeleton: the `movements:` line, then a segment
+for the opening, each set (its go, its reps or its story's place, the other side for a one-sided movement, its rest
+cue), each rest on its own (where the stories go), and the close, its seconds settled to the request.
+
+The plan, as JSON: {"parts": [{"name": "Circuit", "rounds": 3, "rest_after": 60, "transition": 0, "items":
+[{"movement": "<id>", "seconds": 45 | null, "reps": 12 | null, "load": "light band", "rest": 15}]}]}. A timed item
+gives `seconds` (a side, for a one-sided movement), a counted one `reps` (a side).
+"""
+import json
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import catalog  # noqa: E402
+import cli  # noqa: E402
+import draft  # noqa: E402
+import errors  # noqa: E402
+import fileio  # noqa: E402
+import sessions  # noqa: E402
+
+OPENING = 60        # the welcome: the AI line, today's limits, the plan in a breath
+OPENING_LEAST = 45  # and never less, whatever the settling needs
+CLOSE_LEAST = 30
+CLOSE = 60          # the close, after any cool-down
+CUES = 5            # the go and the rest cue said around a set's work
+STORY_LEAST = 40    # a steady timed set this long carries a story's place during the work
+STORY_FLOOR = 30    # and one this long, when the content plan wants more places than the longer sets give
+SETUP = 10          # a movement's set-up when the catalog gives none
+# how far the settling may move each kind of segment, as a share of its seconds, in this order
+STRETCH = (("talk", 0.5), ("easy", 0.25), ("rest", 0.2), ("work", 0.15))
+LEAST_REST = 10
+STEP = 5
+
+
+class Refused(errors.HarmonicFitnessError):
+    """A plan code won't lay out: a movement off the menu, or seconds too far from the request."""
+
+
+def _menu_ids(menu):
+    return {e["id"] for e in menu.get("movements", [])}
+
+
+def _movement(cat, menu, word):
+    m = catalog.resolve(cat, str(word).strip())
+    return m if m is not None and m.id in _menu_ids(menu) else None
+
+
+def _dose(m, item):
+    side = " a side" if m.sided else ""
+    if item.get("reps"):
+        return f"{int(item['reps'])} reps{side}"
+    return f"{int(item.get('seconds') or m.hold_seconds or 30)} seconds{side}"
+
+
+def _dose_secs(m, item, pace):
+    """The seconds of the work itself, both sides for a one-sided movement."""
+    sides = 2 if m.sided else 1
+    if item.get("reps"):
+        return math.ceil(int(item["reps"]) * max(m.seconds_per_rep, 1) * pace * sides)
+    return int(item.get("seconds") or m.hold_seconds or 30) * sides
+
+
+def _work_seconds(m, item, pace):
+    return _dose_secs(m, item, pace) + (m.transition_seconds or SETUP) + CUES
+
+
+def _story_secs(m, item):
+    """A set's steady timed work, in seconds (0 for a counted set): what a story's place needs."""
+    return 0 if item.get("reps") else int(item.get("seconds") or m.hold_seconds or 30) * (2 if m.sided else 1)
+
+
+def _body(m, item, story):
+    if item.get("reps"):
+        n = int(item["reps"])
+        if m.sided:
+            return f"[count 3 go] [reps {n}]\n\n[cue switch] [reps {n}]\n\n[cue rest]"
+        return f"[count 3 go] [reps {n}]\n\n[cue rest]"
+    place = "\n[story] [/story]" if story else ""
+    if m.sided:
+        return f"[count 3 go]{place}\n\n[cue switch]\n\n[count 3 rest]"
+    return f"[count 3 go]{place}\n\n[count 3 rest]"
+
+
+def _segments(plan, menu, cat, pace, in_work=0):
+    """[(kind, seconds, label, body, work seconds)] as planned, before settling: kind is talk, easy (a warm-up's or cool-down's
+    item), work or rest. A steady timed work set of STORY_LEAST seconds or more gets a story's place; under
+    `in_work` places (the content plan's In the work), the longest of the shorter timed sets get one too."""
+    parts = plan.get("parts") if isinstance(plan, dict) else None
+    if not isinstance(parts, list) or not parts:
+        raise Refused("the plan has no parts: give at least one, each with its items")
+    off = [str(i.get("movement")) for p in parts for i in (p.get("items") or [])
+           if _movement(cat, menu, i.get("movement", "")) is None]
+    if off:
+        raise Refused("not on today's menu: " + ", ".join(dict.fromkeys(off))
+                      + ". Pick each movement from the brief's menu, by its id.")
+    rows = [["talk", OPENING, "Welcome", None, None]]
+    for p in parts:
+        name = str(p.get("name") or "Work").strip()
+        easy = any(w in name.lower() for w in ("warm", "cool", "mobility", "stretch"))
+        rounds = max(int(p.get("rounds") or 1), 1)
+        items = p.get("items") or []
+        if p.get("transition"):
+            rows.append(["talk", int(p["transition"]), "Transition", None, None])
+        for k in range(1, rounds + 1):
+            for j, item in enumerate(items):
+                m = _movement(cat, menu, item["movement"])
+                title = m.name[:1].upper() + m.name[1:]
+                load = str(item.get("load") or "").strip()
+                if easy:
+                    label = f"{name}: {title}, {_dose(m, item)}"
+                else:
+                    label = (f"{title} set {k}, " if rounds > 1 else f"{title}, ") + _dose(m, item) \
+                        + (f", {load}" if load and load.lower() != "bodyweight" else "")
+                rows.append(["easy" if easy else "work", _work_seconds(m, item, pace), label, m, item])
+                rest = int(item.get("rest") or 0)
+                if j == len(items) - 1 and k < rounds and p.get("rest_after"):
+                    rest = int(p["rest_after"])
+                if rest > 0:
+                    rows.append(["rest", rest, "Rest", None, None])
+    rows.append(["talk", CLOSE, "Close", None, None])
+    timed = [i for i, r in enumerate(rows) if r[0] == "work" and _story_secs(r[3], r[4])]
+    places = {i for i in timed if _story_secs(rows[i][3], rows[i][4]) >= STORY_LEAST}
+    for i in sorted(set(timed) - places, key=lambda i: -_story_secs(rows[i][3], rows[i][4])):
+        if len(places) >= in_work or _story_secs(rows[i][3], rows[i][4]) < STORY_FLOOR:
+            break
+        places.add(i)
+    return [(k, s, label, _body(m, item, i in places) if m else "", _dose_secs(m, item, pace) if m else 0)
+            for i, (k, s, label, m, item) in enumerate(rows)]
+
+
+def _least(seg):
+    """The fewest seconds settling may leave a segment: the opening its safety words, a rest a breath, a set its
+    dose and cues."""
+    kind, secs, label, _, work = seg
+    if kind == "talk":
+        return OPENING_LEAST if label == "Welcome" else CLOSE_LEAST
+    return LEAST_REST if kind == "rest" else work + CUES
+
+
+def _settle(segs, want):
+    """The segments' seconds moved to add up to `want`: talk first, then a warm-up's or cool-down's items, then the
+    rests, then a set's set-up time, each by its share at most, in steps of five. Refused past what they can take."""
+    secs = [seg[1] for seg in segs]
+    diff = want - sum(secs)
+    for kind, share in STRETCH:
+        if not diff:
+            break
+        idx = [i for i, seg in enumerate(segs) if seg[0] == kind]
+        room = [math.floor(secs[i] * share / STEP) * STEP for i in idx]
+        if diff < 0:
+            room = [max(min(r, secs[i] - _least(segs[i])), 0) for i, r in zip(idx, room)]
+        total = sum(room)
+        if not total:
+            continue
+        take, moved, sign = min(abs(diff), total), 0, 1 if diff > 0 else -1
+        given = {}
+        for i, r in zip(idx, room):
+            given[i] = min(r, round(take * r / total / STEP) * STEP, take - moved)
+            moved += given[i]
+        for i, r in zip(idx, room):   # what rounding left, where there's room
+            more = min(take - moved, r - given[i])
+            if more > 0:
+                given[i] += more
+                moved += more
+        for i, g in given.items():
+            secs[i] += sign * g
+        diff -= sign * moved
+    if diff:
+        planned = sum(seg[1] for seg in segs)
+        raise Refused(f"the plan comes to {planned} seconds, {abs(want - planned)} "
+                      f"{'short of' if want > planned else 'over'} the request's {want}: "
+                      f"{'add' if diff > 0 else 'take away'} about {abs(diff)} seconds of work (a set, a round) and "
+                      "plan again.")
+    return [(k, s, label, body) for (k, _, label, body, _), s in zip(segs, secs)]
+
+
+def lay_out(plan, menu, cat, seconds, in_work=0):
+    """The skeleton draft's text for `plan`, laid out from today's `menu` and the catalog, `seconds` long, with at
+    least `in_work` story places where the plan's timed sets allow."""
+    pace = sessions.load().rep_pace
+    segs = _settle(_segments(plan, menu, cat, pace, int(in_work or 0)), int(seconds))
+    ids = list(dict.fromkeys(_movement(cat, menu, i["movement"]).id for p in plan["parts"] for i in p["items"]))
+    lines = ["movements: " + ", ".join(ids), ""]
+    for _, secs, label, body in segs:
+        lines.append(f"@@ {secs} | {label}")
+        if body:
+            lines.append(body)
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def main(argv=None):
+    ap = cli.ArgumentParser(prog="harmonicfitness skeleton", allow_abbrev=False,
+                            description="Lay out a plan (JSON) as a skeleton draft, from today's menu.")
+    ap.add_argument("draft", help="the draft the brief was saved for (me/workouts/<stem>/<stem>.draft.txt)")
+    ap.add_argument("--plan", required=True, help="the plan, a JSON file")
+    ap.add_argument("--in-work", type=cli.non_negative_int, default=0,
+                    help="the content plan's In the work: at least this many story places during timed sets")
+    ap.add_argument("--write", action="store_true", help="write the skeleton to the draft, as well as print it")
+    ap.add_argument("--json", action="store_true", help="print the same facts as one object")
+    args = ap.parse_args(argv)
+    try:
+        menu = fileio.read_json(draft.menu_path(args.draft), dict)
+    except (OSError, ValueError):
+        raise Refused("no menu beside this draft: run brief with --save for it first") from None
+    try:
+        with open(args.plan, encoding="utf-8") as f:
+            plan = json.load(f)
+    except (OSError, ValueError) as e:
+        raise errors.UsageError(f"the plan couldn't be read as JSON: {e}") from None
+    text = lay_out(plan, menu, catalog.default(), int(menu.get("seconds") or 0), args.in_work)
+    if args.write:
+        fileio.atomic_write(args.draft, text)
+    if args.json:
+        segs = draft.parse(text)
+        print(json.dumps({"draft": text, "segments": len(segs), "seconds": sum(x["seconds"] for x in segs),
+                          "story_places": text.count("[story] [/story]"), "written": bool(args.write)}))
+    else:
+        print(text, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(cli.run(main))
