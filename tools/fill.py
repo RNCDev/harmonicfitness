@@ -44,6 +44,13 @@ def _issues(report):
     return {r.index: len(r.clip_issues) + len(r.line_issues) for r in report.rows}
 
 
+def _long(report, wps):
+    """The words to cut when the script is laid out more than LONG past its plan, else 0."""
+    if report.drift is not None and report.drift > LONG:
+        return round((report.predicted - report.total_seconds) * wps)
+    return 0
+
+
 def fill(text, lint, bed=False):
     """(`text` with its short segments held, {"filled": segments held, "short": {segment: words wanted},
     "long_words": words to cut, or 0}). `lint(segments)` is the build's own lint of a parsed draft, a Report. A
@@ -89,6 +96,7 @@ def fill(text, lint, bed=False):
         seg["paras"] = paras
     if not any(s["paras"] is not None for s in segs):
         tally["short"] = {i: round(s * wps) for i, s in wanted.items() if s > LEAST + draft.END_TAIL}
+        tally["long_words"] = _long(first, wps)
         return text, tally
     report = lint(draft.parse(retime._join(head, segs)))
     before, after = _issues(first), _issues(report)
@@ -102,8 +110,7 @@ def fill(text, lint, bed=False):
         report = lint(draft.parse(retime._join(head, segs)))
     tally["filled"] = len(held)
     tally["short"] = {i: round(s * wps) for i, s in sorted(wanted.items()) if s > LEAST + draft.END_TAIL}
-    if report.drift is not None and report.drift > LONG:
-        tally["long_words"] = round((report.predicted - report.total_seconds) * wps)
+    tally["long_words"] = _long(report, wps)
     if not any(s["paras"] is not None for s in segs):
         return text, tally
     return retime._join(head, segs), tally

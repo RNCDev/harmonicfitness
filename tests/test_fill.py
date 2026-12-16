@@ -39,6 +39,13 @@ class Filled(unittest.TestCase):
         self.assertEqual(words(new), words(text))   # quiet only: not a word added, moved or taken out
         self.assertFalse(any(r.quiets for r in rows))
 
+    def test_a_long_script_says_the_words_to_cut(self):
+        long = " ".join(["Keep the hips level, breathe out as you press, and keep the ribs down."] * 12)
+        text = OPENING + f"@@ 20 | Bridge\n[count 3 go]\n{long}\n\n[cue rest]\n\n@@ 20 | Close\n{long}\n"
+        _, tally = fill.fill(text, lint)
+        self.assertGreater(tally["long_words"], 0)
+        self.assertIn("cut about", fill.said(tally))
+
     def test_no_quiet_past_the_limit(self):
         text = OPENING + "@@ 90 | Rest\nShake out the arms and breathe.\n\nNext is the glute bridge.\n"
         new, _ = fill.fill(text, lint)
