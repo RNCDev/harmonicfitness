@@ -37,11 +37,18 @@ def flatten(messages) -> str:
                 elif isinstance(p, RetryPromptPart):
                     turns.append(("request", "Your last answer was refused: " + p.model_response()))
                 elif isinstance(p, ToolReturnPart):
-                    pass   # the output tool's own "final result processed"
+                    if p.content == "Final result processed.":   # the output tool's own: nothing to read
+                        continue
+                    content = p.content
+                    if hasattr(content, "model_dump"):
+                        content = content.model_dump()
+                    text = content if isinstance(content, str) else json.dumps(content, ensure_ascii=False, default=str)
+                    turns.append(("result", f"What {p.tool_name} returned:\n\n{text}"))
         else:
             for p in m.parts:
                 if isinstance(p, ToolCallPart):
-                    turns.append(("answer", p.args if isinstance(p.args, str) else json.dumps(p.args, ensure_ascii=False)))
+                    args = p.args if isinstance(p.args, str) else json.dumps(p.args, ensure_ascii=False)
+                    turns.append(("answer", args if p.tool_name == "final_result" else f"(you called {p.tool_name}) {args}"))
                 elif isinstance(p, TextPart):
                     turns.append(("answer", p.content))
     if len(turns) == 1:
@@ -49,9 +56,35 @@ def flatten(messages) -> str:
     out = []
     for i, (kind, text) in enumerate(turns):
         last = i == len(turns) - 1
-        head = "# Now" if last else ("# An earlier request" if kind == "request" else "# Your answer to it")
+        head = "# Now" if last else {"request": "# An earlier request", "answer": "# Your answer to it",
+                                     "result": "# What your tool call returned"}[kind]
         out.append(f"{head}\n\n{text}")
     return "\n\n".join(out)
+
+
+def tools_prompt(functions) -> str:
+    """An agent's tools as its instructions name them, each with its description and JSON schema, and how to answer."""
+    out = ["\n\n## Your tools, and how to answer\n\nYou have no tools to call directly. Answer with one JSON object "
+           "and nothing else: {\"calls\": [{\"tool\": \"<name>\", \"args\": {...}}]} to have the site run tools "
+           "now (usually one call; each tool's arguments match its schema below), after which you see what each "
+           "returned; or {\"say\": \"<your reply to the listener>\"}, which ends your turn and runs nothing. Saying you "
+           "will run something runs nothing: put it in `calls`."]
+    for f in functions:
+        out.append(f"\n### {f.name}\n\n{(f.description or '').strip()}\n\nArguments (JSON schema): "
+                   + json.dumps(f.parameters_json_schema, ensure_ascii=False))
+    return "\n".join(out)
+
+
+def json_object(text: str) -> dict | None:
+    """The one JSON object in a reply (a code fence around it allowed), or None."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        got = json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+    return got if isinstance(got, dict) and ("calls" in got or "say" in got) else None
 
 
 class ClaudeCLI(Model):
@@ -85,6 +118,10 @@ class ClaudeCLI(Model):
         tool = params.output_tools[0] if params and params.output_tools else None
         schema = tool.parameters_json_schema if tool is not None else None
         search = bool(params and params.native_tools)
+        functions = list(params.function_tools or []) if params else []
+        if functions and tool is None:   # an agent with tools: its answer is its tool calls, or its reply, as JSON
+            instructions += tools_prompt(functions)   # in plain text: no schema, so one API request a call
+            search = False   # the site's agent searches nothing itself with three writers: the researcher does
         effort = self.effort() if callable(self.effort) else self.effort
         key = hashlib.sha256(json.dumps([self._name, effort, instructions, prompt, schema, search, self.salt],
                                         sort_keys=True).encode()).hexdigest()
@@ -95,7 +132,8 @@ class ClaudeCLI(Model):
             if self._gate is None:
                 self._gate = asyncio.Semaphore(AT_ONCE)
             async with self._gate:
-                got = await self._call(instructions, prompt, schema, search, effort)
+                got = await self._call(instructions, prompt, schema, search, effort,
+                                       expect_json=bool(functions and tool is None))
             self._keep(key, got)
         usage = got.get("usage") or {}
         # the CLI's search runs on a small model of its own, counted under that model's usage
@@ -103,10 +141,22 @@ class ClaudeCLI(Model):
             int(m.get("webSearchRequests") or 0) for m in (got.get("modelUsage") or {}).values())
         answer = got.get("structured_output")
         parts: list = [NativeToolCallPart("web_search", {}) for _ in range(searches)]
-        parts.append(ToolCallPart(tool.tool_name if hasattr(tool, "tool_name") else tool.name, answer)
-                     if tool is not None else TextPart(got.get("result") or ""))
+        if functions and tool is None:
+            answer = got.get("reply") or {}
+            calls = [c for c in (answer or {}).get("calls") or [] if isinstance(c, dict) and c.get("tool")]
+            parts += [ToolCallPart(c["tool"], c.get("args") or {}) for c in calls]
+            if not calls:
+                parts.append(TextPart((answer or {}).get("say") or got.get("result") or ""))
+        else:
+            parts.append(ToolCallPart(tool.tool_name if hasattr(tool, "tool_name") else tool.name, answer)
+                         if tool is not None else TextPart(got.get("result") or ""))
         sent = (usage.get("input_tokens") or 0) + (usage.get("cache_creation_input_tokens") or 0) \
             + (usage.get("cache_read_input_tokens") or 0)
+        # what one API request would have sent: the CLI's first iteration (a schema adds a second, which sends it
+        # all again to hand back the structured answer; a search adds more); every iteration's output counts
+        steps = usage.get("iterations") or []
+        first = (sum((steps[0].get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens",
+                                                      "cache_read_input_tokens")) if steps else sent)
         if self.record is not None:
             self.record({"model": self._name, "cached": cached, "seconds": round(time.monotonic() - began, 2),
                          "asked_seconds": round((got.get("duration_ms") or 0) / 1000, 1),
@@ -114,7 +164,13 @@ class ClaudeCLI(Model):
                          "input_tokens": sent, "output_tokens": usage.get("output_tokens") or 0,
                          "searches": searches, "turns": got.get("num_turns"), "key": key[:12]})
         return ModelResponse(parts=parts, model_name=self._name,
-                             usage=RequestUsage(input_tokens=sent, output_tokens=usage.get("output_tokens") or 0))
+                             usage=RequestUsage(input_tokens=sent, output_tokens=usage.get("output_tokens") or 0),
+                             provider_details={"cli_cost": got.get("total_cost_usd"), "cached_answer": cached,
+                                               "first_input": first, "iterations": len(steps),
+                                               "turns": got.get("num_turns"),
+                                               "cache_read": usage.get("cache_read_input_tokens") or 0,
+                                               "cache_write": usage.get("cache_creation_input_tokens") or 0,
+                                               "server_tool_use": {"web_search_requests": searches}})
 
     def _cached(self, key: str) -> dict | None:
         if not self.cache:
@@ -135,7 +191,7 @@ class ClaudeCLI(Model):
         os.replace(tmp, os.path.join(self.cache, key + ".json"))
 
     async def _call(self, instructions: str, prompt: str, schema: dict | None, search: bool,
-                    effort: str | None = None) -> dict:
+                    effort: str | None = None, expect_json: bool = False) -> dict:
         why = ""
         for _ in range(TRIES):
             with tempfile.TemporaryDirectory() as tmp:   # an empty folder: the CLI reads no project's files
@@ -167,5 +223,13 @@ class ClaudeCLI(Model):
             if got.get("is_error") or (schema is not None and not isinstance(got.get("structured_output"), dict)):
                 why = str(got.get("result"))[:300]
                 continue
+            if expect_json:   # an agent's answer: one JSON object in the text, or asked once more
+                reply = json_object(got.get("result") or "")
+                if reply is None:
+                    why = "no JSON object: " + str(got.get("result"))[:200]
+                    prompt += ("\n\n(Your last answer wasn't one JSON object. Answer with only the JSON object: "
+                               "{\"calls\": [...]} or {\"say\": \"...\"}.)")
+                    continue
+                got["reply"] = reply
             return got
         raise RuntimeError(f"claude -p gave no answer: {why}")

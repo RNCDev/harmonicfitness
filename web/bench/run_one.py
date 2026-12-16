@@ -78,8 +78,9 @@ def main() -> None:
     p.add_argument("--set", action="append", default=[])
     p.add_argument("--log-told", action="store_true", help="once priced, log the stories told into the run's own "
                    "home, as the site does once a recording is made: for a session that starts from this home")
-    p.add_argument("--provider", default="openrouter", choices=("google", "openrouter"),
-                   help="who writes: openrouter, as the site does (the default), or a Gemini key direct")
+    p.add_argument("--provider", default="openrouter", choices=("google", "openrouter", "cli"),
+                   help="who writes: openrouter, as the site does (the default), a Gemini key direct, or Claude "
+                        "through the Claude CLI (claude_cli.py: no key, no provider bill; --model its id)")
     p.add_argument("--model", help="the provider's model id, in place of the site's (providers.PROVIDERS)")
     p.add_argument("--line", default=LINE, help="the request sentence, with {minutes}")
     a = p.parse_args()
@@ -91,16 +92,29 @@ def main() -> None:
     home = os.path.join(a.out, "home")
     shutil.rmtree(home, ignore_errors=True)
     shutil.copytree(a.base or real_home, home, symlinks=True, ignore=shutil.ignore_patterns(".env", ".audio-cache"))
-    key_var = "GEMINI_API_KEY" if a.provider == "google" else "OPENROUTER_API_KEY"
-    key = keys.get("gemini" if a.provider == "google" else "openrouter")
-    if not key:
-        raise SystemExit(f"no {key_var} in the home's key file: ./harmonicfitness keys")
-    env_keys = {key_var: key, **VOICE}   # what the engine is handed, as the worker hands it (Ctx.keys)
-    if a.model:
+    cli = a.provider == "cli"
+    if cli:   # the agent and every writer on Claude through the CLI: nothing to read from the key file
+        import claude_cli  # noqa: PLC0415
+        key, env_keys = None, dict(VOICE)
+    else:
+        key_var = "GEMINI_API_KEY" if a.provider == "google" else "OPENROUTER_API_KEY"
+        key = keys.get("gemini" if a.provider == "google" else "openrouter")
+        if not key:
+            raise SystemExit(f"no {key_var} in the home's key file: ./harmonicfitness keys")
+        env_keys = {key_var: key, **VOICE}   # what the engine is handed, as the worker hands it (Ctx.keys)
+    if a.model and not cli:
         spec = providers.PROVIDERS[a.provider]
         providers.PROVIDERS[a.provider] = dataclasses.replace(spec, model=a.model)
 
+    def effort():   # the CLI's effort for the call about to be made: each writer's level, as the site sets it
+        return str(writers.LEVEL.get(WHO.get() or "", "MEDIUM")).lower()
+
+    if cli:   # the CLI is slower than the site's provider: its turns get an hour (the seconds are measured anyway)
+        agent.TURN_SECONDS = 3600
+
     def new_model():   # one a turn, as the worker makes one a job: a client kept past its turn's event loop fails
+        if cli:
+            return claude_cli.ClaudeCLI(a.model or "claude-sonnet-5-5", effort=effort)
         return providers.model_for(a.provider, key)
     model = new_model()
     t0 = time.monotonic()
@@ -209,7 +223,8 @@ def main() -> None:
     def model_for(model_id):   # a writer's own model (writers.MODELS), on the same key: one client a model a turn
         at = (deps_box.get("turn"), model_id)
         if at not in made:
-            made[at] = providers.model_for(a.provider, key, model_id)
+            made[at] = claude_cli.ClaudeCLI(model_id, effort=effort) if cli else \
+                providers.model_for(a.provider, key, model_id)
         return made[at]
     deps.model_for = model_for
     turns, history, line = [], None, a.line.format(minutes=a.minutes)
@@ -255,7 +270,8 @@ def main() -> None:
             logged = tools.run(deps, argv).code
             if logged != 0:
                 break
-    result = {"minutes": a.minutes, "provider": a.provider, "model": providers.PROVIDERS[a.provider].model,
+    result = {"minutes": a.minutes, "provider": a.provider,
+              "model": (a.model or "claude-sonnet-5-5") if cli else providers.PROVIDERS[a.provider].model,
               "line": line if not turns else a.line.format(minutes=a.minutes), "set": a.set, "turns": turns, "events": events, "room": room,
               "offer": deps.offer, "draft_path": draft_path, "draft": draft, "final_lint": lint,
               "final_lint_code": lint_code, "writers": captured, "history": history,

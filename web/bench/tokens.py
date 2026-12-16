@@ -19,6 +19,8 @@ from collections import defaultdict
 # dollars per million tokens: input, cached input read, output (thinking is billed as output), and a search each
 RATES = {
     "claude-opus-5.5": {"in": 4.00, "cached": 0.20, "cache_write": 5.00, "out": 20.00, "search": 0.010},
+    # Sonnet 5.5 through the Claude CLI (claude_cli.py) or OpenRouter ("claude-sonnet-5-5", "claude-sonnet-5.5")
+    "claude-sonnet-5": {"in": 2.00, "cached": 0.10, "cache_write": 2.50, "out": 10.00, "search": 0.010},
     "claude-haiku-5.5": {"in": 0.10, "cached": 0.01, "cache_write": 0.125, "out": 0.50, "search": 0.010,
                          "over": (100_000, {"in": 0.50, "cached": 0.05, "cache_write": 0.625, "out": 2.50})},
     "gpt-6-luna": {"in": 0.10, "cached": 0.01, "cache_write": 0.125, "out": 0.50, "search": 0.010,
