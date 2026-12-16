@@ -69,9 +69,11 @@ class Stock(unittest.TestCase):
     def test_a_stock_path_outside_the_folder_is_never_read(self):
         self.assertEqual(writers._stock(self.deps, "- space / fact: x (me/../../etc/passwd.md, slug x)"), "")
 
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_a_stock_piece_is_no_told_title(self):
+        # on the never-again list, a stock piece the researcher is handed could never be told
+        plan = ("## Told\n- 2026-12-01 space / number: Moon dust\n\n## Stock\n- space / explainer: Why Venus spins "
+                "backwards (me/workouts/research/reserve/venus.md, slug venus)")
+        self.assertEqual(writers.told_titles(plan), ["Moon dust"])
 
 
 class Retold(unittest.TestCase):
@@ -189,110 +191,5 @@ class OwnModels(unittest.TestCase):
         self.assertIn("openrouter_reasoning", sent[0])   # and it thinks as hard as the writer it replaced
 
 
-class Banked(unittest.TestCase):
-    """The site's stock: lasting pieces a session had no place for are kept for the next, never news, and a stock
-    piece told is logged by its slug, which is what takes it out of the stock."""
-
-    FACTS = {"formats": [{"id": "quick_hit", "research": "news"}, {"id": "explainer", "research": "evergreen"},
-                         {"id": "profile", "research": "either"}, {"id": "callback", "research": "none"},
-                         {"id": "quiz", "research": "evergreen", "across": True},
-                         {"id": "inside_the_move", "research": "evergreen"}],
-             "reserve": [{"slug": "moon-dust", "title": "Moon dust", "topic": "space", "format": "explainer"}]}
-
-    def setUp(self):
-        import shutil
-        import tempfile
-        self.home = tempfile.mkdtemp(prefix="hf-banked-")
-        self.addCleanup(shutil.rmtree, self.home, True)
-        self.deps = tools.Deps(engine_root=ROOT, home=self.home, keys={}, today="2026-12-16",
-                               now="2026-12-16 Wednesday 08:00")
-
-    def story(self, n, title, fmt="explainer", until="evergreen", stock="", text=None):
-        return writers.Kept(number=n, topic="space", format=fmt, title=title, source="https://example.org",
-                            text=text or f"Why it's theirs: they follow space.\n{title}: the facts.", lands="rest",
-                            stock=stock, good_until=until)
-
-    def kept(self):
-        folder = os.path.join(self.home, "workouts", "research", "reserve")
-        return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
-
-    def test_only_a_lasting_piece_nobody_heard_is_kept(self):
-        told = [self.story(1, "Saturn's hexagon storm"),                          # told today
-                self.story(2, "Kraken beat the Canucks", fmt="quick_hit"),        # a news format, whatever it claims
-                self.story(3, "A launch this Friday", until=""),                  # the researcher called it news
-                self.story(4, "The comet next week", until="2026-12-18"),         # stale before it would be told
-                self.story(5, "Moon dust smells of gunpowder", stock="moon-dust"),  # the stock's own, unplaced
-                self.story(6, "Moon dust", text="Moon dust, again."),             # the stock holds it already
-                self.story(7, "How Voyager still phones home", fmt="profile", until="2027-06-01"),
-                self.story(8, "Why Venus spins backwards"),
-                self.story(9, "Saturn's hexagon storm, the answer"),              # retells one told today
-                self.story(10, "What a plank asks of the trunk", fmt="inside_the_move"),   # about today's movements
-                self.story(11, "Which planet has rings", fmt="quiz"),             # one part of an item in parts,
-                self.story(12, "The ringed planet is named", fmt="quiz")]         # and its other part
-        self.assertEqual(writers.bank(self.deps, told, {2: told[0]}, self.FACTS), 2)
-        self.assertEqual(self.kept(), ["how-voyager-still-phones-home.md", "why-venus-spins-backwards.md"])
-        with open(os.path.join(self.home, "workouts", "research", "reserve", "how-voyager-still-phones-home.md"),
-                  encoding="utf-8") as f:
-            text = f.read()
-        self.assertIn("- Format: profile\n", text)
-        self.assertIn("- Good until: 2027-06-01\n", text)
-        # kept once: a second session that writes the same piece adds nothing
-        self.assertEqual(writers.bank(self.deps, told, {2: told[0]}, self.FACTS), 0)
-
-    def test_nothing_is_kept_past_the_stocks_room_or_without_the_plan(self):
-        from unittest import mock
-        told = [self.story(n, f"Lasting piece number {word}") for n, word in enumerate(("one", "two", "three"), 1)]
-        self.assertEqual(writers.bank(self.deps, told, {}, None), 0)   # the plan couldn't be read: formats unknown
-        with mock.patch.object(writers, "STOCK_MOST", 2):              # one unused piece held, room for one more
-            self.assertEqual(writers.bank(self.deps, told, {}, self.FACTS), 1)
-        self.assertEqual(len(self.kept()), 1)
-
-    def test_a_stock_piece_told_since_is_taken_out(self):
-        folder = os.path.join(self.home, "workouts", "research", "reserve")
-        os.makedirs(folder)
-        for slug, title in (("plante-mask", "Jacques Plante's goalie mask"), ("venus", "Why Venus spins backwards")):
-            with open(os.path.join(folder, f"{slug}.md"), "w", encoding="utf-8") as f:
-                f.write(f"# {title}\n- Topic: space\n- Format: explainer\n- Good until: evergreen\n\n{title}: the facts.\n")
-        plan = ("## Stock\n- hockey / explainer: Jacques Plante's goalie mask (me/workouts/research/reserve/plante-mask.md, "
-                "slug plante-mask)\n- space / explainer: Why Venus spins backwards (me/workouts/research/reserve/venus.md, "
-                "slug venus)\n- space / explainer: elsewhere (me/../../etc/passwd.md, slug x)")
-        told = writers.ToldIndex(["Jacques Plante introduces the goalie face mask"])
-        left, gone = writers.retire_retold(self.deps, plan, told)
-        self.assertEqual((gone, self.kept()), (1, ["venus.md"]))   # heard since it was kept: never offered again
-        self.assertNotIn("plante-mask", left)
-        self.assertIn("slug venus", left)
-        self.assertTrue(os.path.exists("/etc/passwd"))             # a path that leaves the folder is never touched
-
-    def test_the_room_tells_a_kept_piece_itself_from_its_sheet(self):
-        told = [self.story(1, "Why Venus spins backwards")]
-        self.assertEqual(writers.bank(self.deps, told, {}, self.FACTS), 1)
-        plan = ("## Stock\n- space / explainer: Why Venus spins backwards "
-                "(me/workouts/research/reserve/why-venus-spins-backwards.md, slug why-venus-spins-backwards)\n"
-                "- space / explainer: elsewhere (me/../../etc/passwd.md, slug x)")
-        got = writers.stock_stories(self.deps, plan, 5)
-        self.assertEqual([(s.title, s.stock, s.format) for s in got],
-                         [("Why Venus spins backwards", "why-venus-spins-backwards", "explainer")])
-        self.assertIn("the facts", got[0].text)          # its notes, as the researcher wrote them
-        self.assertEqual(writers.stock_stories(self.deps, plan, 0), [])   # never more than the session's share
-        # the plan's stock is no told title: on the never-again list a kept piece could never be told
-        self.assertEqual(writers.told_titles("## Told\n- 2026-12-01 space / number: Moon dust\n\n" + plan), ["Moon dust"])
-        new = [self.story(1, "Saturn's hexagon storm")]
-        self.assertEqual([(s.number, s.title) for s in writers.with_stock(got, new)],
-                         [(1, "Why Venus spins backwards"), (2, "Saturn's hexagon storm")])   # the stock is placed first
-
-    def test_with_no_stock_kept_the_researcher_is_asked_as_before(self):
-        self.assertFalse(writers.KEEP_STOCK)   # off until the bench's gate passes it
-        self.assertIs(writers.researcher(), writers.RESEARCHER)
-        self.assertNotIn("stock", writers.Told.model_fields)
-        self.assertNotIn("good_until", writers.Told.model_fields)
-        # and a story with no stock behind it is logged with an empty slug, as before
-        plain = writers.Told(number=1, topic="space", format="explainer", title="Saturn", source="s", text="t")
-        self.assertEqual(writers.stock_slug(plain, None), "")
-
-    def test_a_stock_piece_told_is_logged_by_its_slug(self):
-        self.assertEqual(writers.stock_slug(self.story(1, "Moon dust, retitled", stock="moon-dust"), self.FACTS),
-                         "moon-dust")
-        self.assertEqual(writers.stock_slug(self.story(1, "Moon Dust"), self.FACTS), "moon-dust")   # unmarked: its title
-        self.assertEqual(writers.stock_slug(self.story(1, "Moonlight"), self.FACTS), "")
-        self.assertEqual(writers.stock_slug(self.story(1, "Saturn", stock="no-such-piece"), self.FACTS), "")
-        self.assertEqual(writers.stock_slug(self.story(1, "Saturn", stock="moon-dust"), None), "")
+if __name__ == "__main__":
+    unittest.main()

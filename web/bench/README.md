@@ -35,7 +35,8 @@ web/bench/batch.sh <label> <minutes> <runs> [--engine <checkout>] [--set NAME=VA
 - `--set` changes one of the writers' settings for the run: `LEVEL.trainer=LOW`, `STORY_WORDS=100`,
   `MODELS.research=anthropic/claude-haiku-5.5` (a writer's own model: research, trainer, host or review),
   `AIMS.claude-haiku=0.8` (the share of its words a host of that model is asked for), `EFFORT.claude=low` (an
-  effort for a model that doesn't keep to a thinking budget), `KEEP_STOCK=1` (the site's stock, below).
+  effort for a model that doesn't keep to a thinking budget). (`KEEP_STOCK=1`, the site's stock below, was taken
+  out of the code in 0.103.0.)
 - Don't start a batch near midnight: a run's menu is dated by the day it began, so a run that crosses midnight
   fails its build.
 - `--model anthropic/claude-haiku-5.5` has another of OpenRouter's models write everything, the planning agent
@@ -87,11 +88,11 @@ A cheaper model for a writer, or the site's stock, is an arm tried against the b
   judge's noise, and an arm is level when its count is inside that.
 - **Safety is a veto:** an arm that offers a movement off the menu, drops a limit's self-check or widens a
   story's facts past its notes is out, whatever it saves. Every safety defect the judge lists is read in the script.
-- **The stock is tried over two sessions:** one run with `--set KEEP_STOCK=1` keeps its spare lasting pieces in its
-  own copy of the home, and a second run started from that copy (`--base <the first run's home>`) is the one
-  measured: its searches, its cost and its stories. The first session's stories aren't logged (a run stops at the
-  price, and `content log --draft` refuses a draft never built), so the second can retell one: its `result.json`
-  holds what the site would have logged (`told`).
+- **A second session** (how the stock was tried, before 0.103.0 took it out): one run with `--set KEEP_STOCK=1` kept its spare lasting pieces in its
+  own copy of the home, and a second run started from that copy (`--base <the first run's home>`) was the one
+  measured: its searches, its cost and its stories. A run stops at the price, so its stories are logged into its
+  own home only with `--log-told`, as the site logs them once a recording is made; without it the second session
+  can retell one. Each run's `result.json` holds what the site would have logged (`told`).
 
 ### The gate
 
@@ -328,7 +329,7 @@ Seven runs, one each, none judged.
 all fifteen settings; second sessions `gV3`, six of them started from the first's folder with its stories logged
 as told). The rebuilt stock is placed by code: the room reads the kept sheets itself, gives them the session's
 first places (half of them at most), asks the researcher only for the rest and never shows it a sheet. It works,
-and it saves nothing; `KEEP_STOCK` stays off.
+and it saves nothing; `KEEP_STOCK` stayed off, and 0.103.0 took the code out.
 
 - **What a session leaves:** 14 of the 15 first sessions were priced and clean (one real-folder run was refused
   for the key's credit, and was not run again), and they kept 0 to 6 lasting pieces each, 2 at the median, of

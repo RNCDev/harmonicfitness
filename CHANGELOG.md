@@ -2,6 +2,20 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.103.0] - 2026-12-16
+
+The site's own research stock is taken out of the code.
+
+### Removed
+- **The site's stock** (`writers.KEEP_STOCK`, about 130 lines in `web/webapp/agent/writers.py` and its tests). It kept the lasting pieces a session's researcher found and had no place for, and gave them the next session's first places. It shipped off in 0.102.3 after two tries on the bench, which saved nothing: every search was still made, a session kept 0 to 6 of the 12 to 46 pieces it researched, and a piece costs about a twentieth of a cent to write.
+  - **Taken out with it:** the `Kept` researcher and its fields (`stock`, `good_until`), `bank`, `stock_stories`, `stock_slug`, `plan_facts`, `retire_retold` and the lower search budget once the stock filled a third of a session (`STOCK_SEARCHES`).
+  - **The researcher is asked as it was in 0.102.2,** with three searches, and the told log's line has an empty slug, as before.
+- **What stays:** the researcher still reads the engine's own stock pieces the content plan names (`writers._stock`), as a computer's research does. A stock piece is still never read as a told title, so the researcher can tell from it (`writers.told_titles`).
+
+### For forks
+- **No migration** of `me/` or the database. Stock sheets the site wrote while a bench ran with the stock on are ordinary `research/reserve/` sheets, read by the engine as any other.
+- **Gone from `webapp.agent.writers`:** `KEEP_STOCK`, `RESERVE`, `STOCK_MOST`, `STOCK_SEARCHES`, `STOCK_TIED`, `STOCK_DAYS`, `SLUG`, `Kept`, `KeptStories`, `STOCKING`, `researcher`, `retire_retold`, `plan_facts`, `stock_slug`, `stock_stories`, `with_stock`, `lasting`, `sheet` and `bank`. A bench run with `--set KEEP_STOCK=1` sets a name nothing reads. `writers.STOCK` matches a stock line's path alone again.
+
 ## [0.102.3] - 2026-12-16
 
 The site's scripts are put right by code where they were put right by a second writer, and its researcher searches three times, not four. A day's bench looked for a quarter to a half off what a script costs the site and found about three percent that holds, and a cent of research the whole script's mean doesn't show; the rest is written down as tried and not kept (`web/bench/README.md`, 2026-12-16).
