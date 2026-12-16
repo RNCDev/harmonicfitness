@@ -252,6 +252,7 @@ class BuildOptions:
     engine: Optional[str] = None
     lint_only: bool = False
     retime: bool = False
+    fill: bool = False
     allow_estimated: bool = False
     follow: bool = False
     clips_only: bool = False
@@ -452,6 +453,17 @@ def retimed(b, text, voice):
     return new, retime.said(tally)
 
 
+def filled(b, text, voice):
+    """(`text` with its short segments held by code's quiet, what was done in lines): --fill, after --retime and
+    before the lint. Written again only when it changed, as retimed() does."""
+    import fill
+    new, tally = fill.fill(text, lambda segments: lint(segments, voice, b.opts, text), profile_bed())
+    if new != text:
+        fileio.atomic_write(b.opts.draft, new)
+        b.draft_sha256 = hashlib.sha256(new.encode("utf-8")).hexdigest()
+    return new, fill.said(tally)
+
+
 def gate(segments, voice, opts, text, smoke):
     """(issues, warnings, report): the lint's report for `voice`, and the menu check's issues and warnings. The
     smoke test exists to measure a voice: it needs no menu. Every other draft is held to its menu, from today
@@ -584,11 +596,18 @@ def _run(b, text):
         b.stage = "retime"
         text, placed = retimed(b, text, voice)
         segments = draft.parse(text)
+    held = ""
+    if opts.fill and not smoke:   # a segment short of words held to its seconds, with quiet where a coach stops
+        b.stage = "fill"
+        text, held = filled(b, text, voice)
+        segments = draft.parse(text)
     b.stage = "lint"
     issues, warnings, report = gate(segments, voice, opts, text, smoke)
     b.say("\n".join(tts_build.render_report(report)))
     if placed:
         b.say("\n" + placed)
+    if held:
+        b.say("\n" + held)
     if not smoke:
         import catalog
         import menu
@@ -734,7 +753,7 @@ def render_and_deliver(b, segments, voice, out_dir, smoke):
     return BuildResult(cli.DRIFT if off else cli.OK, rec, b.lines)
 
 
-def main(argv=None):
+def parser():
     ap = cli.ArgumentParser(prog="harmonicfitness build", allow_abbrev=False,
                             description="Lint a draft, check it against its menu, render it and copy the MP3.")
     ap.add_argument("draft", help="the draft (me/workouts/<stem>/<stem>.draft.txt)")
@@ -747,6 +766,9 @@ def main(argv=None):
     ap.add_argument("--retime", action="store_true",
                     help="first place the draft's time checks (\"halfway\", \"ten seconds left\") where the clock makes "
                          "them true, with fixed holds, or take out one that can't be; the draft is rewritten")
+    ap.add_argument("--fill", action="store_true",
+                    help="hold each segment short of words to its seconds with quiet where a coach stops talking "
+                         "(after --retime); the words still wanted are said as a warning; the draft is rewritten")
     ap.add_argument("--today", type=cli._date, help="pretend today is this date, YYYY-MM-DD, for the menu's "
                                                      "day (a brief written with the same --today); default: today")
     ap.add_argument("--allow-estimated", action="store_true",
@@ -768,7 +790,11 @@ def main(argv=None):
                     help="a web voice's allowance: stop, before anything is sent, if the script is over this many "
                          "characters (the profile's cloud_max_chars still applies), as with a local coach on the voice "
                          "service; a local voice on this computer ignores it")
-    args = ap.parse_args(argv)
+    return ap
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
     return run_build(BuildOptions.from_args(args)).code   # each line is printed as it's said
 
 

@@ -1,0 +1,87 @@
+"""build --fill holds a segment short of words to its seconds with code's own quiet (tools/fill.py). What it may never
+do: make a silence a listener hears as a dropped earbud, put quiet inside a story or the opening's rules, or change a
+word."""
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+
+import draft  # noqa: E402
+import fill  # noqa: E402
+import tts_build  # noqa: E402
+
+V = {"name": "x", "key": "x", "engine": "chatterbox", "model": "m"}
+OPENING = ("@@ 30 | Welcome\nThis session was made by AI. Stop any move that pinches, and keep it easy on the left knee "
+           "today.\n\n")
+STORY = "[story] In nineteen sixty-nine the crew trained for weeks.\n\nThey practised every step by hand. [/story]"
+
+
+def lint(segments):
+    with mock.patch("voices.pace", return_value=(14.5, True)):
+        return tts_build.lint(segments, V, headroom=False)
+
+
+def words(text):
+    return [w for w in draft.MARK_RE.sub(" ", text).split()]
+
+
+class Filled(unittest.TestCase):
+    def test_a_short_rest_is_held_to_its_seconds(self):
+        text = (OPENING + "@@ 25 | Rest\nShake out the arms and breathe.\n\nRoll the shoulders back, slow and easy.\n\n"
+                "Next is the glute bridge, so find the floor.\n\n@@ 20 | Close\nGood work today, all of it.\n")
+        new, tally = fill.fill(text, lint)
+        rows = lint(draft.parse(new)).rows
+        self.assertEqual(draft.hold_mode(draft.parse(new)[1]), "fill")
+        self.assertEqual(tally["filled"], 1)
+        self.assertIn(3, tally["short"])   # one short line: quiet as long as it may be, and the words still wanted
+        self.assertEqual(words(new), words(text))   # quiet only: not a word added, moved or taken out
+        self.assertFalse(any(r.quiets for r in rows))
+
+    def test_no_quiet_past_the_limit(self):
+        text = OPENING + "@@ 90 | Rest\nShake out the arms and breathe.\n\nNext is the glute bridge.\n"
+        new, _ = fill.fill(text, lint)
+        self.assertFalse(any(r.quiets for r in lint(draft.parse(new)).rows))
+        for bed in (False, True):
+            with self.subTest(bed=bed):
+                new, _ = fill.fill(text, lint, bed=bed)
+                for m in draft.HOLD_RE.finditer(new):
+                    self.assertLess(float(m.group(1) or 0), draft.max_silence(bed))
+
+    def test_never_inside_a_story_or_the_opening(self):
+        text = (OPENING.replace("today.\n\n", "today.\n\nBreathe in and settle.\n\n")
+                + f"@@ 60 | Rest\n{STORY}\n\nShake it out.\n\n@@ 20 | Close\nGood work.\n")
+        new, _ = fill.fill(text, lint)
+        segs = draft.parse(new)
+        self.assertEqual("\n".join(line for _, line in segs[0]["lines"]).strip(),
+                         "\n".join(line for _, line in draft.parse(text)[0]["lines"]).strip())
+        inside = new[new.index("[story]"):new.index("[/story]")]
+        self.assertNotIn("[fill]", inside)
+        self.assertNotIn("[hold", inside)
+
+    def test_too_few_places_says_the_words_wanted(self):
+        text = OPENING + "@@ 90 | Rest\nShake out the arms and breathe.\n"
+        _, tally = fill.fill(text, lint)
+        self.assertIn(2, tally["short"])
+        self.assertGreater(tally["short"][2], 0)
+        self.assertIn("#2 Rest: about", fill.said(tally))
+
+    def test_a_skeleton_or_a_full_script_comes_back_as_it_is(self):
+        skeleton = OPENING.split("\n")[0] + "\n@@ 50 | Plank\n[count 3 go] [hold] [count 5 rest]\n"
+        self.assertEqual(fill.fill(skeleton, lint)[0], skeleton)
+        full = OPENING + "@@ 6 | Rest\nShake out the arms and breathe, then roll the shoulders.\n"
+        self.assertEqual(fill.fill(full, lint)[0], full)
+
+
+class Build(unittest.TestCase):
+    def test_without_the_flag_a_build_is_as_it_was(self):
+        import build
+        ap = build.parser() if hasattr(build, "parser") else None
+        self.assertIsNotNone(ap)
+        self.assertFalse(ap.parse_args(["d.draft.txt", "n", "--coach", "c"]).fill)
+        self.assertTrue(ap.parse_args(["d.draft.txt", "n", "--coach", "c", "--fill"]).fill)
+
+
+if __name__ == "__main__":
+    unittest.main()
