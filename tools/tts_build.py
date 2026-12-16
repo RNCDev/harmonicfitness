@@ -26,7 +26,7 @@ from typing import List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from draft import (BEAT, CHIME, CHIME_SECONDS, CUE_NAMES, HOLD, HOLD_RE, MARK_RE, MAX_CLIP, MAX_FILL, max_silence,  # noqa: E402
-                   PAUSE_DEFAULT, PAUSE_MAX, PAUSE_RE, MIN_FILL, NUMBER_WORDS, PARAGRAPH_GAP, TOTAL_TOLERANCE, fill_flag, held_quiet, holds, is_held, is_mark,
+                   PAUSE_DEFAULT, PAUSE_MAX, PAUSE_RE, MIN_FILL, NUMBER_WORDS, PARAGRAPH_GAP, TOTAL_TOLERANCE, fill_flag, held_quiet, hold_mode, holds, is_held, is_mark,
                    count_of, cue_of, layout, mark_issue, mark_pieces, mark_words, paragraphs, plan, rep_stretches, REPS_TALK, silences, spans,
                    spoken, story_split, unstory)
 import counts  # noqa: E402
@@ -261,14 +261,14 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
         # so the budgets stay the same from the skeleton through each pass that fills it.
         per_seg = [word_count(seg["lines"]) for seg in segments]
         guide_wpm = (sum(per_seg) / sum(speech) * 60 if sum(speech) and all(per_seg) else sample_wpm(voice, rate))
-        timeline = layout([(spokens[i], max(len(plans[i]) - 1, 0), seg["seconds"], is_held(seg))
+        timeline = layout([(spokens[i], max(len(plans[i]) - 1, 0), seg["seconds"], hold_mode(seg))
                            for i, seg in enumerate(segments)])
         quiet_spokens, quiet_timeline = spokens, timeline
         if headroom:   # a voice can run fast (an estimated pace more), and the spare time then grows into quiet
             fast = MEASURED_FAST if exact else ESTIMATED_FAST
             quiet_spokens = [spoken_seconds(seg, voice, CHIME_SECONDS if i and chime else 0.0, rate * fast,
                                             plans[i]) for i, seg in enumerate(segments)]
-            quiet_timeline = layout([(quiet_spokens[i], max(len(plans[i]) - 1, 0), seg["seconds"], is_held(seg))
+            quiet_timeline = layout([(quiet_spokens[i], max(len(plans[i]) - 1, 0), seg["seconds"], hold_mode(seg))
                                      for i, seg in enumerate(segments)])
     else:
         guide_wpm = wpm

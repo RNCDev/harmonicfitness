@@ -34,6 +34,9 @@ DRAFT_SUFFIX = ".draft.txt"
 PAUSE_RE = re.compile(r"\[\s*pause(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)?)?\s*\]", re.IGNORECASE)
 CHIME_RE = re.compile(r"\[\s*chime\s*\]", re.IGNORECASE)
 HOLD_RE = re.compile(r"\[\s*hold(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)?)?\s*\]", re.IGNORECASE)
+# [fill] is code's own quiet (build --fill, tools/fill.py), never a writer's: a bare hold that also gives back what the
+# segments before it ran over, so its segment ends on the session's clock rather than its own (hold_mode, layout).
+FILL_RE = re.compile(r"\[\s*fill\s*\]", re.IGNORECASE)
 # Counts and cues: a coach's recorded clips, laid on a beat (counts.py holds the clips). Matched loosely, so a
 # misspelled one ("[count five]") is still a marker the lint names, not text a voice would read.
 COUNT_RE = re.compile(r"\[\s*count\b[^\]]*\]", re.IGNORECASE)
@@ -43,7 +46,7 @@ CUE_RE = re.compile(r"\[\s*cue\b[^\]]*\]", re.IGNORECASE)
 REPS_RE = re.compile(r"\[\s*reps\b[^\]]*\]", re.IGNORECASE)
 REPS_PARTS = re.compile(r"\[reps (\d+)\]")
 REPS_TALK = 0.5   # house default: the share of a set's rep time its cues fill; the rest is quiet between them
-MARK_RE = re.compile("|".join(r.pattern for r in (PAUSE_RE, CHIME_RE, HOLD_RE, COUNT_RE, CUE_RE, REPS_RE)),
+MARK_RE = re.compile("|".join(r.pattern for r in (PAUSE_RE, CHIME_RE, HOLD_RE, FILL_RE, COUNT_RE, CUE_RE, REPS_RE)),
                      re.IGNORECASE)
 # [story] ... [/story] wraps the listener's content (a result, a quiz, a serial beat): never spoken, stripped before
 # the voice and the timing see the text, so it changes nothing in the audio. The menu check and the written-countdown
@@ -53,6 +56,7 @@ MARK_RE = re.compile("|".join(r.pattern for r in (PAUSE_RE, CHIME_RE, HOLD_RE, C
 STORY_TAG_RE = re.compile(r"\[\s*/?\s*story\s*\]", re.IGNORECASE)
 CHIME = "[chime]"   # a span whose text is this rings the bell instead of speaking
 HOLD = "[hold]"     # a span whose text is this takes a share of the segment's spare time as silence
+FILL = "[fill]"     # written by build --fill only; laid out as a bare HOLD that pays back lateness (hold_mode)
 NUMBER_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 CUE_NAMES = ("go", "rest", "switch", "switch sides", "stop", "hold")
 COUNT_MIN, COUNT_MAX = 2, 10
@@ -257,6 +261,11 @@ def spans(paragraph):
             if text:
                 out.append((text, 0.0))
             continue
+        if FILL_RE.fullmatch(m.group(0)):   # code's quiet: a bare hold to every reader of the plan
+            if text:
+                out.append((text, 0.0))
+            out.append((HOLD, 0.0))
+            continue
         if COUNT_RE.fullmatch(m.group(0)) or CUE_RE.fullmatch(m.group(0)):
             if text:
                 out.append((text, 0.0))
@@ -368,6 +377,16 @@ def is_held(seg):
     return holds(seg)[0] > 0
 
 
+def hold_mode(seg):
+    """How the layout keeps a segment's clock: "fill" for one held by code's own quiet ([fill], and no bare [hold] a
+    writer wrote), which ends on the session's clock, paying back lateness; True for one held by a bare [hold], which
+    keeps its full length however late it starts (timed work); False for one that may end early."""
+    text = "\n".join(line for _, line in seg["lines"])
+    if FILL_RE.search(text) and not any(not m.group(1) for m in HOLD_RE.finditer(text)):
+        return "fill"
+    return is_held(seg)
+
+
 def plan(seg):
     """A segment as paragraphs of spans, exactly as render.py will voice it."""
     return [spans(p) for p in paragraphs(seg["lines"])]
@@ -385,6 +404,11 @@ def layout(segments):
     into the total). Fixed holds count in its spoken seconds."""
     out, late = [], 0.0
     for spoken_secs, gaps, planned, *rest in segments:
+        if rest and rest[0] == "fill":   # code's quiet: it ends on the plan's clock, paying back what it can
+            length = max(spoken_secs, planned - late)
+            late = max(late + length - planned, 0.0)
+            out.append((0.0, length))
+            continue
         if rest and rest[0]:   # timed work keeps its planned length: lateness passes on to the next segments
             length = max(spoken_secs, planned)
             late += length - planned

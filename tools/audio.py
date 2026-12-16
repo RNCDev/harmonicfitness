@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import errors  # noqa: E402
-from draft import (CHIME, CHIME_SECONDS, HOLD, MAX_SILENCE, PARAGRAPH_GAP, fill_flag, held_quiet, is_held,  # noqa: E402
+from draft import (CHIME, CHIME_SECONDS, HOLD, MAX_SILENCE, PARAGRAPH_GAP, fill_flag, held_quiet, hold_mode, is_held,  # noqa: E402
                    is_mark, layout, plan, silences)
 from engines import SR  # noqa: E402
 import verify  # noqa: E402
@@ -178,7 +178,7 @@ def assemble(segments, clip, lead=b"", bell=None, tail=b"", mark=None, quiet=Non
         gaps = len(paras) - 1
         spoken = (len(head) + sum(len(x) for p in paras for x in p if x is not None)) / 2 / SR \
             + PARAGRAPH_GAP * gaps
-        held = is_held(seg)   # the one rule the lint uses too
+        held = hold_mode(seg)   # the one rule the lint uses too
         built.append((head, paras, spoken, gaps, sum(x is None for p in paras for x in p), held))
 
     pcm_all, rows = bytearray(), []

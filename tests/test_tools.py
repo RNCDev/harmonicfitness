@@ -343,7 +343,22 @@ class Assemble(unittest.TestCase):
                                  clip)
             predicted = draft.layout([(3 + PARAGRAPH_GAP, 1, 20), (4 + PARAGRAPH_GAP, 1, 4), (1, 0, 30)])
             self.assertAlmostEqual(secs(pcm), sum(length for _, length in predicted), places=3)
+        def fill_pays_back_lateness():
+            # code's own quiet ([fill], build --fill): held like a bare hold, but it gives back what the segments
+            # before it ran over, so the session keeps its clock: A runs two seconds long, B ends on its plan
+            pcm, rows, _ = assemble(parse("@@ 3 | A\none two three four five\n@@ 30 | B\ngo [fill] easy\n@@ 10 | C\nsix\n"),
+                                    clip)
+            self.assertAlmostEqual(secs(pcm), 5 + 28 + 1 + draft.END_TAIL, places=3)
+            self.assertEqual(rows[1][4], "")   # held, so never flagged short
+            self.assertEqual(set(bytes(pcm[int(6 * SR) * 2:int(31 * SR) * 2])), {0})   # its quiet, after "go"
+            self.assertEqual(draft.layout([(5, 0, 3), (2, 0, 30, "fill"), (1, 0, 10)])[1], (0.0, 28))
+            self.assertEqual(draft.layout([(5, 0, 3), (2, 0, 30, True), (1, 0, 10)])[1], (0.0, 30))   # a bare hold doesn't
+
+        def fill_never_runs_short_of_its_words():
+            # lateness past its spare time: the segment is its words, and the rest passes on
+            self.assertEqual(draft.layout([(40, 0, 3), (25, 0, 30, "fill"), (1, 0, 10)])[1], (0.0, 25))
         table(self, [("short", short_widens_then_ends_early), ("fills", little_spare_fills),
+                     ("fill", fill_pays_back_lateness), ("fill late", fill_never_runs_short_of_its_words),
                      ("breaks", breaks_up_to_the_cap), ("long", long_is_paid_back),
                      ("small overrun", small_overrun_unflagged), ("hold", hold_keeps_the_segment_full),
                      ("fixed hold", fixed_hold), ("late start", late_start_never_shortens_a_hold),
