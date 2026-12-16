@@ -116,6 +116,8 @@ class Deps:
     # who writes the script's words: "three" (the writers' room: a trainer, a researcher, a host and the trainer's review, `write_script`; the
     # site's way since 0.51.0, which the worker sets from settings.writers) or "one" (this agent, in passes; HARMONICFITNESS_WRITERS=one)
     writers: str = "one"
+    lean: bool = False   # the lean harness (writers.LEAN): plan_workout, code's quiet, a line back from the room
+    planned: str | None = None   # lean: the draft a plan was laid out for; the brief's result is stubbed from then
     # each skeleton's last lint report, by its draft's path: the word budgets the writers write to
     reports: dict[str, str] = field(default_factory=dict)
     # the personal content writer, started as the brief runs (three writers): its future, and the draft it writes for
@@ -531,6 +533,42 @@ SEGMENT = re.compile(r"^@@\s*\d+\s*\|")   # a draft's segment marker, as tools/d
 class SegmentEdit(BaseModel):
     number: int = Field(description="the segment's place in the draft, from 1: the lint's # column")
     text: str = Field(description="the whole new segment, its own @@ <seconds> | <label> line first")
+
+
+class PlanItem(BaseModel):
+    movement: str = Field(description="the movement's id on the brief's menu")
+    seconds: int | None = Field(default=None, description="a timed set's work in seconds (a side, for a one-sided "
+                                                          "movement)")
+    reps: int | None = Field(default=None, description="a counted set's reps (a side, for a one-sided movement)")
+    load: str = Field(default="", description="its load as the plan has it: '20 lb pair', 'light band', 'bodyweight'")
+    rest: int = Field(default=0, description="the rest after it, in seconds (0 for none)")
+
+
+class PlanPart(BaseModel):
+    name: str = Field(description="the part's name: 'Warm-up', 'Circuit', 'Strength', 'Cool-down'")
+    rounds: int = Field(default=1, description="how many times its items run through")
+    rest_after: int = Field(default=0, description="the rest after each round but the last, in seconds, in place "
+                                                   "of the last item's own")
+    transition: int = Field(default=0, description="seconds before the part to change kit or place (0 for none)")
+    items: list[PlanItem]
+
+
+def plan_skeleton(deps: Deps, path: str, parts: list[dict]) -> ToolResult:
+    """The skeleton the engine lays out from a plan (`skeleton`), for the draft at `path`; its refusal as it says it
+    (a movement off the menu, a plan too far from the request's length)."""
+    import tempfile
+    full, rel = _mine(deps, path) if isinstance(path, str) else (None, "give the draft's path: me/workouts/...")
+    if full is None:
+        return _refuse(rel)
+    if not rel.endswith(".draft.txt"):
+        return _refuse("give the draft's path, as the brief's --save named it: me/workouts/<stem>/<stem>.draft.txt")
+    if deps.recorded:
+        return _refuse(AFTER_RECORDING)
+    with tempfile.TemporaryDirectory(prefix="hf-plan-") as tmp:
+        plan = os.path.join(tmp, "plan.json")
+        with open(plan, "w", encoding="utf-8") as f:
+            json.dump({"parts": parts}, f)
+        return _plain_run(deps, ["skeleton", full, "--plan", plan])
 
 
 class LogFields(BaseModel):

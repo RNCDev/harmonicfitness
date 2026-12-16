@@ -87,6 +87,12 @@ REVIEWS = 3   # the review's rounds at most: the first reads the whole script, e
 # the draft as rewritten, and so does the review, when one is still needed: a quarter less review a script, about
 # one script in five with none, and judged level with the reviewed scripts (web/bench/README.md, 2026-12-16).
 RETIME = True
+# The lean harness (2026-12-16, off until the bench says): the agent sends the plan and code lays out the skeleton
+# (`skeleton`), the room's check holds a segment short of words to its seconds with code's quiet (build --fill), the
+# host is asked once for the words the clock still needs, the review reads only the segments the check names, and
+# the agent is handed a line, not the draft: what's left to fix, with only those segments.
+LEAN = False
+LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's left goes to the agent
 
 
 def web_copy(text: str) -> str:
@@ -954,8 +960,18 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     said = "\n\n".join(f"#{n}\n{t.strip()}" for n, t in sorted(notes.items()) if t.strip())
     changed: set[int] = set()
     history = None
+    lean = bool(getattr(deps, "lean", False))
     check = await _lint(deps, plain, path, full, name, coach, draft)
-    for attempt in range(REVIEWS):
+    short, long_words = fill_asks(check) if lean and name and coach else ({}, 0)
+    if short or long_words:   # lean: the host once, for the words its quiet couldn't hold, or the words to cut
+        now = _read(full)
+        topped = await _ask(deps, "host", HOST, model, topup_prompt(short, long_words, now), usage, LEVEL["host"],
+                            history=hosted.all_messages())
+        draft = apply_edits(now, topped.output.segments)
+        logline(deps, f"host top-up: {len(short)} short, {long_words} words long, {len(topped.output.segments)} "
+                      "segments back")
+        check = await _lint(deps, plain, path, full, name, coach, draft)
+    for attempt in range(LEAN_REVIEWS if lean else REVIEWS):
         # a script the build's check passes needs no review: the check holds the opening's rules, the
         # sides and the menu in code, and a review of a clean script cost a request to restyle it. A story taken
         # out leaves a hole only the review fills, so that script is still read; so is one nobody could check.
@@ -964,13 +980,21 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         if attempt and check == "not checked":
             break
         draft = _read(full) if name and coach else draft
+        # lean: the review reads only the segments the check names (and any a story was taken out of)
+        named = sorted(set(named_segments(check, draft)) | set(unasked)) if lean else None
+        if lean and not attempt and not named:   # nothing a segment's review can fix: the agent gets what's left
+            break
         prompt = (f"Now: {deps.now}.\n\n{_section(brief, 'The listener')}\n\n{never}{limits}\n\n"
                   + ("# Taken out\n\n" + "\n".join(
                       f"- #{n} told a story the researcher didn't bring, and it was taken out: fill its time with "
                       "coaching from your notes, nothing from outside them." for n in unasked) + "\n\n"
                      if unasked else "")
-                  + f"# Your notes\n\n{said}\n\n"
-                  f"# The script\n\n{numbered(draft)}\n\n# The build's check\n\n{check}") if not attempt else (
+                  + (f"# Your notes\n\n{said}\n\n# The script\n\n{numbered(draft)}" if not lean else
+                     "# Your notes\n\n" + "\n\n".join(f"#{n}\n{notes[n].strip()}" for n in named
+                                                         if notes.get(n, "").strip())
+                     + "\n\n# The segments the check names, as they stand (the rest of the script passed)\n\n"
+                     + only_segments(draft, named))
+                  + f"\n\n# The build's check\n\n{check}") if not attempt else (
                   f"The build's check after your edit:\n\n{check}\n\nFix what it names; return only those segments.")
         edited = await _ask(deps, "review", REVIEW, model, prompt, usage, LEVEL["review"], history=history)
         history = edited.all_messages()
@@ -1001,7 +1025,8 @@ async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str 
     began = time.monotonic()
     await asyncio.to_thread(tools.write_file, deps, path, draft)
     argv = ["build", path, name, "--coach", coach, "--lint-only"]
-    r = await asyncio.to_thread(tools.run, plain, argv + (["--retime"] if RETIME else []))
+    r = await asyncio.to_thread(tools.run, plain, argv + (["--retime"] if RETIME else [])
+                                + (["--fill"] if getattr(deps, "lean", False) else []))
     if RETIME and r.code == 70:   # a bug in the step (it writes the draft last, or not at all): the check as it was
         logline(deps, "retime failed (exit 70): the draft checked as written")
         r = await asyncio.to_thread(tools.run, plain, argv)
@@ -1012,6 +1037,60 @@ async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str 
 
 
 ISSUE = re.compile(r"^\s*line \d+: ([^:(]{1,40})", re.MULTILINE)
+LINE_ISSUE = re.compile(r"^\s*line (\d+): ", re.MULTILINE)
+SEGMENT_ISSUE = re.compile(r"^\s+#(\d+) ", re.MULTILINE)   # "  #4 Rest: 12s of silence ...", never a Fill: line
+FILL_SHORT = re.compile(r"^Fill: #(\d+)[^\n]*?: about (\d+) more words", re.MULTILINE)
+FILL_LONG = re.compile(r"^Fill: the script runs long: cut about (\d+) words", re.MULTILINE)
+# a row of the build's table ("  3    60   120   130   58.2   95%  Squats"), and its header
+REPORT_ROW = re.compile(r"^\s*\d+\s+\d+\s+\d+\s+\d+\s+[\d.]+\s+\d+%\s|^\s*#\s+secs\s")
+
+
+def named_segments(check: str, text: str) -> list[int]:
+    """The segments, by number, that a check's issues name: by the draft's line ("line 7: ...") or by the segment
+    ("#3 Close: ..."). The Fill: lines are the clock's, answered by the top-up, not the review."""
+    starts = [i for i, line in enumerate(text.split("\n"), 1) if SEGMENT.match(line)]
+    found = {int(m.group(1)) for m in SEGMENT_ISSUE.finditer(check)}
+    for m in LINE_ISSUE.finditer(check):
+        n = sum(1 for at in starts if at <= int(m.group(1)))
+        if n:
+            found.add(n)
+    return sorted(n for n in found if 1 <= n <= len(starts))
+
+
+def fill_asks(check: str) -> tuple[dict[int, int], int]:
+    """What build --fill left for words: ({segment: the words it still needs}, the words to cut when it runs long)."""
+    long = FILL_LONG.search(check)
+    return {int(m.group(1)): int(m.group(2)) for m in FILL_SHORT.finditer(check)}, int(long.group(1)) if long else 0
+
+
+def only_segments(text: str, numbers) -> str:
+    """The draft's segments `numbers` alone, numbered as the lint numbers them."""
+    _, segs = split(text)
+    return "\n\n".join(f"#{n} " + segs[n - 1][0] + ("\n" + "\n".join(segs[n - 1][3]).strip("\n") if any(
+        x.strip() for x in segs[n - 1][3]) else "") for n in numbers if 1 <= n <= len(segs))
+
+
+def without_table(report: str) -> str:
+    """A build's report without its table's quiet rows: the issues, the flagged rows and the summary only."""
+    return "\n".join(line for line in report.split("\n")
+                     if not REPORT_ROW.match(line) or "<--" in line).strip()
+
+
+def topup_prompt(short: dict[int, int], long_words: int, text: str) -> str:
+    """The host's one top-up: the words the clock still needs, segment by segment, or the words to cut."""
+    if short:
+        asks = "\n".join(f"- #{n}: about {w} more words" for n, w in sorted(short.items()))
+        return ("The build's clock, after your script: these segments are too short for their seconds, and quiet "
+                f"can't hold them without a silence the listener would take for a dropped earbud:\n\n{asks}\n\n"
+                f"As they stand now:\n\n{only_segments(text, sorted(short))}\n\nWrite each of them again, whole, "
+                "with those words added: coaching from the trainer's notes (the movement, the breath, what's next), "
+                "never a new story and never a story's facts changed. Keep every marker where it is. Return only "
+                "these segments.")
+    return (f"The build's clock, after your script: it runs about {long_words} words long. Cut about that many from "
+            "the coaching of the longest segments (never a cue, a count, a side or a safety point, and never a "
+            "story's facts), and return only the segments you change, each whole, every marker kept.")
+
+
 
 
 # the segment-level issues a lint names, by a phrase each one's wording holds (tts_build, menu), for the log:

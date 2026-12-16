@@ -17,7 +17,7 @@ from typing import Callable
 
 from pydantic_ai import Agent, CancellationToken, ModelMessagesTypeAdapter, RunContext, UsageLimits, WebSearchTool
 from pydantic_ai.exceptions import RunCancelled
-from pydantic_ai.capabilities import NativeTool
+from pydantic_ai.capabilities import NativeTool, ProcessHistory
 from pydantic_ai.messages import (BinaryContent, ModelRequest, ModelResponse, NativeToolCallPart, TextPart, ToolCallPart, ToolReturnPart,
                                  UserPromptPart)
 from pydantic_ai.models.wrapper import WrapperModel
@@ -82,10 +82,17 @@ WHEN_BLOCK = re.compile(r"<!-- when: (\w+) -->(.*?)<!-- when: end -->\n?", re.DO
 WANTS = ("setup", "topics", "enjoyed", "later", "photos")   # what a turn may need beyond a workout
 
 
-def preamble(writers: str = "one", wants=WANTS) -> str:
+# the lean harness's passages (<!-- lean: on --> ... <!-- lean: end -->), and the ones it replaces (lean: off)
+LEAN_BLOCK = re.compile(r"<!-- lean: (on|off) -->(.*?)<!-- lean: end -->\n?", re.DOTALL)
+
+
+def preamble(writers: str = "one", wants=WANTS, lean: bool = False) -> str:
     """The instructions for a turn whose words this agent writes ("one") or three writers write ("three"), with
-    the passages for what the turn `wants` (WANTS: all of them unless named)."""
-    text = WRITERS_BLOCK.sub(lambda m: m.group(2) if m.group(1) == writers else "", INSTRUCTIONS)
+    the passages for what the turn `wants` (WANTS: all of them unless named), and the lean harness's in place of
+    the skeleton's when `lean` (three writers only)."""
+    on = "on" if lean and writers == "three" else "off"
+    text = LEAN_BLOCK.sub(lambda m: m.group(2) + "\n" if m.group(1) == on else "", INSTRUCTIONS)
+    text = WRITERS_BLOCK.sub(lambda m: m.group(2) if m.group(1) == writers else "", text)
     return WHEN_BLOCK.sub(lambda m: m.group(2) + "\n" if m.group(1) in wants else "", text)
 
 
@@ -299,7 +306,7 @@ AGENT = Agent(deps_type=Deps, output_type=str, retries=1)
 
 @AGENT.instructions
 def _preamble(ctx: RunContext[Deps]) -> str:
-    return preamble(ctx.deps.writers, ctx.deps.wants)
+    return preamble(ctx.deps.writers, ctx.deps.wants, ctx.deps.lean)
 
 
 @AGENT.instructions
@@ -450,6 +457,9 @@ class Narrated(WrapperModel):
         level = thinking_level(self.wrapped, deps.phase, deps.writers)
         if level:
             model_settings = dict(model_settings or {}, **thinking_settings(self.wrapped, level))
+        if deps.lean and type(self.wrapped).__name__ == "OpenRouterModel":   # the turn's prefix, read from cache
+            model_settings = dict(model_settings or {}, openrouter_cache_instructions=True,
+                                  openrouter_cache_messages=True)
         try:
             response = await super().request(messages, model_settings, model_request_parameters)
         except BaseException:
@@ -774,7 +784,8 @@ def _then_build(ctx: RunContext[Deps], path: object, written: ToolResult, name: 
         return written
     unfinished = written.unfinished > 0
     ctx.deps.skeleton = ("skeleton" if written.unfinished == written.segments else "partial") if unfinished else ""
-    built = run(ctx, ["build", path, name, "--coach", coach] + (["--lint-only"] if unfinished else []))
+    lean = (["--retime"] if writers.RETIME else []) + ["--fill"] if ctx.deps.lean and not unfinished else []
+    built = run(ctx, ["build", path, name, "--coach", coach] + (["--lint-only"] if unfinished else []) + lean)
     output = built.output
     if written.unfinished == written.segments:   # a skeleton's budgets: what the writers write to
         ctx.deps.reports[path] = output
@@ -820,6 +831,33 @@ def edit_segments(ctx: RunContext[Deps], path: str, edits: list[tools.SegmentEdi
     return _chain(ctx, path, _then_build(ctx, path, result, build_name, coach), build_name, coach)
 
 
+async def _lean(ctx: RunContext[Deps], tool):
+    """plan_workout is offered only to a lean turn (writers.LEAN), whose words three writers write."""
+    return tool if ctx.deps.lean and ctx.deps.writers == "three" else None
+
+
+@AGENT.tool(sequential=True, prepare=_lean)
+def plan_workout(ctx: RunContext[Deps], path: str, parts: list[tools.PlanPart], build_name: str | None = None,
+                 coach: str | None = None, log: tools.LogFields | None = None) -> ToolResult:
+    """Lay out the session from its plan, in code: the skeleton (the opening, each set with its counts, sides and
+    story places, each rest its own segment, the close), its seconds settled to the request. `path` is the draft the
+    brief was saved for; `parts` the session in order, each with its rounds and items (a movement by its menu id, its
+    seconds or reps, its load, the rest after it). A clean skeleton goes straight on to the writers and the build, in
+    this reply: its result is a line, the price or what's left to fix. Refused: a movement off the menu, or a plan too
+    far from the request's length, saying what to change."""
+    deps = ctx.deps
+    laid = _step(deps, "Planning the script's timing", "plan_workout",
+                 lambda: tools.plan_skeleton(deps, path, [p.model_dump() for p in parts]))
+    if laid.code != 0 or laid.refused:
+        return laid
+    deps.planned = path   # the brief has done its work: later requests carry a stub in its place (stub_brief)
+    result = _step(deps, _write_step(path, deps.lint_failed, True), "write_file",
+                   lambda: tools.write_file(deps, path, laid.output))
+    result = _keep_log(ctx, path, result, coach, log)
+    deps.phase = "draft"
+    return _chain(ctx, path, _then_build(ctx, path, result, build_name, coach), build_name, coach)
+
+
 # what the listener sees while the writers work: the longest step in a turn, so they know they can step away
 WRITING_STEP = "Writing your script: a few minutes, so feel free to step away"
 
@@ -857,6 +895,12 @@ def _chain(ctx: RunContext[Deps], path: object, result: ToolResult, name: str | 
     if BALANCE_WARNING in result.output and not deps.balance_held:   # once: too few timed sets marked for a piece
         deps.balance_held = True
         writers.logline(deps, "skeleton held: too few timed sets marked for a piece")
+        if deps.lean:
+            return result.model_copy(update={"output": result.output + "\n\nThe writers haven't started: the "
+                                             "Balance warning above says this plan makes a script of mostly "
+                                             "instruction. Make the steady sets timed (seconds, not reps) in "
+                                             "plan_workout again; or, where the day's heavy lifts need their counted "
+                                             "sets, send the same plan again."})
         return result.model_copy(update={"output": result.output + "\n\nThe writers haven't started: the Balance "
                                          "warning above says this skeleton makes a script of mostly instruction. "
                                          "Make the steady sets timed and mark each for a piece in one edit_segments "
@@ -923,7 +967,20 @@ async def _fill(ctx: RunContext[Deps], path: str, build_name: str | None, coach:
             text = f.read()
     except (OSError, TypeError):
         text = draft
+    if deps.lean:   # a line, not the draft: the agent sees only what's left to fix, and those segments
+        return built.model_copy(update={"output": lean_result(note, built, text)})
     return built.model_copy(update={"output": note + "\n\n### the draft, as written\n" + text + "\n\n" + built.output})
+
+
+def lean_result(note: str, built: ToolResult, text: str) -> str:
+    """The room's result as the lean harness hands it to the agent: priced, in a line; else the build's issues
+    without its table, and only the segments they name, as written, for one edit_segments."""
+    if built.code == 0:
+        return note + "\n\nThe build passed it and priced it: the Record card shows the listener the plan and the price."
+    named = writers.named_segments(built.output, text)
+    return (note + f"\n\n### the build (exit {built.code}): what's left\n" + writers.without_table(built.output)
+            + ("\n\n### the segments it names, as written (the rest passed)\n" + writers.only_segments(text, named)
+               if named else ""))
 
 
 # A workout for later (0.60.0): its cost before the script exists, from the coach's own price, at characters a
@@ -1075,10 +1132,77 @@ def _capped(deps: Deps, args: list[str]) -> ToolResult:
         return tools.run(deps, args)
 
 
+BRIEF_STUB = ("(The brief was here. The plan is laid out from it, so it isn't sent again; if a change to the "
+              "plan needs it, read it: {path}.)")
+
+
+def stub_brief(ctx: RunContext[Deps], messages: list) -> list:
+    """Lean only: once a plan is laid out, the brief's result (the longest in the turn) is a line in every request
+    after, pointing to its file, so the requests that fix and price the script don't carry it again."""
+    planned = ctx.deps.planned
+    if not planned:
+        return messages
+    briefs = {p.tool_call_id for m in messages if isinstance(m, ModelResponse) for p in m.parts
+              if isinstance(p, ToolCallPart) and p.tool_name == "run" and isinstance(p.args_as_dict().get("args"), list)
+              and (p.args_as_dict()["args"][:1] == ["brief"] or p.args_as_dict()["args"][:2] == ["./harmonicfitness", "brief"])}
+    if not briefs:
+        return messages
+    stub = ToolResult(code=0, output=BRIEF_STUB.format(path=planned[:-len(".draft.txt")] + ".brief.md"))
+    out = []
+    for m in messages:
+        if isinstance(m, ModelRequest) and any(isinstance(p, ToolReturnPart) and p.tool_call_id in briefs
+                                               for p in m.parts):
+            m = replace(m, parts=[replace(p, content=stub) if isinstance(p, ToolReturnPart)
+                                  and p.tool_call_id in briefs else p for p in m.parts])
+        out.append(m)
+    return out
+
+
+def lean_step1(results: list) -> list:
+    """Lean only, a set-up listener's workout: step 1 without what the writers read for themselves: the content plan
+    as its topics (the researcher reads the rest), and the log as its last five sessions and its feedback."""
+    out = []
+    for title, r in results:
+        if r.code == 0 and title.startswith("./harmonicfitness content plan"):
+            r = r.model_copy(update={"output": topics_due(r.output)})
+        elif r.code == 0 and title == "read me/log.md":
+            r = r.model_copy(update={"output": recent_log(r.output)})
+        out.append((title, r))
+    return out
+
+
+def topics_due(plan: str) -> str:
+    """The content plan's opening line and its topics due, the rest left to the researcher."""
+    lines = plan.split("\n")
+    head = next((x for x in lines if x.startswith("The session touches")), "").split(". Pick ")[0]
+    due, keep = [], False
+    for x in lines:
+        if x.startswith("## "):
+            keep = x.startswith("## Topics due")
+        elif keep and x.startswith("- "):
+            due.append(x[2:].split(":")[0].split(" (")[0].strip())
+    return ((head + ". " if head else "") + "Topics due: " + "; ".join(due)
+            + ". (The writers read the rest of the content plan themselves.)")
+
+
+def recent_log(text: str) -> str:
+    """log.md with only its last five sessions, and its feedback whole."""
+    m = re.search(r"^## Sessions\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    if not m:
+        return text
+    sessions = [x for x in m.group(1).split("\n") if x.startswith("- ")]
+    kept = "\n".join(sessions[-5:])
+    older = len(sessions) - 5
+    return (text[:m.start(1)] + (f"({older} older sessions not shown)\n" if older > 0 else "") + kept + "\n\n"
+            + text[m.end(1):]).replace("\n\n\n", "\n\n")
+
+
 def prefetch(deps: Deps, line: str | None = None) -> str:
     """Step 1's commands and reads, run at once; returned as text for the first message. A listener not set up
     yet gets the setup questions only with a workout (or when they ask to be set up): a coach, or any one job
     (their equipment, an injury, their interests), is done on its own first."""
+    if writers.LEAN and deps.writers == "three":
+        deps.lean = True
     plain = replace(deps, say=None, feeds=None)
     fresh = deps.setup and needs_setup(deps.home)
     want = intent(line)
@@ -1131,6 +1255,8 @@ def prefetch(deps: Deps, line: str | None = None) -> str:
                         _capped(plain, ["get", "route", "--coach", name])))
     results.append(("today's workout folders (a new workout's stem takes -2, -3 when one is taken)",
                     ToolResult(code=0, output=_todays_folders(deps))))
+    if deps.lean and want == "workout" and not fresh:
+        results = lean_step1(results)
     _say(deps, label, "prefetch", 0, step)
     first = first_text + "\n\n" if first_text else ""
     return (first + "Step 1 is done: these are its results, run as this turn began. Don't run or read them again "
@@ -1321,6 +1447,8 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
             history = _usable(ModelMessagesTypeAdapter.validate_json(history_json))
         except ValueError:
             history = None
+    if writers.LEAN and deps.writers == "three":
+        deps.lean = True
     deps.photos = bool(kit)
     deps.wants = wants(deps, prompt, history)
     if context:
@@ -1351,7 +1479,8 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
     async def go():   # the run, node by node: before each model request, a turn with nothing left closes in code
         async with AGENT.iter(with_photos(prompt, kit), model=Narrated(model, deps), deps=deps, message_history=history,
                               usage_limits=LIMITS, cancellation_token=token,
-                              capabilities=[] if deps.topics else [NativeTool(t) for t in native_tools(model)]) as run:
+                              capabilities=([] if deps.topics else [NativeTool(t) for t in native_tools(model)])
+                              + ([ProcessHistory(stub_brief)] if deps.lean else [])) as run:
             node = run.next_node
             while not Agent.is_end_node(node):   # the run's end: the model's reply is in
                 if Agent.is_model_request_node(node) and closed(deps):

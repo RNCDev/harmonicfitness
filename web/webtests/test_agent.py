@@ -522,6 +522,96 @@ class Instructions(AgentCase):
         self.assertIn("A new listener", agent.preamble("three"))   # with nothing named, every passage
 
 
+class Lean(DraftCase):
+    """The lean harness (writers.LEAN): the agent plans, code lays out the skeleton, and the room's result is a line,
+    not the draft. Off, the site's instructions are as they were."""
+
+    def test_lean_off_preamble_unchanged(self):
+        for writers in ("one", "three"):
+            with self.subTest(writers=writers):
+                self.assertEqual(agent.preamble(writers), agent.preamble(writers, lean=False))
+                for lean in (False, True):
+                    self.assertNotIn("lean:", agent.preamble(writers, lean=lean))
+                self.assertNotIn("plan_workout", agent.preamble(writers))
+        self.assertIn("plan_workout", agent.preamble("three", lean=True))
+
+    def offered(self, lean):
+        names = []
+
+        def script(messages, info):
+            names.extend(t.name for t in info.function_tools)
+            return ModelResponse(parts=[TextPart("ok")])
+        self.deps = self.fresh_deps()
+        self.deps.lean = lean
+        agent.run_turn(FunctionModel(script), self.deps, None, "go")
+        return names
+
+    def test_plan_workout_offered_only_when_lean(self):
+        self.assertNotIn("plan_workout", self.offered(False))
+        self.assertIn("plan_workout", self.offered(True))
+
+    def filled(self, lean, lint=0):
+        """_fill's result over a room faked to hand back a draft with words no instruction holds."""
+        import asyncio
+        import types
+        from pydantic_ai.usage import RunUsage
+        from webapp.agent import writers
+        draft = ("movements: air-squat\n\n@@ 30 | Welcome\nMarmalade welcome words.\n\n@@ 60 | Squats\n"
+                 "[count 3 go]\nTangerine squat words.\n[hold]\n\n@@ 30 | Close\nQuince closing words.\n")
+        self.deps.lean = lean
+        ctx = types.SimpleNamespace(deps=self.deps, model=FunctionModel(lambda m, i: None), usage=RunUsage())
+        patch, _ = self.fake()
+        room = mock.patch.object(writers, "write", side_effect=lambda *a, **k: (draft, "The room wrote it."))
+        with patch, room:
+            out = asyncio.run(agent._fill(ctx, self.DRAFT, "Workout A", "Coach Freya"))
+        return out.output, draft
+
+    def test_lean_result_has_no_draft(self):
+        out, draft = self.filled(True)
+        for line in draft.splitlines():
+            if line.strip() and not line.startswith(("@@", "movements", "[")):
+                self.assertNotIn(line, out)
+        self.assertIn("Marmalade", self.filled(False)[0])   # off, the draft comes back as before
+
+    def test_the_brief_is_a_stub_once_a_plan_is_laid_out(self):
+        import types
+        from pydantic_ai.messages import ModelRequest
+        brief = tools.ToolResult(code=0, output="# Brief\nthe whole menu " * 50)
+        messages = [ModelResponse(parts=[ToolCallPart("run", {"args": ["brief", "--save", self.DRAFT]}, tool_call_id="b")]),
+                    ModelRequest(parts=[ToolReturnPart("run", brief, tool_call_id="b")])]
+        ctx = types.SimpleNamespace(deps=self.deps)
+        kept = agent.stub_brief(ctx, messages)
+        self.assertEqual(parts(kept, ToolReturnPart)[0].content, brief)   # before the plan, the brief as it came
+        self.deps.planned = self.DRAFT
+        stubbed = parts(agent.stub_brief(ctx, messages), ToolReturnPart)[0].content
+        self.assertNotIn("the whole menu", stubbed.output)
+        self.assertIn("me/workouts/a/a.brief.md", stubbed.output)
+
+    def test_step_one_without_what_the_writers_read(self):
+        log = ("+++\nschema = 6\n+++\n# Workout log\n\n## Sessions\n"
+               + "".join(f"- 2026-10-{d:02d} | 20 min\n" for d in range(1, 9)) + "\n## Feedback\n- knee sore after lunges\n")
+        plan = ("# Content plan, 30 minutes\n\nThe session touches about 3 of the listener's topics. Pick each item's "
+                "format.\n\n## Topics due (never told first)\n- Formula 1: the title fight (never told)\n- Jazz (last "
+                "told 2026-10-01)\n\n## Formats\n- quiz: a question\n")
+        got = dict(agent.lean_step1([("read me/log.md", tools.ToolResult(code=0, output=log)),
+                                     ("./harmonicfitness content plan --minutes 30", tools.ToolResult(code=0, output=plan))]))
+        trimmed = got["read me/log.md"].output
+        self.assertNotIn("2026-10-03", trimmed)
+        self.assertIn("2026-10-08", trimmed)
+        self.assertIn("knee sore", trimmed)   # feedback whole: pain there is raised at the check-in
+        topics = got["./harmonicfitness content plan --minutes 30"].output
+        self.assertIn("Formula 1; Jazz", topics)
+        self.assertNotIn("quiz", topics)
+
+    def test_the_room_finds_the_segments_a_check_names(self):
+        from webapp.agent import writers
+        text = "movements: a\n\n@@ 30 | Welcome\nHi.\n\n@@ 60 | Squats\nGo.\nMore.\n\n@@ 30 | Close\nBye.\n"
+        check = ("  line 7: a digit\n  #3 Close: 9s of silence at the segment's end\nFill: #1 Welcome: about 12 more "
+                 "words.\nFill: the script runs long: cut about 30 words.")
+        self.assertEqual(writers.named_segments(check, text), [2, 3])
+        self.assertEqual(writers.fill_asks(check), ({1: 12}, 30))
+
+
 class TurnClock(AgentCase):
     def test_past_its_time_the_turn_stops_the_engine_command_in_it_too(self):
         import asyncio
