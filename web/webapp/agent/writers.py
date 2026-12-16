@@ -1023,6 +1023,8 @@ async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str 
     if not (name and coach):
         return "not checked"
     began = time.monotonic()
+    if getattr(deps, "lean", False):   # what code can fix costs no writer a request
+        draft = lone_words(draft)
     await asyncio.to_thread(tools.write_file, deps, path, draft)
     argv = ["build", path, name, "--coach", coach, "--lint-only"]
     r = await asyncio.to_thread(tools.run, plain, argv + (["--retime"] if RETIME else [])
@@ -1077,20 +1079,31 @@ def without_table(report: str) -> str:
 
 
 def topup_prompt(short: dict[int, int], long_words: int, text: str) -> str:
-    """The host's one top-up: the words the clock still needs, segment by segment, or the words to cut."""
+    """The host's one top-up: the words the clock still needs, segment by segment, and the words to cut, both in
+    one ask when the script runs long overall but some segments are still too short for their quiet (2026-12-16,
+    a Sonnet top-up asked only for the short ones added to a script already 334 words long)."""
+    cut = (f"The script as a whole runs about {long_words} words long. Cut about that many from the coaching of the "
+           "longest segments (never a cue, a count, a side or a safety point, and never a story's facts)")
     if short:
         asks = "\n".join(f"- #{n}: about {w} more words" for n, w in sorted(short.items()))
         return ("The build's clock, after your script: these segments are too short for their seconds, and quiet "
                 f"can't hold them without a silence the listener would take for a dropped earbud:\n\n{asks}\n\n"
                 f"As they stand now:\n\n{only_segments(text, sorted(short))}\n\nWrite each of them again, whole, "
                 "with those words added: coaching from the trainer's notes (the movement, the breath, what's next), "
-                "never a new story and never a story's facts changed. Keep every marker where it is. Return only "
-                "these segments.")
-    return (f"The build's clock, after your script: it runs about {long_words} words long. Cut about that many from "
-            "the coaching of the longest segments (never a cue, a count, a side or a safety point, and never a "
-            "story's facts), and return only the segments you change, each whole, every marker kept.")
+                "never a new story and never a story's facts changed. Keep every marker where it is."
+                + (f" {cut}, beyond the segments above." if long_words else "")
+                + " Return only the segments you change, each whole.")
+    return (f"The build's clock, after your script: {cut[0].lower()}{cut[1:]}, and return only the segments you "
+            "change, each whole, every marker kept.")
 
 
+LONE_TIME = re.compile(r"(?m)^(Halfway)\.(?=\s*(?:\[hold [^\]]*\])?\s*$)")
+
+
+def lone_words(text: str) -> str:
+    """A time check said alone between markers is a one-word clip a voice can't say: "Halfway." becomes "Halfway
+    there." (lean only, 2026-12-16: a host put "Halfway. [hold 2s]" between a story's halves twelve times)."""
+    return LONE_TIME.sub(r"\1 there.", text)
 
 
 # the segment-level issues a lint names, by a phrase each one's wording holds (tts_build, menu), for the log:

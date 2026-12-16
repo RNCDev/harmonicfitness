@@ -67,6 +67,22 @@ class LaidOut(unittest.TestCase):
         inchworm = next(s for s in draft.parse(text) if "Inchworm" in s["label"])
         self.assertNotIn("[reps", "\n".join(line for _, line in inchworm["lines"]))
 
+    def test_a_short_rest_is_the_set_s_changeover_not_a_segment(self):
+        plan = {"parts": [{"name": "Work", "rounds": 2, "rest_after": 60, "items": [
+            {"movement": "glute-bridge", "seconds": 45, "rest": 10}, {"movement": "air-squat", "seconds": 45, "rest": 10}]}]}
+        segs = draft.parse(lay(plan, 450))
+        rests = [s["seconds"] for s in segs if s["label"] == "Rest"]
+        self.assertTrue(rests)
+        self.assertTrue(all(r >= skeleton.REST_SEGMENT for r in rests), rests)
+
+    def test_about_half_the_steady_sets_carry_a_story(self):
+        plan = {"parts": [{"name": "Work", "rounds": 4, "rest_after": 60, "items": [
+            {"movement": "glute-bridge", "seconds": 45, "rest": 20}, {"movement": "air-squat", "seconds": 45, "rest": 20},
+            {"movement": "wall-push-up", "seconds": 45, "rest": 20}]}]}
+        places = lay(plan, 1200, in_work=3).count("[story] [/story]")
+        self.assertEqual(places, 6)   # twelve steady sets: half carry a piece, at least the plan's In the work
+        self.assertEqual(lay(plan, 1200, in_work=8).count("[story] [/story]"), 8)
+
     def test_the_total_is_the_request(self):
         for seconds in (1750, 1800, 1900):
             with self.subTest(seconds=seconds):

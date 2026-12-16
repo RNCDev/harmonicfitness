@@ -32,6 +32,9 @@ STORY_LEAST = 40    # a steady timed set this long carries a story's place durin
 STORY_FLOOR = 30    # and one this long, when the content plan wants more places than the longer sets give
 SETUP = 10          # a movement's set-up when the catalog gives none
 TIMED_REP = 5       # the seconds a rep of a timed movement (an inchworm) takes, when it's given in reps
+# a rest this long is a segment of its own, where a story can go; a shorter one is the set's changeover, its seconds
+# the set's (a five-second "Rest" segment is a few words the host must find, and a listener hears no rest in it)
+REST_SEGMENT = 20
 # how far the settling may move each kind of segment, as a share of its seconds, in this order
 STRETCH = (("talk", 0.5), ("easy", 0.25), ("rest", 0.2), ("work", 0.15))
 LEAST_REST = 10
@@ -129,12 +132,17 @@ def _segments(plan, menu, cat, pace, in_work=0):
                 rest = int(item.get("rest") or 0)
                 if j == len(items) - 1 and k < rounds and p.get("rest_after"):
                     rest = int(p["rest_after"])
-                if rest > 0:
+                if rest >= REST_SEGMENT:
                     rows.append(["rest", rest, "Rest", None])
+                elif rest > 0:   # the changeover to the next set: this set's seconds
+                    rows[-1][1] += rest
     rows.append(["talk", CLOSE, "Close", None])
+    # every other steady set carries a piece (the rests carry the rest), and at least In the work: the shorter timed
+    # sets, longest first, when the longer ones run out
     timed = [i for i, r in enumerate(rows) if r[0] == "work" and r[3].story_seconds()]
-    places = {i for i in timed if rows[i][3].story_seconds() >= STORY_LEAST}
-    for i in sorted(set(timed) - places, key=lambda i: -rows[i][3].story_seconds()):
+    steady = [i for i in timed if rows[i][3].story_seconds() >= STORY_LEAST]
+    places = set(steady[::2])
+    for i in steady[1::2] + sorted(set(timed) - set(steady), key=lambda i: -rows[i][3].story_seconds()):
         if len(places) >= in_work or rows[i][3].story_seconds() < STORY_FLOOR:
             break
         places.add(i)

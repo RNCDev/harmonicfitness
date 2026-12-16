@@ -603,6 +603,20 @@ class Lean(DraftCase):
         self.assertIn("Formula 1; Jazz", topics)
         self.assertNotIn("quiz", topics)
 
+    def test_the_top_up_asks_for_the_cut_and_the_words_at_once(self):
+        from webapp.agent import writers
+        text = "movements: a\n\n@@ 30 | Welcome\nHi.\n\n@@ 60 | Squats\nGo.\n\n@@ 30 | Close\nBye.\n"
+        prompt = writers.topup_prompt({3: 12}, 40, text)
+        self.assertIn("#3", prompt)
+        self.assertIn("40 words", prompt)
+
+    def test_a_lone_time_check_gets_a_second_word(self):
+        from webapp.agent import writers
+        self.assertEqual(writers.lone_words("[/story]\n\nHalfway. [hold 2s]\n\n[story]"),
+                         "[/story]\n\nHalfway there. [hold 2s]\n\n[story]")
+        for kept in ("Halfway. Nice and slow.", "Halfway through the set."):
+            self.assertEqual(writers.lone_words(kept), kept)
+
     def test_the_room_finds_the_segments_a_check_names(self):
         from webapp.agent import writers
         text = "movements: a\n\n@@ 30 | Welcome\nHi.\n\n@@ 60 | Squats\nGo.\nMore.\n\n@@ 30 | Close\nBye.\n"
