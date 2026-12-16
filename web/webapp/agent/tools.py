@@ -93,6 +93,10 @@ class Deps:
     pending_log: list | None = None
     logged: str | None = None
     topics: bool = False             # a topics job (topics add): no workout skill, no web search, no feeds
+    photos: bool = False             # this turn carries kit photos
+    # what this turn needs beyond a workout (agent.WANTS, set as the turn starts): its instructions carry those
+    # passages and no others; all of them until it's set
+    wants: frozenset = frozenset({"setup", "topics", "enjoyed", "later", "photos"})
     allowance_refused: bool = False   # Record without asking was asked for, and today's allowance refused it
     auto_record: bool = False        # Settings' Record without asking: a clean price records at once
     # reserves characters from today's allowance (and commits), as the Record button does; whether it fit

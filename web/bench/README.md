@@ -660,13 +660,29 @@ thirty fail on a stop this reading didn't sort.)
   padding, 10; a doubtful fact or a contradiction, 10. None of these stops a build, a limit aside where the
   movement's name carries the side.
 
+**The planning agent's instructions, trimmed** (set `gW`, `--set RETIME=0`, against `gU`, the three-search set it
+matches in all else). The agent was sent about 46,000 characters of instructions on every request of a turn, much of
+them for turns that weren't this one. A part for a new listener, a workout for later, "lately I enjoyed", topics and
+kits from photos now goes only to a turn that needs it (`agent.wants`), the privacy line says what the site does
+(no keys, no free tier), and with the writers' room the skill's own writing steps are left out (`agent.room_skill`).
+A set-up listener's workout turn reads 36,849 characters, a fifth less. Over the fifteen settings, all priced with a
+clean check: the agent cost 3.5 cents a script against 4.9 (lower in 12 of 15), the script 18.3 cents mean against
+20.7 (median 18.3 against 19.9), 2.8 agent requests against 3.3, 1.7 review rounds against 2.0, and a median of 154 s
+against 223. Judged blind, the trimmed preferred in 12 of 30 (the bar is 11), safety 0.10 lower, coaching 0.23
+lower, stories 0.30 higher; 14 safety faults against 11, every one of a kind the baseline shows too (single-leg
+work on the delicate knee, "shorten it if it pinches" against the stop rule, a limited arm brought into a set) and
+all of them the writers' room's, which the trim didn't change. Four of the six judges wrote the second reading of
+some pairs (settings 6, 7, 9, 10, 11 and 12) as the first's mirror instead of reading it again, so those count once.
+Kept, as 0.103.1. $2.74.
+
 **Spent:** $17.63 by the runs' own records up to the two-search set: $15.02 of the first $15 (the two `SEARCHES=2` runs, 37 cents, were a control and a probe added to the stock's five), then $2.61 for the two-search set's thirteen new runs, which the maintainer allowed on top (a request cut off before it answered may have been billed
 and left none). Then $15.37 of a further $20 the maintainer allowed: three searches $3.24, the rebuilt stock
 $5.68 (of it $1.28 on the six second sessions the bench's path fault wasted), the model probes and screens $3.82,
 Qwen's fifteen whole runs $2.60, the say-in-full arm $1.05, Qwen's length share 42 cents; $34.47 in all. Then one whole
 run on the tree as released (0.102.3, no switches, Jo at 15 minutes), 14 cents: priced with a clean check, three
 searches, eleven time checks taken out by code over two checks, one review round, and 263 s, 150 of them a host that
-ran past its patience and was asked again. $34.61.
+ran past its patience and was asked again. $34.61. Then the trimmed instructions' fifteen runs, $2.74, of $4
+more the maintainer allowed: $37.35.
 
 ### 0.92.0 (2026-11-22): a fifth off the hosted script
 

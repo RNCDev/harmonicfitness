@@ -2,6 +2,18 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.103.1] - 2026-12-16
+
+The site's planning agent reads a fifth less of its instructions on a workout turn, and a script costs about two and a half cents less.
+
+### Changed
+- **The agent's instructions carry only what the turn needs** (`web/webapp/agent/instructions.md`, `agent.wants`). Its parts for a new listener (the setup skill's quick start), a workout for later, "lately I enjoyed", topics and kits from photos are marked `<!-- when: ... -->` and go only to a turn that needs one, read from the listener's state (set up or not, a scheduled run, a photo sent) and what they wrote. With the writers' room, the workout skill's own writing steps, which the room does, are left out (`agent.room_skill`). A set-up listener's workout turn goes from 46,457 characters to 36,849.
+- **The privacy line says what the site does:** the script goes to the services that write and speak it, and can mention an injury. The lines about keys and a service's free tier, which the hosted site has neither of, are gone, as is the line about a coach whose service has no key.
+- **On the bench** (`web/bench/README.md`, 2026-12-16), over fifteen settings: the agent cost 3.5 cents a script against 4.9, the script 18.3 cents mean against 20.7, with fewer agent requests (2.8 against 3.3), fewer review rounds (1.7 against 2.0) and a median of 154 seconds against 223. Judged blind, level: preferred in 12 of 30, safety 0.10 lower, stories 0.30 higher.
+
+### For forks
+- **No migration.** `preamble(writers, wants)` takes the parts to keep (all by default), `skill_text(..., photos)` adds the photo rules only when asked, `agent.wants(deps, line, history)` picks them, and `Deps` has `photos` and `wants`. A fork's own `instructions.md` without `<!-- when: -->` blocks reads as before.
+
 ## [0.103.0] - 2026-12-16
 
 The site's own research stock is taken out of the code.

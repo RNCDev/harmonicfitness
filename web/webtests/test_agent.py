@@ -506,7 +506,20 @@ class Instructions(AgentCase):
             lines = [line for line in f if ".env" in line]
         self.assertEqual(len(lines), 1)   # only the rule never to read or write it
         self.assertIn("Never read or write `me/.env`", lines[0])
-        self.assertIn("stored encrypted on this site", agent.PREAMBLE)
+        self.assertIn("it can mention their injuries", agent.PREAMBLE)
+
+    def test_a_turn_with_photos_or_a_new_listener_gets_their_rules(self):
+        # the photo rules (looked at, never kept, read back before written) and the quick start come when needed
+        root = os.path.join(ROOT)
+        self.deps.setup, self.deps.topics, self.deps.later = False, False, None
+        plain = agent.wants(self.deps, "I'd like a 20-minute workout", None)
+        self.assertNotIn("name=\"Kits from photos\"", agent.skill_text(root, False, False, "three", False, "photos" in plain))
+        self.deps.photos = True
+        sent = agent.wants(self.deps, "Here's my gym", None)
+        self.assertIn("name=\"Kits from photos\"", agent.skill_text(root, False, False, "three", False, "photos" in sent))
+        self.deps.photos, self.deps.setup = False, True
+        self.assertIn("A new listener", agent.preamble("three", agent.wants(self.deps, "Set me up", None)))
+        self.assertIn("A new listener", agent.preamble("three"))   # with nothing named, every passage
 
 
 class TurnClock(AgentCase):

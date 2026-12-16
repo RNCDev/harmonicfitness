@@ -75,11 +75,40 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "instructions
 # who writes the words: the instructions mark what differs (<!-- writers: one --> ... <!-- writers: end -->)
 WRITERS_BLOCK = re.compile(r"<!-- writers: (one|three) -->(.*?)<!-- writers: end -->", re.DOTALL)
 WRITERS = config.WRITERS
+# a passage only some turns need (<!-- when: setup --> ... <!-- when: end -->): every request of a turn sends the
+# instructions whole, so a workout turn for a listener who is set up doesn't carry the quick start, the topics job,
+# "Lately I enjoyed" or a workout for later (0.104.0: about a fifth of them)
+WHEN_BLOCK = re.compile(r"<!-- when: (\w+) -->(.*?)<!-- when: end -->\n?", re.DOTALL)
+WANTS = ("setup", "topics", "enjoyed", "later", "photos")   # what a turn may need beyond a workout
 
 
-def preamble(writers: str = "one") -> str:
-    """The instructions for a turn whose words this agent writes ("one") or three writers write ("three")."""
-    return WRITERS_BLOCK.sub(lambda m: m.group(2) if m.group(1) == writers else "", INSTRUCTIONS)
+def preamble(writers: str = "one", wants=WANTS) -> str:
+    """The instructions for a turn whose words this agent writes ("one") or three writers write ("three"), with
+    the passages for what the turn `wants` (WANTS: all of them unless named)."""
+    text = WRITERS_BLOCK.sub(lambda m: m.group(2) if m.group(1) == writers else "", INSTRUCTIONS)
+    return WHEN_BLOCK.sub(lambda m: m.group(2) + "\n" if m.group(1) in wants else "", text)
+
+
+def wants(deps, line: str, history=None) -> frozenset:
+    """What a turn needs beyond a workout (WANTS), from its facts and the listener's lines so far: the setup skill
+    coming, a topics job or topics named, something they enjoyed, a time for later, and kit photos sent now or
+    earlier in the conversation (whose readback is answered in a later turn)."""
+    said = [line or ""]
+    for m in history or ():
+        for part in getattr(m, "parts", ()):
+            if type(part).__name__ == "UserPromptPart" and isinstance(part.content, str):
+                said.append(part.content)
+    text = "\n".join(said)
+    out = {"setup"} if deps.setup else set()
+    if deps.topics or TOPIC_WORDS.search(text):
+        out.add("topics")
+    if any(ENJOYED.search(t) for t in said):
+        out.add("enjoyed")
+    if deps.later or deps.scheduled_run:
+        out.add("later")
+    if getattr(deps, "photos", False) or "photo" in text:
+        out.add("photos")
+    return frozenset(out)
 
 
 PREAMBLE = preamble("one")
@@ -97,6 +126,17 @@ def skeleton_rules(text: str) -> str:
     return "".join([head] + [part for part in rest if part[3:].split("\n", 1)[0].strip() in SKELETON_RULES]).rstrip()
 
 
+def room_skill(text: str) -> str:
+    """The workout skill as a three-writers turn needs it: without its Write step, which the writers do, and of its
+    Deliver step only a redo, since the site logs the session and the stories once the recording is made."""
+    text = re.sub(r"^## 5\. Write\n.*?(?=^## )", "", text, flags=re.MULTILINE | re.DOTALL)
+    m = re.search(r"^## 7\..*?\Z", text, flags=re.MULTILINE | re.DOTALL)
+    if m:
+        redo = re.search(r"^- A redo .*$", m.group(0), flags=re.MULTILINE)
+        text = text[:m.start()] + "## 7. Afterwards\n\n" + (redo.group(0) + "\n" if redo else "")
+    return text
+
+
 @functools.lru_cache(maxsize=8)
 def kits_from_photos(engine_root: str) -> str:
     """The setup skill's Kits from photos, as the web gives it: every turn may carry photos (0.83.0), and the setup
@@ -111,10 +151,12 @@ def kits_from_photos(engine_root: str) -> str:
 
 @functools.lru_cache(maxsize=8)
 def skill_text(engine_root: str, setup: bool = False, coach: bool = False, writers: str = "one",
-               topics: bool = False) -> str:
+               topics: bool = False, photos: bool = True) -> str:
     """The workout skill as the engine ships it (and the setup skill, for a listener not set up yet, and the
     coach skill while a coach is being made), so the web follows the same steps as the CLI, less the passages
-    marked for a computer only; with three writers, script.md only up to its craft and tts-rules.md only its draft and markers: the rest is the writers'."""
+    marked for a computer only; with three writers, script.md only up to its craft and tts-rules.md only its draft and markers: the rest is the writers'.
+    With three writers the skill's own Write step and its logging go too: the writers write, and the site logs the
+    session and the stories itself. The setup skill's photo rules come only with `photos` (a turn with kit photos)."""
     parts = []
     if topics and not (setup or coach):   # a topics job: the preamble's own rule is all it needs, read in a moment
         return ""
@@ -125,8 +167,10 @@ def skill_text(engine_root: str, setup: bool = False, coach: bool = False, write
             text = text[:text.index(CRAFT)]
         if writers == "three" and rel == "knowledge/tts-rules.md":
             text = skeleton_rules(text)
+        if writers == "three" and rel in SKILL:
+            text = room_skill(text)
         parts.append(f"<file path=\"{rel}\">\n{text}\n</file>")
-    if not setup:   # the setup skill's photo rules, which its whole text carries when it comes
+    if not setup and photos:   # the setup skill's photo rules, which its whole text carries when it comes
         # its own tag, not the skill's path: a listener who is set up never gets the setup skill itself
         parts.append(f"<section of=\"the setup skill\" name=\"Kits from photos\">\n{kits_from_photos(engine_root)}\n</section>")
     return "\n\n".join(parts)
@@ -255,12 +299,13 @@ AGENT = Agent(deps_type=Deps, output_type=str, retries=1)
 
 @AGENT.instructions
 def _preamble(ctx: RunContext[Deps]) -> str:
-    return preamble(ctx.deps.writers)
+    return preamble(ctx.deps.writers, ctx.deps.wants)
 
 
 @AGENT.instructions
 def _skill(ctx: RunContext[Deps]) -> str:
-    return skill_text(ctx.deps.engine_root, ctx.deps.setup, ctx.deps.coach, ctx.deps.writers, ctx.deps.topics)
+    return skill_text(ctx.deps.engine_root, ctx.deps.setup, ctx.deps.coach, ctx.deps.writers, ctx.deps.topics,
+                      "photos" in ctx.deps.wants)
 
 
 @AGENT.instructions
@@ -1276,6 +1321,8 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
             history = _usable(ModelMessagesTypeAdapter.validate_json(history_json))
         except ValueError:
             history = None
+    deps.photos = bool(kit)
+    deps.wants = wants(deps, prompt, history)
     if context:
         prompt = f"{context}\n\n---\n\nThe listener says:\n\n{prompt}"
     token = CancellationToken()
