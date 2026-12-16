@@ -163,6 +163,24 @@ class Costs(unittest.TestCase):
         Agent(bare).run_sync("one")
         self.assertEqual((bare.usd, bare.replies), (Decimal(0), 1))
 
+    def test_a_writers_own_model_is_counted_in_the_jobs_one_total(self):
+        from decimal import Decimal
+
+        from pydantic_ai import Agent
+        from pydantic_ai.messages import ModelResponse, TextPart
+        from pydantic_ai.models.function import FunctionModel
+
+        def priced(usd):
+            return FunctionModel(lambda messages, info: ModelResponse(parts=[TextPart("ok")],
+                                                                    provider_details={"cost": usd}))
+        meter = costs.Metered(priced(0.01))
+        other = meter.beside(priced(0.002))
+        third = other.beside(priced(0.0005))   # made from a writer's meter, it still counts in the job's
+        for model in (meter, other, third, other):
+            Agent(model).run_sync("one")
+        self.assertEqual((meter.usd, meter.replies), (Decimal("0.0145"), 4))
+        self.assertEqual((other.usd, third.usd), (Decimal(0), Decimal(0)))   # nothing is counted twice
+
     def test_a_wrapped_model_keeps_its_kind_and_its_search(self):
         from webapp import providers
         from webapp.agent import native_tools, writers

@@ -75,7 +75,8 @@ def main() -> None:
         return resp
     setattr(base, "request", request)
 
-    deps = agent.Deps(engine_root=REPO, home=home, keys={}, today=datetime.date.today().strftime("%Y-%m-%d"),
+    deps = agent.Deps(engine_root=REPO, home=home, keys=dict(run_one.VOICE),   # a site coach lints only so
+                      today=datetime.date.today().strftime("%Y-%m-%d"),
                       now="", log=lambda text: None, writers="three")
     got = asyncio.run(writers._ask(deps, "host", writers.HOST, model, prompt, RunUsage(), a.level))
     asked = got.output.model_dump()
@@ -83,7 +84,7 @@ def main() -> None:
     real = fx["draft_path"]
     rel = real[3:] if real.startswith("me/") else os.path.relpath(real, os.path.join(run, "home"))
     path = "me/" + rel
-    coach = (fx.get("offer") or {}).get("coach") or "Coach Ana"
+    coach = (fx.get("offer") or {}).get("coach") or "Coach Zoey"
     name = (fx.get("offer") or {}).get("name") or tools.build_name(path)
     lints = {}
     for label, answer in (("recorded", recorded), ("asked", asked)):

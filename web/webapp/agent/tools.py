@@ -129,6 +129,9 @@ class Deps:
     ceiling: int | None = None
     # the researcher's conversation, for a top-up once the skeleton has more places than it wrote for
     research_history: object = field(default=None, repr=False)
+    # makes a writer's own model from its id (writers.MODELS), on the site's key and counted in the job's cost
+    # (the worker sets it); None where every writer writes with the turn's model
+    model_for: Callable[[str], object] | None = field(default=None, repr=False)
     loop: object = field(default=None, repr=False)   # the turn's event loop, which the personal content writer runs on
     # the web searches the writers' room ran this turn (the researcher's): the turn's usage counts them with its own
     room_searches: int = 0

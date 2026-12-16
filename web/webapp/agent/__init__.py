@@ -25,7 +25,7 @@ from pydantic_ai.models.wrapper import WrapperModel
 from .. import config
 from . import tools, writers
 from .tools import Deps, ToolResult
-from .writers import is_gemini, thinking_settings, web_copy
+from .writers import thinking_settings, web_copy
 
 __all__ = ["AGENT", "Deps", "LIMITS", "audition_open", "prefetch", "wants_coach", "start_feeds", "NOT_OPEN", "STOPPED", "TIMED_OUT", "TURN_SECONDS", "TurnError", "TurnOutcome",
            "run_turn"]
@@ -378,10 +378,11 @@ THINK_HARDEST = ("rests",)
 
 
 def thinking_level(model, phase: str, writers: str = "one") -> str | None:
-    """HIGH, MEDIUM or LOW for a Gemini model, by the turn's phase; None for any other provider (its default). With
+    """HIGH, MEDIUM or LOW for a model whose thinking the harness can set (writers.thinking_settings: a Gemini key's,
+    or any model through OpenRouter), by the turn's phase; None for any other (its provider's default). With
     the writers' room the request after the skeleton only hands it to write_script (or fixes its clock): no stories
     to write, so no HIGH (one thought for 32 s, 2026-11-02)."""
-    if not is_gemini(model):
+    if thinking_settings(model, "LOW") is None:
         return None
     if phase in THINK_HARDEST and writers == "three":
         return "MEDIUM"

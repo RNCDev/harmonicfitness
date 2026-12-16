@@ -5,12 +5,15 @@
 
 The agent gets the page's starter sentence for a strength workout at home with two one-sided limits, answers its
 questions with "Go with your pick", and stops at the price: nothing is recorded or logged. The home is copied into
-<out-dir>/home without its key file; the Gemini key is read from the real home through the engine's own loader and
-never printed. --engine runs another checkout (a git worktree of an earlier release, to compare); --set changes a
-writer's setting for the run (LEVEL.trainer=LOW, STORY_WORDS=100). Run it through batch.sh, which also prepares
+<out-dir>/home without its key file; the writing key (OpenRouter's, the site's provider, or Gemini's with --provider
+google) is read from the real home through the engine's own loader and never printed. --engine runs another checkout (a git worktree of an earlier release, to compare); --set changes a
+writer's setting for the run (LEVEL.trainer=LOW, STORY_WORDS=100, MODELS.research=anthropic/claude-haiku-5.5 for a
+writer's own model, AIMS.claude-haiku=0.8 for the share of its words a host of that model is asked for). Run it through batch.sh, which also prepares
 the copied home. --provider and --model write with another provider's model (OpenRouter's "anthropic/claude-opus-5.5",
 say) without changing the site's own choice; --line is the request sentence, for a home whose files another one
-doesn't fit (an invented demo listener's). The Gemini key still prices the coach.
+doesn't fit (an invented demo listener's). The coach is priced as the hosted site prices it since 0.96.0: a stock
+local coach on the voice service, by the engine's own estimate (tools/cost.py), at an address on this computer that
+nothing answers (VOICE), so nothing is ever sent to a voice service and the site's `coaches warm` fails quietly.
 
 Every model request is recorded (requests.jsonl: who asked, the agent's phase, the messages' size, the provider's
 usage as it came back), every engine command (commands.jsonl), and the draft as each lint read it (drafts/), so a
@@ -24,12 +27,17 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-LINE = ("Hey, coach Ana, I'd like a {minutes}-minute strength workout at home, right now. Go easy on my "
+LINE = ("Hey, coach Zoey, I'd like a {minutes}-minute strength workout at home, right now. Go easy on my "
         "left knee, and keep off my right shoulder at the moment.")
 ANSWER = "Go with your pick."
+COACH = "Coach Zoey"   # one of the site's ten (hosted.coaches); Coach Ana, the bench's until 0.92.0, was retired to her
+# The voice service as the engine is told of it: the port nothing listens on, so a price is the engine's estimate
+# and a request to it is refused at once, on this computer (net.allowed_base allows plain http only here).
+VOICE = {"HARMONICFITNESS_VOICE_URL": "http://127.0.0.1:9", "HARMONICFITNESS_VOICE_TOKEN": "bench-stand-in-token"}
 WHO = contextvars.ContextVar("who", default=None)   # the writer whose call is running; None for the agent itself
 
 
@@ -45,11 +53,17 @@ def setup(engine: str, home: str):
 
 
 def apply(writers, settings: list[str]) -> None:
+    """Each NAME=VALUE onto the writers' module; TABLE.key=VALUE sets one entry of a table there (LEVEL, MODELS,
+    AIMS, PATIENCE). A whole number or a decimal is read as one."""
     for item in settings:
         name, _, value = item.partition("=")
-        value = int(value) if value.isdigit() else value
-        if name.startswith("LEVEL."):
-            writers.LEVEL[name.split(".", 1)[1]] = value
+        if value.isdigit():
+            value = int(value)
+        elif value.replace(".", "", 1).isdigit():
+            value = float(value)
+        if "." in name:
+            table, key = name.split(".", 1)
+            getattr(writers, table)[key] = value
         else:
             setattr(writers, name, value)
 
@@ -62,7 +76,10 @@ def main() -> None:
     p.add_argument("--home", default=os.environ.get("HARMONICFITNESS_HOME") or os.path.join(REPO, "me"))
     p.add_argument("--base", help="the prepared copy of the home to start from (batch.sh makes it)")
     p.add_argument("--set", action="append", default=[])
-    p.add_argument("--provider", default="google", choices=("google", "openrouter"))
+    p.add_argument("--log-told", action="store_true", help="once priced, log the stories told into the run's own "
+                   "home, as the site does once a recording is made: for a session that starts from this home")
+    p.add_argument("--provider", default="openrouter", choices=("google", "openrouter"),
+                   help="who writes: openrouter, as the site does (the default), or a Gemini key direct")
     p.add_argument("--model", help="the provider's model id, in place of the site's (providers.PROVIDERS)")
     p.add_argument("--line", default=LINE, help="the request sentence, with {minutes}")
     a = p.parse_args()
@@ -74,16 +91,17 @@ def main() -> None:
     home = os.path.join(a.out, "home")
     shutil.rmtree(home, ignore_errors=True)
     shutil.copytree(a.base or real_home, home, symlinks=True, ignore=shutil.ignore_patterns(".env", ".audio-cache"))
-    key = keys.get("gemini")
-    env_keys = {"GEMINI_API_KEY": key}   # the coach's price: Gemini voices
-    if a.provider == "openrouter":
-        env_keys["OPENROUTER_API_KEY"] = keys.get("openrouter")
+    key_var = "GEMINI_API_KEY" if a.provider == "google" else "OPENROUTER_API_KEY"
+    key = keys.get("gemini" if a.provider == "google" else "openrouter")
+    if not key:
+        raise SystemExit(f"no {key_var} in the home's key file: ./harmonicfitness keys")
+    env_keys = {key_var: key, **VOICE}   # what the engine is handed, as the worker hands it (Ctx.keys)
     if a.model:
         spec = providers.PROVIDERS[a.provider]
         providers.PROVIDERS[a.provider] = dataclasses.replace(spec, model=a.model)
 
     def new_model():   # one a turn, as the worker makes one a job: a client kept past its turn's event loop fails
-        return providers.model_for(a.provider, env_keys["GEMINI_API_KEY" if a.provider == "google" else "OPENROUTER_API_KEY"])
+        return providers.model_for(a.provider, key)
     model = new_model()
     t0 = time.monotonic()
     events, room, captured, requests, commands = [], [], [], [], []
@@ -166,6 +184,13 @@ def main() -> None:
             except OSError:
                 pass
         r = orig_run(engine_root, home_dir, argv, *args, **kwargs)
+        # a home inside the checkout is printed relative to it (paths.show), which the site's own me/ rewrite never
+        # sees: say it whole, as the engine does for the site's folder outside its checkout (2026-12-16: a stock
+        # piece's path stayed .bench/..., so the room found no sheet and told none)
+        short = os.path.relpath(os.path.realpath(home_dir), os.path.realpath(engine_root))
+        if not short.startswith(".."):
+            whole = os.path.realpath(home_dir)
+            r = r._replace(stdout=r.stdout.replace(short, whole), stderr=r.stderr.replace(short, whole))
         commands.append({"n": len(commands) + 1, "t": began, "seconds": round(stamp() - began, 2),
                          "who": WHO.get() or "agent", "argv": argv, "code": r.code, "draft": snap,
                          "output": engine_mod.scrub(r.stdout, env_keys.values())[-6000:],
@@ -179,6 +204,14 @@ def main() -> None:
                       writers=os.environ["HARMONICFITNESS_WRITERS"]   # as the worker sets it (settings.writers)
                       if os.environ["HARMONICFITNESS_WRITERS"] in agent.WRITERS else "three")
     deps_box["deps"] = deps
+    made = {}
+
+    def model_for(model_id):   # a writer's own model (writers.MODELS), on the same key: one client a model a turn
+        at = (deps_box.get("turn"), model_id)
+        if at not in made:
+            made[at] = providers.model_for(a.provider, key, model_id)
+        return made[at]
+    deps.model_for = model_for
     turns, history, line = [], None, a.line.format(minutes=a.minutes)
     for turn in range(3):
         deps_box["turn"] = turn
@@ -196,6 +229,7 @@ def main() -> None:
             break
         line = ANSWER
         deps.steps = 0   # a new turn: what the worker starts fresh
+        deps.ended = threading.Event()   # the last turn's end would stop this one's writers' room after a second
     draft_path = (deps.offer or {}).get("draft") or next(iter(deps.reports), None)
     draft = ""
     if draft_path:
@@ -209,12 +243,23 @@ def main() -> None:
     deps_box["turn"] = "final check"
     if draft_path and deps.offer:
         r = tools.run(deps, ["build", draft_path, deps.offer.get("name") or tools.build_name(draft_path),
-                             "--coach", deps.offer.get("coach") or deps.brief_coach or "Coach Ana", "--lint-only"])
+                             "--coach", deps.offer.get("coach") or deps.brief_coach or COACH, "--lint-only"])
         lint, lint_code = r.output + "\n" + r.error, r.code
+    logged = None
+    if a.log_told and deps.offer and (deps.told or {}).get("items"):   # as agent.log_after, without the build's tie
+        items = deps.told["items"]
+        for i in range(0, len(items), agent.LOG_BATCH):
+            argv = ["content", "log", "--date", deps.today]
+            for item in items[i:i + agent.LOG_BATCH]:
+                argv += ["--item", item]
+            logged = tools.run(deps, argv).code
+            if logged != 0:
+                break
     result = {"minutes": a.minutes, "provider": a.provider, "model": providers.PROVIDERS[a.provider].model,
               "line": line if not turns else a.line.format(minutes=a.minutes), "set": a.set, "turns": turns, "events": events, "room": room,
               "offer": deps.offer, "draft_path": draft_path, "draft": draft, "final_lint": lint,
               "final_lint_code": lint_code, "writers": captured, "history": history,
+              "told": getattr(deps, "told", None), "told_logged": logged,   # what the site would log once recorded (a stock piece by its slug)
               "requests_counted": sum((t["usage"] or {}).get("requests", 0) for t in turns),
               "requests_recorded": len(requests)}
     for name, rows in (("requests.jsonl", requests), ("commands.jsonl", commands)):

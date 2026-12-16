@@ -179,6 +179,25 @@ def _model(ctx: "Ctx"):
     return ctx.meter
 
 
+def _writer_models(ctx: "Ctx") -> Callable[[str], Any]:
+    """Makes a writer's own model from its id (writers.MODELS), for agent.Deps.model_for: on the site's key, one
+    client a model a job, and metered beside the job's own, so its cost is in the same total (ctx.meter)."""
+    made: dict[str, Any] = {}
+    meter, lock = ctx.meter, threading.Lock()
+
+    def model_for(model_id: str):
+        with lock:
+            if model_id not in made:
+                try:
+                    plain = providers.model_for(hosted.SERVICE, ctx.settings.openrouter_key, model_id)
+                except Exception as e:  # noqa: BLE001 - the client's own words may hold the key
+                    log.failure(f"job {ctx.job_id} model client failed", e)
+                    raise _writer_stop(ctx, e) from None
+                made[model_id] = meter.beside(plain)
+            return made[model_id]
+    return model_for
+
+
 def _settle(ctx: "Ctx") -> None:
     """As a turn ends: the minutes held for its recording go back unless the recording was kept (minutes.keep,
     with the MP3). A failure here is left to the sweep, which hands back the same hold."""
@@ -664,6 +683,7 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
                       cancel=ctx.cancel, picked=picked, event=lambda stage, **fields: ctx.say(stage, **fields),
                       voiced=bool(ctx.keys.get(hosted.URL_VAR)),
                       log=lambda text: print(f"worker: job {ctx.job_id} {text}", file=sys.stderr, flush=True))
+    deps.model_for = _writer_models(ctx)
     deps.setup = agent.needs_setup(ctx.home) or agent.wants_setup(line)   # the setup skill comes too
     opening = next((x.get("text") for x in conv.lines if x.get("role") == "user"), None)
     # a topics job (topics add, or trending ideas): a light turn, with no workout skill, web search or feeds

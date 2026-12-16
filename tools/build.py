@@ -21,6 +21,11 @@ on a movement that isn't on it, a menu from another day or one made before healt
 holds the draft to it just as strictly, so a clean lint means the build's menu check passes too (a draft checked
 ahead of its day needs a brief written with the same --today).
 
+--retime places the draft's time checks before the lint reads them (tools/retime.py): "ten seconds left" and
+"halfway" made true with fixed holds where the segment has the room, and a time check that can't be made true
+taken out when its sentence says nothing else. It rewrites the draft, and the lint, the menu check and the render
+see the rewritten text; no word of a story, a cue or a movement changes.
+
 --follow renders ahead while the draft is still being written: it keeps the voice model loaded,
 renders each new or edited paragraph as it appears in the draft, and stops when the full build starts
 (which then renders only what's left), or after --idle seconds with nothing new. --clips-only renders
@@ -246,6 +251,7 @@ class BuildOptions:
     coach: Optional[str] = None
     engine: Optional[str] = None
     lint_only: bool = False
+    retime: bool = False
     allow_estimated: bool = False
     follow: bool = False
     clips_only: bool = False
@@ -426,6 +432,26 @@ def rep_timer(cat, declared=()):
     return timer
 
 
+def lint(segments, voice, opts, text):
+    """The lint's report of a parsed draft for `voice`, as this build's flags and the listener's settings have it."""
+    import catalog
+    import tts_build
+    return tts_build.lint(segments, voice, total_tolerance=opts.tolerance, chime=not opts.no_chime,
+                          max_chars=opts.max_chars, bed=profile_bed(), rep_timer=rep_timer(catalog.default(), draft.declared(text)))
+
+
+def retimed(b, text, voice):
+    """(`text` with its time checks placed by code, what was done in a line): --retime, before the lint. The
+    draft's file is written again only when a word of it changed, and the build's hash is the new text's."""
+    import retime
+    new, tally = retime.retime(text, lambda segments: lint(segments, voice, b.opts, text), profile_bed())
+    if new == text:
+        return text, ""
+    fileio.atomic_write(b.opts.draft, new)
+    b.draft_sha256 = hashlib.sha256(new.encode("utf-8")).hexdigest()
+    return new, retime.said(tally)
+
+
 def gate(segments, voice, opts, text, smoke):
     """(issues, warnings, report): the lint's report for `voice`, and the menu check's issues and warnings. The
     smoke test exists to measure a voice: it needs no menu. Every other draft is held to its menu, from today
@@ -433,9 +459,7 @@ def gate(segments, voice, opts, text, smoke):
     check passes too."""
     import catalog
     import menu
-    import tts_build
-    report = tts_build.lint(segments, voice, total_tolerance=opts.tolerance, chime=not opts.no_chime,
-                             max_chars=opts.max_chars, bed=profile_bed(), rep_timer=rep_timer(catalog.default(), draft.declared(text)))
+    report = lint(segments, voice, opts, text)
     issues, warnings = ([], []) if smoke else menu.gate(catalog.default(), opts.draft, text, segments,
                                                          today=opts.today.isoformat() if opts.today else None)
     return issues, warnings, report
@@ -555,9 +579,16 @@ def _run(b, text):
         b.stopped(f"{coach.name} isn't measured on {route}")
         return BuildResult(cli.UNMEASURED, None, b.lines)
 
+    placed = ""
+    if opts.retime and not smoke:   # a time said where the clock makes it untrue: placed or taken out, then linted
+        b.stage = "retime"
+        text, placed = retimed(b, text, voice)
+        segments = draft.parse(text)
     b.stage = "lint"
     issues, warnings, report = gate(segments, voice, opts, text, smoke)
     b.say("\n".join(tts_build.render_report(report)))
+    if placed:
+        b.say("\n" + placed)
     if not smoke:
         import catalog
         import menu
@@ -713,6 +744,9 @@ def main(argv=None):
                     help="the route: local, or a web service (default: the coach's own, or the profile's render "
                          "list); --engine is the older name")
     ap.add_argument("--lint-only", action="store_true", help="stop after the lint and the menu check")
+    ap.add_argument("--retime", action="store_true",
+                    help="first place the draft's time checks (\"halfway\", \"ten seconds left\") where the clock makes "
+                         "them true, with fixed holds, or take out one that can't be; the draft is rewritten")
     ap.add_argument("--today", type=cli._date, help="pretend today is this date, YYYY-MM-DD, for the menu's "
                                                      "day (a brief written with the same --today); default: today")
     ap.add_argument("--allow-estimated", action="store_true",

@@ -27,9 +27,12 @@ PROVIDERS: dict[str, Provider] = {p.id: p for p in (
 )}
 
 
-def model_for(provider: str, key: str):
-    """A pydantic-ai Model on this key. Imports the SDKs here, not at module load."""
+def model_for(provider: str, key: str, model: str | None = None):
+    """A pydantic-ai Model on this key: the provider's own (PROVIDERS), or `model`, another of its ids (a writer's
+    own model, writers.MODELS). Imports the SDKs here, not at module load."""
     spec = PROVIDERS[provider]
+    if model:
+        spec = Provider(spec.id, spec.name, model)
     if provider == "anthropic":
         from anthropic import AsyncAnthropic
         from pydantic_ai.models.anthropic import AnthropicModel

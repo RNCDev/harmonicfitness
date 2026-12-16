@@ -32,13 +32,20 @@ def _cost(response) -> Decimal:
 
 
 class Metered(WrapperModel):
-    """A model that adds up what OpenRouter charged for each of its replies."""
+    """A model that adds up what OpenRouter charged for each of its replies. A job has one total: a second model
+    it writes with (a writer's own, writers.MODELS) is metered `beside` the first, into the same sum, so a cost
+    never goes missing from the books because another model answered."""
 
-    def __init__(self, wrapped):
+    def __init__(self, wrapped, total: "Metered | None" = None):
         super().__init__(wrapped)
         self._lock = threading.Lock()
         self._usd = Decimal(0)
         self.replies = 0
+        self._total = total   # the job's meter, when this one counts beside it: its own sum then stays at zero
+
+    def beside(self, model) -> "Metered":
+        """`model` metered into this total: what it's charged shows in this meter's `usd` and `replies`."""
+        return Metered(model, total=self if self._total is None else self._total)
 
     @property
     def usd(self) -> Decimal:
@@ -50,6 +57,9 @@ class Metered(WrapperModel):
         return self.wrapped.supported_native_tools()
 
     def _add(self, response) -> None:
+        if self._total is not None:
+            self._total._add(response)
+            return
         with self._lock:
             self._usd += _cost(response)
             self.replies += 1

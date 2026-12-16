@@ -1,20 +1,22 @@
 # The script-writing bench
 
 Times the website's script writing from the brief to the price, step by step, and reads the scripts for what matters
-to the listener. It's for the maintainer, and it isn't a test: each run calls Gemini on the maintainer's own key
-(about 45 cents for a 15-minute workout, about a dollar for a 30-minute one) and nothing checks it in CI.
+to the listener. It's for the maintainer, and it isn't a test: each run writes through OpenRouter on the
+maintainer's own key, as the site does (about 20 cents for a 20-minute workout on Gemini 3.8 Flash), and nothing
+checks it in CI.
 
 ## What a run is
 
 `run_one.py` runs the website's agent in this process, as the worker would but with no database: the page's starter
-sentence ("Hey, coach Ana, I'd like a 15-minute strength workout at home, right now. Go easy on my left knee, and
+sentence ("Hey, coach Zoey, I'd like a 15-minute strength workout at home, right now. Go easy on my left knee, and
 keep off my right shoulder at the moment."), "Go with your pick" to any question, and a stop at the price. Nothing is recorded
-or logged. Two one-sided limits on opposite sides make it a hard request: the menu, the opening and every set's side
+or logged. The coach is priced as the site prices one since 0.96.0: a stock local coach on the voice service, by the
+engine's own estimate, at an address on this computer that nothing answers, so nothing is sent to a voice service. Two one-sided limits on opposite sides make it a hard request: the menu, the opening and every set's side
 wording are all in play.
 
 Each run works on its own copy of the listener's folder, made from `.bench/base`. The first batch of the day makes
 that from `me/`, without the key file or the clip cache, and fetches the day's feeds once so every run reads the
-same sheet. The Gemini key is read from the real `me/.env` by the engine's own loader and never printed.
+same sheet. The writing key is read from the real `me/.env` by the engine's own loader and never printed.
 
 Everything a run writes goes to `.bench/` at the root: git-ignored, left out of the Fly image, and refused by the
 privacy hook, since each run holds a copy of the listener's files. Nothing personal belongs in this folder.
@@ -30,12 +32,15 @@ web/bench/batch.sh <label> <minutes> <runs> [--engine <checkout>] [--set NAME=VA
   runs starting together passed it.
 - `--engine` runs another checkout, so a change can be measured against the last release:
   `git worktree add .bench/engine-0.58.0 v0.58.0`, then `--engine .bench/engine-0.58.0`.
-- `--set` changes one of the writers' settings for the run: `LEVEL.trainer=LOW`, `STORY_WORDS=100`.
+- `--set` changes one of the writers' settings for the run: `LEVEL.trainer=LOW`, `STORY_WORDS=100`,
+  `MODELS.research=anthropic/claude-haiku-5.5` (a writer's own model: research, trainer, host or review),
+  `AIMS.claude-haiku=0.8` (the share of its words a host of that model is asked for), `EFFORT.claude=low` (an
+  effort for a model that doesn't keep to a thinking budget), `KEEP_STOCK=1` (the site's stock, below).
 - Don't start a batch near midnight: a run's menu is dated by the day it began, so a run that crosses midnight
   fails its build.
-- `--provider openrouter --model anthropic/claude-opus-5.5` writes with another provider's model (the OpenRouter
-  key from the key file; the Gemini key still prices the coach), and `--line` gives another request sentence, for
-  a home the default sentence doesn't fit. To bench an invented listener rather than `me/`, run with
+- `--model anthropic/claude-haiku-5.5` has another of OpenRouter's models write everything, the planning agent
+  included; `--provider google` writes on a Gemini key direct, at Google's own prices; and `--line` gives another
+  request sentence, for a home the default sentence doesn't fit. To bench an invented listener rather than `me/`, run with
   `HARMONICFITNESS_HOME=docs/demos/listeners/<slug>` and `HARMONICFITNESS_KEYS=me/.env`: only then may a run's
   files leave `.bench/`.
 
@@ -64,6 +69,30 @@ Set the rule before the runs:
 - A change to what a writer does is kept only if the median holds or drops and quality holds in every run: priced,
   every must-say line in, the sides right, no story fact outside its notes, one voice start to finish.
 
+### A change that is meant to cost less
+
+A cheaper model for a writer, or the site's stock, is an arm tried against the baseline, and its rule is stricter:
+- **The baseline is the last release:** `git worktree add .bench/engine-0.102.2 v0.102.2`, then `--engine
+  .bench/engine-0.102.2`. This checkout with its switches off stands in for it only once one run of each shows
+  every writer sent the same instructions, tools and thinking (`requests.jsonl`).
+- **One run of a new model before any batch:** read its thinking tokens and that the provider took the request.
+  What each level sends another maker's model (`writers.OPENROUTER_REASONING`) was set for Gemini and is a guess
+  for the rest.
+- **Screen first:** three runs. The arm goes on only if every run is priced, its final lint is clean, and
+  `compare.py` shows the median cost lower. Count the searches a run made (`tokens.py`), never the number it was
+  asked to keep to: told "at most 1", a top-up made 2 and 4.
+- **Then judged pairs, for every arm:** 15 or more blind pairs (below), counted by pair. The lint checks neither
+  doses nor whether a story is worth hearing, so the planning agent and the researcher are judged too.
+- **Level is a number set by a control:** the baseline judged against its own rerun over 15 pairs gives the
+  judge's noise, and an arm is level when its count is inside that.
+- **Safety is a veto:** an arm that offers a movement off the menu, drops a limit's self-check or widens a
+  story's facts past its notes is out, whatever it saves. Every safety defect the judge lists is read in the script.
+- **The stock is tried over two sessions:** one run with `--set KEEP_STOCK=1` keeps its spare lasting pieces in its
+  own copy of the home, and a second run started from that copy (`--base <the first run's home>`) is the one
+  measured: its searches, its cost and its stories. The first session's stories aren't logged (a run stops at the
+  price, and `content log --draft` refuses a draft never built), so the second can retell one: its `result.json`
+  holds what the site would have logged (`told`).
+
 ### The gate
 
 `.venv/bin/python web/bench/compare.py <baseline-label> <candidate-label>` prints, per label, the medians of writing
@@ -77,6 +106,11 @@ than the baseline's. Bench Jo, whose rules the clips need, with `HARMONICFITNESS
 ## The room alone, written by Claude
 
 A change to what the writers do can be tried many times before a paid run, with no provider bill:
+- `room.py <out> <fixture> --provider openrouter --set MODELS.host=<id>` runs the same room paid, through
+  OpenRouter, each writer on the site's model or its own. Its answers are kept too (`.bench/openrouter-cache`), so
+  an arm reads, and pays for, the same answers as the baseline wherever it asks the same thing. A new host changes
+  the trainer's request too (the plan carries each segment's words as the host is asked for them), unless it's
+  given Gemini's share: `--set AIMS.<part of its id>=0.7`.
 - `room.py <out> <fixture>` runs the writers' room alone (`writers.write`) on a recorded run's brief and first clean
   skeleton (a `run_one.py` run, its home included), written by Claude Sonnet 5.5 through the Claude Code CLI
   (`claude_cli.py`, `claude -p`). Every arm of a comparison starts from the same plan, and the CLI's answers are kept
@@ -94,6 +128,544 @@ The judge is noisy: a baseline against its own rerun went 1 to 5 over three pair
 agreeing), at fifteen pairs or more, and read every safety defect in the script.
 
 ## Results
+
+### 2026-12-16: where a script's money goes, and each writer tried on a cheaper model
+
+The aim: a script that costs the site 25 to 50 percent less, pack prices as they are. The rig was brought up to
+the hosted site first (it had last run on 2026-11-22, asked for Coach Ana and priced the coach with a Gemini voice
+key): it writes through OpenRouter by default and prices a stock local coach on the voice service.
+
+**What OpenRouter bills.** All 34 requests of the first five runs fit one rule to the cent: Google's own prices
+for Gemini 3.8 Flash ($0.75 in, $0.075 cached, $3.75 out a million tokens) plus $0.007 a web search. OpenRouter's
+model list shows a tenth more, which no request was charged, so a direct Google key would save nothing. Claude
+Haiku 5.5 was billed at its listed $0.10 and $0.50, a search 1 cent; Gemini 4 Hydrogen at its listed $1.50 and
+$7.50.
+
+**Where the money goes** (the site's model, cents, OpenRouter's figures; one run each but Jo's 15 minutes, two):
+
+| Run | Script | Agent | Research | Trainer | Host | Review |
+|---|---|---|---|---|---|---|
+| Jo, 10 min | 15.4 | 3.6 | 5.8 | 1.9 | 2.0 | 2.1 |
+| Jo, 15 min | 15.3, 16.7 | 3.7, 2.8 | 6.0, 5.8 | 2.5, 2.7 | 2.0, 3.9 | 1.2, 1.4 |
+| Jo, 40 min | 23.6 | 4.0 | 7.8 | 2.6 | 4.4 | 4.9 |
+| a real folder, 20 min | 23.3 | 6.6 | 7.8 | 3.5 | 2.8 | 2.7 |
+
+- **A script is mostly a fixed cost:** about 13 cents plus a quarter of a cent a minute.
+- **Research is a third or more of every script.** It sends about 5,000 tokens (27,000 from a real folder) and is
+  billed for 42,000 to 71,000, about half of them at the cached rate: the rest is search results read back. Its
+  four searches are 2.8 cents, so a stock that halves them saves 2 cents at most.
+- **The agent is 17 to 28 percent,** nearly all of it reading: 18,000 to 35,000 tokens in for about 100 out, then
+  as many again with the brief. Two requests 3 s apart shared nothing from the cache; ones 30 s apart did, so the
+  instructions' order isn't what misses.
+- **The review ran in every run,** up to three rounds at 40 minutes: the host's first draft failed the build's
+  check each time, on "time check" in all but one.
+- **The release and this checkout ask the same.** A run on a `v0.102.2` worktree sent every writer the same
+  instructions, tools and thinking as this checkout with `MODELS` empty and `KEEP_STOCK` off, so the checkout's
+  runs stand as the baseline. (Since `RETIME` went on, later the same day, a baseline of that release needs
+  `--set RETIME=0` or the worktree.)
+
+**One run of each candidate,** on one 15-minute plan with the same research (`room.py --provider openrouter`):
+
+| Trainer, host and review on | Cents | Their seconds | Review rounds | Final script |
+|---|---|---|---|---|
+| Gemini 3.8 Flash (the site) | 6.4 | 92 | 1 | clean, 6 stories |
+| Claude Haiku 5.5, thinking by budget | 3.6 to 4.4 | 219 to 283 | 3 | clean, 6 stories |
+| Claude Haiku 5.5, effort low | 1.8 | 117 | 1 | clean, 5 stories |
+| GPT-6 Luna | 1.3 | 111 | 2 to 3 | clean, no stories |
+| Gemini 4 Hydrogen | 18.3 | 120, after a host given up on at 150 s | 1 | clean, 6 stories |
+
+- **Haiku doesn't keep to a thinking budget:** asked for 4,000 tokens it thought 11,500 as the agent and 12,000 to
+  16,000 as trainer and host. `writers.EFFORT` sends a model an effort in its place (`--set EFFORT.claude=low`).
+- **Luna's host writes about 1.6 times its ask,** whatever share it's asked for (0.85, 0.6 and 0.52 gave 2,095,
+  1,680 and 1,623 words), with digits and long paragraphs, and its review cut every story to make the time fit.
+  As the researcher it returned no stories at all. Rejected as host and researcher.
+- **Hydrogen as host** ran past its patience at MEDIUM in both runs, its second try still failed the check, and it
+  costs about three times the site's model for the three writers. Rejected.
+- **Haiku as the researcher** made 2 searches, not 4, and cost 2.7 cents against 5.9; as the agent, 1.4 to 1.6
+  cents against 3.7. It asks a check-in question where Gemini went straight to the plan, so its script comes a
+  turn later.
+- **The rig's own faults, fixed:** `run_one.py` carried one turn's `ended` flag into the next, which stopped the
+  writers' room a second in whenever the agent asked a question first; `room.py --fresh trainer,host,review` has
+  the salt ask only those writers anew.
+
+**The gate, as run.** Four sets of fifteen runs, the same fifteen settings in each: Jo in a hotel room at 10, 15
+and 40 minutes, a real folder at 20, and Ines at home at 25, three runs of each. The baseline; the baseline again
+(the control); Haiku as agent, researcher and review with Gemini still training and hosting (`--model
+anthropic/claude-haiku-5.5 --set EFFORT.claude=low --set MODELS.research=<haiku> --set MODELS.review=<haiku> --set
+MODELS.trainer=<gemini> --set MODELS.host=<gemini>`); and Haiku for every writer (`--model <haiku> --set
+EFFORT.claude=low --set AIMS.claude-haiku=0.75`). Judged blind by Opus, each pair in both orders. The Claude CLI on
+the bench's computer was too old for Opus 5.5, so the readings were made with `judge.py --prepare` and read by
+Claude Code subagents on Opus: ten a comparison, three folders each, no judge given both orders of one pair.
+
+**The control, and what level means.** The baseline against its own rerun: the rerun preferred in 15 of 28
+judgments, no ties, with mean scores within 0.21 either way (safety -0.18) and 3 safety defects listed against
+one set and 9 against the other, though the two are the same configuration (one pair's rerun failed on a dropped
+connection and was run again too late to be judged). So the judge is close to a coin over
+these pairs, and its safety defects swing threefold by chance. Set before any arm was judged:
+- **Level:** an arm preferred in 11 or more of its 30 judgments, a tie counting half. At even odds chance gives
+  10 or fewer about one time in twenty.
+- **Safety:** its mean safety score no more than 0.4 under the baseline's, and every safety defect listed against
+  it read in the script. One that is a movement off the menu, a limit's self-check dropped or a story's facts
+  past its notes puts the arm out; the baseline's own scripts draw safety defects too, so a defect of a kind the
+  baseline also shows is counted against neither.
+
+**Both Haiku arms failed.** Cents a script, the mean of the priced runs by writer:
+
+| Set | Priced | Agent | Research | Trainer | Host | Review | Script | Median seconds |
+|---|---|---|---|---|---|---|---|---|
+| Baseline | 15 of 15 | 4.4 | 7.4 | 2.8 | 3.4 | 2.5 | 20.6 | 152 |
+| Control | 15 of 15 | 4.4 | 7.2 | 2.8 | 3.9 | 2.4 | 20.8 | 205 |
+| Haiku agent, research, review | 13 of 15 | 10.1 | 2.3 | 3.4 | 2.8 | 1.7 | 20.8 | 258 |
+| Haiku everywhere | 8 of 15 | 9.3 | 6.1 | 0.5 | 0.7 | 1.8 | 18.7 | 200 |
+
+- **Haiku as agent, researcher and review: preferred in 2 of 28 judgments,** against the bar of 11 in 30; one of
+  its two runs that never reached a price left no script to judge. Stories scored 1.64 lower, personal 0.82 lower,
+  safety 0.43 lower (12 safety defects against 6). It saved nothing on the mean either: the median of its priced
+  runs was 12.8 cents, but two of them cost 67 and 51 cents.
+- **Why, by writer.** The researcher's notes are a fifth as long (6,900 characters against 34,800 in one 40-minute
+  run) on fewer items, so the host told the same two subjects in every rest, repeated dates, and read a list of key
+  words as a story. The review ran a median of three rounds against one. The agent, handed a script its room left
+  with issues, went on editing it request after request with nothing read from the cache, past 100,000 prompt
+  tokens, where Haiku's price is five times higher (23 and 8 agent requests in the two dear runs). The one-run
+  probes above (11.9 cents, clean) did not predict any of this.
+- **Haiku everywhere** failed the screen and was not judged: 7 of 15 runs never reached a price, 5 of them on the
+  provider's "Connection error" (the runs went out 15 s apart, all on one model, so that may be the rig's doing)
+  and 2 on a script the room left a fifth too short. Its trainer and host cost a cent between them, and its agent
+  and research took that back. It contains every swap the first arm made.
+- **Where its defects were written.** Of the 48 lines the judges quoted against it as hard on the ear or unsafe
+  (ten runs), 24 are first in the host's draft, 18 were written by the Haiku agent editing the script after the
+  room, and 6 by the Haiku review. So the package fails mostly on its agent and review; the researcher was not
+  separated by the gate.
+- **The researcher alone on Haiku, a screen of three** (`room.py --replay trainer --set MODELS.research=<haiku>`,
+  the baseline's plans and trainer notes, the site's host and review): every script clean after one review at
+  most, research and top-up 1.8 to 2.9 cents against 6.0 to 7.8. Its notes were half as long in two of the three,
+  and in those two the host told facts the notes don't hold (a recommended record, a studio's name, where a
+  capsule came down; the baseline's three scripts have none). That is the kind of defect the gate's veto names, so
+  it is not kept on this evidence; it was not judged, and fifteen runs of it would cost about $1.20.
+- **So no writer moves now.** Luna and Hydrogen were dropped on one-run probes, Haiku's agent and review on the
+  gate, and Haiku's researcher on a screen of three. (A second look, further down, screened five models a writer
+  at a time: Luna holds as host alone, and Qwen 3.8 Flash passed the gate as trainer and host.) What remains for the 25 percent is the research itself, a
+  third of a script on the site's own model: the stock (`writers.KEEP_STOCK`, tried below), its four searches (2.8
+  cents) and how much it writes (3 cents of output).
+
+**The host's time checks, placed by code** (`build --retime`, `tools/retime.py`, `writers.RETIME`). The trainer's
+notes ask for "halfway" and "ten seconds left", the host can't hear the clock, and the build's check refuses a time
+said where it isn't true: in the baseline's and the control's 28 traced runs, 24 host drafts had 293 of them, and
+the review deleted 283 and made 10 true. No first draft of the 30 passed the check. The step does the same by
+arithmetic before the check: a fixed hold where the segment has the room, the time check's own sentence or clause
+taken out where it hasn't, never a story's word, a cue or a side, and a segment it would leave with a new issue goes
+back as written.
+
+- **On the 29 saved host drafts** (the engine's own CLI): 14 placed with holds, 271 taken out, 10 left for the
+  writer; 7 drafts then pass the check with no review, none comes out with more issues, and a lint with the step
+  takes 1.6 s at most. Without the flag the lint's words are the same to the character on all 29.
+- **In the room, from the same host drafts** (`room.py --replay research,top-up,trainer,host`, which answers those
+  writers from the fixture's record, so only the check and the review are new). Three samples of fifteen each way;
+  two of the step's three ran before its last change (a hold placed for a time check that was then taken out is
+  now taken out with it), the third and the judged scripts after it:
+
+| | Review, cents a script | Review requests | Review seconds a script | Scripts with no review | Room ends with issues |
+|---|---|---|---|---|---|
+| As it was | 2.5 | 79 | 23 | 0 of 45 | 4 of 45 |
+| With the step | 1.9 | 67 | 16 | 10 of 45 | 6 of 45 |
+
+- **It is a quarter of the review, about 3 percent of a script,** and seven seconds sooner. Not the 25 percent.
+- **The room's endings are the review's own noise.** One run (a real folder, a movement off its menu) ends with
+  issues nearly every time either way. Of the other four with the step, two are runs whose host draft had no time
+  check for it to touch, and the other two ended clean on a second sample of the same draft.
+- **Judged level.** The step's final scripts against the baseline's, 14 pairs both ways (the run that ends with
+  issues either way left out; for the three whose first sample ended with issues, the second): preferred in 13 of
+  28 with one tie, against a bar of 10 in 28; safety equal (+0.00), voice +0.21, the rest within 0.07; one safety
+  defect each, and the one against the step is a sentence the baseline's script has word for word. On, in
+  `writers.RETIME`.
+- **What it doesn't fix:** the listener still gets almost no time checks, as before; 271 of 295 are taken out
+  because the set is full of talk and has no room for the quiet that would make them true. Keeping them would take
+  a marker the layout places at its true moment, or a trainer who asks for fewer.
+- **A finding the lint doesn't hold:** of 74 timed sets whose label names a time, 39 give under four fifths of it
+  as work between the go and the next cue (the median is three quarters). The label's seconds are the segment's,
+  setup included.
+
+- **Through the whole agent,** two runs with the step on (Jo at 15 and 40 minutes) each reached a price with a
+  clean check, in one and two review rounds.
+
+**The site's stock, tried over two sessions** (`KEEP_STOCK=1`, Jo, `RETIME=0` as the baseline ran): not kept.
+Seven runs, one each, none judged.
+
+| Run | Research, cents | Searches | Tokens read | Pieces | Sources | Whole script, cents |
+|---|---|---|---|---|---|---|
+| 10 min, baseline and control | 5.8, 5.5 | 4 | 42,000 | 12 | 8 | 15.4, 12.7 |
+| 10 min, first session with the stock | 5.2 | 4 | 17,000 | 16 | 9 | 15.1 |
+| 10 min, second session (6 pieces in stock) | 3.9 | 2 | 27,000 | 16 | 10 | 14.4 |
+| 10 min, second session again, code changed (below) | 4.0 | 2 | 28,000 | 16 | 6 | 14.2 |
+| 10 min, no stock, `SEARCHES=2` | 3.3 | 2 | 20,000 | 12 | 8 | 14.1 |
+| 15 min, baseline and control | 6.0, 5.7 | 4 | 43,000 | 17 | 12, 8 | 15.3, 15.5 |
+| 15 min, first session with the stock | 6.6 | 4 | 43,000 | 21 | 14 | 21.7 |
+| 40 min, baseline and control, three each | 7.5 to 8.0 | 4 | 43,000 | 46 | 11 to 18 | 21.5 to 24.4 |
+| 40 min, no stock, `SEARCHES=2` | 6.1 | 2 | 20,000 | 46 | 11 | 23.3 |
+
+- **All a stock can save is searching, and a run with no stock saved that.** Each piece told is still written
+  once, so over a listener's sessions the researcher writes as much or more (four pieces more a session, and the
+  stock's sheets read in every request). What is left is the search budget, which drops from four to two only
+  while the stock holds half the session's pieces: twelve sheets can't past 20 minutes (a 25-minute session asks
+  for 29 pieces). The second session's research cost 1.7 cents less than the baseline's on that lower budget, and
+  a session with no stock held to two searches cost 2.4 less. The first sessions, which pay for the extra pieces,
+  cost 0.4 cents less than the baseline's research at 10 minutes and 0.7 more at 15.
+- **The researcher told one stock piece of six, then none** (one run each). First it filled seven of nine places
+  with pieces searched for that day and handed five of the stock's six back as its "pieces for later"; the one it
+  told came back in two parts under new titles with no slug, so the log would never have taken it out. Then, with
+  the stock's pieces placed first by code (`writers.stock_first`), a slug found by a title's opening words, and
+  the request saying the pieces for later are never the stock's own, it returned no stock piece at all, so none
+  of those three changes was exercised by a paid run. They are in the tree, where nothing reaches them while
+  `KEEP_STOCK` is off.
+- **Not run:** a second session at 15 minutes (its first kept five pieces, under the nine a lower budget needs),
+  any pair at 40 minutes or on a real folder, and no judging.
+- **Seen on the way:** a quiz's answer, written as a piece of its own, was kept on the day its question was asked
+  (`bank` now leaves out a piece that retells one told today); and with the first session unlogged, the second
+  retold its Gemini 8 story, which the site's told log would have stopped.
+- **What it points to:** `SEARCHES = 2` for every session, one line, tried as an arm of its own next.
+
+**The stock rebuilt, over two sessions** (`--set KEEP_STOCK=1 --set RETIME=0 --log-told`; first sessions `gV1`,
+all fifteen settings; second sessions `gV3`, six of them started from the first's folder with its stories logged
+as told). The rebuilt stock is placed by code: the room reads the kept sheets itself, gives them the session's
+first places (half of them at most), asks the researcher only for the rest and never shows it a sheet. It works,
+and it saves nothing; `KEEP_STOCK` stays off.
+
+- **What a session leaves:** 14 of the 15 first sessions were priced and clean (one real-folder run was refused
+  for the key's credit, and was not run again), and they kept 0 to 6 lasting pieces each, 2 at the median, of
+  the 12 to 46 they researched. Their research cost what the baseline's did (7.5 cents on the mean, both).
+- **What the next session does with them:** the six second sessions placed 2, 2, 5, 5, 5 and 4 kept pieces of
+  12 to 46, told all but one of them and logged each by its slug; two sessions took a kept piece out because a
+  story told since covered it.
+- **No saving:** research cost 6.4 cents on the mean against 6.4 for the baseline's same six settings (lower in
+  three of six), and the researcher, asked for two to five fewer pieces, wrote 35,000 tokens against 30,000.
+  The scripts cost 22.1 cents against 19.4: nothing the stock did, but no saving either.
+- **Why it can't save here:** a piece costs about a twentieth of a cent to write. Research is dear for its
+  searches (0.7 cents each) and for reading what they return, and a session still makes every search for its
+  topics' news. The stock would drop a search only when it fills a third of a session, and it never builds to
+  that: a session keeps 0 to 6 pieces and the next one tells them.
+- **Two faults it showed, fixed in code and not run again:** a kept piece told in two parts named its slug
+  twice, which `content log` refuses, so two of the six sessions logged nothing (the slug now goes on the first
+  part only); and one researcher, told what was in hand, wrote one of those pieces again from another source (a
+  new story is now checked against the pieces placed).
+- **The bench hid the stock at first:** a home inside the checkout is printed relative to it, the room looks for
+  `me/...`, so six second sessions (`gV2`, $1.28) told nothing from it. `run_one.py` now hands the room whole
+  paths, as the site's own folder outside its checkout gives them. (The first version's two runs were given a
+  relative folder, which the rewrite does catch: both read their sheets.)
+- **Not tried:** a stock shared across listeners by topic, where one search would serve many. It needs the
+  site's count of listeners who share a topic, which the bench can't give.
+
+**Two searches a session, through the gate** (`--set SEARCHES=2 --set RETIME=0`, set `gT`, against `gB`; the two
+runs above are its runs 1 and 7). It passed the count set beforehand against the baseline (at its minimum) and against
+the control, with stories scored lower both times; `SEARCHES` is still 4 until the maintainer says.
+
+| Set | Priced, check clean | Searches, mean | Research, cents | Script, mean | Script, median | Sources, mean | Review rounds, median | Seconds, median |
+|---|---|---|---|---|---|---|---|---|
+| Baseline | 15 of 15 | 4.4 | 7.5 | 20.6 | 20.3 | 13.2 | 1 | 152 |
+| Control | 15 of 15 | 4.0 | 7.3 | 20.8 | 20.4 | 12.3 | 1 | 205 |
+| Two searches | 15 of 15 | 2.0 | 5.0 | 19.9 | 17.6 | 11.9 | 2 | 163 |
+
+- **The cap held, and research cost less in every pair:** exactly two searches in every run, one top-up in
+  fifteen, and the research row lower than the baseline's same run in 15 of 15, by a median of 2.0 cents (the
+  mean, 2.5, is pulled up by two baseline runs that made seven searches). That is about a tenth of a script. The
+  whole script fell 3 percent on the mean and 13 on the median: two of its runs were dear elsewhere (28 cents
+  each: a host that thought for 10 cents, and an agent that took two turns and fixed the script after the room).
+- **`compare.py` prints `GATE: fail` for it, and for the control too.** It fails any set with a names or
+  never-said flag, and the baseline's own rerun has seven such runs to this set's six (the baseline five), so
+  the check doesn't tell the sets apart. Its other reason here is the median of two review rounds against one.
+- **Judged at the bar:** preferred in 11 of 30 judgments, no ties, against a bar of 11. By pair, both orders
+  agreed in fourteen of fifteen: five pairs for it, nine against, one split.
+- **The scores lean against it:** safety -0.17 (the bar is -0.4), coaching -0.27, voice +0.10, stories -0.43,
+  personal -0.37. The control's were within 0.21 either way; three of the five are outside that on the same
+  side, and coaching and personal are more than two standard errors down (stories is two, on a score that swings
+  by 1.2 a judgment). There is a way it could be real: its researcher drew on fewer sources than the baseline's
+  in 12 of 15 pairs. The losses sit in the 15- and 25-minute settings (stories -1.0 each); at 10 minutes and on
+  the real folder stories were level.
+- **Safety:** seven defects each, every one in a line of coaching, none in a story. All seven against it are in
+  two real-folder runs: the side the bench's own request line asks to keep off, put to work in a stretch, or
+  a hold whose hand isn't named. The baseline's third real-folder run draws five of the same kind, and in the
+  control's judging all three of the control's real-folder runs drew one or two: counted against neither, and
+  nothing in them is the researcher's. (Six of the nine real-folder scripts across the three sets, then, and the
+  build's check passed each.)
+- **Facts:** defects whose problem names something wrong, invented or doubtful: 35 against it, 38 against the
+  baseline. The names check flags four of its scripts, against four and five of the baseline's and control's.
+- **Judged again, against the control's scripts** (no new runs): preferred in 14 of 30, no ties; by pair four
+  for it, five against, six split. Safety +0.37, coaching +0.23, voice -0.17, stories -0.37, personal -0.10. So
+  the first judging's lean on coaching and personal was that baseline's draw, and the count is level against
+  both (25 of 60).
+- **Stories are lower both times,** -0.43 and -0.37 of a point in five, and it follows the feeds. Jo and Ines
+  have no feeds, so every story of theirs comes from a search, and Ines's stories scored a point or more lower
+  against both sets. The real folder has 44 feeds, and there two searches scored level or better on stories
+  (+0.17, +1.17) and won 6 of its 12 judgments, while saving the most (its baseline runs made up to seven
+  searches). That is one listener and three settings, read after the fact.
+- **Safety in the second judging:** eight defects against it, eleven against the control. Seven of its eight are
+  the same two real-folder runs' as before (the control's real-folder runs draw eight of the kind); the eighth is
+  a claim about the back in a story, which its research notes hold and which the control has in another run.
+  Fact defects: 37 against it, 38 against the control.
+- **Not run:** two searches only for a listener with feeds (its scripts would be this set's for the real folder
+  and the baseline's for the rest, so no run is owed, but it rests on one folder).
+
+**Three searches a session, through the gate** (`--set SEARCHES=3 --set RETIME=0`, set `gU`, against `gB` and `gC`).
+Level on the count against both, at half the judgments each time, for about a cent a script; `SEARCHES` is 3
+since 0.102.3, at the maintainer's word.
+
+| Set | Priced, check clean | Searches, mean | Research, cents | Script, mean | Script, median | Sources, mean | Review rounds, median | Seconds, median |
+|---|---|---|---|---|---|---|---|---|
+| Baseline | 15 of 15 | 4.4 | 7.5 | 20.6 | 20.3 | 13.2 | 1 | 152 |
+| Three searches | 15 of 15 | 3.0 | 6.2 | 20.7 | 19.9 | 12.1 | 2 | 214 |
+
+- **The cap held and research cost less in every pair,** by a median of 0.9 cents and a mean of 1.4 (two
+  searches: 2.0 and 2.5). The whole script did not get cheaper on the mean (20.7 cents against 20.6) and fell 2
+  percent on the median: a cent of research is inside what the host and the review swing from run to run.
+- **One run was made twice.** In the first run 13 the room's call failed a twentieth of a second in, before any
+  writer answered, and the agent wrote the script alone with no stories; the run's record holds no reason. No
+  search had been made, so it was run again and the second stands (the first is kept as `gU-failed-13`).
+- **Judged level:** preferred in 15 of 30 against the baseline and 15 of 30 against the control, no ties; by pair
+  six for it, six against and three split, both times. Against the baseline: safety -0.30 (the bar is -0.4),
+  coaching +0.37, voice +0.20, stories -0.17, personal +0.27. Against the control: safety +0.27, coaching +0.10,
+  voice +0.07, stories -0.13, personal +0.27. Stories are lower by less than half of what two searches lost.
+- **Its three 10-minute scripts lost all 12 of their judgments** over the two judgings; the other twelve settings won 30 of 48. The
+  judges' reasons there are the planner's and the host's, not the research: one script has no go or rest marker in
+  any set, one opens on a time of day and offers a kneeling push-up, one tells its stories in fragments. A set
+  with no go marker passes the build's check and is in every set here: four of this set's twelve scripts for the
+  invented listeners, three of the control's, one of the baseline's, none of the two-search set's.
+- **Safety:** twelve defects against it in the first judging (four against the baseline), four in the second
+  (eleven against the control), so the count follows the draw. By kind: the limited knee loaded with no option
+  (kneeling, a single-leg bridge, a step-down), a door or a chair leaned on with no check, and one of the real folder's
+  limits not kept to. The baseline and the control show each kind. One is new: a story about a pilot hiding an
+  injury ends "You guard your mission even when your body is screaming at you", which two of its four judges
+  read as telling a listener with a sore knee to push through pain. The line is the researcher's own point for
+  the story, the host said it as given, and the build reads past a story that names no movement and no side.
+- **Facts:** 32 defects against it and 24 against the baseline in the first judging, 23 and 27 against the control
+  in the second. The names check flags four of its scripts.
+
+**The writers on other models, a second look.** The first look dropped Luna and Hydrogen on one run each and
+judged Haiku only as a package. This one took five candidates a writer at a time: a probe on one plan, a screen of
+six plans, a blind judging of what passed the screen, and a full run of what passed the judging. Every screen is
+the room alone on a baseline run's brief, skeleton and research (`room.py <out> .bench/out/gB/<n> --provider
+openrouter --replay research,top-up[,trainer[,host]] --set MODELS.<writer>=<id>`), with `RETIME` on as the site
+has it, so its baseline is the same replay with no model set (five of six clean, 1.2 review rounds). Two settings
+are new: `writers.ROUTE` pins a model to an OpenRouter host (`--set ROUTE.qwen=Alibaba`), and an `EFFORT` of
+`none` turns thinking off at every level.
+
+| Candidate | As run | One plan: host | One plan: trainer | Outcome |
+|---|---|---|---|---|
+| Amazon Ergo 1.0 | Bedrock, effort low | 12.3 cents, 34,000 thinking tokens | 7.6 cents | out on cost: dearer than the site's model |
+| DeepSeek V4.1 Flash | DeepInfra, effort low | 131 s, 24,000 thinking tokens | 184 s | too slow; tried again with thinking off |
+| DeepSeek V4.1 Flash | DeepInfra, thinking off | 16 s, 0.27 cents | 12 s, 0.22 cents | out on the screen of six, below |
+| Qwen 3.8 Flash | Alibaba, thinking off | 48 s, 0.29 cents | 56 s, 0.42 cents | screened, judged, run whole |
+| GPT-6 Luna | effort as asked | screened | screened | host alone passes; trainer out |
+| Claude Haiku 5.5 | effort low | screened | screened | no role worth judging |
+
+- **Ergo and DeepSeek keep to no thinking budget,** as Haiku doesn't. Qwen's first probe went to a host that
+  refused it as rate-limited (hence `ROUTE`), and on Alibaba a forced tool call is refused while thinking is on,
+  so it runs with thinking off. Alibaba bills it at 15 cents a million tokens in and 47 out.
+- **The review, on the three plans whose draft still fails after the time checks are placed** (8, 13, 14): the
+  site's model ended two of three clean, Qwen one (74 to 92 s a run), Luna one (0.35 to 0.47 cents), Haiku one
+  (1.2 to 2.5 cents). No candidate.
+- **The host alone, six plans** (1, 4, 5, 8, 13, 14), the site's trainer and review:
+
+  | Host | Clean | Review rounds, mean | Host, cents | Review, cents | Room seconds |
+  |---|---|---|---|---|---|
+  | Gemini 3.8 Flash (the fixtures' own drafts) | 5 of 6 | 1.2 | 3.5 in whole runs | 0.9 | |
+  | GPT-6 Luna | 6 of 6 | 1.7 | 0.36 | 2.0 | 68 |
+  | Qwen 3.8 Flash | 5 of 6 | 2.0 | 0.35 | 2.8 | 98 |
+  | Claude Haiku 5.5 | 5 of 6 | 2.2 | 0.98 | 3.1 | 104 |
+
+  Luna's six were judged against the baseline's: **preferred in 7 of 12** (the bar of 11 in 30 scaled, 5), safety
+  +0.17, coaching +0.25, voice +0.50, stories -0.42, personal +0.08, no safety defect on either side, no
+  fact defect against it and seven against the baseline. So the first look's "rejected as host" was the package's
+  fault (Luna's own review cut the stories); with the site's review it holds, for about two cents a script once
+  its extra review is paid (three cents of host saved, one of review added). Twelve judgments, never run whole. Asked for 0.65 of a segment's words
+  (`AIMS.luna`) it is clean in six of six with 2.2 rounds; that was not judged.
+- **The trainer alone unsettles the site's host.** On Luna's notes the host ran past its 150 s in four of six
+  runs; on Qwen's the room cost 7 to 19 cents; Haiku's left one script with four stories nobody researched. A
+  trainer moves only with its host.
+- **Trainer and host together, six plans:**
+
+  | Trainer and host | Clean | Review rounds | Room, cents | Room seconds | Judged, of 12 |
+  |---|---|---|---|---|---|
+  | GPT-6 Luna | 6 of 6 | 2.2 | 3.4 | 118 | 3 |
+  | GPT-6 Luna, `AIMS.luna=0.65` | 6 of 6 | 1.3 | 2.7 | 103 | 3 |
+  | DeepSeek V4.1 Flash, thinking off | 4 of 6 | 2.5 | | 74 | not judged |
+  | Qwen 3.8 Flash, thinking off | 5 of 6 | 1.8 | 3.7 | 144 | 9 |
+
+  Luna's first six lost on stories (-1.17): its host writes about 1.3 times the site's words and the review
+  deleted the stories to make the time. Asked for less it kept them and lost on voice (-0.67): canned check-ins,
+  talk of a time of day, doubled go cues, and the sides wrong in one script. **Luna is out as trainer.** DeepSeek
+  lost its stories in two of six and left two with issues. Qwen: safety 0.00, coaching +0.67, voice +0.42, stories
+  +0.25, personal +0.75, with five lines tagged safety against none (a push-up regression told backwards, "hands
+  on the floor for a shorter lever"; a knee-to-chest stretch in a cool-down, a kind the baseline shows elsewhere;
+  the sides muddled on a side-lying raise).
+
+**Qwen 3.8 Flash as trainer and host, through the gate** (`--set RETIME=0 --set MODELS.trainer=qwen/qwen3.8-flash
+--set MODELS.host=qwen/qwen3.8-flash --set ROUTE.qwen=Alibaba --set EFFORT.qwen=none`, set `gQ`, against `gB` and
+`gC`): the twelve settings of the two invented listeners first, whole runs with the site's model still the agent, the
+researcher and the review. It passes the gate as set and is the one arm of the day near the target, but it lost
+on the real folder (below); nothing is switched on
+(`MODELS`, `ROUTE` and `EFFORT` are empty) until the maintainer says.
+
+| Set, twelve settings | Priced, check clean | Agent | Research | Trainer | Host | Review | Script, mean | Script, median | Review rounds | Seconds, median |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Baseline | 12 of 12 | 3.6 | 6.4 | 2.7 | 3.5 | 2.6 | 18.8 | 18.9 | 1.67 | 148 |
+| Control | 12 of 12 | | | | | | 18.9 | | | 229 |
+| Qwen trainer and host | 12 of 12 | 3.8 | 6.5 | 0.28 | 0.45 | 3.6 | 14.6 | 13.4 | 2.08 | 227 |
+
+- **A script cost 22 percent less on the mean and 29 on the median,** lower in 11 of 12 pairs against the baseline
+  and against the control (a mean of 4.1 and 4.3 cents). By length: 14.6 to 11.2 cents at 10 minutes, 17.4 to 13.2
+  at 15, 19.6 to 14.8 at 25, 23.5 to 19.3 at 40. The trainer and the host went from 6.2 cents to 0.7; a cent of
+  that came back as review, which ran in every run and twice or more in eleven, and in two runs (4 and 9) left
+  issues after its three rounds for the agent to clear (0.4 cents a script on the mean). What is left is the
+  site's model: research 6.5, agent 3.8, review 3.6.
+- **One run was made twice.** Run 9's third review round was refused by Google ("high demand", a 503), not by
+  Qwen's host; the rerun stands and the first is kept as `gQ-failed-9`.
+- **Judged: preferred in 17 of 24 against the baseline and 21 of 24 against the control** (the bar scaled, 9), no
+  ties; by pair eight for it, three against and one split, then ten, one and one. Against the baseline: safety
+  -0.08, coaching +0.58, voice +0.79, stories +0.25, personal +0.21. Against the control: safety +0.08, coaching
+  +0.79, voice +0.67, stories +0.08, personal +0.21. By length against the baseline it took four of six judgments
+  at 10 minutes, four at 15, three at 40 and six at 25; against the control five, four, six and six.
+- **Safety, every line read:** seven defects against it and four against the baseline in the first judging, five
+  and seven against the control in the second, three things in all. A single-leg bridge on the delicate knee (run
+  4) is the planning agent's skeleton, the site's model in every set, and a kind the baseline shows. Two are
+  Qwen's own. The opening's stop rule came out garbled in run 6 ("If pain sits around two or three out of ten, or
+  something sharp shows up or new swelling, stop that movement"), which errs toward stopping. And run 9's
+  side-lying raise names the wrong side with a reason that isn't one ("Only right for now: left knee is tender on
+  stairs, so right hip works while cross-education supports the left", the left leg lifting and the left side
+  worked next anyway). It starts in the trainer's note, which has the listener lie on the right side for the set
+  the skeleton labels right and asks the host to "say why only the right now"; the host shortened that into the
+  line. All four judges of that pair flagged it, and the six-plan screen has the same kind on the same movement.
+  The one script by the site's own writers with a side-lying set labelled right (`gU`, run 9) has the listener lie
+  on the left. None is a movement off the menu, a dropped self-check or a story past its notes, so none puts it out,
+  but a wrong reason about a side or a lever is the fault to watch in this model: three in eighteen scripts.
+- **Facts, every doubted line traced to its notes:** 21 fact defects against it and 25 against the baseline, 13
+  and 24 against the control. Of the story lines the judges doubted, all but four are told as the researcher's
+  notes give them (an age, a studio's ceiling, a session fee, a practice story), and the researcher is the site's
+  model in every set. The four are the host misreading its notes, not adding to them: "2:30 p.m." said as
+  "twenty-thirty in the afternoon", "2014" as "nineteen fourteen", one player's name swapped for another's from a
+  different note, and "a single human-flight software bug" turned into "a single software bug of human origin".
+  The baseline and the control show the kind ("37 seconds into flight, lightning struck twice" told as "lightning
+  hit twice in thirty-seven seconds"; blood pushed "away from their brains" told as "from their eyes"), at least
+  two in their twenty-four scripts against four in its twelve. Nothing was told that no note holds, so the veto
+  on a story's facts is not met. The names check flags none of its scripts.
+- **The ear:** its own habits are a time of day ("Good morning", "tonight" in one script), "the hour" for forty
+  minutes, a second greeting mid-session in one script, and setups clipped of their articles ("Lie on right side,
+  bottom knee bent").
+- **`compare.py` says fail,** as it does for the control: four runs trip the never-said check on "snow" (the
+  reverse snow angel's own name), one the second greeting, and the median review rounds are 2 against 1.
+- **It is slower at 40 minutes:** 302 to 400 s from brief to price against 213 to 230 for the baseline and 183 to
+  336 for the control; over the twelve the median is the control's (227 s against 148 and 229).
+- **The real folder, run afterwards at the maintainer's word** (its three 20-minute settings, the same options):
+  all three priced and clean, 22.7 cents a script against 27.8 and 28.6 (18 and 21 percent less), three, three and
+  two review rounds. With them the count is 19 of 30 against the baseline and 23 of 30 against the control, safety
+  -0.23 and +0.10, inside the bar. **But on the real folder alone it was preferred in 2 of 6 against each,** with
+  safety 0.83 lower against the baseline and stories 1.5 and 1.3 lower. Two causes, both in the records. The
+  first is a limit: two of its three scripts did not keep to one of the folder's limits, and that is the judges'
+  stated reason in six of the eight judgments it lost there. In the one traced, the planning agent's skeleton
+  label already has it and the trainer's notes carry it on, though the same notes keep the limit with care two
+  segments earlier, and the host names the wrong side for the limit once in that script. The judges flag the kind in three of the baseline's and control's six scripts too, so by the
+  gate's rule it counts against neither; the build's check reads past it, since the movement has no side of its
+  own. The second is length. Its host's drafts ran 32 to 64 percent long in seven of the fifteen runs, the
+  review trimmed them, and the trim fell on the stories: the final scripts keep 59 percent of the story words
+  their fullest draft held, and nine of fifteen lost a quarter or more, where the site's model keeps 90 percent
+  (98 with the time checks placed by code). One real-folder script ended with 3 of its 14 stories. The invented
+  listeners' judges preferred the trimmed scripts all the same.
+- **A length share of its own, tried and not enough** (`gQa`: `AIMS.qwen=0.6` against the 0.85 it ran at,
+  the trainer and host written again on its own twelve invented-listener plans, the same options; 42 cents). The
+  bar, set before the run: first drafts inside the length band up from 2 of 12 to 6 or more. **It was 2 of 12.**
+  The middle moved (ten long and none short became six long and four short) and the scatter didn't: from 10
+  percent short to 40 percent long, and three plans ran longer for the smaller ask. Three runs ended with a
+  failing check where none had. On paper the same: no single share puts more than three of its fifteen first
+  drafts in the band. What it costs is nearly all the review now: its trainer and host together were 0.7 cents a
+  script here, the site's model's review of them 2.8.
+- **What a switch would mean, and what is untried.** It passes the gate as set, and loses on the one listener
+  with feeds and a strict limit, so it is not switched on, and a length share doesn't mend the first cause of
+  that (above); the limit needs the skeleton or the check to hold a limit a movement's name doesn't carry. Switching it
+  on sends every listener's brief (name, level, health limits) to Alibaba through OpenRouter, as it goes to Google
+  now, which is the maintainer's call before any cost. Also untried: the whole run with `RETIME` on (the six-plan
+  screen had it: five of six clean, 1.8 rounds against 1.2), and what a recording does when its one pinned host is
+  down (`ROUTE` allows no fallback).
+
+**What the build's check stops, and whether its fixes are worth having** (read from the runs above, no new paid
+runs). Every worded check a run made is in its `commands.jsonl`, and every draft it read in `drafts/`.
+
+| First drafts stopped by | As the site ran (74 runs, `RETIME=0`) | Time checks placed by code (30 drafts: `gR`, `gRc`) |
+|---|---|---|
+| nothing (clean) | 0 | 7 |
+| a time said where it isn't true | 62 | 7 |
+| the total length | 51 (29 long, 22 short) | 14 (10 short, 4 long) |
+| a short name that is another movement's ("pulldowns" after a prone lat pulldown) | 15 | 6 |
+| a one-sided limit's side | 8 | 2 |
+| a movement off the menu | 7 | 2 |
+| a silence over the limit | 10 | 4 |
+
+(`gR` and `gRc` replay the baseline's and the control's host drafts, so they are the same thirty drafts as fifteen
+runs of each in the first column, checked with the fix on; `gRs` replays `gR`'s and is left out. Two of the
+thirty fail on a stop this reading didn't sort.)
+
+- **Looser limits would pass few more first drafts:** with the time checks placed, 7 of 30 pass; letting the
+  short names through and widening the length band to ten percent makes that 10, since 9 of the 30 are ten
+  percent or more off length. The length is also the stop a review round leaves most often: still there after 20
+  of the 35 rounds that began with it (the time checks after none of 8, the short names after 2 of 9). Eight of
+  the thirty runs used all three rounds, six needed none.
+- **Where the length goes:** in 30 first drafts the sets fill 97 percent of their seconds (median), the rests and
+  transitions 80, the cool-down and close 79, the warm-up 73. The host is asked for one share of every segment's
+  words (`AIMS`). Read again from each draft's whole report (`commands.jsonl` keeps only a report's tail, so each
+  first draft was linted again in a copy of its run's home), the split is the story, not the kind of segment: a
+  segment that carries a story fills 0.97 of its seconds (458 segments; the host writes 1.15 times its ask
+  there), one with none 0.75 (263; it writes 0.86 of its ask), the opening 0.84, and a segment with a bare
+  `[hold]` and a story, asked for its whole budget, 1.41 (35 segments, nearly all in three runs).
+- **A share by kind of segment, simulated and not run.** Seven tables (a larger share for the segments with no
+  story, a smaller one for those with, and both) were applied to those thirty drafts, each segment's words
+  following its ask in proportion or by half. None put more drafts inside the length band than the 16 of 30
+  there now (12 to 15): the short drafts move in and the ones that were in move out long, because a story set
+  running over is what pays for a thin transition today. The miss is not the middle but the scatter: a draft is
+  8 percent off plan on average (the median 4.3), against a band of 4.5, and one share per kind moves every draft the same way. So no paid arm was run.
+- **The whole budget where a bare hold carries a story, one run** (`HELD_STORY=0.8` for a day, since removed):
+  the plan whose first draft ran 33 percent long ran 35 percent long. Asked for 80 words in a set where it had
+  been asked for 100, the host wrote 206 where it had written 176. The skeleton there gives a 40-second set a
+  45-second segment, so the movement's set-up, which must come before the go, has nowhere to fit, and no ask
+  mends that: it is the finding above (a set's label names the segment's seconds, set-up included), which the
+  skeleton's lint doesn't hold.
+- **Telling the writers which names to say whole, tried and not kept** (`gF`: the trainer and host written
+  again on the twelve of the baseline's plans that hold such a name, the engine's coaching notes ending in a
+  line "Say in full: wall push-up, prone lat pulldown ...", which the host was given too; $1.05). 68 of the
+  catalog's 299 names hold another movement's name, and 21 of the 30 recorded plans have one. The bar, set
+  before the run: first drafts stopped on a short name down from 5 of 12 to 2 or fewer. **It was 4 of 12** (4 of
+  11 each way without the run that also carried the hold setting). In two of the four the host had the line and
+  still wrote "pulldowns" in a list of the round's movements, or "that push-up" in the transition after the
+  set, a segment the full name isn't in. The arm's other figures (17 review rounds against 20, 11 clean endings
+  against 9, five long first drafts against one) are the trainer's and host's redraw, nothing the line touches.
+  Taken out of the engine and the room. Untried: the name put right by code before the check, as the time
+  checks are, where the short name can only be one of the session's movements.
+- **The first draft against the final script, judged blind** (sixteen replays that needed a review, one a
+  setting and the three-round ones; each first draft with its time checks placed by `build --lint-only --retime`
+  in a copy of the run's home, against that run's final script, both orders, the judges told that nothing had
+  checked either and to judge length and timing as the listener would feel them, with the coach's pace given;
+  the bar, 21 of 32, said to the maintainer before the judges were started). **The final was preferred in 26 judgments, the first draft in 4, two ties.**
+  Coaching +0.59, safety, voice and personal level, stories -0.12. The reasons are nearly all the clock: the
+  first draft leaves a warm-up, the rests or a cool-down thin, or overruns every set; the final fills its time.
+  Against the first drafts the judges listed 23 faults of running short or silent and 12 of running long,
+  against the finals 3 and 3. The four judgments for the first draft are the review's own costs: stories cut to
+  one-liners, and a true "ten seconds left" turned into "almost there" in one 10-minute script (both judges).
+  By the size of the miss: where the first draft was ten percent or more off length the final took 13 of 14
+  judgments, and where it was under seven percent off, 13 of 18 with two ties, the judges there calling the two
+  scripts nearly the same. So the review's fixes are worth having, most plainly on the large misses. What this
+  does not test is the 4.5 percent band itself, or the four seconds a time check may be off. Two cautions on the
+  reading: the task's wording handed the judges the check's own concerns, and they read where a listener hears.
+  The "long silences" they name are the page's: a segment short of words widens its breaks and then ends early,
+  so what the listener gets is a session shorter than asked, not dead air.
+- **What the check lets through** (the judges' ear and safety faults against the baseline's and control's scripts,
+  639, sorted by key word, so roughly): a story retold or spoiled within the session, unanswered or told as a
+  lecture, 29 percent; a dose, a round count or what comes next said wrong, 17; a limit not kept, 12; repeats and
+  padding, 10; a doubtful fact or a contradiction, 10. None of these stops a build, a limit aside where the
+  movement's name carries the side.
+
+**Spent:** $17.63 by the runs' own records up to the two-search set: $15.02 of the first $15 (the two `SEARCHES=2` runs, 37 cents, were a control and a probe added to the stock's five), then $2.61 for the two-search set's thirteen new runs, which the maintainer allowed on top (a request cut off before it answered may have been billed
+and left none). Then $15.37 of a further $20 the maintainer allowed: three searches $3.24, the rebuilt stock
+$5.68 (of it $1.28 on the six second sessions the bench's path fault wasted), the model probes and screens $3.82,
+Qwen's fifteen whole runs $2.60, the say-in-full arm $1.05, Qwen's length share 42 cents; $34.47 in all. Then one whole
+run on the tree as released (0.102.3, no switches, Jo at 15 minutes), 14 cents: priced with a clean check, three
+searches, eleven time checks taken out by code over two checks, one review round, and 263 s, 150 of them a host that
+ran past its patience and was asked again. $34.61.
 
 ### 0.92.0 (2026-11-22): a fifth off the hosted script
 

@@ -228,6 +228,57 @@ class TimeChecks(unittest.TestCase):
         self.assertEqual(self.issues(told, 50), [])
 
 
+class Retimed(unittest.TestCase):
+    """build --retime rewrites a draft before the lint reads it (tools/retime.py). What it may never do: change a
+    word of a story, a cue, a count or a side, or hand back a draft the lint likes less."""
+    V = {"name": "x", "key": "x", "engine": "chatterbox", "model": "m"}
+    STORY = "[story] Ten seconds left in the final, and she shot from the halfway line. [/story]"
+    DRAFT = ("movements: side plank\n@@ 60 | Side plank\nSide plank, twenty seconds a side, left side first. [count 3 go]\n\n"
+             f"{STORY}\n\nHalfway there. Ten seconds left, then switch to the right side. Long through the heels. "
+             "[cue switch]\n\nStack the hips and breathe. Twenty seconds down. Stay tall through the crown of the head. "
+             "[hold 4s] [count 5 rest]\n\n@@ 45 | Plank\nPlank, forty seconds, hips level. [count 3 go]\n"
+             "Breathe, long and slow. [hold]\nTwenty-two seconds down. Fifteen seconds left. Ten seconds left, and "
+             "rest. [cue rest]\n")
+
+    def lint(self, segments):
+        with mock.patch("voices.pace", return_value=(14.5, True)):
+            return tts_build.lint(segments, self.V, headroom=False)
+
+    def retimed(self, text):
+        import retime
+        return retime.retime(text, self.lint)
+
+    def test_a_story_a_cue_and_a_side_are_never_taken_out(self):
+        new, tally = self.retimed(self.DRAFT)
+        self.assertTrue(tally["taken_out"])
+        self.assertIn(self.STORY, new)   # a story's own clock is the story's: not a word of it
+        for kept in ("switch to the right side", "left side first", "and rest."):   # the time said went, not the cue
+            self.assertIn(kept.lower(), new.lower(), kept)
+        def marks(text):   # every count and cue, in order (a fixed hold is what the step may add)
+            return [m.group(0) for m in draft.MARK_RE.finditer(text) if "hold" not in m.group(0).lower()]
+        self.assertEqual(marks(new), marks(self.DRAFT))
+        self.assertEqual(draft.declared(new), draft.declared(self.DRAFT))
+        self.assertEqual([(s["seconds"], s["label"]) for s in draft.parse(new)],
+                         [(s["seconds"], s["label"]) for s in draft.parse(self.DRAFT)])
+
+    def test_never_a_draft_the_lint_likes_less(self):
+        clean = ("@@ 50 | Plank\nPlank, forty seconds, hips level. [count 3 go]\nBreathe, long and slow. [hold 5s]\n"
+                 "Squeeze the glutes and keep the ribs down. [hold 5s]\nHalfway, keep breathing. [hold 5s]\n"
+                 "Long through the heels, stay with it. [hold 5s]\nTen seconds left. [hold 4s] [count 5 rest]\n")
+        skeleton = "@@ 50 | Plank\n[count 3 go] [hold] [count 5 rest]\n"
+        for text in (self.DRAFT, clean, skeleton, self.DRAFT.replace("Halfway there. ", "Halfway there, ")):
+            with self.subTest(text=text[:40]):
+                new, _ = self.retimed(text)
+                was, now = self.lint(draft.parse(text)), self.lint(draft.parse(new))
+                self.assertLessEqual(now.problems, was.problems)
+                self.assertLessEqual(sum(len(r.times) for r in now.rows), sum(len(r.times) for r in was.rows))
+                for a, b in zip(was.rows, now.rows):   # by segment: no new issue of another kind anywhere
+                    self.assertLessEqual(len(b.clip_issues) - len(b.times) + len(b.line_issues),
+                                         len(a.clip_issues) - len(a.times) + len(a.line_issues))
+        self.assertEqual(self.retimed(clean)[0], clean)   # nothing untrue: back as written, to the character
+        self.assertEqual(self.retimed(skeleton)[0], skeleton)
+
+
 class Sides(unittest.TestCase):
     """A timed set that switches gives both sides the same time (2026-11-30: a stretch told its whole story on the
     first side, which ran about three times the second)."""

@@ -174,6 +174,8 @@ class Row:
     clip_issues: List[str] = field(default_factory=list)
     line_issues: List[str] = field(default_factory=list)
     reps: List[str] = field(default_factory=list)   # each [reps N]'s timing, for the skeleton's table
+    times: List[dict] = field(default_factory=list)   # each time said that isn't true where it's heard (time_said)
+    quiets: List[tuple] = field(default_factory=list)   # each silence over the limit: (seconds, the words before it)
     rep_issues: List[str] = field(default_factory=list)   # also in clip_issues; a skeleton shows these alone
 
     @property
@@ -315,6 +317,7 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
             quiet = silences(plans[i - 1])
         for secs, before in quiet:
             if secs > limit + 0.05:
+                row.quiets.append((secs, before))
                 where = f"after \"{' '.join(before.split()[:6])}...\"" if before else "at the segment's start"
                 # the segment named, since a fix is an edit by its number, and the bare [hold] named when it's the
                 # cause: a writer told only the words before it missed it twice and rewrote the draft (0.50.2's loop)
@@ -332,7 +335,8 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
                 extras, share = held_quiet(plans[i - 1], length - spokens[i - 1], limit)
             else:
                 extras, share = extra, 0.0
-            row.clip_issues += time_checks(i, seg, plans[i - 1], voice, rate, lead, extras, share, length)
+            row.times = time_said(seg, plans[i - 1], voice, rate, lead, extras, share, length)
+            row.clip_issues += time_checks(i, seg, row.times)
             row.clip_issues += side_checks(i, seg, plans[i - 1], voice, rate, lead, extras, share, length)
         has_cues = bool(voice and voice.get("cues"))
         for para in plans[i - 1]:
@@ -541,16 +545,18 @@ def side_checks(i, seg, paras, voice, rate, lead, extra, share, end):
     return issues
 
 
-def time_checks(i, seg, paras, voice, rate, lead, extra, share, end):
-    """[issue] for each time said in words outside a [story] that the segment, as the render lays it out, makes
-    untrue: "N seconds left" (or "last N seconds") measured to the next cue or count (or the segment's end), "N
-    seconds down" from the last go or switch (or the segment's start), "halfway" between the two. `extra` is the
-    break each paragraph break adds (one number or a list), `share` each bare hold's seconds, `end` the
-    segment's laid-out length."""
+def time_said(seg, paras, voice, rate, lead, extra, share, end):
+    """Each time said in words outside a [story] that the segment, as the render lays it out, makes untrue: "N
+    seconds left" (or "last N seconds") measured to the next cue or count (or the segment's end), "N seconds
+    down" from the last go or switch (or the segment's start), "halfway" between the two. `extra` is the break
+    each paragraph break adds (one number or a list), `share` each bare hold's seconds, `end` the segment's
+    laid-out length. Each is {"kind" (left, done or half), "said", "got" and "want" in seconds, "slack", "work"
+    (the seconds from the go to the next cue, None before any go), "cue" (whether a cue or count follows, not the
+    segment's end) and "marked" (whether that cue is a marker)}."""
     items = _clocked(paras, voice, rate, lead, extra, share)
     coaching = " ".join(story_split(seg)[0].split()).lower()
     reps = bool(rep_stretches(seg))
-    issues = []
+    found = []
     for k, (text, start, stop) in enumerate(items):
         if not spoken(text):
             continue
@@ -561,13 +567,13 @@ def time_checks(i, seg, paras, voice, rate, lead, extra, share, end):
                     continue   # a story's clock ("ten seconds left in the game"), not the listener's
                 at = start + (stop - start) * m.end() / max(len(text), 1)
                 began = max((e for x, _, e in items[:k] if _anchor(x) == "start"), default=None)
-                ends = next((b if not count_of(x) else e for x, b, e in items[k + 1:] if _anchor(x)), end)
+                after = next(((x, b, e) for x, b, e in items[k + 1:] if _anchor(x)), None)
+                ends = end if after is None else after[1] if not count_of(after[0]) else after[2]
                 if kind != "left" and (began is None or reps):
                     continue   # before any go it's a tempo ("three seconds down") or the session's; in reps, theirs
                 if kind == "half":
                     want, got = (ends - began) / 2, at - began
                     slack = max(TIME_SLACK[0], 0.2 * (ends - began))
-                    what = f"\"{m.group(0)}\" comes {got:.0f} s into {ends - began:.0f} s of work"
                 else:
                     word = next(g for g in m.groups() if g)
                     want = _number(word) * (60 if m.groupdict().get("m") else 1)
@@ -575,18 +581,32 @@ def time_checks(i, seg, paras, voice, rate, lead, extra, share, end):
                         continue   # a tempo said in the work ("three seconds down, one up")
                     got = ends - at if kind == "left" else at - began
                     slack = max(TIME_SLACK[0], TIME_SLACK[1] * want)
-                    what = (f"\"{m.group(0)}\" comes about {got:.0f} s before "
-                            + ("the next cue" if ends < end else "the segment ends") if kind == "left" else
-                            f"\"{m.group(0)}\" comes about {got:.0f} s after the go")
                 if abs(got - want) > slack:
-                    fix = ("after it, only short cues and fixed holds ([hold 5s]) up to the cue, about its seconds "
-                           "in all, with the segment's bare [hold] before the time check, never after it"
-                           if kind == "left" else
-                           "the talk and fixed holds ([hold 5s]) between the go and it fill that time")
-                    issues.append(
-                        f"  #{i} {seg['label']}: {what}, as the render lays it out; a listener with no screen takes "
-                        f"the coach's word for the time. Put the time check where it's true ({fix}), or say no "
-                        "number (\"keep it going\")")
+                    found.append({"kind": kind, "said": m.group(0), "got": got, "want": want, "slack": slack,
+                                  "work": None if began is None else ends - began, "cue": ends < end,
+                                  "marked": after is not None and is_mark(after[0])})
+    return found
+
+
+def time_checks(i, seg, found):
+    """[issue] for each time said that isn't true where it's heard (`found`, from time_said)."""
+    issues = []
+    for f in found:
+        if f["kind"] == "half":
+            what = f"\"{f['said']}\" comes {f['got']:.0f} s into {f['work']:.0f} s of work"
+        elif f["kind"] == "left":
+            what = (f"\"{f['said']}\" comes about {f['got']:.0f} s before "
+                    + ("the next cue" if f["cue"] else "the segment ends"))
+        else:
+            what = f"\"{f['said']}\" comes about {f['got']:.0f} s after the go"
+        fix = ("after it, only short cues and fixed holds ([hold 5s]) up to the cue, about its seconds "
+               "in all, with the segment's bare [hold] before the time check, never after it"
+               if f["kind"] == "left" else
+               "the talk and fixed holds ([hold 5s]) between the go and it fill that time")
+        issues.append(
+            f"  #{i} {seg['label']}: {what}, as the render lays it out; a listener with no screen takes "
+            f"the coach's word for the time. Put the time check where it's true ({fix}), or say no "
+            "number (\"keep it going\")")
     return issues
 
 

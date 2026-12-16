@@ -2,6 +2,35 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.102.3] - 2026-12-16
+
+The site's scripts are put right by code where they were put right by a second writer, and its researcher searches three times, not four. A day's bench looked for a quarter to a half off what a script costs the site and found about three percent that holds, and a cent of research the whole script's mean doesn't show; the rest is written down as tried and not kept (`web/bench/README.md`, 2026-12-16).
+
+### Added
+- **`build --retime` places a draft's time checks by code** (`tools/retime.py`). A writer can't hear the clock: "halfway" lands six seconds into a set and "ten seconds left" three seconds before the rest, the lint refuses both, and a second writer was paid to take them out (293 of them in 28 of the site's scripts, and no first draft of 30 passed the check). The step does it by the layout's own arithmetic before the lint: a fixed hold where the segment has the room to make the time true, the time check's own sentence or clause taken out where it hasn't. It never changes a story's word, a cue, a side, a movement or a count, and a segment it would leave with a new issue goes back as it was written. The draft is rewritten, and the lint, the menu check and the render read the rewritten text. Without the flag a build is as it was, to the character.
+  - **The site's writers' room runs its check with it** (`writers.RETIME`). Over 45 replays each way the review cost a quarter less (1.9 cents a script against 2.5, about 3 percent of the script) and took seven seconds less, ten scripts needed no review where none had, and the final scripts were judged level blind (13 of 28 with a tie, safety equal).
+  - **What it doesn't do:** the listener still hears few time checks. 271 of 295 are taken out, because a set full of talk has no room for the quiet that would make them true.
+
+### Changed
+- **The site's researcher makes three web searches a session, not four** (`writers.SEARCHES`). Through the bench's fifteen settings the cap held (3.0 a session against 4.4), research cost 1.4 cents less, and the scripts were judged level twice, 15 of 30 each time, with stories 0.15 of a point lower. The saving is inside what the other writers swing from run to run, so the whole script's mean did not move. Two searches saved a cent more and lost 0.4 of a point on stories for a listener with no feeds, so two was not taken.
+
+### For the site's maintainers
+- **A writer may be given a model of its own, and none is** (`writers.MODELS`, with `writers.EFFORT` for a model that keeps to no thinking budget and `writers.ROUTE` to pin one to an OpenRouter host; all empty). The worker makes each on the site's key and meters it beside the job's own model, so a job still has one cost total (`costs.Metered.beside`), and a test holds that. Tried and not switched on: Claude Haiku 5.5 as agent, review and researcher, Amazon Ergo 1.0, DeepSeek V4.1 Flash, Gemini 4 Hydrogen, GPT-6 Luna (level as host alone, about two cents less; not as trainer), and Qwen 3.8 Flash on Alibaba as trainer and host, which passed the gate's count at a fifth less a script and lost on a real folder, where its drafts ran so long that the review cut the stories. A word share of its own did not mend that.
+- **The site's stock of researched pieces is written and off** (`writers.KEEP_STOCK`): placed by code it works, and over six second sessions it saved nothing, since every search is still made and a piece costs a twentieth of a cent to write.
+- **The bench runs as the hosted site does** (`web/bench/`): `run_one.py` builds a turn as the worker does, with a stock coach and the voice service's price; `room.py --provider openrouter --replay <writers> --set NAME=VALUE` writes the room again from a recorded run's plan, answering the named writers from the record; `tokens.py` prints OpenRouter's own cost beside its estimate.
+
+### Not done
+- **Tried on 2026-12-16 and not kept:** telling the writers which movement names to say whole (short-name stops in 4 of 12 first drafts against 5 of 12); a word share for the host by kind of segment (on the recorded drafts no table put more of them inside the length band than today's 16 of 30: the miss is the scatter from draft to draft, not the middle).
+- **Not tried:** GPT-6 Luna as host through the whole gate; a shorter set of instructions for the planning agent, which reads about 25,000 tokens of them twice a session; a short name put right by code before the check, as the time checks now are.
+- **Two holes the bench's judges found and the build's check doesn't hold:** a limit that a movement with no side of its own loads (the name carries no side for the check to read), and a script with no go marker in any set.
+- **A skeleton may give a timed set no room for its set-up:** of 74 timed sets whose label names a time, 39 give under four fifths of it as work, and the lint doesn't check it.
+
+### For forks
+- **No migration** of `me/` or the database.
+- **`build` gains `--retime`;** nothing runs it unless asked, and a build without it is unchanged.
+- **`tts_build.time_checks(i, seg, found)`** now takes what the new `tts_build.time_said(...)` returns (each untrue time as a dict); the lint's rows carry them as `times`, and each silence over the limit as `quiets`.
+- **`providers.model_for(provider, key, model=None)`** takes another of the provider's model ids; `agent.Deps` has `model_for`.
+
 ## [0.102.2] - 2026-12-13
 
 More words a voice reads the wrong way are written around.
