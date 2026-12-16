@@ -47,6 +47,26 @@ class LaidOut(unittest.TestCase):
                 body = "\n".join(line for _, line in seg["lines"])
                 self.assertIn("[cue switch]", body, seg["label"])
 
+    def test_a_movement_the_menu_allows_on_one_side_never_switches(self):
+        menu = dict(MENU, movements=MENU["movements"] + [
+            {"id": "lateral-lunge", "name": "lateral lunge", "aliases": [], "side": "right"}])
+        plan = {"parts": [{"name": "Work", "rounds": 2, "items": [
+            {"movement": "lateral-lunge", "reps": 6, "rest": 20}, {"movement": "glute-bridge", "seconds": 45, "rest": 20}]}]}
+        text = skeleton.lay_out(plan, menu, CAT, 360)
+        for seg in draft.parse(text):
+            if seg["label"].lower().startswith("lateral lunge"):
+                body = "\n".join(line for _, line in seg["lines"])
+                self.assertNotIn("switch", body)
+                self.assertIn("right side only", seg["label"])
+
+    def test_a_timed_movement_given_reps_is_laid_out_timed(self):
+        menu = dict(MENU, movements=MENU["movements"] + [{"id": "inchworm", "name": "inchworm", "aliases": []}])
+        plan = {"parts": [{"name": "Warm-up", "rounds": 1, "items": [{"movement": "inchworm", "reps": 5, "rest": 0}]},
+                          {"name": "Work", "rounds": 2, "items": [{"movement": "glute-bridge", "seconds": 45, "rest": 20}]}]}
+        text = skeleton.lay_out(plan, menu, CAT, 300)
+        inchworm = next(s for s in draft.parse(text) if "Inchworm" in s["label"])
+        self.assertNotIn("[reps", "\n".join(line for _, line in inchworm["lines"]))
+
     def test_the_total_is_the_request(self):
         for seconds in (1750, 1800, 1900):
             with self.subTest(seconds=seconds):

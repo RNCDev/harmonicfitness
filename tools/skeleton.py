@@ -31,6 +31,7 @@ CUES = 5            # the go and the rest cue said around a set's work
 STORY_LEAST = 40    # a steady timed set this long carries a story's place during the work
 STORY_FLOOR = 30    # and one this long, when the content plan wants more places than the longer sets give
 SETUP = 10          # a movement's set-up when the catalog gives none
+TIMED_REP = 5       # the seconds a rep of a timed movement (an inchworm) takes, when it's given in reps
 # how far the settling may move each kind of segment, as a share of its seconds, in this order
 STRETCH = (("talk", 0.5), ("easy", 0.25), ("rest", 0.2), ("work", 0.15))
 LEAST_REST = 10
@@ -45,51 +46,58 @@ def _menu_ids(menu):
     return {e["id"] for e in menu.get("movements", [])}
 
 
+def _menu_side(menu, mid):
+    """The one side today's menu allows a movement on ("right"), or None for both."""
+    return next((e.get("side") for e in menu.get("movements", []) if e["id"] == mid), None)
+
+
 def _movement(cat, menu, word):
     m = catalog.resolve(cat, str(word).strip())
     return m if m is not None and m.id in _menu_ids(menu) else None
 
 
-def _dose(m, item):
-    side = " a side" if m.sided else ""
-    if item.get("reps"):
-        return f"{int(item['reps'])} reps{side}"
-    return f"{int(item.get('seconds') or m.hold_seconds or 30)} seconds{side}"
+class Set:
+    """One item as it's laid out: a movement, counted or timed, on both sides, or on the one the menu allows."""
 
+    def __init__(self, m, item, side, pace):
+        self.m, self.side = m, side
+        self.sides = 2 if m.sided and not side else 1
+        timed = m.measure == "time" or not item.get("reps")
+        if timed and item.get("reps") and not item.get("seconds"):   # a timed movement given reps: their seconds
+            self.seconds = max(math.ceil(int(item["reps"]) * max(m.seconds_per_rep, TIMED_REP) / STEP) * STEP, 20)
+        else:
+            self.seconds = int(item.get("seconds") or m.hold_seconds or 30)
+        self.reps = None if timed else int(item["reps"])
+        self.dose = (self.reps * max(m.seconds_per_rep, 1) * pace if self.reps else self.seconds) * self.sides
+        self.dose = math.ceil(self.dose)
 
-def _dose_secs(m, item, pace):
-    """The seconds of the work itself, both sides for a one-sided movement."""
-    sides = 2 if m.sided else 1
-    if item.get("reps"):
-        return math.ceil(int(item["reps"]) * max(m.seconds_per_rep, 1) * pace * sides)
-    return int(item.get("seconds") or m.hold_seconds or 30) * sides
+    def label_dose(self):
+        each = " a side" if self.sides == 2 else ""
+        only = f", {self.side} side only" if self.side else ""
+        return (f"{self.reps} reps{each}" if self.reps else f"{self.seconds} seconds{each}") + only
 
+    def work_seconds(self):
+        return self.dose + (self.m.transition_seconds or SETUP) + CUES
 
-def _work_seconds(m, item, pace):
-    return _dose_secs(m, item, pace) + (m.transition_seconds or SETUP) + CUES
+    def story_seconds(self):
+        """Its steady timed work, in seconds (0 for a counted set): what a story's place needs."""
+        return 0 if self.reps else self.dose
 
-
-def _story_secs(m, item):
-    """A set's steady timed work, in seconds (0 for a counted set): what a story's place needs."""
-    return 0 if item.get("reps") else int(item.get("seconds") or m.hold_seconds or 30) * (2 if m.sided else 1)
-
-
-def _body(m, item, story):
-    if item.get("reps"):
-        n = int(item["reps"])
-        if m.sided:
-            return f"[count 3 go] [reps {n}]\n\n[cue switch] [reps {n}]\n\n[cue rest]"
-        return f"[count 3 go] [reps {n}]\n\n[cue rest]"
-    place = "\n[story] [/story]" if story else ""
-    if m.sided:
-        return f"[count 3 go]{place}\n\n[cue switch]\n\n[count 3 rest]"
-    return f"[count 3 go]{place}\n\n[count 3 rest]"
+    def body(self, story):
+        if self.reps:
+            if self.sides == 2:
+                return f"[count 3 go] [reps {self.reps}]\n\n[cue switch] [reps {self.reps}]\n\n[cue rest]"
+            return f"[count 3 go] [reps {self.reps}]\n\n[cue rest]"
+        place = "\n[story] [/story]" if story else ""
+        if self.sides == 2:
+            return f"[count 3 go]{place}\n\n[cue switch]\n\n[count 3 rest]"
+        return f"[count 3 go]{place}\n\n[count 3 rest]"
 
 
 def _segments(plan, menu, cat, pace, in_work=0):
-    """[(kind, seconds, label, body, work seconds)] as planned, before settling: kind is talk, easy (a warm-up's or cool-down's
-    item), work or rest. A steady timed work set of STORY_LEAST seconds or more gets a story's place; under
-    `in_work` places (the content plan's In the work), the longest of the shorter timed sets get one too."""
+    """[(kind, seconds, label, body, work seconds)] as planned, before settling: kind is talk, easy (a warm-up's or
+    cool-down's item), work or rest. A steady timed work set of STORY_LEAST seconds or more gets a story's place;
+    under `in_work` places (the content plan's In the work), the longest of the shorter timed sets get one too."""
     parts = plan.get("parts") if isinstance(plan, dict) else None
     if not isinstance(parts, list) or not parts:
         raise Refused("the plan has no parts: give at least one, each with its items")
@@ -98,39 +106,40 @@ def _segments(plan, menu, cat, pace, in_work=0):
     if off:
         raise Refused("not on today's menu: " + ", ".join(dict.fromkeys(off))
                       + ". Pick each movement from the brief's menu, by its id.")
-    rows = [["talk", OPENING, "Welcome", None, None]]
+    rows = [["talk", OPENING, "Welcome", None]]
     for p in parts:
         name = str(p.get("name") or "Work").strip()
         easy = any(w in name.lower() for w in ("warm", "cool", "mobility", "stretch"))
         rounds = max(int(p.get("rounds") or 1), 1)
         items = p.get("items") or []
         if p.get("transition"):
-            rows.append(["talk", int(p["transition"]), "Transition", None, None])
+            rows.append(["talk", int(p["transition"]), "Transition", None])
         for k in range(1, rounds + 1):
             for j, item in enumerate(items):
                 m = _movement(cat, menu, item["movement"])
+                one = Set(m, item, _menu_side(menu, m.id), pace)
                 title = m.name[:1].upper() + m.name[1:]
                 load = str(item.get("load") or "").strip()
                 if easy:
-                    label = f"{name}: {title}, {_dose(m, item)}"
+                    label = f"{name}: {title}, {one.label_dose()}"
                 else:
-                    label = (f"{title} set {k}, " if rounds > 1 else f"{title}, ") + _dose(m, item) \
+                    label = (f"{title} set {k}, " if rounds > 1 else f"{title}, ") + one.label_dose() \
                         + (f", {load}" if load and load.lower() != "bodyweight" else "")
-                rows.append(["easy" if easy else "work", _work_seconds(m, item, pace), label, m, item])
+                rows.append(["easy" if easy else "work", one.work_seconds(), label, one])
                 rest = int(item.get("rest") or 0)
                 if j == len(items) - 1 and k < rounds and p.get("rest_after"):
                     rest = int(p["rest_after"])
                 if rest > 0:
-                    rows.append(["rest", rest, "Rest", None, None])
-    rows.append(["talk", CLOSE, "Close", None, None])
-    timed = [i for i, r in enumerate(rows) if r[0] == "work" and _story_secs(r[3], r[4])]
-    places = {i for i in timed if _story_secs(rows[i][3], rows[i][4]) >= STORY_LEAST}
-    for i in sorted(set(timed) - places, key=lambda i: -_story_secs(rows[i][3], rows[i][4])):
-        if len(places) >= in_work or _story_secs(rows[i][3], rows[i][4]) < STORY_FLOOR:
+                    rows.append(["rest", rest, "Rest", None])
+    rows.append(["talk", CLOSE, "Close", None])
+    timed = [i for i, r in enumerate(rows) if r[0] == "work" and r[3].story_seconds()]
+    places = {i for i in timed if rows[i][3].story_seconds() >= STORY_LEAST}
+    for i in sorted(set(timed) - places, key=lambda i: -rows[i][3].story_seconds()):
+        if len(places) >= in_work or rows[i][3].story_seconds() < STORY_FLOOR:
             break
         places.add(i)
-    return [(k, s, label, _body(m, item, i in places) if m else "", _dose_secs(m, item, pace) if m else 0)
-            for i, (k, s, label, m, item) in enumerate(rows)]
+    return [(k, s, label, one.body(i in places) if one else "", one.dose if one else 0)
+            for i, (k, s, label, one) in enumerate(rows)]
 
 
 def _least(seg):
@@ -199,8 +208,9 @@ def main(argv=None):
                             description="Lay out a plan (JSON) as a skeleton draft, from today's menu.")
     ap.add_argument("draft", help="the draft the brief was saved for (me/workouts/<stem>/<stem>.draft.txt)")
     ap.add_argument("--plan", required=True, help="the plan, a JSON file")
-    ap.add_argument("--in-work", type=cli.non_negative_int, default=0,
-                    help="the content plan's In the work: at least this many story places during timed sets")
+    ap.add_argument("--in-work", type=cli.non_negative_int, default=None,
+                    help="at least this many story places during timed sets (default: the content plan's In the work "
+                         "for the request's length)")
     ap.add_argument("--write", action="store_true", help="write the skeleton to the draft, as well as print it")
     ap.add_argument("--json", action="store_true", help="print the same facts as one object")
     args = ap.parse_args(argv)
@@ -213,7 +223,13 @@ def main(argv=None):
             plan = json.load(f)
     except (OSError, ValueError) as e:
         raise errors.UsageError(f"the plan couldn't be read as JSON: {e}") from None
-    text = lay_out(plan, menu, catalog.default(), int(menu.get("seconds") or 0), args.in_work)
+    seconds = int(menu.get("seconds") or 0)
+    in_work = args.in_work
+    if in_work is None:
+        import content
+        recipe = content.recipe()
+        in_work = content.band(recipe, max(round(seconds / 60), 1)).in_work
+    text = lay_out(plan, menu, catalog.default(), seconds, in_work)
     if args.write:
         fileio.atomic_write(args.draft, text)
     if args.json:
