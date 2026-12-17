@@ -96,6 +96,39 @@ local copy.
 The admin routes `GET /api/admin/costs/workout/{ref}`, `/recent` and `/check` return the same reports as JSON, for
 the admin screen later. There is no new screen in this release.
 
+## On the listener's own computer (`./harmonicfitness audit`, 0.105.1)
+
+There the writing is done by the assistant the listener runs, so there's no OpenRouter charge to read. What there is
+instead is the assistant's own session log. `tools/audit.py` reads it on the computer and gives the same picture
+without dollars:
+
+- **What it reports:** the time from the first message to the last step, split into model, tools and rendering.
+  Then the requests by who made them (the session or a subagent) and by phase (the last engine command run before
+  each, the check-in before any), with tokens (in, cached, out, thinking) and searches. Then the rounds: the
+  listener's turns, the drafts written, the lints and the builds.
+- **Claude Code:** `$CLAUDE_CONFIG_DIR/projects/<this checkout>/<session>.jsonl`, with each subagent's log beside its
+  session. A request spans several lines that repeat its usage so far, so it's counted once at its last count.
+  Only turns the listener typed (`origin.kind` is `human`) count as turns. Claude Code's own count for the session
+  is shown beside it, its tokens and its dollars at API prices (not what a subscription paid). For a session that was
+  all one workout, the audit also shows what that count holds beyond the log: its background requests (the
+  permission check, the advisor, the title), which the log doesn't itemize. On a real workout the session's own
+  requests matched Claude Code's count exactly, and the background was about a ninth of the tokens in.
+- **Codex:** `$CODEX_HOME/sessions/**/rollout-*.jsonl` whose folder is this checkout. Each `token_count` event whose
+  running total moved is one request. Its shell calls and `apply_patch` drafts give the commands and the rounds.
+  Its token, model, folder and message fields were checked against Codex's source. It hasn't been run on a real
+  Codex session yet, and the shell tools' argument names weren't confirmed, so it accepts each known form.
+- **Which session counts:** one that ran a command that makes the workout (`brief`, `skeleton`, a lint, a build,
+  `log-session`) or wrote its draft, naming its folder. A session that only looked at it afterwards doesn't count.
+  Its share runs from the listener's first message after the workout before it (in that session) to their first
+  message after the workout's last such command.
+- **The workouts** come from `builds.jsonl`. One made on the web app (its draft in the site worker's `wt-job-`
+  folder, or spoken by the voice service) says so and points to the site's audit.
+- **The time** is each session's own span, added up. Model and tool time can overlap where a subagent works while
+  the session waits.
+- **Not read yet:** Antigravity's logs.
+- **Privacy:** the logs hold the listener's words. The audit prints only numbers, model names, engine command names
+  and workout folder names, and writes nothing. A test holds that.
+
 ## Still not counted
 
 These are named in every report as not tracked, never counted as zero:
@@ -105,6 +138,6 @@ These are named in every report as not tracked, never counted as zero:
   shows an upper-bound estimate on a line of its own, outside the total.
 - **The site's own machines** (web and worker). The books estimate them by the month from Fly's machine list; no
   single workout is charged for them.
-- **A listener's own computer.** There, Claude Code or Codex writes the script on the listener's own plan, which the
-  engine can't see. Only a web coach's voice estimate is in `builds.jsonl`.
+- **What a listener's own computer costs in money.** There, Claude Code or Codex writes on the listener's own plan.
+  The local audit (below) gives the time, requests and tokens, but no bill.
 - **Stripe's fee:** in the books, at its standard rate.

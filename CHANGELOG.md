@@ -2,6 +2,31 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.1] - 2026-12-17
+
+The cost audit for a workout made on the listener's own computer, under Claude Code or Codex: the time, the requests, the tokens and the rounds, read from the assistant's own session log.
+
+### Added
+- **`./harmonicfitness audit workout [<folder | build id>]` and `audit recent`** (`tools/audit.py`, `docs/cost-design.md`). For a workout made here, it shows the time from the first message to the last step (model, tools, rendering), the requests by who made them (the session or a subagent) and by phase, the tokens (in, cached, out, thinking) and searches, and the rounds (the listener's turns, drafts written, lints, builds). Then the renders, from `builds.jsonl`.
+  - **Claude Code's logs** are read with each subagent's, and a request is counted once, however many lines it spans. Only the turns the listener typed count as turns, not task notifications or injected text.
+  - **Claude Code's own count for the session** is shown beside it: its tokens and its dollars at API prices, which a subscription doesn't pay. For a session that was all one workout, the audit also shows what that count holds beyond the log, Claude Code's background requests (the permission check, the advisor, the title). On a real 40-minute workout that was 1.17M tokens in of 10.36M. The session's own requests matched Claude Code's count exactly.
+  - **Codex's logs:** each `token_count` whose running total moved is one request. A shell call's script is read from its `bash -lc` or PowerShell `-Command` form.
+  - **Each engine call in a chained shell line** counts. Only `harmonicfitness` run as the program counts, so a word in a commit message is never a phase.
+  - **The time** is each session's own span, so the night between a session and a re-record the next day isn't counted.
+  - **Only the session that made the workout counts** (it ran a brief, a lint, a build or log-session, or wrote the draft, naming its folder), and only its share of that session. One that only looked at it doesn't count.
+  - **A workout made on the web app** says so and points to `python -m webapp.costaudit`. The site's worker folder (`wt-job-`) in its draft's path shows it, which also covers workouts from before 0.96.0, when the site's voices went through OpenRouter.
+  - **It prints numbers, model names, command names and folder names only, and writes nothing.** The logs hold the listener's words.
+  - Each takes `--json`.
+
+### Not done
+- **Antigravity's logs** aren't read yet.
+- **The Codex reader hasn't been run on a real Codex session.** Codex isn't installed on the maintainer's computer. Its token, model, folder and message fields were checked against Codex's source; the shell tools' argument names weren't, and the reader accepts each known form.
+- **A draft changed through the shell** (not the file tools) isn't counted as a draft written; the lints still count.
+- **Workouts whose session logs are gone** read "unknown". Claude Code removes old logs after a while.
+
+### For forks
+- **No migration.** `audit` is a new command.
+
 ## [0.105.0] - 2026-12-17
 
 What a workout cost, from the listener's first message to the MP3, itemized by who asked for what. Before, the site kept one writing total and one voice total for each job, joined to no workout, so a harness change could be judged only on the bench. The design is in `docs/cost-design.md`.

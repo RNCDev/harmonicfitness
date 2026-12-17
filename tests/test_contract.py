@@ -97,7 +97,7 @@ class FlagNames(unittest.TestCase):
              "harmonicfitness build"}
     DATE = {"harmonicfitness log-session", "harmonicfitness content log", "harmonicfitness content thread",
             "harmonicfitness interests add"}
-    JSON = {"harmonicfitness balances", "harmonicfitness coaches list", "harmonicfitness content plan", "harmonicfitness coverage", "harmonicfitness get",
+    JSON = {"harmonicfitness audit recent", "harmonicfitness audit workout", "harmonicfitness balances", "harmonicfitness coaches list", "harmonicfitness content plan", "harmonicfitness coverage", "harmonicfitness get",
             "harmonicfitness interests", "harmonicfitness ready", "harmonicfitness skeleton", "harmonicfitness topics",
             "harmonicfitness workouts"}
 
