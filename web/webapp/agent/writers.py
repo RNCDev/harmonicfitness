@@ -98,9 +98,11 @@ LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's lef
 # both review rounds and the agent spent on them (two lean bench runs, 2026-12-16). In the lean harness code places
 # the quiet, so the writers are told so.
 LEAN_QUIET = ("In this script the build places the quiet: between a set's go and its rest, write the coaching as "
-              "short cues, a sentence or two to a paragraph, every one two words or more, and never a [hold 5s] or a "
-              "bare [hold] of your own. The build spreads the paragraphs over the work, holds a segment short of "
-              "words to its seconds, and puts each time check where it's true. Leave a [fill] where you find it.")
+              "short paragraphs of whole spoken sentences, one warm coach talking (never clipped fragments or a list), "
+              "and never a [hold 5s] or a bare [hold] of your own. The build spreads the paragraphs over the work, "
+              "holds a segment short of words to its seconds, and puts each time check where it's true. A segment's "
+              "label is the plan's, never a line to read out: no \"first set of the seated twist\", \"here's our "
+              "second set\"; name the movement as a coach would. Leave a [fill] where you find it.")
 
 
 def web_copy(text: str) -> str:
