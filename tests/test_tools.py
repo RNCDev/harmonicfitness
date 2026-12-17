@@ -772,15 +772,21 @@ class Feeds(unittest.TestCase):
             _, results, _ = feeds.parse_espn([odd], self.NOW)
             self.assertEqual([t for _, t in results], ["Avalanche 3, at Devils 4 (Final)"])
 
-        def weather():
-            d = {"current": {"temperature_2m": 59.9, "weather_code": 0},
-                 "daily": {"temperature_2m_max": [66.2, 68], "temperature_2m_min": [48, 42.4],
+        def weather():   # fetched in Celsius, said in the place's own unit
+            d = {"timezone": "America/New_York", "current": {"temperature_2m": 15.5, "weather_code": 0},
+                 "daily": {"temperature_2m_max": [19, 20], "temperature_2m_min": [8.9, 5.8],
                            "weather_code": [3, 61], "precipitation_probability_max": [0, 70],
                            "sunset": ["2026-10-21T18:12", "2026-10-22T18:10"]}}
             self.assertEqual(feeds.parse_weather(d), [
+                "Units: degrees Fahrenheit",
                 "Now: 60 degrees, clear",
                 "Today: high 66, low 48, overcast, 0 percent chance of rain, sunset 18:12",
                 "Tomorrow: high 68, low 42, light rain, 70 percent chance of rain, sunset 18:10"])
+            self.assertEqual(feeds.parse_weather({**d, "timezone": "Europe/London"})[:2],
+                             ["Units: degrees Celsius", "Now: 16 degrees, clear"])
+            self.assertEqual(feeds.parse_weather(d, "celsius")[0], "Units: degrees Celsius")   # the feed's own word wins
+            self.assertEqual(feeds.weather_place("51.44, -2.60, Celsius"), ("51.44", "-2.60", "celsius"))
+            self.assertIn("temperature_unit=celsius", feeds.weather_url("51.44, -2.60"))
 
         def on_this_day():
             d = {"selected": [{"year": 1959, "text": "The Guggenheim Museum (pictured) opened.",

@@ -2,6 +2,23 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.4] - 2026-12-17
+
+The weather is said in the listener's own unit, and the writer is told to speak the way their place does.
+
+### Fixed
+- **The forecast in the place's own unit** (`tools/feeds.py`). Every forecast was fetched in Fahrenheit, so a listener in Bristol heard "fifty degrees". It's fetched in Celsius now and said in Fahrenheit only where the forecast's own time zone is in the United States, its territories or Liberia. A weather feed's value takes a third word, `celsius` or `fahrenheit`, for a listener who wants the other. The sheet's weather opens with a `Units:` line.
+
+### Changed
+- **Their place, their words** (`knowledge/script.md`, Keeping them engaged): the temperature as the sheet gives it, weights in their kit's unit, distances, sports' names and spelling as their country has them. Nothing defaults to American.
+- **Setup and the template** (`.claude/skills/setup/SKILL.md`, `me.example/content.md`) say how to ask for the other unit.
+
+### Tests
+- **The weather** (`tests/test_tools.py`): a forecast in New York is said in Fahrenheit, one in London in Celsius, and the feed's own word wins.
+
+### For forks
+- **No migration.** A weather feed with no third word keeps working; outside the United States it now reads in Celsius.
+
 ## [0.105.3] - 2026-12-17
 
 The site's script is written by one writer from the catalog's own coaching, with no trainer call. Blind judges preferred it to the old room, and its writing costs less than half as much.

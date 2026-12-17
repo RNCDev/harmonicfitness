@@ -7,7 +7,7 @@ puzzles = ["MindYourDecisions"]
 # Ways of telling to leave out of the rests, by id from knowledge/content.toml (such as "memory_game").
 skip_formats = []
 
-# Fetched by ./harmonicfitness feeds at the start of each session; name each after the topic it serves. Kinds: weather (latitude, longitude), espn (sport/league/team, as in ESPN's team URLs), rss and weekly (feed URL), onthisday (selected), wikipedia (featured: the featured article, most read, in the news and did you know).
+# Fetched by ./harmonicfitness feeds at the start of each session; name each after the topic it serves. Kinds: weather (latitude, longitude, and celsius or fahrenheit if the place's own unit isn't wanted), espn (sport/league/team, as in ESPN's team URLs), rss and weekly (feed URL), onthisday (selected), wikipedia (featured: the featured article, most read, in the news and did you know).
 
 [[feeds]]
 label = "Weather"

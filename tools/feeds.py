@@ -264,24 +264,57 @@ def parse_espn(docs, now):
     return team, results, upcoming
 
 
+UNITS = ("celsius", "fahrenheit")
+# The places that say the temperature in Fahrenheit, by the forecast's own time zone (Open-Meteo's "timezone": "auto"):
+# the United States and its territories, and Liberia. Everywhere else, Celsius: a listener in Bristol heard "fifty
+# degrees" before 0.105.4, when every forecast was fetched in Fahrenheit.
+FAHRENHEIT_ZONES = {"America/" + z for z in (
+    "New_York", "Detroit", "Chicago", "Menominee", "Denver", "Boise", "Phoenix", "Los_Angeles", "Anchorage", "Juneau",
+    "Sitka", "Metlakatla", "Yakutat", "Nome", "Adak", "Puerto_Rico", "St_Thomas")} | {
+    "Pacific/Honolulu", "Pacific/Guam", "Pacific/Saipan", "Pacific/Pago_Pago", "Africa/Monrovia", "US/Eastern",
+    "US/Central", "US/Mountain", "US/Pacific", "US/Alaska", "US/Hawaii"}
+
+
+def weather_place(value):
+    """(latitude, longitude, the unit asked for or None) from a weather feed's value: "lat, lon" or "lat, lon, celsius"."""
+    parts = [x.strip() for x in value.split(",")]
+    unit = parts[2].lower() if len(parts) > 2 and parts[2].lower() in UNITS else None
+    return parts[0], parts[1], unit
+
+
 def weather_url(value):
-    lat, lon = [x.strip() for x in value.split(",")[:2]]
+    """Always in Celsius: parse_weather says it in the place's own unit."""
+    lat, lon, _ = weather_place(value)
     q = urllib.parse.urlencode({
         "latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code",
         "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunset",
-        "temperature_unit": "fahrenheit", "timezone": "auto", "forecast_days": 2})
+        "temperature_unit": "celsius", "timezone": "auto", "forecast_days": 2})
     return f"https://api.open-meteo.com/v1/forecast?{q}"
 
 
-def parse_weather(d):
-    lines = []
+def weather_unit(d, asked=None):
+    """The unit the forecast is said in: the feed's own word, else the place's (its time zone), else Celsius."""
+    if asked in UNITS:
+        return asked
+    zone = str(d.get("timezone") or "")
+    return "fahrenheit" if zone in FAHRENHEIT_ZONES or zone.startswith(("America/Indiana/", "America/Kentucky/",
+                                                                          "America/North_Dakota/")) else "celsius"
+
+
+def parse_weather(d, asked=None):
+    """The forecast's lines, from Open-Meteo's answer in Celsius, said in the place's unit (weather_unit)."""
+    unit = weather_unit(d, asked)
+
+    def t(c):
+        return round(c * 9 / 5 + 32) if unit == "fahrenheit" else round(c)
+    lines = [f"Units: degrees {unit.capitalize()}"]
     cur = d.get("current") or {}
     if "temperature_2m" in cur:
-        lines.append(f"Now: {round(cur['temperature_2m'])} degrees, {WMO.get(cur.get('weather_code'), 'unknown')}")
+        lines.append(f"Now: {t(cur['temperature_2m'])} degrees, {WMO.get(cur.get('weather_code'), 'unknown')}")
     day = d.get("daily") or {}
     for i, label in enumerate(("Today", "Tomorrow")):
         try:
-            lines.append(f"{label}: high {round(day['temperature_2m_max'][i])}, low {round(day['temperature_2m_min'][i])}, "
+            lines.append(f"{label}: high {t(day['temperature_2m_max'][i])}, low {t(day['temperature_2m_min'][i])}, "
                          f"{WMO.get(day['weather_code'][i], 'unknown')}, "
                          f"{day['precipitation_probability_max'][i]} percent chance of rain"
                          + (f", sunset {day['sunset'][i][-5:]}" if day.get("sunset") else ""))
@@ -360,7 +393,7 @@ def gather(source, now, since):
         lines += [f"- Next {w.astimezone():%a %b %d %I:%M %p}: {t}" for w, t in upcoming] or ["- No games this coming week"]
         return lines + [f"- Source: ESPN schedule, {espn_urls(value)[0]}"]
     if kind == "weather":
-        return [f"- {line}" for line in parse_weather(json.loads(fetch(weather_url(value))))] + \
+        return [f"- {line}" for line in parse_weather(json.loads(fetch(weather_url(value))), weather_place(value)[2])] + \
             ["- Source: Open-Meteo forecast"]
     if kind == "onthisday":
         events = parse_onthisday(json.loads(fetch(onthisday_url(now.astimezone()))))
