@@ -2,6 +2,22 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.11] - 2026-12-17
+
+The content plan stops offering stories already told, and the site's researcher gets the told list once.
+
+### Fixed
+- **A stock piece told by its file leaves the stock** (`tools/content.py`). A told item marks a stock piece used by its slug, and the site's writers name the piece's file as the source and leave the slug out, so a piece the site told stayed in the stock and was offered again (one told on 2026-11-03 still six weeks on). The researcher picked it, the told check dropped it, and another search was paid for. A source naming a stock piece's file now counts as its slug, in records already written too, and a new record carries the slug.
+- **A thread told in a later session is offered no more** (`tools/content.py`). The site's writers tell an open thread's next part but never close it, so the plan offered it again each session and each retelling was dropped. A thread counts as answered once a later session told an item sharing a distinctive word with it on its topic, or two on any.
+
+### Changed
+- **The told list once** (`web/webapp/agent/writers.py`). The researcher's prompt carried the content plan's told list and the never-again list, title for title: two thirds of the plan on a year of stories (24,000 of 36,000 characters), sent again with each web search. The plan's copy is left out.
+
+On a 30-minute session on a real folder, the researcher's prompt fell from 114,000 characters to 85,000 and the stories found told before from five or six to two.
+
+### Tests
+- **Stock told by its file, threads told later** (`tests/test_content.py`).
+
 ## [0.105.10] - 2026-12-17
 
 The build stops only for the listener's safety and what the ear would clearly catch; the rest code fixes, or warns of.

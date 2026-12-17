@@ -113,6 +113,33 @@ class Record(unittest.TestCase):
         self.assertEqual(items[2]["topic"], "-")
         self.assertEqual(content.main(["log", "--date", "2026-10-23", "--item", "Kraken | nowhere | b"]), 64)
 
+    def test_a_thread_told_in_a_later_session_is_offered_no_more(self):
+        thread = {"id": "t1", "date": "2026-12-07", "topic": "Deep tech", "kind": "serial",
+                  "what": "Concorde part two: the crash and its investigation"}
+        later = {"date": "2026-12-17", "topic": "Deep tech", "format": "serial", "title": "Concorde: The Runway Debris"}
+        self.assertTrue(content.answered(thread, [later]))
+        self.assertFalse(content.answered(thread, [dict(later, date="2026-12-07")]))   # the session that opened it
+        self.assertFalse(content.answered(thread, [dict(later, topic="Music", title="Concorde's soundtrack")]))
+        self.assertTrue(content.answered(thread, [dict(later, topic="How things work",
+                                                       title="The Concorde crash investigation")]))
+
+    def test_a_piece_told_by_its_file_leaves_the_stock(self):
+        """The writers' room names a stock piece's file as the source and leaves the slug out: the piece is told all
+        the same, and never offered again (2026-12-17: one told on 2026-11-03 was still offered six weeks on)."""
+        write(os.path.join(self.reserve, "grid-plan.md"), "# Grid\n- Topic: History\n- Format: explainer\n"
+              "- Good until: evergreen\n")
+        write(os.path.join(self.reserve, "tide-clock.md"), "# Tides\n- Topic: History\n- Format: explainer\n"
+              "- Good until: evergreen\n")
+        old = [{"date": "2026-11-03", "topic": "History", "format": "explainer", "title": "Grid",
+                "source": "me/workouts/research/reserve/grid-plan.md"}]   # a record from before, with no slug
+        self.assertEqual([p.slug for p in content.reserve(self.reserve, items=old)], ["tide-clock"])
+        with mock.patch.object(content.paths, "RESERVE", self.reserve):
+            new = content.log("2026-12-17", ["History | explainer | Tides | me/workouts/research/reserve/tide-clock.md"],
+                              path=self.told)
+            self.assertEqual(new[0]["reserve"], "tide-clock")
+            with self.assertRaises(ValueError):   # and never twice
+                content.log("2026-12-18", ["History | explainer | Tides again | | tide-clock"], path=self.told)
+
     def test_threads_are_checked_then_open_until_closed(self):
         path = os.path.join(self.tmp.name, "threads.jsonl")
         p = profile("- Space\n- Kraken\n")

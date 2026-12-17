@@ -247,10 +247,24 @@ def unreadable(folder=None, items=None) -> List[Piece]:
     return [p for p in reserve(folder, items) if p.bad_until]
 
 
+# a stock piece's own file named as a told item's source ("me/workouts/research/reserve/<slug>.md")
+RESERVE_SOURCE = re.compile(r"(?:^|[/\\])research[/\\]reserve[/\\]([a-z0-9]+(?:-[a-z0-9]+)*)\.md$")
+
+
+def used_slug(item: dict):
+    """The stock piece a told item used: its slug, or the piece whose file it names as its source. The writers'
+    room names the file and leaves the slug out, so a piece it told stayed in the stock and came back the next
+    session, where the told check dropped it and paid for another search (2026-12-17)."""
+    if item.get("reserve"):
+        return item["reserve"]
+    m = RESERVE_SOURCE.search(str(item.get("source") or ""))
+    return m.group(1) if m else None
+
+
 def reserve(folder=None, items=None, today=None) -> List[Piece]:
     """The stock's unused pieces, oldest first, from `folder` (default research/reserve/); with `today`,
     only those still current."""
-    used = {i.get("reserve") for i in (told() if items is None else items)} - {None}
+    used = {used_slug(i) for i in (told() if items is None else items)} - {None}
     out = []
     for path in sheets(folder):
         if os.path.splitext(os.path.basename(path))[0] in used:
@@ -357,7 +371,7 @@ def plan_facts(minutes: int, today: datetime.date, r: Recipe = None, profile=Non
         "reserve": [{"slug": p.slug, "title": p.title, "topic": p.topic, "format": p.format, "source": p.source,
                      "good_until": p.good_until, "path": paths.show(p.path)} for p in pieces],
         "restock": [{"topic": t.name, "note": t.note or None, "more": k} for t, k in restock(r, tops, items, pieces)],
-        "threads": threads(),
+        "threads": [t for t in threads() if not answered(t, items)],
         "unreadable": [{"slug": p.slug, "good_until": p.bad_until, "path": paths.show(p.path)}
                        for p in unreadable(items=items)],
     }
@@ -490,6 +504,8 @@ def parse_item(text: str, date: str, r: Recipe, profile=None) -> dict:
         if not SLUG_RE.match(parts[4]):
             raise ValueError(f"'{text}': stock slug '{parts[4]}' should be lowercase words and dashes")
         item["reserve"] = parts[4]
+    if "reserve" not in item and used_slug(item):
+        item["reserve"] = used_slug(item)   # the piece its source names, so the stock knows it's told
     if len(parts) > 5 and parts[5]:
         keys = list(dict.fromkeys(parts[5].split()))
         if len(keys) > MAX_KEYS or not all(KEY_RE.match(k) for k in keys):
@@ -513,7 +529,7 @@ def log(date: str, texts: List[str], path=None, r: Recipe = None, profile=None, 
 
 
 def _log_new(new: List[dict], path) -> List[dict]:
-    used = {i.get("reserve") for i in told(path)} - {None}
+    used = {used_slug(i) for i in told(path)} - {None}
     for item in new:
         slug = item.get("reserve")
         if slug and not os.path.exists(os.path.join(paths.RESERVE, slug + ".md")):
@@ -548,6 +564,27 @@ def threads(path=None) -> List[dict]:
         elif row.get("event") == "open" and all(isinstance(row.get(k), str) for k in ("date", "kind", "what")):
             opened[row["id"]] = {k: row.get(k) for k in ("id", "date", "topic", "kind", "what")}
     return [t for i, t in opened.items() if i not in closed]
+
+
+def _words(text: str) -> set:
+    """A text's distinctive words: five letters or more, lowercase."""
+    return {w for w in re.findall(r"[a-z]+", str(text or "").lower()) if len(w) >= 5}
+
+
+def answered(thread: dict, items: List[dict]) -> bool:
+    """Whether a later session told what an open thread left open: an item told after the thread's day that shares a
+    distinctive word with it, on its topic, or two such words on any topic. The writers' room tells a thread's next
+    part but never closes it, so the plan kept offering it, and each session the told check dropped the retelling
+    and paid for another search (2026-12-17: a serial opened on 2026-12-07, told on 2026-12-17)."""
+    mine = _words(thread.get("what"))
+    topic = str(thread.get("topic") or "").casefold()
+    for i in items:
+        if str(i.get("date") or "") <= str(thread.get("date") or ""):
+            continue
+        shared = mine & (_words(i.get("title")) | set(_keys(i)))
+        if len(shared) >= 2 or (shared and topic and str(item_topic(i) or "").casefold() == topic):
+            return True
+    return False
 
 
 def parse_thread(text: str, profile=None) -> tuple:

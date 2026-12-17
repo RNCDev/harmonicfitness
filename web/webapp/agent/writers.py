@@ -882,6 +882,11 @@ def place_lines(spots: list[tuple[str, int]]) -> str:
                      f"{words} words once told" for i, (kind, words) in enumerate(spots, 1))
 
 
+# the spares the lean researcher writes past the skeleton's places: a story found told before is dropped and a spare
+# takes its place, where a second pass searched again (about 4 cents) for what a spare costs in words
+SPARES = 1
+
+
 async def stories(deps, model, usage, draft: str, minutes: int, search=(),
                   spots: list[tuple[str, int]] | None = None) -> list[Told]:
     """The session's stories, in the order told. Started as the brief is saved, it needs nothing from the skeleton,
@@ -897,8 +902,11 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
     research = _home_text(deps, f"workouts/research/daily/{deps.today}.md")
     titles = ToldIndex([*told_titles(plan.output), *checked])   # what the plan lists, and the last year's
     never = "\n".join(f"- {t}" for t in dict.fromkeys(t for t, _ in titles.items))
-    count = pieces_for(minutes) if spots is None else len(spots) + 1
+    count = pieces_for(minutes) if spots is None else len(spots) + SPARES
     plan_text = re.sub(r"\n## Restock.*", "", plan.output, flags=re.DOTALL).strip()
+    # the plan's told list is the never-again list below, title for title: given twice, it was two thirds of the
+    # plan (24,000 of 36,000 characters on a year of stories), sent again with each search (2026-12-17)
+    plan_text = re.sub(r"\n## Told before:.*?(?=\n## |\Z)", "", plan_text, flags=re.DOTALL)
     prompt = (f"Now: {deps.now}.\n\n{brief.split(chr(10) + '## ', 1)[0].strip()}\n\n{_section(brief, 'The listener')}\n\n"
               f"# Their profile\n\n{_home_text(deps, 'profile.md').strip()}\n\n# What they like\n\n"
               f"{_home_text(deps, 'content.md').strip()}\n\n# The content plan\n\n{plan_text}\n\n"
@@ -916,7 +924,7 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
                  if spots is None else
                  f"# What to write\n\nThe session runs {minutes} minutes. Its places for a piece, in the order told:\n\n"
                  f"{place_lines(spots)}\n\nWrite one piece for each place, numbered as the places are and marked "
-                 f"steady or rest as its place is, then one spare, told only if a piece is dropped. They're told in "
+                 f"steady or rest as its place is, then {('one spare' if SPARES == 1 else str(SPARES) + ' spares')}, told only if a piece is dropped. They're told in "
                  "that order, so a question comes before its answer and a serial's beats run in order; where the plan "
                  "has two topics or more due and there are three places or more, draw on at least two, taking turns; "
                  "never tell one item twice. "
