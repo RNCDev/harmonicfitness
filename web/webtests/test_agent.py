@@ -541,9 +541,10 @@ class Lean(DraftCase):
         def script(messages, info):
             names.extend(t.name for t in info.function_tools)
             return ModelResponse(parts=[TextPart("ok")])
+        from webapp.agent import writers
         self.deps = self.fresh_deps()
-        self.deps.lean = lean
-        agent.run_turn(FunctionModel(script), self.deps, None, "go")
+        with mock.patch.object(writers, "LEAN", lean):   # run_turn sets deps.lean from the switch
+            agent.run_turn(FunctionModel(script), self.deps, None, "go")
         return names
 
     def test_plan_workout_offered_only_when_lean(self):

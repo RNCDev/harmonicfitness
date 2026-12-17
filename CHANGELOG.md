@@ -2,6 +2,40 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.104.0] - 2026-12-16
+
+The site writes a script from a plan that code lays out on the clock, and its scripts land on their length. On the bench, a 30-minute strength script on Gemini 3.8 Flash came out at 0.0 % of plan, where the old way came out 3.5 % short, at the same cost. Blind judges preferred it 4 to 0. On Sonnet 5.5 it cost $0.87 a script against $1.49, and its slowest took 6 minutes against 14.
+
+### Added
+- **`./harmonicfitness skeleton <draft> --plan <plan.json>`** lays an agent's plan out as a skeleton draft (`tools/skeleton.py`). The plan gives the parts, and each movement from the brief's menu with its dose, load and rest. Code writes the opening, each set (its go, reps or story place, both sides of a one-sided movement or only the side the menu allows, its rest cue), each rest of 20 s or more as a segment of its own, and the close. It settles the seconds to the request.
+  - **It refuses** a movement off the menu, and a plan too far from the length, giving the range of work to add or take away.
+  - **No movement in more than two working sets.** Listeners want variety more than a fourth round of the same squat. A warm-up's or cool-down's rehearsal of a movement doesn't count.
+  - **A rest the plan set is never shortened,** so a sprint's rest and a method's fixed rest stay as planned. A rest under 20 s is the set's changeover, named in its label.
+- **`build --fill`** holds a segment that is short of words to its seconds with code's own quiet (`tools/fill.py`, and the new `[fill]` marker in `knowledge/tts-rules.md`). A set gets a bare `[hold]`; any other segment gets `[fill]`, which also gives back time the segments before it ran over.
+  - It never leaves a silence past the limit, never runs the script past its plan, and never touches the opening or a story.
+  - The words still wanted are said as a warning, and so are the words to cut when the script runs long.
+
+### Changed
+- **The site's writers work in the lean harness** (`writers.LEAN`, on):
+  - **The agent plans and code lays out the skeleton.** The agent calls `plan_workout`, and code lays the skeleton out from it.
+  - **The room's check runs with `--retime --fill`.**
+  - **The host gets one more ask, only when the check still fails.** It is asked at LOW, for the words a segment still needs or the words to cut.
+  - **The review reads only the segments the check names,** in two rounds at most.
+  - **The agent is handed one line back, not the draft.** The line holds what's left to fix and only those segments.
+  - **Once the plan is laid out, the brief's tool result is cut to a stub.**
+  - **The writers are told the build places the quiet:** whole spoken sentences, no holds of their own, and never a segment's label read out.
+  - **With it off, the site writes as in 0.103.1.**
+
+### Not done
+- **A 15-minute stretch was preferred the other way,** 2 to 6 over two rounds of judging, on its stories. It was rated safer, faster and on time. Stretching's stories are the thing to watch.
+
+### For forks
+- **No migration** of `me/` or the database.
+- **A draft may now hold `[fill]`.** A writer never writes one, and an older engine refuses it as an unknown marker. Keep the engine and the site on the same version.
+- **New in `webapp.agent.writers`:** `LEAN`, `LEAN_REVIEWS`, `LEAN_QUIET`, `TOP_UP_LEVEL`, `wants_top_up`, `topup_prompt`, `lone_words`, `named_segments`, `fill_asks`, `only_segments`.
+- **New in `webapp.agent.tools`:** `PlanItem`, `PlanPart`, `plan_skeleton`, and `Deps.lean` and `Deps.planned`.
+- **`plan_workout` is a new agent tool.** It is offered only to a lean turn with three writers.
+
 ## [0.103.1] - 2026-12-16
 
 The site's planning agent reads a fifth less of its instructions on a workout turn, and a script costs about two and a half cents less.

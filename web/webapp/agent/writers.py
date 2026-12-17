@@ -87,11 +87,14 @@ REVIEWS = 3   # the review's rounds at most: the first reads the whole script, e
 # the draft as rewritten, and so does the review, when one is still needed: a quarter less review a script, about
 # one script in five with none, and judged level with the reviewed scripts (web/bench/README.md, 2026-12-16).
 RETIME = True
-# The lean harness (2026-12-16, off until the bench says): the agent sends the plan and code lays out the skeleton
+# The lean harness (on since 0.104.0): the agent sends the plan and code lays out the skeleton
 # (`skeleton`), the room's check holds a segment short of words to its seconds with code's quiet (build --fill), the
 # host is asked once for the words the clock still needs, the review reads only the segments the check names, and
-# the agent is handed a line, not the draft: what's left to fix, with only those segments.
-LEAN = False
+# the agent is handed a line, not the draft: what's left to fix, with only those segments. On the bench (2026-12-16)
+# a 30-minute strength script landed on its plan (0.0 % against -3.5 %) at the same cost on Gemini 3.8 Flash and was
+# preferred 4 to 0; on Sonnet 5.5 it cost $0.87 against $1.49 and its slowest took 6 minutes against 14. A 15-minute
+# stretch was preferred the other way, 2 to 6, on its stories.
+LEAN = True
 LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's left goes to the agent
 # code's skeleton puts a count at each set's go and rest, and the rules' "[hold 5s] between two cues of timed work"
 # had the host time every set itself: a hold between each cue, "Halfway." alone between two, sets 20 % long, and
