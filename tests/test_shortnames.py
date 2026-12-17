@@ -42,6 +42,13 @@ class Names(unittest.TestCase):
         self.assertIn("second set of kettlebell deadlifts", new)
         self.assertIn("these sumo kettlebell deadlifts", new)
 
+    def test_a_name_missing_a_middle_word(self):
+        new, n = shortnames.expand(CAT, script("single-arm band row", "Ten single-arm rows a side, slow."))
+        self.assertEqual(n, 1)
+        self.assertIn("Ten single-arm band rows a side", new)
+        text = script("single-arm band row", "Next, single-arm presses.")   # another movement's last word: left
+        self.assertEqual(shortnames.expand(CAT, text), (text, 0))
+
     def test_a_name_no_declared_movement_ends_is_left(self):
         text = script("incline push-up", "Later on you can progress to floor push-ups.")
         self.assertEqual(shortnames.expand(CAT, text), (text, 0))

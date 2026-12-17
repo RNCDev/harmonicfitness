@@ -78,7 +78,7 @@ async def restock(deps, model, usage, count: int, search=()) -> list[str]:
         asyncio.to_thread(tools.run, plain, ["content", "plan", "--minutes", "30"]),
         asyncio.to_thread(tools.run, plain, ["feeds"]),
         asyncio.to_thread(writers.checked_told, plain, 30))
-    titles = writers.ToldIndex([*writers.told_titles(plan.output), *checked])
+    titles = writers.ToldIndex([*writers.told_titles(plan.output), *checked], deps.today)
     never = "\n".join(f"- {t}" for t in dict.fromkeys(t for t, _ in titles.items))
     plan_text = re.sub(r"\n## (Restock|Stock).*?(?=\n## |\Z)", "", plan.output, flags=re.DOTALL).strip()
     prompt = (f"Now: {deps.now}.\n\n# Their profile\n\n{writers._home_text(deps, 'profile.md').strip()}\n\n"

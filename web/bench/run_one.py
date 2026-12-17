@@ -221,6 +221,16 @@ def main() -> None:
                       if os.environ["HARMONICFITNESS_WRITERS"] in agent.WRITERS else "three")
     deps_box["deps"] = deps
     made = {}
+    # every story the told check reads, with its verdict, so a check can be replayed offline (research.jsonl)
+    checked_path = os.path.join(a.out, "research.jsonl")
+    orig_retold = writers.retold
+
+    def recorded(story, told):
+        got = orig_retold(story, told)
+        with open(checked_path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"story": story.model_dump(), "retells": got}) + "\n")
+        return got
+    writers.retold = recorded
 
     def model_for(model_id):   # a writer's own model (writers.MODELS), on the same key: one client a model a turn
         at = (deps_box.get("turn"), model_id)

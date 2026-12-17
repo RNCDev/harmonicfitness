@@ -333,7 +333,8 @@ def plan_facts(minutes: int, today: datetime.date, r: Recipe = None, profile=Non
     upcoming shows they want to hear about); due [{topic, note, last_told (a date or null), spare}]; formats
     [{id, name, group, what, words, research, across, fits, tell, ends, avoid}] and skipped [ids]; recent_days,
     lasting_days and told_recent [{date, topic, format, title}] (news told in the first, the rest in the second);
-    told_checked [{title, keys}] (told in the last CHECKED_DAYS); reserve [{slug, title, topic, format, source,
+    told_checked [{title, keys, date, format, news, source}] (told in the last CHECKED_DAYS: news is whether its
+    format is found on the day); reserve [{slug, title, topic, format, source,
     good_until, path}]; restock [{topic, note, more}]; threads [{id, date, topic, kind, what}] (left open by
     earlier sessions); unreadable [{slug, good_until, path}] (stock left out until its Good until line is a date or evergreen)."""
     r = r or recipe()
@@ -366,7 +367,8 @@ def plan_facts(minutes: int, today: datetime.date, r: Recipe = None, profile=Non
         "recent_days": RECENT_DAYS, "lasting_days": LASTING_DAYS,
         "told_recent": [{"date": i["date"], "topic": item_topic(i) or None, "format": item_format(i) or None,
                          "title": i["title"]} for i in items if listed(i)],
-        "told_checked": [{"title": i["title"], "keys": _keys(i)}
+        "told_checked": [{"title": i["title"], "keys": _keys(i), "date": i["date"], "format": item_format(i) or None,
+                          "news": item_format(i) in news, "source": i.get("source") or None}
                          for i in items if i["date"] >= checked],
         "reserve": [{"slug": p.slug, "title": p.title, "topic": p.topic, "format": p.format, "source": p.source,
                      "good_until": p.good_until, "path": paths.show(p.path)} for p in pieces],
@@ -572,17 +574,16 @@ def _words(text: str) -> set:
 
 
 def answered(thread: dict, items: List[dict]) -> bool:
-    """Whether a later session told what an open thread left open: an item told after the thread's day that shares a
-    distinctive word with it, on its topic, or two such words on any topic. The writers' room tells a thread's next
+    """Whether a later session told what an open thread left open: an item told after the thread's day that shares
+    two distinctive words with it (one is too few: "final" or "world" would close a hockey roster thread on any
+    later hockey item). The writers' room tells a thread's next
     part but never closes it, so the plan kept offering it, and each session the told check dropped the retelling
     and paid for another search (2026-12-17: a serial opened on 2026-12-07, told on 2026-12-17)."""
     mine = _words(thread.get("what"))
-    topic = str(thread.get("topic") or "").casefold()
     for i in items:
         if str(i.get("date") or "") <= str(thread.get("date") or ""):
             continue
-        shared = mine & (_words(i.get("title")) | set(_keys(i)))
-        if len(shared) >= 2 or (shared and topic and str(item_topic(i) or "").casefold() == topic):
+        if len(mine & (_words(i.get("title")) | set(_keys(i)))) >= 2:
             return True
     return False
 

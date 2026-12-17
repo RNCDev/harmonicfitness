@@ -136,6 +136,31 @@ class Retold(unittest.TestCase):
         one = self.story(5, "The mask", "Why it's theirs: a hockey fan. Jacques Plante put on his goalie face mask.")
         self.assertEqual(writers.retold(one, self.TOLD), self.TOLD[0]["title"])   # notes in one line: read whole
 
+    def test_news_of_a_new_event_is_no_retelling(self):
+        """News about the same team, venue or squad is a new story when the event is new: matched by its words only
+        against news told in the last few days (2026-12-17: every story dropped as retold on the real folder was a new
+        game, show or roster). The same article is a repeat whenever it was told; a lasting piece is matched as
+        before, and "Beat 1" is no match for "Beat 2"."""
+        told = [{"title": "Sixers three straight wins, host the Bucks", "keys": [], "date": "2026-12-05",
+                 "format": "quick_hit", "news": True,
+                 "source": "https://www.inquirer.com/sixers/sixers-bucks-preview-20261205.html"},
+                {"title": "The First Mask on the Ice (Beat 1)", "keys": [], "date": "2026-11-20", "format": "serial",
+                 "news": False}]
+        index = writers.ToldIndex(told, "2026-12-17")
+        game = writers.Told(number=1, topic="Sixers", format="roundup", title="Sixers host the Mavericks tonight",
+                            source="https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/phi/schedule",
+                            text="Three straight wins before; tonight they host Dallas at home.")
+        self.assertIsNone(writers.retold(game, index))
+        self.assertEqual(writers.retold(game, writers.ToldIndex(told, "2026-12-06")), told[0]["title"])   # days on
+        same = game.model_copy(update={"title": "A preview", "text": "Dallas.", "source": told[0]["source"] + "/"})
+        self.assertEqual(writers.retold(same, index), told[0]["title"])   # the same article, months on
+        beat = writers.Told(number=2, topic="Deep tech", format="serial", title="Carson's new faces (Beat 2)",
+                            source="-", text="The first camp of the year on the ice in Carson.")
+        self.assertIsNone(writers.retold(beat, index))
+        self.assertEqual(writers.article("https://philadelphia.heliumcomedy.com/calendar?month=12"), "")
+        self.assertEqual(writers.article("https://killingtonight.com/philadelphia"), "")
+        self.assertEqual(writers.still_told(index), ["The First Mask on the Ice (Beat 1)"])   # old news is no repeat
+
     def test_a_told_list_that_cant_be_read_is_logged(self):
         """With no told list from content plan --json, the stories are checked against the plan's list alone, and
         the worker's log says so (never silently)."""

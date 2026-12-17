@@ -2,6 +2,28 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.106.0] - 2026-12-17
+
+The told check knows what a story was, not just its words, so news of a new event is no retelling, and the researcher pays for one request a script. With 0.105.3 to 0.105.11 it closes a rework of the site's writing: one writer from the catalog's sheets, code that fixes names, time checks and length, a build that stops only for safety and what the ear would catch, and research that pays once for each story it keeps.
+
+### For forks
+- Nothing to migrate: no draft, command, exit code or `me/` format changed. Told records written from now on carry more fields; older ones read as before.
+
+### Changed
+- **Told records say what they were** (`tools/content.py`, `web/webapp/agent/writers.py`). The content plan's checked told items now carry their date, format, source and whether the format is news, and the room's told check (`writers.ToldIndex`) reads them.
+- **The same article is the same story** (`writers.retold`). A story whose source is the very article told before is a retelling, whatever its title.
+- **News is matched only while it's news** (`writers.fresh`, `NEWS_FRESH = 3`). A news story, or a told news item, counts against another only within three days. Before, a new game, show or roster matched last month's by its team or venue words and was dropped, and another search was paid for; on a real folder five or six of each run's stories were dropped this way.
+- **Series words don't make a match** (`writers.SERIES`). "Part", "beat", "question", "answer", "episode" and "chapter" are left out of a title's key words, so the next beat of a thread isn't its last one.
+- **The never-again list is what still counts** (`writers.still_told`): every lasting piece of the last year and the news of the last few days.
+- **A thread is answered by two shared words** (`tools/content.py`). One distinctive word on the same topic closed threads that hadn't been told.
+- **A short name missing a middle word** (`tools/shortnames.py`). "Single-arm rows" in a session of single-arm dumbbell rows stopped the build at the menu gate; `--names` now says it in full where its words come in order with the same last word.
+- **Warnings aren't failures in the room's log** (`writers.issue_kinds`): a check that failed is no longer said to have failed on a time check or uneven sides, which only warn.
+
+On the bench, every run made one research request. On a real folder a 30-minute script cost 12.4 to 15.9 cents, the first of the day, and 16.6 the same day (18 to 32 before); invented listeners 8.2 and 12.4.
+
+### Tests
+- **News of a new event is no retelling** (`web/webtests/test_writers.py`), **a name missing a middle word** (`tests/test_shortnames.py`), **a thread needs two shared words** (`tests/test_content.py`).
+
 ## [0.105.11] - 2026-12-17
 
 The content plan stops offering stories already told, and the site's researcher gets the told list once.

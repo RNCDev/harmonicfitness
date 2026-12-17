@@ -116,10 +116,10 @@ class Record(unittest.TestCase):
     def test_a_thread_told_in_a_later_session_is_offered_no_more(self):
         thread = {"id": "t1", "date": "2026-12-07", "topic": "Deep tech", "kind": "serial",
                   "what": "Concorde part two: the crash and its investigation"}
-        later = {"date": "2026-12-17", "topic": "Deep tech", "format": "serial", "title": "Concorde: The Runway Debris"}
+        later = {"date": "2026-12-17", "topic": "Deep tech", "format": "serial", "title": "Concorde crash: The Runway"}
         self.assertTrue(content.answered(thread, [later]))
         self.assertFalse(content.answered(thread, [dict(later, date="2026-12-07")]))   # the session that opened it
-        self.assertFalse(content.answered(thread, [dict(later, topic="Music", title="Concorde's soundtrack")]))
+        self.assertFalse(content.answered(thread, [dict(later, title="Concorde: the runway")]))   # one word is too few
         self.assertTrue(content.answered(thread, [dict(later, topic="How things work",
                                                        title="The Concorde crash investigation")]))
 

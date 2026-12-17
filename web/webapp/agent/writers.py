@@ -8,6 +8,7 @@ every word from both, the coaching and the safety points included, so the script
 only when the build's check finds something, fixes what it names, safety first and the host's voice left alone. Each reads only its own material; code holds what
 must hold (the clock, the silences, what was told, where each story goes)."""
 import asyncio
+import datetime
 import functools
 import json
 import math
@@ -428,7 +429,8 @@ def checked_told(plain, minutes: int, facts: dict | None = None) -> list[dict]:
     if not isinstance(got, list):   # the stories are then checked against the plan's told list alone
         logline(plain, "told check: content plan --json gave no told list; checking against the plan's list only")
         return []
-    return [{"title": t["title"], "keys": [k for k in t.get("keys") or [] if isinstance(k, str)]}
+    return [{"title": t["title"], "keys": [k for k in t.get("keys") or [] if isinstance(k, str)],
+             **{k: t[k] for k in ("date", "format", "news", "source") if t.get(k) is not None}}
             for t in got if isinstance(t, dict) and isinstance(t.get("title"), str)]
 
 
@@ -486,12 +488,50 @@ def story_keys(title: str, text: str) -> list[str]:
     return list(dict.fromkeys(out))[:MAX_KEYS]
 
 
-class ToldIndex:
-    """What's been told, for retold: each item's title, and its key words weighted by how rare they are among
-    the items told (a word every Sixers story says counts for little)."""
+# a told item's facts as the plan gives them (date, format, news, source); a bare title (the plan's list) has none
+NO_FACTS: dict = {}
+# news about the same team, venue or squad is a new story whenever the event is new: a news item is matched by its
+# words only against what was told in these last days (2026-12-17: of 16 stories dropped as retold on the real
+# folder, every one was news of a new game, show or roster on a topic told before, matched by its team or venue)
+NEWS_FRESH = 3
+# words a title is made of that name its place in a series, not what it's about ("Beat 1" matched "Beat 2")
+SERIES = set("beat part question answer episode chapter".split())
 
-    def __init__(self, told: list):
-        self.items = [(t["title"], set(t.get("keys") or ())) if isinstance(t, dict) else (t, set()) for t in told]
+
+def article(url: str) -> str:
+    """A link that names one article (its host and path, lowercase, "www." and a trailing / left off), or "": a
+    page that lists many (a query string, or a last segment with no dash or digit, as a calendar or a schedule)
+    names no one story."""
+    m = re.match(r"https?://(?:www\.)?([^/?#]+)(/[^?#]*)?(\?[^#]*)?", str(url or "").strip(), re.IGNORECASE)
+    if not m or m.group(3):
+        return ""
+    path = (m.group(2) or "").rstrip("/")
+    last = path.rsplit("/", 1)[-1]
+    return f"{m.group(1).lower()}{path.lower()}" if len(last) >= 8 and re.search(r"[-0-9]", last) else ""
+
+
+def still_told(index) -> list[str]:
+    """The told titles that still count as told (retold): every lasting piece, and news of the last NEWS_FRESH days.
+    The researcher's never-again list: news of an older game or show is no repeat, and listing it had it steer away
+    from its topics' new news (2026-12-17)."""
+    return list(dict.fromkeys(title for (title, _), facts in zip(index.items, index.facts)
+                              if not facts.get("news") or fresh(facts.get("date"), index.today)))
+
+
+class ToldIndex:
+    """What's been told, for retold: each item's title, its key words weighted by how rare they are among the items
+    told (a word every Sixers story says counts for little), and its facts (date, format, news, source) where the
+    plan gives them. `today` says how fresh a told news item is."""
+
+    def __init__(self, told: list, today: str | None = None):
+        dicts = [t for t in told if isinstance(t, dict)]
+        named = {t["title"] for t in dicts}
+        self.items = [(t["title"], set(t.get("keys") or ())) for t in dicts] + [
+            (t, set()) for t in dict.fromkeys(x for x in told if isinstance(x, str)) if t not in named]
+        self.facts = [t for t in dicts] + [NO_FACTS] * (len(self.items) - len(dicts))
+        self.news = {t.get("format") for t in dicts if t.get("news")} - {None}
+        self.articles = {a: t["title"] for t in dicts if (a := article(t.get("source")))}
+        self.today = today
         keyed = [k for _, k in self.items if k]
         df: dict[str, int] = {}
         for k in keyed:
@@ -518,15 +558,30 @@ def retold(story, told) -> str | None:
     The why-it's-theirs lines name the listener's interests, so a told title made of them would match every new
     story on that topic."""
     index = told if isinstance(told, ToldIndex) else ToldIndex(told)
+    link = article(story.source)
+    if link in index.articles:   # the same article told again, whatever its kind
+        return index.articles[link]
     said = _words(story.title + " " + _facts(story.text))   # the listener's interests named are no match
     mine = set(story_keys(story.title, story.text))
-    for title, keys in index.items:
-        key = _words(title)
+    news = story.format in index.news
+    for (title, keys), facts in zip(index.items, index.facts):
+        if (news or facts.get("news")) and not fresh(facts.get("date"), index.today):
+            continue   # news of a new game, show or roster, matched by its team or venue alone: a new story
+        key = _words(title) - SERIES
         if key and len(key & said) >= max(2, 0.6 * len(key)):
             return title
         if keys and index.same(mine, keys):
             return title
     return None
+
+
+def fresh(date, today) -> bool:
+    """Whether a told item's day is within NEWS_FRESH days of today (or either is unknown, when it's matched as
+    before)."""
+    try:
+        return (datetime.date.fromisoformat(str(today)) - datetime.date.fromisoformat(str(date))).days <= NEWS_FRESH
+    except ValueError:
+        return True
 
 
 def open_holds(skeleton: str, limit: float = SILENCE) -> tuple[str, dict[int, float]]:
@@ -900,8 +955,8 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
         asyncio.to_thread(tools.run, plain, ["feeds"]),
         asyncio.to_thread(checked_told, plain, minutes))
     research = _home_text(deps, f"workouts/research/daily/{deps.today}.md")
-    titles = ToldIndex([*told_titles(plan.output), *checked])   # what the plan lists, and the last year's
-    never = "\n".join(f"- {t}" for t in dict.fromkeys(t for t, _ in titles.items))
+    titles = ToldIndex([*told_titles(plan.output), *checked], deps.today)   # the plan's list, and the last year's
+    never = "\n".join(f"- {t}" for t in still_told(titles))
     count = pieces_for(minutes) if spots is None else len(spots) + SPARES
     plan_text = re.sub(r"\n## Restock.*", "", plan.output, flags=re.DOTALL).strip()
     # the plan's told list is the never-again list below, title for title: given twice, it was two thirds of the
@@ -913,7 +968,7 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
               + (f"# The stock\n\n{_stock(deps, plan.output)}\n\n" if STOCK.search(plan.output) else "")
               + (f"# Today's research sheet\n\n{research.strip()}\n\n" if research else "")
               + f"# Today's feeds sheet\n\n{(feeds.output if feeds.code == 0 else '').strip() or 'none today'}\n\n"
-              + (f"# Told before: never again\n\nEvery item they've heard in the last year. None of these comes back, "
+              + (f"# Told before: never again\n\nEvery piece they've heard in the last year, and the news of the last few days. None of these comes back, "
                  f"from any angle (the same person, event or record told another way is the same story):\n\n{never}\n\n"
                  if never else "")
               + (f"# What to write\n\nThe session runs {minutes} minutes, with about {count} places for a piece: some during "
@@ -933,6 +988,8 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
     deps.research_history = told.all_messages()   # what a top-up goes on from, once the skeleton's places are known
     found = {s.number: s for s in told.output.stories}
     repeats = {n: t for n, s in found.items() if (t := retold(s, titles))}
+    for n, t in repeats.items():   # each repeat by name, so the log shows what the told check caught
+        logline(deps, f"research: story {n} \"{found[n].title}\" ({found[n].source[:90]}) retells \"{t}\"")
     # the skeleton's places, when the writers know them by now (the skeleton is usually done before the research):
     # enough new stories for those need no second request (2026-11-30: 14 new for 10 places waited 16 s on one)
     places = getattr(deps, "places", None) if isinstance(getattr(deps, "places", None), int) else None
@@ -949,6 +1006,9 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
             "only these: " + "; ".join(f"story {n} retells \"{t}\", told before" for n, t in ask.items()) + "."),
             usage, LEVEL["research"], capabilities=search, history=told.all_messages())
         # the second pass is checked as the first was: a retelling there is dropped, never told
+        for s in again.output.stories:
+            if s.number in ask and (t := retold(s, titles)):
+                logline(deps, f"research: story {s.number} again \"{s.title}\" ({s.source[:90]}) retells \"{t}\"")
         fresh = {s.number: s for s in again.output.stories if s.number in ask and not retold(s, titles)}
         for n in repeats:
             found.pop(n)
@@ -1112,7 +1172,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
                 return []
         if len(got) < len(rests):
             known = await asyncio.to_thread(checked_told, plain, max(1, round(sum(s for _, _, s, _ in segs) / 60)))
-            got = await top_up(deps, model, usage, got, len(rests), ToldIndex(known), search)
+            got = await top_up(deps, model, usage, got, len(rests), ToldIndex(known, deps.today), search)
         return got
 
     # the researcher's notes and the trainer's side by side, each from its own material
@@ -1345,8 +1405,9 @@ def issue_kinds(lint: str) -> str:
                         ("menu issue", "off the menu")):
         if words in lint:
             kinds[kind] = 1
-    for rx, kind in LINT_KINDS:   # the segment-level issues ("#4 Rest: 12s of silence ..."), by kind
-        n = len(rx.findall(lint))
+    stops = "\n".join(line for line in lint.split("\n") if not line.lstrip().startswith("warning:"))
+    for rx, kind in LINT_KINDS:   # the segment-level issues ("#4 Rest: 12s of silence ..."), by kind; a warning is none
+        n = len(rx.findall(stops))
         if n:
             kinds[kind] = kinds.get(kind, 0) + n
     return ", ".join(f"{k} x{n}" if n > 1 else k for k, n in kinds.items()) or "no line issue (see the check)"

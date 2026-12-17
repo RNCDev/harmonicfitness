@@ -31,13 +31,28 @@ def _forms(words: str) -> set:
     return {key, key[:-1] if key.endswith("s") else key, key[:-2] if key.endswith("es") else key}
 
 
+def _within(form: str, whole: str) -> bool:
+    """Whether `form`'s words are `whole`'s tail ("push-up" of "incline push-up"), or are its words in order ending
+    on its last ("single-arm row" of "single-arm band row", 2026-12-17: a script's "single-arm rows" for its band
+    rows named the dumbbell one, off the menu, and stopped the build)."""
+    if whole == form:
+        return False
+    if f" {whole}".endswith(f" {form}"):
+        return True
+    a, b = form.split(), whole.split()
+    if len(a) < 2 or a[-1] != b[-1]:
+        return False
+    it = iter(b)
+    return all(w in it for w in a)
+
+
 def candidates(said: str, names: List[Tuple[str, str]]) -> dict:
-    """{movement id: its name} for each declared movement whose name `said` is the tail of ("push-ups" in
-    "incline push-up"); `names` is (movement id, a name or alias) for every declared movement."""
+    """{movement id: its name} for each declared movement whose name `said` is within (_within); `names` is
+    (movement id, a name or alias) for every declared movement."""
     hits = {}
     for mid, n in names:
         whole = _key(n)
-        if any(f" {whole}".endswith(f" {form}") and whole != form for form in _forms(said)):
+        if any(_within(form, whole) for form in _forms(said)):
             hits.setdefault(mid, n)
     return hits
 
@@ -68,7 +83,8 @@ def _replace(text: str, said: str, full: str) -> Tuple[str, int]:
     """Each `said` in `text` outside a story, not already part of `full`, said as `full`."""
     words = [re.escape(w) for w in re.split(r"[\s-]+", said.strip()) if w]
     rx = re.compile(r"(?<![\w-])" + r"[\s-]+".join(words) + r"(?![\w-])", re.IGNORECASE)
-    head = " ".join(_key(full).split()[:-len(_key(said).split())])   # "incline" of "incline push-up"
+    tail = any(f" {_key(full)}".endswith(f" {form}") for form in _forms(said))
+    head = " ".join(_key(full).split()[:-len(_key(said).split())]) if tail else ""   # "incline" of "incline push-up"
     done = 0
 
     def one(m):
