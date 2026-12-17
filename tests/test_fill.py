@@ -46,6 +46,23 @@ class Filled(unittest.TestCase):
         self.assertGreater(tally["long_words"], 0)
         self.assertIn("cut about", fill.said(tally))
 
+    def test_a_script_on_plan_is_never_held_past_it(self):
+        # each story rest a little long, each set after it held: the lateness a set used to pay back went to the total
+        said = "Keep the hips level and breathe out slowly as you press up through the heels."
+        told = "In nineteen sixty-nine the crew trained for weeks before the launch, practising every step by hand."
+        text = OPENING.replace("@@ 30", "@@ 8")
+        for k in range(8):
+            text += f"@@ 25 | Rest\n[story] {told} {told} {told}\n\n{told} {told} {told} [/story]\n\nNext up, squats.\n\n"
+            text += (f"@@ 50 | Squat set {k + 1}, 30 seconds\nFeet hip width. [count 3 go]\n{said} {said}\n\n"
+                     f"Stay with it, breathe. {said}\n\nGood, nearly there. {said} {said}\n\n[count 3 rest]\n\n")
+        text += f"@@ 20 | Close\n{said} {said}\n"
+        before = lint(draft.parse(text))
+        new, _ = fill.fill(text, lint)
+        after = lint(draft.parse(new))
+        self.assertFalse(before.total_off)
+        self.assertFalse(after.total_off)
+        self.assertLessEqual(after.drift, max(before.drift, fill.LONG))
+
     def test_no_quiet_past_the_limit(self):
         text = OPENING + "@@ 90 | Rest\nShake out the arms and breathe.\n\nNext is the glute bridge.\n"
         new, _ = fill.fill(text, lint)

@@ -39,6 +39,9 @@ REST_SEGMENT = 20
 STRETCH = (("talk", 0.5), ("easy", 0.25), ("rest", 0.2), ("work", 0.15))
 LEAST_REST = 10
 STEP = 5
+# no movement in more than this many working sets (a warm-up's or cool-down's rehearsal of it aside): listeners
+# want variety more than a fourth round of the same squat (the maintainer, 2026-12-16)
+MOST_SETS = 2
 
 
 class Refused(errors.HarmonicFitnessError):
@@ -109,6 +112,16 @@ def _segments(plan, menu, cat, pace, in_work=0):
     if off:
         raise Refused("not on today's menu: " + ", ".join(dict.fromkeys(off))
                       + ". Pick each movement from the brief's menu, by its id.")
+    counted = {}
+    for p in parts:
+        if not any(w in str(p.get("name") or "").lower() for w in ("warm", "cool", "mobility", "stretch")):
+            for i in p.get("items") or []:
+                m = _movement(cat, menu, i["movement"])
+                counted[m.id] = counted.get(m.id, 0) + max(int(p.get("rounds") or 1), 1)
+    many = [f"{cat.movements[mid].name} ({n} sets)" for mid, n in counted.items() if n > MOST_SETS]
+    if many:
+        raise Refused(f"no movement in more than {MOST_SETS} working sets: " + ", ".join(many)
+                      + ". Give the other sets to other movements from the menu, for variety.")
     rows = [["talk", OPENING, "Welcome", None]]
     for p in parts:
         name = str(p.get("name") or "Work").strip()
@@ -134,8 +147,9 @@ def _segments(plan, menu, cat, pace, in_work=0):
                     rest = int(p["rest_after"])
                 if rest >= REST_SEGMENT:
                     rows.append(["rest", rest, "Rest", None])
-                elif rest > 0:   # the changeover to the next set: this set's seconds
-                    rows[-1][1] += rest
+                elif rest > 0:   # the changeover to the next set: this set's seconds, named, so the writer
+                    rows[-1][1] += rest   # coaches it after the rest cue and the build's quiet goes there
+                    rows[-1][2] += f", then {rest} seconds' rest"
     rows.append(["talk", CLOSE, "Close", None])
     # every other steady set carries a piece (the rests carry the rest), and at least In the work: the shorter timed
     # sets, longest first, when the longer ones run out
@@ -169,8 +183,8 @@ def _settle(segs, want):
             break
         idx = [i for i, seg in enumerate(segs) if seg[0] == kind]
         room = [math.floor(secs[i] * share / STEP) * STEP for i in idx]
-        if diff < 0:
-            room = [max(min(r, secs[i] - _least(segs[i])), 0) for i, r in zip(idx, room)]
+        if diff < 0:   # never a rest the plan set: a sprint's ratio and a method's fixed rest are the dose
+            room = [0 if kind == "rest" else max(min(r, secs[i] - _least(segs[i])), 0) for i, r in zip(idx, room)]
         total = sum(room)
         if not total:
             continue

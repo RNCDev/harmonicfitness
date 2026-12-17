@@ -6,7 +6,8 @@ layout's own arithmetic holds each such segment to its seconds with quiet, befor
 
 - quiet goes only where a coach stops talking: at the end of a paragraph of coaching, or just after a story;
 - a segment of work (one with a go) takes a bare `[hold]`, which keeps its full length however late it starts; any
-  other segment takes `[fill]`, which also gives back what the segments before it ran over (draft.hold_mode);
+  other segment takes `[fill]`, which also gives back what the segments before it ran over (draft.hold_mode); held
+  sets that would carry the script past its plan are let end early again, the last first;
 - a segment whose places can't take its spare time inside the silence limit gets fixed holds as long as the limit
   allows, ends early by the rest, and the words it still wants are said: one ask of a writer, never a stop;
 - never the opening (its rules are said once, as written), never inside a story, never a word added or moved, and a
@@ -107,6 +108,15 @@ def fill(text, lint, bed=False):
         row = first.rows[i - 1]
         wanted[i] = row.seconds - (row.spoken or 0.0)
     if worse:
+        report = lint(draft.parse(retime._join(head, segs)))
+    # a held set keeps its full length however late it starts, so the lateness it used to pay back goes to the total:
+    # while that runs the script past its plan (and past where it was), the last held sets end early again
+    ceiling = max(LONG, first.drift or 0.0)
+    sets = [i for i in sorted(held, reverse=True) if GO.search("\n".join(segs[i - 1]["lines"]))]
+    while sets and report.drift is not None and report.drift > ceiling:
+        i = sets.pop(0)
+        segs[i - 1]["paras"] = None
+        held.discard(i)
         report = lint(draft.parse(retime._join(head, segs)))
     tally["filled"] = len(held)
     tally["short"] = {i: round(s * wps) for i, s in sorted(wanted.items()) if s > LEAST + draft.END_TAIL}
