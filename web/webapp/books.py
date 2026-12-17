@@ -1,11 +1,12 @@
 """The site's books, for the admin screen (0.87.0): what it earned (minute packs sold through Stripe), what it cost
-(OpenRouter for the writing and the voices, Fly for the machines), and how it's used.
+(OpenRouter for the writing, Fly for the machines and the voice service), and how it's used.
 
 Money in is `sales` (migrations/026_books.sql): each pack at what was paid, kept when its account is deleted. Stripe's
 fee isn't known here, so it's an estimate at its standard rate. Money out is `costs` (what OpenRouter reported for
-each turn and recording) and `provider_spend` (OpenRouter's own daily count for the key: the difference is spend no
-turn claimed); Fly is an estimate from what runs (webapp.fly). A cost that isn't tracked is None, never 0, and the
-profit says it's incomplete.
+each turn's writing, and each recording's voice machine time as estimated) and `provider_spend` (OpenRouter's own
+daily count for the key: less the writing, the spend no turn claimed); `cost_items` itemizes them (webapp.costaudit).
+Fly is an estimate from what runs (webapp.fly). A cost that isn't tracked is None, never 0, and the profit says it's
+incomplete.
 
 Every day is a UTC day. Nothing here commits."""
 import datetime
@@ -17,6 +18,9 @@ STRIPE_RATE = 0.029     # Stripe's standard card fee: 2.9 percent and 30 cents a
 STRIPE_FIXED = 0.30
 LISTENERS = 200         # rows in the listeners table, the best-paying first
 WINDOWS = (7, 30, 90, 0)   # the screen's ranges in days; 0 is everything
+# The day the site's voice moved from OpenRouter to its own Fly machine (0.96.0): before it, a recording's voice was
+# OpenRouter spend, so OpenRouter's own count for those days is set against the writing and the voice together.
+VOICE_ON_FLY = datetime.date(2026, 11, 29)
 
 
 def stripe_fee(dollars: float) -> float:
@@ -91,7 +95,9 @@ def summary(conn, days: int, fly: Fly) -> dict:
         voice, v_est = spent.get(d, {}).get("voice", (0.0, False))
         voice_estimated |= v_est or w_est
         known = d in counted
-        extra = max(0.0, counted[d] - write - voice) if known else None
+        # OpenRouter's count less what the jobs claimed of it: the writing, and the voice only before it moved to
+        # Fly (VOICE_ON_FLY); after, taking the voice away too would hide lost writing up to its size
+        extra = max(0.0, counted[d] - write - (voice if d < VOICE_ON_FLY else 0.0)) if known else None
         on = {k: (k in began and d >= began[k]) or known for k in ("write", "voice")}
         daily.append({"day": d.isoformat(), "sales": _f(s), "refunds": _f(back.get(d)), "fees": _f(fees.get(d)),
                       "write": _f(write) if on["write"] else None, "voice": _f(voice) if on["voice"] else None,
@@ -116,7 +122,7 @@ def summary(conn, days: int, fly: Fly) -> dict:
     extra_total, fly_total = total("unattributed"), total("fly")
     # what is known, and what isn't: a profit with a missing cost says so instead of looking better than it is
     missing = []
-    for name, key, v in (("OpenRouter writing", "write", write_total), ("OpenRouter voices", "voice", voice_total),
+    for name, key, v in (("OpenRouter writing", "write", write_total), ("voice machine time", "voice", voice_total),
                          ("Fly", "fly", fly_total)):
         if v is None:
             missing.append(name)

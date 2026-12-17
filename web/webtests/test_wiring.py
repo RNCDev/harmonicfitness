@@ -25,7 +25,7 @@ class Wiring(unittest.TestCase):
             "jobs.reap", "jobs.event", "jobs.complete",
             "media.sweep", "clipcache.prune", "retention.sweep",
             "db.migrate", "db.missing", "db.wait_for_migrations",
-            "admin.main", "api.create_app_from_env",
+            "admin.main", "costaudit.main", "api.create_app_from_env",
         }
         root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "webapp")
         found = set()

@@ -22,6 +22,7 @@ import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any, Callable
 
 import psycopg
@@ -96,6 +97,8 @@ class Ctx:
     drained: threading.Event = field(default_factory=threading.Event)   # the worker's own stop stopped it
     meter: Any = field(default=None, repr=False)   # what OpenRouter charged this job's replies
     builds_before: int | None = None   # builds.jsonl's lines as the job began: its renders are the ones after
+    conversation_id: int | None = None   # the workout's conversation (a turn's), stamped on its costs
+    build_id: str | None = None          # the workout a job read (an enrich's), stamped on its costs
 
     def why_stopped(self) -> str:
         """The words for a job that `cancel` stopped: the listener's Stop, a lost heartbeat, or a deploy."""
@@ -167,15 +170,16 @@ class Ctx:
         self.pending = (changes, base)
 
 
-def _model(ctx: "Ctx"):
+def _model(ctx: "Ctx", who: str = "agent"):
     """The language model a job writes with: OpenRouter on the site's own key, metered, so what each reply costs
-    goes in the books (ctx.meter, recorded as the job ends however it ends)."""
+    goes in the books and each request is itemized as `who`'s, unless a writer asks (ctx.meter, recorded as the job
+    ends however it ends)."""
     try:
         model = providers.model_for(hosted.SERVICE, ctx.settings.openrouter_key)
     except Exception as e:  # noqa: BLE001 - the client's own words may hold the key
         log.failure(f"job {ctx.job_id} model client failed", e)
         raise _writer_stop(ctx, e) from None
-    ctx.meter = costs.Metered(model)
+    ctx.meter = costs.Metered(model, who=who)
     return ctx.meter
 
 
@@ -216,21 +220,40 @@ def _settle(ctx: "Ctx") -> None:
 
 def _record_costs(ctx: "Ctx") -> None:
     """As a job ends however it ends: what OpenRouter charged for its writing (every reply, as
-    OpenRouter reported it) and its recordings (the engine's estimate), into the books. Once: the meter is let go."""
+    OpenRouter reported it) and its recordings (the engine's estimate), into the books, with a line item for each
+    request and each render (docs/cost-design.md), all stamped with the workout. Once: the meter is let go."""
     meter, ctx.meter = ctx.meter, None
     before, ctx.builds_before = ctx.builds_before, None
+    where = {"conversation_id": ctx.conversation_id, "build_id": ctx.build_id}
     try:
         with ctx.db_lock:
             ctx.conn.rollback()
             if meter is not None:
-                costs.record(ctx.conn, ctx.uk.user_id, ctx.job_id, "write", meter.usd)
+                usd, items = meter.snapshot()
+                costs.record(ctx.conn, ctx.uk.user_id, ctx.job_id, "write", usd, **where)
+                _record_items(ctx, items, where)
             if before is not None:
-                costs.record(ctx.conn, ctx.uk.user_id, ctx.job_id, "voice", costs.voice_usd(ctx.home, before),
-                             estimated=True)
+                voiced = costs.voice_items(ctx.home, before)
+                builds = {v["build_id"] for v in voiced if v["build_id"]}
+                costs.record(ctx.conn, ctx.uk.user_id, ctx.job_id, "voice",
+                             sum((v["usd"] for v in voiced), Decimal(0)), estimated=True,
+                             conversation_id=ctx.conversation_id,
+                             build_id=next(iter(builds)) if len(builds) == 1 else ctx.build_id)
+                _record_items(ctx, voiced, where)
             ctx.conn.commit()
     except Exception as e:  # noqa: BLE001 - the books miss a cost; OpenRouter's own count still shows it
         _quietly_rollback(ctx.conn)
         log.failure(f"job {ctx.job_id} recording its cost failed", e)
+
+
+def _record_items(ctx: "Ctx", items: list[dict], where: dict) -> None:
+    """A job's line items, in a savepoint of their own: items that can't be written cost the audit its detail,
+    never the books their totals."""
+    try:
+        with ctx.conn.transaction():
+            costs.record_items(ctx.conn, ctx.uk.user_id, ctx.job_id, items, **where)
+    except Exception as e:  # noqa: BLE001 - the totals beside them still go in
+        log.failure(f"job {ctx.job_id} itemizing its cost failed", e)
 
 
 def _quietly_close(conn) -> None:
@@ -343,8 +366,11 @@ def enrich(ctx: Ctx) -> dict:
         facts = json.loads(r.stdout)
     except ValueError:
         raise JobFailed("the engine's answer couldn't be read") from None
+    ctx.build_id = (facts.get("workout") or {}).get("build_id") if isinstance(facts, dict) else None
+    if not isinstance(ctx.build_id, str):
+        ctx.build_id = None
     try:
-        model = _model(ctx)
+        model = _model(ctx, who="enrich")
         found = enricher.enrich(model, facts, text.strip()[:1000], agent.native_tools(model))
     except _Stop as e:
         raise JobFailed(e.message) from None
@@ -623,6 +649,7 @@ def turn(ctx: Ctx) -> dict:
     cid = args.get("conversation_id") if isinstance(args, dict) else None
     if type(cid) is not int:
         raise JobFailed("invalid request: needs conversation_id, line, answer, today and now")
+    ctx.conversation_id = cid
     if args.get("scheduled") is True and type(args.get("offset")) is int:
         today, now = turns.local_clock(args["offset"])
         ctx.args = args = dict(args, today=today, now=now)
@@ -684,6 +711,7 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
                       voiced=bool(ctx.keys.get(hosted.URL_VAR)),
                       log=lambda text: print(f"worker: job {ctx.job_id} {text}", file=sys.stderr, flush=True))
     deps.model_for = _writer_models(ctx)
+    model.phase = lambda: deps.phase   # each request's item says the turn's phase as it was asked
     deps.setup = agent.needs_setup(ctx.home) or agent.wants_setup(line)   # the setup skill comes too
     opening = next((x.get("text") for x in conv.lines if x.get("role") == "user"), None)
     # a topics job (topics add, or trending ideas): a light turn, with no workout skill, web search or feeds

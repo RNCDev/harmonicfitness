@@ -2,6 +2,36 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.0] - 2026-12-17
+
+What a workout cost, from the listener's first message to the MP3, itemized by who asked for what. Before, the site kept one writing total and one voice total for each job, joined to no workout, so a harness change could be judged only on the bench. The design is in `docs/cost-design.md`.
+
+### Added
+- **A line item for every request and every render** (`cost_items`, migration 030).
+  - **Writing:** each model request a job makes is an item. It says who asked (the agent, a writer, the enricher), the agent's phase, the model, the tokens (in, cached, out, thinking), the web searches, the seconds and OpenRouter's own charge. It also says whether OpenRouter gave a charge at all, and for a request that raised, the kind of error. The items are collected by `costs.Metered`, and writers are named by `costs.asking` in `writers._ask`.
+  - **Voice:** each render a job made, an MP3 or a render that stopped partway, is a voice item with its build and the voice machine's seconds.
+  - **Linked to the workout:** every item and every books row is stamped with the workout, the conversation for a turn and the build for feedback, so one query adds up a workout from start to finish.
+  - **No words kept:** numbers, model names and ids only, never a prompt or a listener's words.
+- **The cost audit** (`python -m webapp.costaudit`), which only reads the database:
+  - **`workout <conversation id | build id>`** shows one workout by writer and phase, with its renders and totals. It separates what OpenRouter reported from what's estimated and names what isn't counted. The voice machine's idle minutes and model load are shown as an upper bound outside the total.
+  - **`recent`** gives a line per workout that made an MP3.
+  - **`check`** tests that each job's items add up to its books rows and that every reply that used tokens said what it cost. It lists the requests that raised and each day's OpenRouter spend no job claimed, and exits 1 when an invariant fails.
+  - **JSON for admins:** each command takes `--json`, and the same reports are at `GET /api/admin/costs/workout/{ref}`, `/recent` and `/check`.
+
+### Fixed
+- **The spend no job claimed was understated.** The books took both the writing and the voice away from OpenRouter's daily count. Since 0.96.0 the voice is Fly machine time, not OpenRouter, so a day's lost writing was hidden up to the size of its voice estimate. From that day on, only the writing is taken away.
+
+### Not done
+- **The admin screen still labels the voice "OpenRouter: voices"** and has no page for the audit. That's a screen change, to be reviewed locally first.
+- **The voice machine's idle minutes and model load** are estimated, not measured, and no workout is charged for them.
+- **A listener's own computer** keeps no writing cost: Claude Code or Codex writes on the listener's own plan, which the engine can't see.
+- **Bench runs on the site's own key** read as unclaimed spend on their day.
+
+### For forks
+- **A database migration (030)** adds `cost_items` and the `conversation_id` and `build_id` columns of `costs`. The web service applies it at start.
+- **`costs.Metered(model, who=...)`** takes the name of the job's own asker. Its `phase` is a callable set by the worker, and `snapshot()` gives the total and the items together. Name a writer's requests with `costs.asking(who)`.
+- **New:** `costs.voice_items`, `costs.record_items`, `costs.WHO`, the `conversation_id` and `build_id` arguments of `costs.record`, and `costaudit.VOICE_IDLE_S` and `costaudit.VOICE_ON_FLY`.
+
 ## [0.104.1] - 2026-12-16
 
 A 15-minute stretching session's stories, mended. In 0.104.0 the lean harness's stretch scripts lost to the old way on their stories; now, on Gemini 3.8 Flash, blind judges preferred them 4 to 0 over 0.104.0's and called them level (2 to 2) with the old way's, while 30-minute strength scripts still beat the old way 3 to 1. Writing cost and time are unchanged (about 15 to 25 cents a script).

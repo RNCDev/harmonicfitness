@@ -21,6 +21,7 @@ from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
 from pydantic_ai.messages import NativeToolCallPart
 
+from .. import costs
 from . import tools
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -759,11 +760,12 @@ async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: s
     lower = LEVELS[LEVELS.index(level) + 1:] if level in LEVELS and is_gemini(model) else ()
     began = time.monotonic()
     try:
-        result = await asyncio.wait_for(
-            agent.run(prompt, model=model, instructions=guides(deps.engine_root)[who],
-                      model_settings=_thinking(model, level), usage=usage, capabilities=list(capabilities),
-                      message_history=history),
-            timeout=PATIENCE.get(who) if lower else None)
+        with costs.asking(who):   # its requests itemized as this writer's (the task below copies the context)
+            result = await asyncio.wait_for(
+                agent.run(prompt, model=model, instructions=guides(deps.engine_root)[who],
+                          model_settings=_thinking(model, level), usage=usage, capabilities=list(capabilities),
+                          message_history=history),
+                timeout=PATIENCE.get(who) if lower else None)
     except (ModelHTTPError, asyncio.TimeoutError) as e:
         if isinstance(e, ModelHTTPError) and e.status_code != 504 or not lower:
             logline(deps, f"{who} {level} failed {time.monotonic() - began:.1f}s ({type(e).__name__})")

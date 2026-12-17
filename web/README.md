@@ -32,6 +32,14 @@ Where sign-in goes through Clerk (below), the username and password routes are o
 
     python -m webapp.admin id <username>
 
+**What a workout cost, itemized** (0.105.0; `webapp/costaudit.py`, migration 030, `docs/cost-design.md`). Beside its total, `costs.Metered` keeps an item for every model request a job makes: who asked (the agent, or the writer named by `costs.asking` in `writers._ask`, or `enrich`), the agent's phase, the model, the tokens (cached, out, thinking), the searches, the seconds, OpenRouter's own charge and whether it said one, and the error of a request that raised. Each render the job made (an MP3 or a stopped render, from builds.jsonl) is a voice item with its build and the voice machine's seconds. The worker writes them to `cost_items` with the job's books rows, every row stamped with the workout: a turn's conversation, an enrich job's build. OpenRouter's daily count is set against the writing alone, since the voice is Fly machine time. To read them, on the site (`fly ssh console -a harmonicfitness -C "..."`) or anywhere `DATABASE_URL` is set:
+
+    python -m webapp.costaudit workout <conversation id | build id>   # one workout, by writer and phase, with its renders
+    python -m webapp.costaudit recent [--days 30] [--limit 50]       # a line per workout that made an MP3
+    python -m webapp.costaudit check [--days 30]                     # the invariants: exits 1 when one fails
+
+Each takes `--json`. The same reports are at `GET /api/admin/costs/workout/{ref}`, `/recent` and `/check`, for admins only. The voice machine's idle minutes and model load, which no render's busy seconds hold, are shown as an upper bound outside the total.
+
 ## Sign-in, minutes and the site's own key
 
 The site writes and speaks every workout on a key of its own, and listeners pay by the minute; there are no keys for a listener to add (hosted-only since 0.88.0). Sign-in through Clerk and the minute packs through Stripe are each set up on their own.

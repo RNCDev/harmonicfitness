@@ -21,6 +21,7 @@ class Books(SiteCase):
         super().setUp()
         self.conn.execute("delete from sales")   # the class's tests share one database: each counts from nothing
         self.conn.execute("delete from costs")
+        self.conn.execute("delete from cost_items")
         self.conn.commit()
 
     def as_admin(self, user_id):
@@ -55,6 +56,20 @@ class Books(SiteCase):
             self.assertTrue(admin.get("/api/me").json()["admin"])
         with self.subTest("a range the screen doesn't offer"):
             self.assertEqual(admin.get("/api/admin/books?days=5").status_code, 400)
+
+    def test_only_a_named_admin_gets_the_cost_audit(self):
+        paths = ("/api/admin/costs/recent", "/api/admin/costs/check", "/api/admin/costs/workout/41")
+        for path in paths:
+            self.assertEqual(self.other_client().get(path).status_code, 401)
+        user_id, _ = self.signed_in()
+        for path in paths:
+            self.assertEqual(self.client.get(path).status_code, 404)
+        admin = self.as_admin(user_id)
+        self.assertEqual(admin.get("/api/admin/costs/recent?days=7").json(), [])
+        self.assertEqual(admin.get("/api/admin/costs/check").json()["problems"], [])
+        self.assertEqual(admin.get("/api/admin/costs/workout/41").status_code, 404)   # nothing itemized
+        self.assertEqual(admin.get("/api/admin/costs/workout/a%20b").status_code, 400)
+        self.assertEqual(admin.get("/api/admin/costs/recent?days=0").status_code, 400)
 
     def test_a_username_is_not_an_admin_id(self):
         one, two = uuid.uuid4(), uuid.uuid4()
@@ -114,9 +129,10 @@ class Books(SiteCase):
         os.makedirs(os.path.dirname(path))
         with open(path, "w", encoding="utf-8") as f:
             f.write(json.dumps({"usd_estimate": 0.4}) + "\n")   # an earlier job's render
-        meter = types.SimpleNamespace(usd=Decimal("0.0731"))
+        meter = types.SimpleNamespace(snapshot=lambda: (Decimal("0.0731"), []))
         ctx = types.SimpleNamespace(conn=self.conn, uk=uk, job_id=77, home=home, meter=meter,
-                                    builds_before=costs.builds_lines(home), db_lock=threading.RLock())
+                                    builds_before=costs.builds_lines(home), db_lock=threading.RLock(),
+                                    conversation_id=None, build_id=None)
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps({"usd_estimate": 0.18}) + "\n")   # this job's
         worker._record_costs(ctx)
@@ -229,7 +245,10 @@ class Costs(unittest.TestCase):
                 "id": "gen-1", "object": "chat.completion", "created": 1, "model": "google/gemini-3.8-flash",
                 "provider": "Google", "choices": [{"index": 0, "finish_reason": "stop",
                                                     "message": {"role": "assistant", "content": "ok"}}],
-                "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12, "cost": 0.00042}})
+                "usage": {"prompt_tokens": 10, "completion_tokens": 2, "total_tokens": 12, "cost": 0.00042,
+                          "prompt_tokens_details": {"cached_tokens": 4},
+                          "completion_tokens_details": {"reasoning_tokens": 1},
+                          "server_tool_use_details": {"web_search_requests": 3}}})
         client = AsyncOpenAI(api_key="sk-or-test", base_url="https://openrouter.ai/api/v1",
                              http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
         meter = costs.Metered(OpenRouterModel("google/gemini-3.8-flash",
@@ -237,6 +256,11 @@ class Costs(unittest.TestCase):
         Agent(meter).run_sync("as a writer")
         Agent(WrapperModel(meter)).run_sync("as a turn")
         self.assertEqual((meter.usd, meter.replies), (Decimal("0.00084"), 2))
+        _, items = meter.snapshot()   # the itemized fields, as pydantic-ai maps OpenRouter's usage
+        self.assertEqual({k: items[0][k] for k in ("tokens_in", "tokens_cached", "tokens_out", "tokens_thinking",
+                                                   "searches", "usd", "reported", "model")},
+                         {"tokens_in": 10, "tokens_cached": 4, "tokens_out": 2, "tokens_thinking": 1, "searches": 3,
+                          "usd": Decimal("0.00042"), "reported": True, "model": "google/gemini-3.8-flash"})
 
 
 class FlyEstimate(unittest.TestCase):
