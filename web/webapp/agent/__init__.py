@@ -119,6 +119,8 @@ def wants(deps, line: str, history=None) -> frozenset:
 
 
 PREAMBLE = preamble("one")
+# the tools that make or change a draft: a conversation that used one has a draft its turns may edit (needs_writing)
+DRAFTING = ("plan_workout", "write_file", "edit_segments", "write_script")
 
 
 # With three writers this agent designs and fixes the script but writes none of it: script.md's craft is theirs
@@ -156,18 +158,19 @@ def kits_from_photos(engine_root: str) -> str:
     return m.group(0)
 
 
-@functools.lru_cache(maxsize=8)
+@functools.lru_cache(maxsize=16)
 def skill_text(engine_root: str, setup: bool = False, coach: bool = False, writers: str = "one",
-               topics: bool = False, photos: bool = True) -> str:
+               topics: bool = False, photos: bool = True, writing: bool = True) -> str:
     """The workout skill as the engine ships it (and the setup skill, for a listener not set up yet, and the
     coach skill while a coach is being made), so the web follows the same steps as the CLI, less the passages
     marked for a computer only; with three writers, script.md only up to its craft and tts-rules.md only its draft and markers: the rest is the writers'.
     With three writers the skill's own Write step and its logging go too: the writers write, and the site logs the
-    session and the stories itself. The setup skill's photo rules come only with `photos` (a turn with kit photos)."""
+    session and the stories itself. The setup skill's photo rules come only with `photos` (a turn with kit photos).
+    Without `writing`, none of script.md and tts-rules.md: a lean turn's plan needs neither (needs_writing)."""
     parts = []
     if topics and not (setup or coach):   # a topics job: the preamble's own rule is all it needs, read in a moment
         return ""
-    for rel in (SETUP if setup else ()) + (COACH if coach else ()) + SKILL + WRITING:
+    for rel in (SETUP if setup else ()) + (COACH if coach else ()) + SKILL + (WRITING if writing else ()):
         with open(os.path.join(engine_root, rel), encoding="utf-8") as f:
             text = web_copy(f.read())
         if writers == "three" and rel == "knowledge/script.md" and CRAFT in text:
@@ -309,10 +312,28 @@ def _preamble(ctx: RunContext[Deps]) -> str:
     return preamble(ctx.deps.writers, ctx.deps.wants, ctx.deps.lean)
 
 
+def needs_writing(deps) -> bool:
+    """Whether a turn's instructions carry script.md and tts-rules.md. A lean turn plans and the writers write, so
+    its requests go without them (about 2,700 tokens each, 2026-12-17); a draft the room hands back to fix brings
+    them in its tool result (with_writing), so the instructions, and the prefix the provider cached, never change
+    within a turn. A turn whose conversation already has a draft (a wording change before Record) carries them."""
+    return not (deps.lean and deps.writers == "three") or deps.drafted
+
+
+def with_writing(deps, result: ToolResult) -> ToolResult:
+    """The room's result as the agent reads it: with the writing rules when the draft came back to fix and the
+    turn's instructions left them out (needs_writing)."""
+    if needs_writing(deps) or deps.offer is not None or result.refused:
+        return result
+    rules = skill_text(deps.engine_root, False, False, deps.writers, False, False, True)
+    rules = rules[rules.index('<file path="' + WRITING[0]):]
+    return result.model_copy(update={"output": result.output + "\n\nThe rules a fix is written by:\n\n" + rules})
+
+
 @AGENT.instructions
 def _skill(ctx: RunContext[Deps]) -> str:
     return skill_text(ctx.deps.engine_root, ctx.deps.setup, ctx.deps.coach, ctx.deps.writers, ctx.deps.topics,
-                      "photos" in ctx.deps.wants)
+                      "photos" in ctx.deps.wants, needs_writing(ctx.deps))
 
 
 @AGENT.instructions
@@ -926,8 +947,8 @@ def _chain(ctx: RunContext[Deps], path: object, result: ToolResult, name: str | 
             return tools._refuse("stopped")
     if filled.refused:   # the room couldn't start (no brief beside the draft, say): its reason, as write_script gives it
         return filled
-    return filled.model_copy(update={"output": "The skeleton's lint was clean, so the writers filled it at once.\n\n"
-                                               + filled.output})
+    return with_writing(deps, filled.model_copy(update={
+        "output": "The skeleton's lint was clean, so the writers filled it at once.\n\n" + filled.output}))
 
 
 def _warm_voice(deps: Deps, coach: str | None) -> None:
@@ -1455,6 +1476,8 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
         deps.lean = True
     deps.photos = bool(kit)
     deps.wants = wants(deps, prompt, history)
+    deps.drafted = any(type(part).__name__ == "ToolCallPart" and part.tool_name in DRAFTING
+                       for m in history or () for part in getattr(m, "parts", ()))
     if context:
         prompt = f"{context}\n\n---\n\nThe listener says:\n\n{prompt}"
     token = CancellationToken()

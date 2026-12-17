@@ -118,6 +118,7 @@ class Deps:
     writers: str = "one"
     lean: bool = False   # the lean harness (writers.LEAN): plan_workout, code's quiet, a line back from the room
     planned: str | None = None   # lean: the draft a plan was laid out for; the brief's result is stubbed from then
+    drafted: bool = False   # the conversation before this turn made or changed a draft (agent.needs_writing)
     # each skeleton's last lint report, by its draft's path: the word budgets the writers write to
     reports: dict[str, str] = field(default_factory=dict)
     # the personal content writer, started as the brief runs (three writers): its future, and the draft it writes for

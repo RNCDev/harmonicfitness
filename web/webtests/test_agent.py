@@ -508,6 +508,22 @@ class Instructions(AgentCase):
         self.assertIn("Never read or write `me/.env`", lines[0])
         self.assertIn("it can mention their injuries", agent.PREAMBLE)
 
+    def test_a_draft_to_fix_brings_the_writing_rules(self):
+        # a lean turn plans without script.md and tts-rules.md; whenever the agent may edit a draft's words, they come
+        d = self.deps
+        d.lean, d.writers = True, "three"
+        self.assertFalse(agent.needs_writing(d))   # planning
+        handed = tools.ToolResult(code=1, output="2 issue(s) in #4.")
+        self.assertIn("knowledge/tts-rules.md", agent.with_writing(d, handed).output)   # handed back to fix
+        d.offer = {"draft": "me/workouts/x/x.draft.txt"}
+        self.assertNotIn("knowledge/tts-rules.md", agent.with_writing(d, handed).output)   # priced: nothing to fix
+        d.offer, d.drafted = None, True
+        self.assertTrue(agent.needs_writing(d))    # a later turn on a draft already made
+        d.lean, d.drafted = False, False
+        self.assertTrue(agent.needs_writing(d))    # outside the lean harness the agent writes
+        self.assertIn("knowledge/tts-rules.md", agent.skill_text(ROOT, False, False, "three", False, False, True))
+        self.assertNotIn("knowledge/tts-rules.md", agent.skill_text(ROOT, False, False, "three", False, False, False))
+
     def test_a_turn_with_photos_or_a_new_listener_gets_their_rules(self):
         # the photo rules (looked at, never kept, read back before written) and the quick start come when needed
         root = os.path.join(ROOT)

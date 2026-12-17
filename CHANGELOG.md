@@ -2,6 +2,18 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.9] - 2026-12-17
+
+The site's agent plans with smaller instructions.
+
+### Changed
+- **The writing rules only when there's writing to fix** (`web/webapp/agent/__init__.py`). In the lean harness the agent plans the session and the writers' room writes it, yet every request of the agent's carried `script.md` and `tts-rules.md`, about 11,000 characters (2,700 tokens) of a 37,000-character prompt. They're now left out of a lean turn's instructions; when the room hands a draft back to fix, they come with its result, so the instructions (and the prefix the provider caches) never change within a turn. A turn on a draft already made, such as a wording change before Record, carries them from its start.
+
+On four full sessions, every one priced and clean, each planning request was 2,700 tokens smaller: about 0.4 cents a script.
+
+### Tests
+- **The rules come with a fix** (`web/webtests/test_agent.py`): a lean plan goes without them, a draft handed back to fix and a later turn on a draft get them.
+
 ## [0.105.8] - 2026-12-17
 
 Fill no longer pushes a script that's running late further past its plan.
