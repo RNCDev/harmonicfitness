@@ -97,6 +97,11 @@ REVIEWS = 3   # the review's rounds at most: the first reads the whole script, e
 # the draft as rewritten, and so does the review, when one is still needed: a quarter less review a script, about
 # one script in five with none, and judged level with the reviewed scripts (web/bench/README.md, 2026-12-16).
 RETIME = True
+# A movement's short name ("push-ups" for its incline push-ups, "deadlifts" for its kettlebell deadlifts) is a
+# movement of its own the menu gate refuses, and the review was paid to fix it and often didn't (6 of 32 scripts
+# still named one when the room was done, 2026-12-17). With NAMES the check says it in full by code first (build
+# --names, tools/shortnames.py), where it ends the name of exactly one declared movement.
+NAMES = True
 # The lean harness (on since 0.104.0): the agent sends the plan and code lays out the skeleton
 # (`skeleton`), the room's check holds a segment short of words to its seconds with code's quiet (build --fill), the
 # host is asked once for the words the clock still needs, the review reads only the segments the check names, and
@@ -1191,9 +1196,9 @@ async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str 
         draft = lone_words(draft)
     await asyncio.to_thread(tools.write_file, deps, path, draft)
     argv = ["build", path, name, "--coach", coach, "--lint-only"]
-    r = await asyncio.to_thread(tools.run, plain, argv + (["--retime"] if RETIME else [])
+    r = await asyncio.to_thread(tools.run, plain, argv + (["--names"] if NAMES else []) + (["--retime"] if RETIME else [])
                                 + (["--fill"] if getattr(deps, "lean", False) else []))
-    if RETIME and r.code == 70:   # a bug in the step (it writes the draft last, or not at all): the check as it was
+    if (RETIME or NAMES) and r.code == 70:   # a bug in the step (it writes the draft last, or not at all): the check as it was
         logline(deps, "retime failed (exit 70): the draft checked as written")
         r = await asyncio.to_thread(tools.run, plain, argv)
     out = (r.output + "\n" + r.error).strip()

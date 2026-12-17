@@ -1,0 +1,47 @@
+"""build --names says a movement's short name in full (tools/shortnames.py). It may only make a name more exact: the
+short name becomes the one declared movement it ends, never a movement the session doesn't do, and never where the
+listener would hear something else (a story, a negation, two declared movements it could be)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+
+import catalog  # noqa: E402
+import shortnames  # noqa: E402
+
+CAT = catalog.default()
+
+
+def script(movements, body):
+    return f"movements: {movements}\n@@ 60 | Set\n{body}\n"
+
+
+class Names(unittest.TestCase):
+    def test_a_short_name_becomes_the_one_declared_movement(self):
+        new, n = shortnames.expand(CAT, script("incline push-up", "[count 3 go] Ten push-ups, slow and steady."))
+        self.assertEqual(n, 1)
+        self.assertIn("Ten incline push-ups", new)
+        new, n = shortnames.expand(CAT, script("kettlebell deadlift", "Next up, our deadlifts."))
+        self.assertIn("our kettlebell deadlifts", new)
+
+    def test_the_full_name_already_said_is_left(self):
+        text = script("incline push-up", "Ten incline push-ups, slow and steady.")
+        self.assertEqual(shortnames.expand(CAT, text), (text, 0))
+
+    def test_two_declared_movements_it_could_be_are_left_for_the_gate(self):
+        text = script("kettlebell deadlift, romanian deadlift", "Next up, our deadlifts.")
+        self.assertEqual(shortnames.expand(CAT, text), (text, 0))
+
+    def test_a_name_no_declared_movement_ends_is_left(self):
+        text = script("incline push-up", "Later on you can progress to floor push-ups.")
+        self.assertEqual(shortnames.expand(CAT, text), (text, 0))
+
+    def test_never_in_a_story_a_label_or_after_a_negation(self):
+        text = ("movements: incline push-up\n@@ 60 | Push-ups\n[story] The record is ten thousand push-ups in a day. "
+                "[/story]\n\nNo push-ups on the floor today.\n")
+        self.assertEqual(shortnames.expand(CAT, text), (text, 0))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,18 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.6] - 2026-12-17
+
+Two of the host's commonest slips are fixed by code in the room's check, so they cost no review.
+
+### Added
+- **`build --names`** (`tools/shortnames.py`). A writer's short name for a movement ("push-ups" in a session of incline push-ups, "deadlifts" for its kettlebell deadlifts) is a movement of its own, so the menu gate refused it, and the review often failed to fix it (6 of 32 bench scripts still named one when the room was done). The build now says it in full where it ends the name of exactly one movement on the draft's `movements:` line; never inside a story, after a negation ("no push-ups today"), or where two declared movements could be meant, which the gate still judges. The site's room passes it (`writers.NAMES`).
+
+### Changed
+- **`--fill` evens a timed set's sides** (`tools/fill.py`). A set whose two sides run unequal (the commonest block on the host's first draft: 17 of 32) gets fixed holds at the paragraph breaks of its shorter side, before fill's own quiet, which spread over a whole set could widen the gap; the time checks are placed again after (`--retime`). Quiet only: no word changes and no hold passes the silence limit.
+
+On the bench (18 scripts, the same research), reviews fell from 0.89 to 0.72 a script and the room from 6.75 to 6.03 cents, with as many scripts left for the agent (3); replayed on 32 host drafts, uneven sides fell from 17 to 3 and off-menu short names from 6 to 1.
+
 ## [0.105.5] - 2026-12-17
 
 The site's check against stories told before reads the whole year again.

@@ -91,6 +91,22 @@ class Filled(unittest.TestCase):
         self.assertGreater(tally["short"][2], 0)
         self.assertIn("#2 Rest: about", fill.said(tally))
 
+    def test_uneven_sides_are_evened_with_quiet_only(self):
+        """A set whose second side is cut short gets fixed holds on that side: the sides run about the same, not a
+        word changes, and no quiet passes the silence limit."""
+        said = "Sink straight down, keep the front knee over the laces, and breathe out as you rise."
+        text = OPENING + (f"@@ 70 | Split squat, 30 seconds a side\nRight foot forward, left foot back. [count 3 go]\n"
+                          f"{said}\n\n{said} Stay tall through the chest.\n\n{said}\n\nSwitch sides, and go.\n\n"
+                          "Same again on this side.\n\n[count 3 rest]\n\n@@ 20 | Close\nGood work today, all of it.\n")
+        uneven = [x for x in lint(draft.parse(text)).rows[1].clip_issues if "the sides run" in x]
+        self.assertTrue(uneven)
+        new, tally = fill.fill(text, lint)
+        row = lint(draft.parse(new)).rows[1]
+        self.assertFalse([x for x in row.clip_issues if "the sides run" in x])
+        self.assertEqual(tally["sides"], 1)
+        self.assertEqual(words(new), words(text))
+        self.assertFalse(row.quiets)
+
     def test_a_skeleton_or_a_full_script_comes_back_as_it_is(self):
         skeleton = OPENING.split("\n")[0] + "\n@@ 50 | Plank\n[count 3 go] [hold] [count 5 rest]\n"
         self.assertEqual(fill.fill(skeleton, lint)[0], skeleton)

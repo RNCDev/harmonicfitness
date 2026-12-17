@@ -251,6 +251,7 @@ class BuildOptions:
     coach: Optional[str] = None
     engine: Optional[str] = None
     lint_only: bool = False
+    names: bool = False
     retime: bool = False
     fill: bool = False
     allow_estimated: bool = False
@@ -441,6 +442,18 @@ def lint(segments, voice, opts, text):
                           max_chars=opts.max_chars, bed=profile_bed(), rep_timer=rep_timer(catalog.default(), draft.declared(text)))
 
 
+def renamed(b, text):
+    """(`text` with each movement's short name said in full, what was done in a line): --names, before --retime.
+    Written again only when it changed, as retimed() does."""
+    import catalog
+    import shortnames
+    new, n = shortnames.expand(catalog.default(), text)
+    if new != text:
+        fileio.atomic_write(b.opts.draft, new)
+        b.draft_sha256 = hashlib.sha256(new.encode("utf-8")).hexdigest()
+    return new, shortnames.said(n)
+
+
 def retimed(b, text, voice):
     """(`text` with its time checks placed by code, what was done in a line): --retime, before the lint. The
     draft's file is written again only when a word of it changed, and the build's hash is the new text's."""
@@ -591,6 +604,11 @@ def _run(b, text):
         b.stopped(f"{coach.name} isn't measured on {route}")
         return BuildResult(cli.UNMEASURED, None, b.lines)
 
+    named = ""
+    if opts.names and not smoke:   # a movement's short name said in full, where one declared movement it ends
+        b.stage = "names"
+        text, named = renamed(b, text)
+        segments = draft.parse(text)
     placed = ""
     if opts.retime and not smoke:   # a time said where the clock makes it untrue: placed or taken out, then linted
         b.stage = "retime"
@@ -601,9 +619,15 @@ def _run(b, text):
         b.stage = "fill"
         text, held = filled(b, text, voice)
         segments = draft.parse(text)
+        if opts.retime and "evened the sides" in held:   # the holds that evened a set move its time checks
+            text, again = retimed(b, text, voice)
+            placed = "\n".join(x for x in (placed, again) if x)
+            segments = draft.parse(text)
     b.stage = "lint"
     issues, warnings, report = gate(segments, voice, opts, text, smoke)
     b.say("\n".join(tts_build.render_report(report)))
+    if named:
+        b.say("\n" + named)
     if placed:
         b.say("\n" + placed)
     if held:
@@ -763,6 +787,9 @@ def parser():
                     help="the route: local, or a web service (default: the coach's own, or the profile's render "
                          "list); --engine is the older name")
     ap.add_argument("--lint-only", action="store_true", help="stop after the lint and the menu check")
+    ap.add_argument("--names", action="store_true",
+                    help="first say a movement's short name in full where it ends the name of exactly one declared "
+                         "movement (\"push-ups\" in a session of incline push-ups); the draft is rewritten")
     ap.add_argument("--retime", action="store_true",
                     help="first place the draft's time checks (\"halfway\", \"ten seconds left\") where the clock makes "
                          "them true, with fixed holds, or take out one that can't be; the draft is rewritten")
