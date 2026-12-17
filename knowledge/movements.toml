@@ -1181,7 +1181,7 @@ measure = "reps"
 patterns = ["horizontal-pull"]
 muscles = ["back", "lats", "biceps", "forearms"]
 loads = { shoulder = 3, elbow = 2, wrist = 1 }
-support = { wrist = 1, shoulder = 1, low-back = 1 }
+support = { wrist = 2, shoulder = 1, low-back = 1 }
 flags = ["grip"]
 intensity = "strength"
 level = "novice"
@@ -1764,7 +1764,7 @@ measure = "reps"
 patterns = ["anti-rotation"]
 muscles = ["core", "shoulders"]
 loads = { shoulder = 1, low-back = 0 }
-support = {}
+support = { shoulder = 1 }
 flags = []
 intensity = "strength"
 level = "novice"
@@ -1790,7 +1790,7 @@ measure = "reps"
 patterns = ["rotation"]
 muscles = ["core", "shoulders", "glutes"]
 loads = { low-back = 2, shoulder = 2, hip = 2, knee = 1, elbow = 1, wrist = 1 }
-support = { hip = 1, knee = 1, ankle = 1 }
+support = { hip = 1, knee = 1, ankle = 1, shoulder = 2, elbow = 1, wrist = 1 }
 flags = ["spine-twist"]
 intensity = "strength"
 level = "experienced"
@@ -2225,7 +2225,7 @@ measure = "reps"
 patterns = ["hips"]
 muscles = ["glutes", "abductors"]
 loads = { hip = 3, low-back = 1 }
-support = { hip = 1 }
+support = { hip = 1, shoulder = 2 }
 flags = ["floor", "lying-side"]
 intensity = "strength"
 level = "novice"
@@ -2278,7 +2278,7 @@ measure = "reps"
 patterns = ["hips"]
 muscles = ["glutes", "abductors"]
 loads = { hip = 3, low-back = 1 }
-support = { hip = 1 }
+support = { hip = 1, shoulder = 2 }
 flags = ["floor", "lying-side"]
 intensity = "strength"
 level = "novice"
@@ -2304,7 +2304,7 @@ measure = "reps"
 patterns = ["hips"]
 muscles = ["glutes", "abductors"]
 loads = { hip = 3, low-back = 1 }
-support = { hip = 1 }
+support = { hip = 1, shoulder = 2 }
 flags = ["floor", "lying-side"]
 intensity = "strength"
 level = "novice"
@@ -3220,7 +3220,7 @@ sided = true
 measure = "reps"
 patterns = ["hips"]
 muscles = ["adductors", "core"]
-loads = { groin = 3, hip = 2, knee = 1, neck = 1 }
+loads = { groin = 3, hip = 2, knee = 1, neck = 1, shoulder = 2 }
 support = { hip = 1, knee = 1 }
 flags = ["floor", "lying-side"]
 intensity = "strength"
@@ -4567,7 +4567,7 @@ measure = "reps"
 patterns = ["hips"]
 muscles = ["glutes", "abductors"]
 loads = { hip = 3, knee = 1, low-back = 1 }
-support = { hip = 1, shoulder = 1 }
+support = { hip = 1, shoulder = 2 }
 flags = ["floor", "lying-side"]
 intensity = "strength"
 level = "novice"
@@ -6591,7 +6591,7 @@ measure = "time"
 patterns = ["mobility"]
 muscles = ["glutes", "adductors", "hamstrings", "back"]
 loads = { hip = 2, wrist = 2, shoulder = 1, low-back = 1, knee = 2, groin = 2, ankle = 2, foot = 1 }
-support = { knee = 2, hip = 1, groin = 2, ankle = 1, foot = 1, wrist = 2 }
+support = { knee = 2, hip = 1, groin = 2, ankle = 1, foot = 1, wrist = 2, shoulder = 1 }
 flags = ["floor", "kneeling", "spine-twist", "overhead"]
 intensity = "mobility"
 level = "novice"
@@ -6743,8 +6743,8 @@ sided = true
 measure = "time"
 patterns = ["mobility"]
 muscles = ["glutes", "abductors"]
-loads = { hip = 2, knee = 1, groin = 1 }
-support = {}
+loads = { hip = 2, knee = 1, groin = 1, shoulder = 1 }
+support = { shoulder = 1 }
 flags = ["floor"]
 intensity = "mobility"
 level = "novice"
@@ -6973,8 +6973,8 @@ sided = true
 measure = "time"
 patterns = ["mobility"]
 muscles = ["calves"]
-loads = { calf = 2, ankle = 1 }
-support = { calf = 1 }
+loads = { calf = 2, ankle = 1, shoulder = 1, wrist = 1 }
+support = { calf = 1, shoulder = 1, wrist = 1 }
 flags = []
 intensity = "mobility"
 level = "novice"
@@ -7177,7 +7177,7 @@ measure = "reps"
 patterns = ["mobility", "rotation"]
 muscles = ["back", "chest", "shoulders"]
 loads = { rib = 2, shoulder = 1, low-back = 1, neck = 1 }
-support = { hip = 1, shoulder = 1 }
+support = { hip = 1, shoulder = 2 }
 flags = ["floor", "lying-side", "spine-twist"]
 intensity = "mobility"
 level = "novice"

@@ -167,6 +167,31 @@ class OffLimitsIsAtLeastAsStrict(unittest.TestCase):
         self.assertIn("no impact work", catalog.meaning("neck", "off-limits"))
 
 
+class TheRestingSideBearsNothing(unittest.TestCase):
+    """Under a one-sided limit, the limited side neither bears the body nor holds the load (injury-playbook.md, How
+    the filter applies limits): a movement done on the other side must not lie on the limited shoulder or hold the
+    weight in both hands."""
+
+    def offered(self, area, side, level):
+        sel = catalog.select(CAT, set(CAT.presets["full-gym"]) | {"mini-band", "ankle-weights"}, "advanced",
+                             [catalog.Limit(area, side, level, [], [], "")])
+        return sel.allowed + sel.healthy_side_only, sel.healthy_side_only
+
+    def test_nothing_lying_on_one_side_under_a_shoulder_limit(self):
+        for side in ("left", "right"):
+            for level in catalog.LIMIT_LEVELS:
+                offered, _ = self.offered("shoulder", side, level)
+                lying = [m.id for m in offered if m.position == "side-lying" or "lying-side" in m.flags]
+                self.assertEqual(lying, [], (side, level))
+
+    def test_nothing_held_in_both_hands_is_offered_on_the_healthy_side(self):
+        for area in ("shoulder", "elbow", "wrist"):
+            for side in ("left", "right"):
+                _, healthy = self.offered(area, side, "off-limits")
+                both = [m.id for m in healthy if "both hands" in (m.setup + " " + " ".join(m.cues)).lower()]
+                self.assertEqual(both, [], (area, side))
+
+
 def health(settings="", injuries="- None right now.", rules="- Rule: [what a doctor told you]"):
     path = os.path.join(tempfile.mkdtemp(), "health.md")
     with open(path, "w", encoding="utf-8") as f:

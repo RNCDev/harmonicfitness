@@ -2,6 +2,30 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.2] - 2026-12-17
+
+Under a one-sided shoulder limit, the menu no longer offers movements that lie on that shoulder or hold the weight in both hands. Under a wrist limit, it no longer offers a row that leans on a planted hand.
+
+### Fixed
+- **What the resting side bears is now rated** (`knowledge/movements.toml`, `support`). The screen already keeps a movement out when the resting side's `support` meets the limit. Some movements rated nothing there, so under an off-limits right shoulder the menu offered:
+  - clamshells and side-lying leg raises, done on both sides, so one side lay on that shoulder
+  - the Pallof press and the woodchop "left side only", though both hands hold the handle
+  - the figure-four stretch, whose hands draw the thigh in
+  - the calf stretch that leans into the wall, and the world's greatest stretch, whose floor hand takes the body's weight
+
+  Under a delicate wrist, it offered the bench-supported row with its hand planted. Now:
+  - **The shoulder underneath** in a side-lying movement is rated 2, so a delicate shoulder rules these out too: body weight on a sore shoulder is what it minds most.
+  - **Two hands holding or pulling** are rated on both sides.
+  - **The planted hand** of the single-arm row is rated 2 on the wrist.
+  - 14 values in all. Seven of 18 bench plans made under a knee and shoulder limit, or a wrist limit, held one of these movements.
+- **The criterion is written down** (`knowledge/injury-playbook.md`, How the filter applies limits): weight or force through the area counts, never a touch. Fingertips on a wall for balance, a hand resting on the chest, or palms on the floor while lying rate 0.
+
+### Tests
+- **`TheRestingSideBearsNothing`** (`tests/test_safety.py`): under a left or right shoulder limit, at either level, nothing done lying on one side is offered. Under a one-sided shoulder, elbow or wrist limit, nothing whose setup or cues hold it in both hands is offered on the healthy side.
+
+### For forks
+- **No migration.** A private movement in `me/movements.toml` that lies on one side or is held in both hands should rate the resting side in its `support` the same way.
+
 ## [0.105.1] - 2026-12-17
 
 The cost audit for a workout made on the listener's own computer, under Claude Code or Codex: the time, the requests, the tokens and the rounds, read from the assistant's own session log.
