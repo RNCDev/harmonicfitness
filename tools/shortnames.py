@@ -31,15 +31,29 @@ def _forms(words: str) -> set:
     return {key, key[:-1] if key.endswith("s") else key, key[:-2] if key.endswith("es") else key}
 
 
-def full_name(said: str, names: List[Tuple[str, str]]) -> str:
-    """The one declared movement's name `said` is the tail of ("push-ups" in "incline push-up"), or ""; `names`
-    is (movement id, a name or alias) for every declared movement."""
+def candidates(said: str, names: List[Tuple[str, str]]) -> dict:
+    """{movement id: its name} for each declared movement whose name `said` is the tail of ("push-ups" in
+    "incline push-up"); `names` is (movement id, a name or alias) for every declared movement."""
     hits = {}
     for mid, n in names:
         whole = _key(n)
         if any(f" {whole}".endswith(f" {form}") and whole != form for form in _forms(said)):
             hits.setdefault(mid, n)
+    return hits
+
+
+def full_name(said: str, names: List[Tuple[str, str]]) -> str:
+    """The one declared movement's name `said` is the tail of, or "" when none or several are."""
+    hits = candidates(said, names)
     return next(iter(hits.values())) if len(hits) == 1 else ""
+
+
+def in_label(label: str, hits: dict, names: List[Tuple[str, str]]) -> str:
+    """Of several movements a short name could be, the one the segment's label names ("deadlifts" in a segment
+    labelled "Kettlebell deadlift set 2", with a sumo deadlift declared too), or ""."""
+    key = " " + _key(label) + " "
+    found = {mid for mid, n in names if mid in hits and f" {_key(n)} " in key}
+    return hits[found.pop()] if len(found) == 1 else ""
 
 
 def _inflect(name: str, said: str) -> str:
@@ -91,14 +105,20 @@ def expand(cat: catalog.Catalog, text: str) -> Tuple[str, int]:
     for mid, said, before in menu.mentions(cat, coaching):
         if mid in declared or mid == menu.UNLISTED or _key(said) in seen:
             continue
-        full = full_name(said, names)
-        if not full:
+        hits = candidates(said, names)
+        if not hits:
             continue
         seen.add(_key(said))
         segs = re.split(r"(^@@.*$)", body, flags=re.MULTILINE)   # labels are never spoken: left as they are
         n_all = 0
         for k, part in enumerate(segs):
             if part.startswith("@@"):
+                continue
+            # one movement it could be, or of several the one this segment's label names (2026-12-17: "deadlifts"
+            # in a kettlebell deadlift's set, with a sumo deadlift declared, stopped the build)
+            full = (next(iter(hits.values())) if len(hits) == 1 else
+                    in_label(segs[k - 1] if k and segs[k - 1].startswith("@@") else "", hits, names))
+            if not full:
                 continue
             segs[k], n = _replace(part, said, full)
             n_all += n

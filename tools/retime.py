@@ -229,8 +229,8 @@ def _without(sentence, said):
 
 
 def _others(report):
-    """Each segment's issues that aren't a time check: what an edit here must never add to."""
-    return {r.index: len(r.clip_issues) - len(r.times) + len(r.line_issues) for r in report.rows}
+    """Each segment's issues that aren't a time check, soft ones too: what an edit here must never add to."""
+    return {r.index: len(r.clip_issues) + len(r.soft) - len(r.times) + len(r.line_issues) for r in report.rows}
 
 
 def _last_first(times):

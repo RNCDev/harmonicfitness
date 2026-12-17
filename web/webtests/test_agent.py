@@ -670,9 +670,13 @@ class Lean(DraftCase):
     def test_a_clean_check_costs_no_top_up(self):
         from webapp.agent import writers
         self.assertFalse(writers.wants_top_up("clean: priced", {4: 30}, 0))
-        self.assertTrue(writers.wants_top_up("line 9: the segments add up to ...", {4: 30}, 0))
+        self.assertTrue(writers.wants_top_up("Predicted length 28.1 min, -6.3% of plan  <-- too short: add words",
+                                             {4: 30}, 0))
+        self.assertTrue(writers.wants_top_up("  #4 Plank: 12s of silence after \"Hold it...\"", {4: 30}, 0))
         self.assertTrue(writers.wants_top_up("line 9: ...", {}, 160))
         self.assertFalse(writers.wants_top_up("line 9: ...", {}, 0))
+        # a check failing on something words can't fix is the review's: no paid top-up (2026-12-17)
+        self.assertFalse(writers.wants_top_up("  #30 Dead bug: \"Go.\" is one word between markers", {4: 30}, 0))
 
     def test_the_top_up_asks_for_the_cut_and_the_words_at_once(self):
         from webapp.agent import writers

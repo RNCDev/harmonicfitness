@@ -40,8 +40,10 @@ STRETCH = (("talk", 0.5), ("easy", 0.25), ("rest", 0.2), ("work", 0.15))
 LEAST_REST = 10
 STEP = 5
 # no movement in more than this many working sets (a warm-up's or cool-down's rehearsal of it aside): listeners
-# want variety more than a fourth round of the same squat (the maintainer, 2026-12-16)
-MOST_SETS = 2
+# want variety more than a fourth round of the same squat (the maintainer, 2026-12-16), and three, as sessions.toml's
+# loop_rounds and the strength doses allow, is the planner's to use (2026-12-17: two refused a plain three-round
+# circuit and cost a paid plan again, both of the real folder's 30-minute runs)
+MOST_SETS = 3
 
 
 class Refused(errors.HarmonicFitnessError):

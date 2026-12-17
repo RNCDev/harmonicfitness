@@ -2,6 +2,24 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.10] - 2026-12-17
+
+The build stops only for the listener's safety and what the ear would clearly catch; the rest code fixes, or warns of.
+
+### Changed
+- **Uneven sides and time checks warn, never stop** (`tools/tts_build.py`, `tools/fill.py`, `tools/retime.py`). The lint's sides check and time check now go to a row's `soft` list: shown as warnings, never counted as issues. `--fill` still evens sides with fixed holds and `--retime` still places time checks; what code can't fix ships as it is. A build stops for the menu gate and the opening's rules, the total off plan, a silence past the limit, and what a voice can't read. On the real folder a dead bug's "and switch sides" (an alternating movement, said every rep) read as a one-time switch, stopped the build, and sent the script back to the host for words, paid, that didn't fix it.
+- **The host is asked again only for length** (`web/webapp/agent/writers.py`). The lean room's top-up asked the host for words whenever the check failed and fill had wanted words somewhere; it now asks only when the check fails on the total or a silence, and a check failing on anything else goes to the review.
+- **Three working sets a movement** (`tools/skeleton.py`, `web/webapp/agent/instructions.md`). The skeleton refused any movement in more than two working sets, while the brief offers loops of three rounds and strength doses of three or four sets, so a plain three-round circuit was refused and planned again, paid (both of the real folder's 30-minute runs). Three is now allowed; a fourth round of the same movement is still refused.
+- **A short name settled by its segment** (`tools/shortnames.py`). "Deadlifts" in a session with both a kettlebell deadlift and a sumo deadlift was left for the menu gate, which stopped the build; `--names` now says it in full as the movement the segment's label names, and leaves it only when the label doesn't settle it either.
+- **The room's instructions read from cache** (`web/webapp/agent/writers.py`, `web/webapp/agent/__init__.py`). Through OpenRouter, Gemini honours one cache mark, the last. The agent marked the conversation's last message, which moves with every request, so nothing was read back; the writers marked nothing. Every Gemini request now marks its instructions alone (`writers.cache_settings`), and each writer's request reads them from cache, its first included. The agent's own requests still read from cache only when Gemini's implicit caching catches them: its instructions come in parts, and a mark on them was sent but not honoured.
+
+On ten bench scripts the room's cost was level within the noise (about 9.7 cents against 10.0); the change removes specific paid calls (a host top-up for a check words couldn't fix, a plan refused for three rounds, a short name that stopped the build), while the researcher and the host's thinking swing more than they save.
+
+### Tests
+- **Sides and time checks warn** (`tests/test_script_checks.py`, `tests/test_fill.py`): still found, never counted; uneven sides never stop a build.
+- **A top-up only for length** (`web/webtests/test_agent.py`).
+- **Three sets, not four** (`tests/test_skeleton.py`), and **a short name settled by its segment's label** (`tests/test_shortnames.py`).
+
 ## [0.105.9] - 2026-12-17
 
 The site's agent plans with smaller instructions.

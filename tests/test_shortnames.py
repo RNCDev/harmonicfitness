@@ -33,6 +33,15 @@ class Names(unittest.TestCase):
         text = script("kettlebell deadlift, romanian deadlift", "Next up, our deadlifts.")
         self.assertEqual(shortnames.expand(CAT, text), (text, 0))
 
+    def test_of_two_the_one_the_segment_s_label_names(self):
+        """Two declared movements a short name could be: the one the segment's label names, never the other."""
+        text = ("movements: kettlebell deadlift, sumo deadlift\n@@ 60 | Kettlebell deadlift set 2, 45 seconds\n"
+                "Our second set of deadlifts.\n@@ 60 | Sumo deadlift set 1\nWide stance for these deadlifts.\n")
+        new, n = shortnames.expand(CAT, text)
+        self.assertEqual(n, 2)
+        self.assertIn("second set of kettlebell deadlifts", new)
+        self.assertIn("these sumo kettlebell deadlifts", new)
+
     def test_a_name_no_declared_movement_ends_is_left(self):
         text = script("incline push-up", "Later on you can progress to floor push-ups.")
         self.assertEqual(shortnames.expand(CAT, text), (text, 0))

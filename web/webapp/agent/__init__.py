@@ -478,9 +478,8 @@ class Narrated(WrapperModel):
         level = thinking_level(self.wrapped, deps.phase, deps.writers)
         if level:
             model_settings = dict(model_settings or {}, **thinking_settings(self.wrapped, level))
-        if deps.lean and type(self.wrapped).__name__ == "OpenRouterModel":   # the turn's prefix, read from cache
-            model_settings = dict(model_settings or {}, openrouter_cache_instructions=True,
-                                  openrouter_cache_messages=True)
+        if deps.lean:   # the turn's prefix, read from cache (writers.cache_settings)
+            model_settings = dict(model_settings or {}, **writers.cache_settings(self.wrapped))
         try:
             response = await super().request(messages, model_settings, model_request_parameters)
         except BaseException:

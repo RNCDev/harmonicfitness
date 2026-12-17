@@ -50,6 +50,7 @@ DEFAULT_WPM = 185
 # still lands the rendered total (an exit 2 comes after the whole render, and a web one is billed).
 LINT_HEADROOM = 0.005            # a measured pace
 LINT_HEADROOM_ESTIMATED = 0.01   # an estimated one (a web coach before its first render)
+SOFT = "  warning: "   # a soft issue's prefix in the report: shown, never counted (Row.soft)
 # With an estimated pace the lint checks the silences as if the voice spoke this much faster again: a new web voice
 # spoke 20 percent faster than its sample (HarmonicFitness 0.40, Inworld), and the spare time its held rests gained
 # rendered as 9 to 11 seconds of quiet. The estimate is already read voices.SAMPLE_FAST faster, so this is the rest
@@ -177,6 +178,10 @@ class Row:
     times: List[dict] = field(default_factory=list)   # each time said that isn't true where it's heard (time_said)
     quiets: List[tuple] = field(default_factory=list)   # each silence over the limit: (seconds, the words before it)
     rep_issues: List[str] = field(default_factory=list)   # also in clip_issues; a skeleton shows these alone
+    # what code evens or places (--fill, --retime) and a listener barely hears: sides a few seconds apart, a time
+    # check a few seconds off. Shown as warnings, never a stop: a build stopped for one sent the script back to be
+    # written again, paid, for what no listener would notice (2026-12-17)
+    soft: List[str] = field(default_factory=list)
 
     @property
     def fill(self):
@@ -336,8 +341,8 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
             else:
                 extras, share = extra, 0.0
             row.times = time_said(seg, plans[i - 1], voice, rate, lead, extras, share, length)
-            row.clip_issues += time_checks(i, seg, row.times)
-            row.clip_issues += side_checks(i, seg, plans[i - 1], voice, rate, lead, extras, share, length)
+            row.soft += time_checks(i, seg, row.times)
+            row.soft += side_checks(i, seg, plans[i - 1], voice, rate, lead, extras, share, length)
         has_cues = bool(voice and voice.get("cues"))
         for para in plans[i - 1]:
             for text, _ in para:
@@ -767,7 +772,7 @@ def render_report(report):
                     f"  ({r.quiet:.0f}s silent at its bare holds)" if r.quiet >= HELD_QUIET else "")
             out.append(f"{r.index:>3} {r.seconds:>5} {r.words:>5} {r.guide:>5} {r.spoken:>6.1f} "
                        f"{r.fill:>5.0%}  {r.label}{flag}")
-            out += r.clip_issues
+            out += r.clip_issues + [SOFT + x.lstrip() for x in r.soft]
         else:
             flag = "  <-- too long" if r.flag == "long" else "  <-- too short" if r.flag == "short" else ""
             out.append(f"{r.index:>3} {r.seconds:>5} {r.guide:>6} {r.words:>5} {r.diff:>+6.0%}  {r.label}{flag}")

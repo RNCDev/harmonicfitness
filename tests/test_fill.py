@@ -113,11 +113,11 @@ class Filled(unittest.TestCase):
         text = OPENING + (f"@@ 70 | Split squat, 30 seconds a side\nRight foot forward, left foot back. [count 3 go]\n"
                           f"{said}\n\n{said} Stay tall through the chest.\n\n{said}\n\nSwitch sides, and go.\n\n"
                           "Same again on this side.\n\n[count 3 rest]\n\n@@ 20 | Close\nGood work today, all of it.\n")
-        uneven = [x for x in lint(draft.parse(text)).rows[1].clip_issues if "the sides run" in x]
+        uneven = [x for x in lint(draft.parse(text)).rows[1].soft if "the sides run" in x]
         self.assertTrue(uneven)
         new, tally = fill.fill(text, lint)
         row = lint(draft.parse(new)).rows[1]
-        self.assertFalse([x for x in row.clip_issues if "the sides run" in x])
+        self.assertFalse([x for x in row.soft if "the sides run" in x])
         self.assertEqual(tally["sides"], 1)
         self.assertEqual(words(new), words(text))
         self.assertFalse(row.quiets)

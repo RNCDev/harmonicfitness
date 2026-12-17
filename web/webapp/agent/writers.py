@@ -819,8 +819,23 @@ def thinking_settings(model, level: str | None) -> dict | None:
     return {"openrouter_reasoning": dict(OPENROUTER_REASONING[level])}
 
 
+def cache_settings(model) -> dict:
+    """The cache marks for a request through OpenRouter: Gemini there honours one mark, the last, and caches the
+    prefix up to it. Marked on the instructions (with the tools), each request of a turn reads them from cache, and
+    even a first one is billed at the cache's price (0.37 cents against 2.34 for 31k tokens, the key's spend
+    agreeing, 2026-12-17). A mark on the conversation's last message, as the agent sent, moved every request, so
+    nothing was ever read back, and counted the prompt twice. Another model keeps both marks; any other provider
+    gets none."""
+    base = base_model(model)
+    if type(base).__name__ != "OpenRouterModel":
+        return {}
+    if is_gemini(base):
+        return {"openrouter_cache_instructions": True}
+    return {"openrouter_cache_instructions": True, "openrouter_cache_messages": True}
+
+
 def _thinking(model, level: str) -> dict | None:
-    settings = thinking_settings(model, level)
+    settings = {**(thinking_settings(model, level) or {}), **cache_settings(model)} or None
     base = base_model(model)
     name = str(getattr(base, "model_name", ""))
     hosts = next((h for part, h in ROUTE.items() if part in name), None) if type(base).__name__ == "OpenRouterModel" else None
@@ -1252,11 +1267,19 @@ def without_table(report: str) -> str:
 TOP_UP_LEVEL = "LOW"
 
 
+# what words can fix in a check that fails: the total off its plan, or a silence code's quiet couldn't hold
+LENGTH_ISSUE = re.compile(r"<-- too (?:long|short):|\ds of silence ")
+
+
 def wants_top_up(check: str, short: dict[int, int], long_words: int) -> bool:
-    """Whether the host is asked again for length: only when the build's check still finds something. A clean
-    script a few words short in a segment or two is close enough (the maintainer: small timing errors are fine), and
-    a top-up asked of one cost a request (2026-12-16)."""
-    return not check.startswith("clean") and bool(short or long_words)
+    """Whether the host is asked again for length: only when the build's check fails on length, the script run long
+    or the total or a silence a segment's words would fix. A clean script a few words short in a segment or two is
+    close enough (the maintainer: small timing errors are fine), and a top-up asked of one cost a request
+    (2026-12-16); a check failing on something else is the review's (a host asked for words when the check had
+    refused a set's sides added 74 words and fixed nothing, 2026-12-17)."""
+    if check.startswith("clean"):
+        return False
+    return bool(long_words) or bool(short and LENGTH_ISSUE.search(check))
 
 
 def topup_prompt(short: dict[int, int], long_words: int, text: str) -> str:

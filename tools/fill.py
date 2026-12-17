@@ -42,7 +42,7 @@ def _spread(places, n):
 
 
 def _issues(report):
-    return {r.index: len(r.clip_issues) + len(r.line_issues) for r in report.rows}
+    return {r.index: len(r.clip_issues) + len(r.soft) + len(r.line_issues) for r in report.rows}
 
 
 def _long(report, wps):
@@ -101,7 +101,7 @@ def _tries(paras, first, second, fixed):
 
 def _counts(row):
     """(a segment's issues that aren't a time check, its time checks): the time checks are placed again after."""
-    issues = row.clip_issues + row.line_issues
+    issues = row.clip_issues + row.soft + row.line_issues
     times = sum('" comes ' in x for x in issues)
     return len(issues) - times, times
 
@@ -114,7 +114,7 @@ def balance(head, segs, report, lint, fixed):
     for _ in range(3):   # a segment with more than one switch is taken a switch at a time
         moved = False
         for r in report.rows:
-            found = next((SIDES.search(x) for x in r.clip_issues if SIDES.search(x)), None)
+            found = next((SIDES.search(x) for x in r.soft if SIDES.search(x)), None)
             if not found:
                 continue
             seg = segs[r.index - 1]

@@ -208,9 +208,9 @@ class TimeChecks(unittest.TestCase):
     def issues(self, body, seconds=60):
         with mock.patch("voices.pace", return_value=(14.5, True)):
             report = tts_build.lint(draft.parse(f"@@ {seconds} | Plank\n{body}\n"), self.V, headroom=False)
-        return [i for r in report.rows for i in r.clip_issues if "takes the coach's word" in i]
+        return [i for r in report.rows for i in r.soft if "takes the coach's word" in i]
 
-    def test_time_checks_bunched_together_are_refused(self):
+    def test_time_checks_bunched_together_are_found(self):
         bunched = ("Plank, forty seconds, hips level. [count 3 go]\nBreathe, long and slow. [hold]\n"
                    "Twenty-two seconds down. Fifteen seconds left. Ten seconds left, stay tall. [cue rest]")
         self.assertEqual(len(self.issues(bunched, 45)), 3)
@@ -289,8 +289,8 @@ class Retimed(unittest.TestCase):
                 self.assertLessEqual(now.problems, was.problems)
                 self.assertLessEqual(sum(len(r.times) for r in now.rows), sum(len(r.times) for r in was.rows))
                 for a, b in zip(was.rows, now.rows):   # by segment: no new issue of another kind anywhere
-                    self.assertLessEqual(len(b.clip_issues) - len(b.times) + len(b.line_issues),
-                                         len(a.clip_issues) - len(a.times) + len(a.line_issues))
+                    self.assertLessEqual(len(b.clip_issues) + len(b.soft) - len(b.times) + len(b.line_issues),
+                                         len(a.clip_issues) + len(a.soft) - len(a.times) + len(a.line_issues))
         self.assertEqual(self.retimed(clean)[0], clean)   # nothing untrue: back as written, to the character
         self.assertEqual(self.retimed(skeleton)[0], skeleton)
 
@@ -307,12 +307,25 @@ class Sides(unittest.TestCase):
         with mock.patch("voices.pace", return_value=(14.5, True)):
             report = tts_build.lint(draft.parse(f"@@ {seconds} | Hip flexor stretch, thirty seconds a side\n{body}\n"),
                                     self.V, headroom=False)
-        return [i for r in report.rows for i in r.clip_issues if "the sides run" in i]
+        return [i for r in report.rows for i in r.soft if "the sides run" in i]
 
-    def test_a_story_on_one_side_only_is_refused(self):
+    def test_a_story_on_one_side_only_is_found(self):
         uneven = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. {self.STORY}\n"
                   "[count 3 switch sides]\nOther knee down, squeeze that glute. [hold 4s] [count 3 rest]")
         self.assertEqual(len(self.issues(uneven)), 1)
+
+    def test_uneven_sides_never_stop_the_build(self):
+        """Uneven sides are a warning, never a stop: code evens what it can (--fill), and a build stopped for one sent
+        the script back to be written again, paid, for what no listener would notice (2026-12-17)."""
+        uneven = (f"Kneel on one knee, tall through the chest. [count 3 go]\nSqueeze the glute and breathe. {self.STORY}\n"
+                  "[count 3 switch sides]\nOther knee down, squeeze that glute. [hold 4s] [count 3 rest]")
+        with mock.patch("voices.pace", return_value=(14.5, True)):
+            report = tts_build.lint(draft.parse(f"@@ 70 | Hip flexor stretch, thirty seconds a side\n{uneven}\n"),
+                                    self.V, headroom=False)
+        self.assertTrue(report.rows[0].soft)
+        self.assertFalse([i for i in report.rows[0].clip_issues if "the sides run" in i])
+        self.assertEqual(report.problems, int(report.total_off) + len(report.rows[0].clip_issues)
+                         + len(report.rows[0].line_issues))
 
     def test_a_story_told_half_on_each_side_passes(self):
         half, other = self.STORY.split(" He went off")
@@ -327,7 +340,7 @@ class Sides(unittest.TestCase):
 
     def test_a_switch_said_in_words_is_held_the_same(self):
         """A switch said as a clause of its own ("and switch,", "Switch sides, and go.") is a switch: a story on
-        one side only is refused, as with [count 3 switch sides]."""
+        one side only is found, as with [count 3 switch sides]."""
         for switch in ("Ease out of it, and switch, other knee down, squeeze that glute.",
                        "Switch sides, and go. Other knee down, squeeze that glute.",
                        "Switch sides. [count 3 go]\nOther knee down, squeeze that glute."):

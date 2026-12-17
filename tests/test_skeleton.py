@@ -98,14 +98,14 @@ class LaidOut(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertGreater(lay(plan, 420).count("[story] [/story]"), 0)
 
-    def test_no_movement_in_more_than_two_working_sets(self):
+    def test_no_movement_in_more_than_three_working_sets(self):
         plan = {"parts": [{"name": "Warm-up", "rounds": 1, "items": [{"movement": "air-squat", "seconds": 30}]},
-                          {"name": "Work", "rounds": 3, "items": [{"movement": "air-squat", "seconds": 45, "rest": 30}]}]}
+                          {"name": "Work", "rounds": 4, "items": [{"movement": "air-squat", "seconds": 45, "rest": 30}]}]}
         with self.assertRaises(errors.HarmonicFitnessError) as caught:
-            lay(plan, 450)
+            lay(plan, 540)
         self.assertIn("air squat", str(caught.exception).lower())
-        plan["parts"][1]["rounds"] = 2   # a warm-up's rehearsal of it isn't a working set
-        lay(plan, 360)
+        plan["parts"][1]["rounds"] = 3   # a warm-up's rehearsal of it isn't a working set
+        lay(plan, 450)
 
     def test_a_rest_the_plan_set_is_never_shortened(self):
         # sprints at a rest of four times the work, a plan a little long: the rest stays as planned
