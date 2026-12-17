@@ -2,6 +2,18 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.8] - 2026-12-17
+
+Fill no longer pushes a script that's running late further past its plan.
+
+### Fixed
+- **Fixed holds in a late segment** (`tools/fill.py`). A segment that ends early pays back what the segments before it ran over. Where it had too few paragraph breaks for its spare time, `--fill` gave it fixed holds, which keep a segment its full length however late it starts, so that lateness went to the total (a close ending 43 seconds early, held to its 90, took one script from on plan to 5 percent long). Fill's guard against running past the plan undid only held sets; it now undoes fixed holds first, and a segment let go asks for no more words.
+
+Replayed on 50 host first drafts, scripts too long fell from 12 to 8 and clean drafts rose from 22 to 25; none ran longer. Quiet only: no word changes.
+
+### Tests
+- **A late close** (`tests/test_fill.py`): fill never carries a script past where it was, or its plan.
+
 ## [0.105.7] - 2026-12-17
 
 A set that says the same time check on each side has both placed true by code.

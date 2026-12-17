@@ -63,6 +63,21 @@ class Filled(unittest.TestCase):
         self.assertFalse(after.total_off)
         self.assertLessEqual(after.drift, max(before.drift, fill.LONG))
 
+    def test_a_late_close_is_never_held_past_the_plan(self):
+        # sets a little long, then a close with too few places for its spare time: its fixed holds kept it its full
+        # length, and the lateness it was paying back went to the total
+        said = "Keep the hips level and breathe out slowly as you press up through the heels."
+        text = OPENING.replace("@@ 30", "@@ 8")
+        for k in range(6):
+            text += (f"@@ 30 | Bridge set {k + 1}, 20 seconds\nFeet flat. [count 3 go]\n{' '.join([said] * 7)}\n\n"
+                     "[count 3 rest]\n\n")
+        text += "@@ 90 | Close\n" + "\n\n".join(["Good work today, really good."] * 5) + "\n"
+        before = lint(draft.parse(text))
+        new, _ = fill.fill(text, lint)
+        after = lint(draft.parse(new))
+        self.assertFalse(after.total_off)
+        self.assertLessEqual(after.drift, max(before.drift, fill.LONG))
+
     def test_no_quiet_past_the_limit(self):
         text = OPENING + "@@ 90 | Rest\nShake out the arms and breathe.\n\nNext is the glute bridge.\n"
         new, _ = fill.fill(text, lint)
