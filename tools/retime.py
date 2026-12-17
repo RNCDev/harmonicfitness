@@ -27,6 +27,9 @@ OVER = 3.0      # a segment may run this far past its seconds for a hold: the ne
 SPARE = 3       # a sentence with this many words beside the time said is only the time check
 # a word that is a cue or a side: a sentence or clause holding one is never taken out with its time check
 KEPT = re.compile(r"\b(?:go|rest|stop|switch|hold|left|right|sides?)\b", re.IGNORECASE)
+# "on this side" beside a time check names no side and no cue: it goes with the time check ("Ten seconds left on
+# this side."), where "the left side" or "the other side" keeps the sentence
+THIS_SIDE = re.compile(r"\b(?:on|for) (?:this|that|your) (?:first )?(?:side|leg|arm)\b", re.IGNORECASE)
 SENTENCE = re.compile(r"[^.!?]*[.!?]+[\"')]*\s*|[^.!?]+$")
 CLAUSE = re.compile(r"\s*[,;:]\s+")
 
@@ -78,10 +81,16 @@ def _is_story(para):
     return bool(draft.STORY_TAG_RE.search(para))
 
 
-def _where(paras, said):
-    """The one paragraph of coaching that says `said`, or None when none or several do."""
-    hits = [j for j, p in enumerate(paras) if not _is_story(p) and said in p]
-    return hits[0] if len(hits) == 1 and paras[hits[0]].count(said) == 1 else None
+def _where(paras, said, nth=None):
+    """The paragraph of coaching that says `said`: its `nth` saying (from 0, in order, as the lint counts them: a
+    set done a side at a time says "ten seconds left" once a side), else the one that does. None when there's no
+    such one, or that paragraph says it twice."""
+    hits = [j for j, p in enumerate(paras) if not _is_story(p) for _ in range(p.count(said))]
+    if nth is None:
+        j = hits[0] if len(hits) == 1 else None
+    else:
+        j = hits[nth] if 0 <= nth < len(hits) else None
+    return j if j is not None and paras[j].count(said) == 1 else None
 
 
 def _hold(paras, at, secs, cap):
@@ -100,7 +109,7 @@ def _hold(paras, at, secs, cap):
 
 def _place(paras, f, room, cap):
     """One refused time check made true with holds in its segment's paragraphs. The seconds added, 0 when it can't."""
-    p = _where(paras, f["said"])
+    p = _where(paras, f["said"], f.get("nth"))
     if p is None or room < LEAST:
         return 0.0
     if f["kind"] == "left":   # quiet after it, up to the cue
@@ -173,9 +182,9 @@ def _hush(paras, secs, before, limit):
     return False
 
 
-def _strip(paras, said):
+def _strip(paras, said, nth=None):
     """The time check's own sentence, or its own clause of a longer one, taken out. Whether it was."""
-    p = _where(paras, said)
+    p = _where(paras, said, nth)
     if p is None:
         return False
     para, last = paras[p], 0
@@ -206,14 +215,14 @@ def _without(sentence, said):
     """`sentence` without its time check: "" when it says nothing else, the other clauses when the time check is
     one of its own, None when the time is woven into what it says."""
     if len(_words(sentence.replace(said, " "))) <= SPARE:
-        return None if KEPT.search(sentence.replace(said, " ")) else ""
+        return None if KEPT.search(THIS_SIDE.sub(" ", sentence.replace(said, " "))) else ""
     body = sentence.rstrip()
     stop = re.search(r"[.!?]+[\"')]*$", body)
     core = body[:stop.start()] if stop else body
     clauses = CLAUSE.split(core)
     mine = [c for c in clauses if said in c]
     if (len(clauses) < 2 or len(mine) != 1 or len(_words(mine[0].replace(said, " "))) > SPARE
-            or KEPT.search(mine[0].replace(said, " "))):
+            or KEPT.search(THIS_SIDE.sub(" ", mine[0].replace(said, " ")))):
         return None
     rest = ", ".join(c.strip() for c in clauses if c is not mine[0])
     return rest[:1].upper() + rest[1:] + (stop.group(0) if stop else ".") + " "
@@ -224,9 +233,16 @@ def _others(report):
     return {r.index: len(r.clip_issues) - len(r.times) + len(r.line_issues) for r in report.rows}
 
 
-def retime(text, lint, bed=False):
+def _last_first(times):
+    """Times said, the latest saying of each first, so taking one out leaves the places of those before it."""
+    return sorted(times, key=lambda f: -(f.get("nth") if f.get("nth") is not None else -1))
+
+
+def retime(text, lint, bed=False, holds=True):
     """(`text` with its time checks placed, {"placed", "taken_out", "left", "shortened"}). `lint(segments)` is the build's own
-    lint of a parsed draft, a Report. A draft with no words yet, or none refused, comes back as it is."""
+    lint of a parsed draft, a Report. A draft with no words yet, or none refused, comes back as it is. Where the
+    holds placed would carry the script past its total, it's tried again with none, taking out what's untrue
+    (all of it was given up before, 2026-12-17)."""
     cap = draft.max_silence(bed) - 1.0   # the longest hold placed: under the silence a listener may hear
     limit = draft.max_silence(bed)
     first = lint(draft.parse(text))
@@ -234,7 +250,7 @@ def retime(text, lint, bed=False):
     if any(r.words == 0 for r in first.rows) or not any(r.times or r.quiets for r in first.rows):
         return text, tally
     head, segs = _split(text)
-    was = {r.index: [f["said"] for f in r.times] for r in first.rows if r.times}
+    was = {r.index: _last_first(r.times) for r in first.rows if r.times}
 
     def paras(i):
         seg = segs[i - 1]
@@ -253,8 +269,8 @@ def retime(text, lint, bed=False):
             for r in report.rows:
                 if r.times:   # one a pass: "left" first, since the quiet it adds moves the set's halfway
                     f = sorted(r.times, key=lambda f: f["kind"] != "left")[0]
-                    if _place(paras(r.index), f, r.seconds - (r.spoken or 0.0) + OVER, cap):
-                        held.add((r.index, f["said"]))
+                    if holds and _place(paras(r.index), f, r.seconds - (r.spoken or 0.0) + OVER, cap):
+                        held.add((r.index, f["said"], f.get("nth")))
                         moved = True
                 for secs, before in r.quiets:
                     moved = _hush(paras(r.index), secs, before, limit) or moved
@@ -265,9 +281,9 @@ def retime(text, lint, bed=False):
                 break
         out = False
         for r in report.rows:   # what holds couldn't make true loses its sentence
-            for f in r.times:
-                if (r.index, f["said"]) in held:   # and its hold: the segment as written, without that time said,
-                    seg = segs[r.index - 1]        # and the others placed again on the next round's layout
+            for f in _last_first(r.times):
+                if (r.index, f["said"], f.get("nth")) in held:   # and its hold: the segment as written, without that
+                    seg = segs[r.index - 1]   # time said, and the others placed again on the next round's layout
                     seg["paras"] = _paras(seg["lines"])
                     gone.setdefault(r.index, []).append(f["said"])
                     for said in gone[r.index]:
@@ -275,7 +291,7 @@ def retime(text, lint, bed=False):
                     held = {k for k in held if k[0] != r.index}
                     out = True
                     break
-                out = _strip(paras(r.index), f["said"]) or out
+                out = _strip(paras(r.index), f["said"], f.get("nth")) or out
         if not out:
             break
         report = study()
@@ -289,11 +305,13 @@ def retime(text, lint, bed=False):
         for i in worse:
             segs[i - 1]["paras"] = _paras(segs[i - 1]["lines"])
             if attempt == "sentences only":
-                for said in was.get(i, []):
-                    _strip(segs[i - 1]["paras"], said)
+                for f in was.get(i, []):
+                    _strip(segs[i - 1]["paras"], f["said"], f.get("nth"))
             else:
                 segs[i - 1]["paras"] = None
         report = study()
+    if report.total_off and not first.total_off and holds:
+        return retime(text, lint, bed, holds=False)   # the holds carried it past its total: take out instead
     if (report.total_off and not first.total_off) or any(n > before[i] for i, n in _others(report).items()):
         return text, tally   # never a draft the lint likes less
     tally["left"] = sum(len(r.times) for r in report.rows)
@@ -305,7 +323,7 @@ def retime(text, lint, bed=False):
         before, after = (" ".join(p for p in ps if not _is_story(p)) for ps in (written, seg["paras"]))
         still = [f["said"] for f in report.rows[i - 1].times]
         counted = 0
-        for said in dict.fromkeys(was.get(i, [])):
+        for said in dict.fromkeys(f["said"] for f in was.get(i, [])):
             gone = before.count(said) - after.count(said)
             counted += max(gone, 0) + (gone <= 0 and said not in still)
             tally["taken_out"] += max(gone, 0)

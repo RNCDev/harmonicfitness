@@ -2,6 +2,18 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.7] - 2026-12-17
+
+A set that says the same time check on each side has both placed true by code.
+
+### Fixed
+- **Each side's own time check** (`tools/retime.py`, `tools/tts_build.py`). A timed set that switches often says "ten seconds left" once a side. The lint measured each saying, but `--retime` could only find the first, so the second side's stayed untrue and went to the review. Each saying is now counted in order and placed (or its sentence taken out) on its own side, latest first. A sentence that says only "on this side" or "for that leg" besides the time is taken out whole; one naming the side ("on the right side") is kept and left to the review. When placing holds would push the total off, retime tries again taking sentences out only.
+
+On the bench (18 scripts, the same research), reviews fell from 0.72 to 0.33 a script and the room from 6.03 to 5.78 cents; replayed on 50 host first drafts, untrue time checks fell from 14 to 1.
+
+### Tests
+- **Two sides, two time checks** (`tests/test_script_checks.py`): both are retimed, and a sentence naming its side is kept.
+
 ## [0.105.6] - 2026-12-17
 
 Two of the host's commonest slips are fixed by code in the room's check, so they cost no review.

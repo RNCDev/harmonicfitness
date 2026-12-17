@@ -557,6 +557,7 @@ def time_said(seg, paras, voice, rate, lead, extra, share, end):
     coaching = " ".join(story_split(seg)[0].split()).lower()
     reps = bool(rep_stretches(seg))
     found = []
+    nth: dict = {}   # each time said's place among the segment's times said in the same words, for retime
     for k, (text, start, stop) in enumerate(items):
         if not spoken(text):
             continue
@@ -565,6 +566,8 @@ def time_said(seg, paras, voice, rate, lead, extra, share, end):
                 said = " ".join(m.group(0).split()).lower()
                 if said not in coaching:
                     continue   # a story's clock ("ten seconds left in the game"), not the listener's
+                n = nth.get(m.group(0), 0)
+                nth[m.group(0)] = n + 1
                 at = start + (stop - start) * m.end() / max(len(text), 1)
                 began = max((e for x, _, e in items[:k] if _anchor(x) == "start"), default=None)
                 after = next(((x, b, e) for x, b, e in items[k + 1:] if _anchor(x)), None)
@@ -582,7 +585,7 @@ def time_said(seg, paras, voice, rate, lead, extra, share, end):
                     got = ends - at if kind == "left" else at - began
                     slack = max(TIME_SLACK[0], TIME_SLACK[1] * want)
                 if abs(got - want) > slack:
-                    found.append({"kind": kind, "said": m.group(0), "got": got, "want": want, "slack": slack,
+                    found.append({"kind": kind, "said": m.group(0), "nth": n, "got": got, "want": want, "slack": slack,
                                   "work": None if began is None else ends - began, "cue": ends < end,
                                   "marked": after is not None and is_mark(after[0])})
     return found

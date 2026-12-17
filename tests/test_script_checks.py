@@ -261,6 +261,22 @@ class Retimed(unittest.TestCase):
         self.assertEqual([(s["seconds"], s["label"]) for s in draft.parse(new)],
                          [(s["seconds"], s["label"]) for s in draft.parse(self.DRAFT)])
 
+    def test_each_sides_own_time_check_is_retimed(self):
+        """A set done a side at a time says "ten seconds left" once a side: each is made true or taken out on its
+        own (both were left before, 2026-12-17), and a side named in such a sentence is kept."""
+        said = "Keep the hips stacked, breathe out slowly, and reach long through the top arm."
+        text = ("movements: side plank\n@@ 48 | Side plank, thirty seconds a side\nSide plank on the left side. "
+                f"[count 3 go]\n\n{said} {said}\n\nTen seconds left on this side.\n\n[cue switch]\n\n"
+                f"Now the right side. {said} {said}\n\nTen seconds left on the right side.\n\n[count 3 rest]\n")
+        was = self.lint(draft.parse(text))
+        self.assertTrue(was.rows[0].times)   # said twice in the same words, and one of them untrue
+        new, _ = self.retimed(text)
+        self.assertEqual(self.lint(draft.parse(new)).rows[0].times, [])
+        self.assertIn("on the right side", new)   # a side named is never taken out
+        import retime
+        self.assertEqual(retime._without("Ten seconds left on this side. ", "Ten seconds left"), "")
+        self.assertIsNone(retime._without("Ten seconds left on the right side. ", "Ten seconds left"))
+
     def test_never_a_draft_the_lint_likes_less(self):
         clean = ("@@ 50 | Plank\nPlank, forty seconds, hips level. [count 3 go]\nBreathe, long and slow. [hold 5s]\n"
                  "Squeeze the glutes and keep the ribs down. [hold 5s]\nHalfway, keep breathing. [hold 5s]\n"
