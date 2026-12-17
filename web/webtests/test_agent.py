@@ -603,6 +603,18 @@ class Lean(DraftCase):
         self.assertIn("Formula 1; Jazz", topics)
         self.assertNotIn("quiz", topics)
 
+    def test_the_room_off_lean_reads_no_fill(self):
+        from webapp.agent import writers
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(writers.__file__)))))
+        for who, text in writers.guides(root).items():
+            self.assertNotIn("[fill]", text, who)
+
+    def test_a_menu_check_s_segment_is_named(self):
+        from webapp.agent import writers
+        text = "movements: a\n\n@@ 30 | Welcome\nHi there.\n\n@@ 60 | Lunge\nGo.\n"
+        check = 'segment "Lunge" (line 6): sends the listener to the other side'
+        self.assertEqual(writers.named_segments(check, text), [2])
+
     def test_the_top_up_asks_for_the_cut_and_the_words_at_once(self):
         from webapp.agent import writers
         text = "movements: a\n\n@@ 30 | Welcome\nHi.\n\n@@ 60 | Squats\nGo.\n\n@@ 30 | Close\nBye.\n"

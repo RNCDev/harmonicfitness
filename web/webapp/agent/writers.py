@@ -100,7 +100,7 @@ LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's lef
 LEAN_QUIET = ("In this script the build places the quiet: between a set's go and its rest, write the coaching as "
               "short cues, a sentence or two to a paragraph, every one two words or more, and never a [hold 5s] or a "
               "bare [hold] of your own. The build spreads the paragraphs over the work, holds a segment short of "
-              "words to its seconds, and puts each time check where it's true.")
+              "words to its seconds, and puts each time check where it's true. Leave a [fill] where you find it.")
 
 
 def web_copy(text: str) -> str:
@@ -1048,7 +1048,7 @@ async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str 
 
 
 ISSUE = re.compile(r"^\s*line \d+: ([^:(]{1,40})", re.MULTILINE)
-LINE_ISSUE = re.compile(r"^\s*line (\d+): ", re.MULTILINE)
+LINE_ISSUE = re.compile(r"^\s*line (\d+): |\(line (\d+)\)", re.MULTILINE)   # the menu check: segment "Lunge" (line 6): ...
 SEGMENT_ISSUE = re.compile(r"^\s+#(\d+) ", re.MULTILINE)   # "  #4 Rest: 12s of silence ...", never a Fill: line
 FILL_SHORT = re.compile(r"^Fill: #(\d+)[^\n]*?: about (\d+) more words", re.MULTILINE)
 FILL_LONG = re.compile(r"^Fill: the script runs long: cut about (\d+) words", re.MULTILINE)
@@ -1062,7 +1062,7 @@ def named_segments(check: str, text: str) -> list[int]:
     starts = [i for i, line in enumerate(text.split("\n"), 1) if SEGMENT.match(line)]
     found = {int(m.group(1)) for m in SEGMENT_ISSUE.finditer(check)}
     for m in LINE_ISSUE.finditer(check):
-        n = sum(1 for at in starts if at <= int(m.group(1)))
+        n = sum(1 for at in starts if at <= int(m.group(1) or m.group(2)))
         if n:
             found.add(n)
     return sorted(n for n in found if 1 <= n <= len(starts))
