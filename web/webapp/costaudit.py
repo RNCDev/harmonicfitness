@@ -5,8 +5,8 @@ docs/cost-design.md). Reads the database only; never writes.
   python -m webapp.costaudit recent [--days N] [--limit N] [--json]
   python -m webapp.costaudit check [--days N] [--json]
 
-On the site: `fly ssh console -a harmonicfitness -C "python -m webapp.costaudit recent"`. Anywhere else, with
-DATABASE_URL pointing at the database. The admin routes (routes/admin.py) give the same reports as JSON.
+On the site, from the web folder: `fly ssh console -a harmonicfitness -C "sh -c 'cd /app/web && python -m
+webapp.costaudit recent'"`. Anywhere else, from web/ with DATABASE_URL pointing at the database. The admin routes (routes/admin.py) give the same reports as JSON.
 
 `workout` lists the workout's requests by who asked and in which phase, its renders, and the totals: what OpenRouter
 said it charged, what's estimated (the voice), and what isn't counted at all. `recent` is a line per workout that

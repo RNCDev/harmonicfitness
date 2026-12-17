@@ -81,7 +81,9 @@ is deleted, as sales and costs are.
 
 ### The audit tool (`python -m webapp.costaudit`)
 
-It runs wherever the site's `DATABASE_URL` is set: on the site, through `fly ssh console`, or against a local copy.
+It runs from `web/` wherever the site's `DATABASE_URL` is set: on the site,
+`fly ssh console -a harmonicfitness -C "sh -c 'cd /app/web && python -m webapp.costaudit recent'"`, or against a
+local copy.
 
 - `workout <conversation id | build id>`: the workout's items grouped by writer and phase, with each render, the
   totals, how much is reported and how much estimated, and what's left out.
