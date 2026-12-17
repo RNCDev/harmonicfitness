@@ -2,6 +2,20 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.104.1] - 2026-12-16
+
+A 15-minute stretching session's stories, mended. In 0.104.0 the lean harness's stretch scripts lost to the old way on their stories; now, on Gemini 3.8 Flash, blind judges preferred them 4 to 0 over 0.104.0's and called them level (2 to 2) with the old way's, while 30-minute strength scripts still beat the old way 3 to 1. Writing cost and time are unchanged (about 15 to 25 cents a script).
+
+### Fixed
+- **A stretching session's holds carry its stories.** The skeleton treated a part named for mobility or stretching as a warm-up, whose items get no story place, so a stretch session's stories were all squeezed into rests. Only warm-up and cool-down parts are easy now (`tools/skeleton.py`); mobility and stretch parts still don't count toward the two-set limit.
+- **A set's changeover isn't a rest place.** A set laid out with its short rest folded in ("Seated twist, 30 seconds, then 10 seconds' rest") was read by the writers' room as a rest, and its story told in the ten seconds after the rest cue.
+- **The researcher writes for the skeleton's places.** In the lean harness it starts once the skeleton is laid out, not when the brief is saved, and is told each place in order (during the work or in a rest, and its words): one piece for each and one spare, not 17 for 5 places. Each piece is told in its own place, so a question comes before its answer and a serial's beats run in order; a piece dropped as told before leaves its place to the spare. The host's pick of the 17 had kept one session to one topic and told a quiz's answer before its question. A passing failure of that research is tried once more.
+- **The host claims no favourite the listener's files don't give** (one said "I know Blue in Green is one of your favorite pieces").
+
+### Not done
+- **Stretching stories still trail the old way's** by a point on the judges' scale: the old way told more pieces (9 to 12 against 3 or 4 in the holds). Worth watching.
+- **A second host pass on length** still adds 10 to 60 seconds to some scripts.
+
 ## [0.104.0] - 2026-12-16
 
 The site writes a script from a plan that code lays out on the clock, and its scripts land on their length. On the bench, a 30-minute strength script on Gemini 3.8 Flash came out at 0.0 % of plan, where the old way came out 3.5 % short, at the same cost. Blind judges preferred it 4 to 0. On Sonnet 5.5 it cost $0.87 a script against $1.49, and its slowest took 6 minutes against 14.

@@ -625,6 +625,32 @@ class Lean(DraftCase):
         with self.assertRaises(pydantic.ValidationError):
             agent_tools.PlanPart(name="Work", rounds=0, items=[])
 
+    def test_lean_starts_no_research_before_the_skeleton(self):
+        deps = self.fresh_deps()
+        deps.lean, deps.loop = True, mock.Mock()
+        ctx = mock.Mock(deps=deps)
+        with mock.patch.object(agent.writers, "stories") as stories:
+            agent._start_stories(ctx, ["brief", "--save", self.DRAFT, "--minutes", "15"])
+        stories.assert_not_called()
+        self.assertIsNone(deps.content_job)
+
+    def test_a_piece_written_for_a_place_is_told_there(self):
+        from webapp.agent import writers
+
+        def piece(n, lands):
+            return writers.Told(number=n, topic="t", format="f", title=f"p{n}", source="s", text="x", lands=lands)
+        rests, marked = {3: (20, 60), 5: (20, 60), 7: (20, 60)}, {5}
+        # all three marked rest; piece 2 dropped as told before: place 5 gets the spare, never piece 3 moved up
+        told = [piece(1, "rest"), piece(3, "rest"), piece(4, "rest")]
+        placed = writers.place(told, rests, marked, in_order=True)
+        self.assertEqual({n: s.number for n, s in placed.items()}, {3: 1, 5: 4, 7: 3})
+
+    def test_a_set_s_changeover_is_no_rest_place(self):
+        from webapp.agent import writers
+        segs = [("", "Welcome", 60, ["Hi."]), ("", "Seated twist, 30 seconds, then 10 seconds' rest", 55,
+                ["[count 3 go]", "[count 3 rest]"]), ("", "Rest", 40, []), ("", "Close", 60, ["Bye."])]
+        self.assertEqual(sorted(writers.slots(segs, {1: 150, 2: 130, 3: 100, 4: 150})), [3])
+
     def test_a_clean_check_costs_no_top_up(self):
         from webapp.agent import writers
         self.assertFalse(writers.wants_top_up("clean: priced", {4: 30}, 0))

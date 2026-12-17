@@ -741,8 +741,12 @@ def read_file(ctx: RunContext[Deps], path: str) -> ToolResult:
 
 def _start_stories(ctx: RunContext[Deps], args: list[str]) -> None:
     """The researcher starts as the brief is saved, on the turn's loop, and works while the agent designs the
-    skeleton; write_script waits for it."""
+    skeleton; write_script waits for it. Not in the lean harness: there the researcher writes once the skeleton is
+    laid out, a piece for each of its places in their order (2026-12-16: written before, 17 pieces for 5 places, and
+    the host's pick of them kept to one topic and told a quiz's answer before its question)."""
     deps = ctx.deps
+    if deps.lean:
+        return
     draft, minutes = tools._flag(args, "--save"), tools._flag(args, "--minutes")
     if not (draft and minutes and minutes.isdigit() and deps.loop is not None) or deps.content_for == draft:
         return

@@ -88,6 +88,16 @@ class LaidOut(unittest.TestCase):
         self.assertEqual(places, 6)   # twelve steady sets: half carry a piece, at least the plan's In the work
         self.assertEqual(lay(plan, 1200, in_work=8).count("[story] [/story]"), 8)
 
+    def test_a_stretch_session_s_holds_carry_its_stories(self):
+        # a part named for mobility or stretching is the session's work, not a warm-up: a lean 15-minute stretch
+        # laid out none of its holds for a story, and lost every judgment (2026-12-16)
+        for name in ("Mobility flow", "Stretch"):
+            plan = {"parts": [{"name": name, "rounds": 1, "items": [
+                {"movement": "cat-cow", "seconds": 45, "rest": 20}, {"movement": "childs-pose", "seconds": 45, "rest": 20},
+                {"movement": "side-plank", "seconds": 30, "rest": 20}]}]}
+            with self.subTest(name=name):
+                self.assertGreater(lay(plan, 420).count("[story] [/story]"), 0)
+
     def test_no_movement_in_more_than_two_working_sets(self):
         plan = {"parts": [{"name": "Warm-up", "rounds": 1, "items": [{"movement": "air-squat", "seconds": 30}]},
                           {"name": "Work", "rounds": 3, "items": [{"movement": "air-squat", "seconds": 45, "rest": 30}]}]}

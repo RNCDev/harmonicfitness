@@ -125,7 +125,9 @@ def _segments(plan, menu, cat, pace, in_work=0):
     rows = [["talk", OPENING, "Welcome", None]]
     for p in parts:
         name = str(p.get("name") or "Work").strip()
-        easy = any(w in name.lower() for w in ("warm", "cool", "mobility", "stretch"))
+        # a warm-up's or cool-down's items are easy; a part named for mobility or stretching is the session's work,
+        # whose holds carry its stories (a stretch laid out as easy had none in its holds, 2026-12-16)
+        easy = any(w in name.lower() for w in ("warm", "cool"))
         rounds = max(int(p.get("rounds") or 1), 1)
         items = p.get("items") or []
         if p.get("transition"):

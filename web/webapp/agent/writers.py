@@ -50,6 +50,15 @@ SILENCE = 8.0          # draft.MAX_SILENCE: a fixed hold or pause past it is ref
 PLACE = re.compile(r"[ \t]*\[story\]\s*\[/story\]", re.IGNORECASE)   # a skeleton's mark for a piece told during the work
 STORY_REST = re.compile(r"\b(rest|transition|recover\w*)\b", re.IGNORECASE)
 NOT_STORY = re.compile(r"\b(welcome|close|cool[- ]?down|warm[- ]?up)\b", re.IGNORECASE)
+# a set's changeover as a skeleton names it in the set's label ("Seated twist, 30 seconds, then 10 seconds' rest"):
+# the set's, never a rest of its own (a stretch's sets were all taken for rests, their stories told in the 10 s
+# after the rest cue, 2026-12-16)
+CHANGEOVER = re.compile(r",\s*then\s+\d+\s+seconds?'?\s+rest\s*$", re.IGNORECASE)
+
+
+def rest_label(label: str) -> bool:
+    """A label naming a rest or transition segment, not a set with its changeover."""
+    return bool(STORY_REST.search(CHANGEOVER.sub("", label)))
 ROW = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$", re.MULTILINE)
 SEGMENT = re.compile(r"^@@\s*(\d+)\s*\|\s*(.*?)\s*$")
 TIMED = re.compile(r"\[(?:hold|pause) (\d+(?:\.\d+)?)s\]")
@@ -99,13 +108,15 @@ LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's lef
 # code's skeleton puts a count at each set's go and rest, and the rules' "[hold 5s] between two cues of timed work"
 # had the host time every set itself: a hold between each cue, "Halfway." alone between two, sets 20 % long, and
 # both review rounds and the agent spent on them (two lean bench runs, 2026-12-16). In the lean harness code places
-# the quiet, so the writers are told so.
+# the quiet, so the writers are told so. Its last line: a lean host made up "I know Blue in Green is one of your
+# favorite pieces" (2026-12-16).
 LEAN_QUIET = ("In this script the build places the quiet: between a set's go and its rest, write the coaching as "
               "short paragraphs of whole spoken sentences, one warm coach talking (never clipped fragments or a list), "
               "and never a [hold 5s] or a bare [hold] of your own. The build spreads the paragraphs over the work, "
               "holds a segment short of words to its seconds, and puts each time check where it's true. A segment's "
               "label is the plan's, never a line to read out: no \"first set of the seated twist\", \"here's our "
-              "second set\"; name the movement as a coach would. Leave a [fill] where you find it.")
+              "second set\"; name the movement as a coach would. Leave a [fill] where you find it. Say they love something, or that it's a "
+              "favourite, only where the listener's section or a story's notes say so.")
 
 
 def web_copy(text: str) -> str:
@@ -243,7 +254,7 @@ def slots(segs: list, budget: dict[int, int]) -> dict[int, tuple[int, int]]:
     coach's words, the story's)."""
     out, marked = {}, steady(segs)
     for n, (_, label, _, _) in enumerate(segs, 1):
-        if n not in marked and (n in (1, len(segs)) or not STORY_REST.search(label) or NOT_STORY.search(label)):
+        if n not in marked and (n in (1, len(segs)) or not rest_label(label) or NOT_STORY.search(label)):
             continue
         whole = budget.get(n, 0)
         if whole < SHORTEST_SLOT:
@@ -510,9 +521,21 @@ def shares(n: int, words: int, budget: dict, rests: dict) -> tuple[int, int]:
     return words - story, story
 
 
-def place(told: list, rests: dict, marked: set) -> dict:
+def place(told: list, rests: dict, marked: set, in_order: bool = False) -> dict:
     """The stories by slot, in the order told: each slot takes the first story left that suits it (steady work or a
-    rest), else the next one, so a quiz isn't told mid-set while a story waits for a rest."""
+    rest), else the next one, so a quiz isn't told mid-set while a story waits for a rest. `in_order`: the researcher
+    wrote piece i for the i-th place, so each takes its own, and a piece dropped as told before leaves its place to
+    the spares, never moving the later ones up (a lean stretch whose places were all rests took only the pieces
+    marked rest, every one on one topic, 2026-12-16)."""
+    if in_order:
+        own = {s.number: s for s in told}
+        spares = [s for s in told if s.number > len(rests)]
+        out = {}
+        for i, n in enumerate(sorted(rests), 1):
+            pick = own.get(i) or (spares.pop(0) if spares else None)
+            if pick is not None:
+                out[n] = pick
+        return out
     left, out = list(told), {}
     for n in sorted(rests):
         if not left:
@@ -566,7 +589,7 @@ def host_plan(segs: list, budget: dict, notes: dict[int, str], placed: dict, mar
             share = (f" About {told} of them are the story, told whole with its detail, and about {coaching} the "
                      "coaching around it (the trainer's notes for it), nothing more.")
         elif story is None and (n in marked or (rests is not None and n in rests)
-                                or (1 < n < len(segs) and STORY_REST.search(label))):
+                                or (1 < n < len(segs) and rest_label(label))):
             share = (" No story here: the coaching from the trainer's notes fills it, and nothing from outside "
                      "them. The label names the segment; it's never a story to tell.")
         part = [f"## #{n} at {at // 60}:{at % 60:02d}, {secs} s, {label}",
@@ -756,9 +779,17 @@ async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: s
     return result
 
 
-async def stories(deps, model, usage, draft: str, minutes: int, search=()) -> list[Told]:
+def place_lines(spots: list[tuple[str, int]]) -> str:
+    """The skeleton's places as the researcher reads them: each, in order, with where it's told and its words."""
+    return "\n".join(f"{i}. {'during steady work, while they move' if kind == 'steady' else 'in a rest'}, about "
+                     f"{words} words once told" for i, (kind, words) in enumerate(spots, 1))
+
+
+async def stories(deps, model, usage, draft: str, minutes: int, search=(),
+                  spots: list[tuple[str, int]] | None = None) -> list[Told]:
     """The session's stories, in the order told. Started as the brief is saved, it needs nothing from the skeleton,
-    so it runs while the agent plans; an item told before is written again, once."""
+    so it runs while the agent plans; an item told before is written again, once. `spots` (lean: the skeleton's places,
+    each as (steady or rest, its story's words)): one piece for each, in their order, and one spare."""
     full, _ = tools._mine(deps, draft)
     brief = _read(full[:-len(".draft.txt")] + ".brief.md") if full else ""
     plain = replace(deps, say=None)
@@ -769,7 +800,7 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=()) -> li
     research = _home_text(deps, f"workouts/research/daily/{deps.today}.md")
     titles = ToldIndex([*told_titles(plan.output), *checked])   # what the plan lists, and the last year's
     never = "\n".join(f"- {t}" for t in dict.fromkeys(t for t, _ in titles.items))
-    count = pieces_for(minutes)
+    count = pieces_for(minutes) if spots is None else len(spots) + 1
     plan_text = re.sub(r"\n## Restock.*", "", plan.output, flags=re.DOTALL).strip()
     prompt = (f"Now: {deps.now}.\n\n{brief.split(chr(10) + '## ', 1)[0].strip()}\n\n{_section(brief, 'The listener')}\n\n"
               f"# Their profile\n\n{_home_text(deps, 'profile.md').strip()}\n\n# What they like\n\n"
@@ -780,11 +811,19 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=()) -> li
               + (f"# Told before: never again\n\nEvery item they've heard in the last year. None of these comes back, "
                  f"from any angle (the same person, event or record told another way is the same story):\n\n{never}\n\n"
                  if never else "")
-              + f"# What to write\n\nThe session runs {minutes} minutes, with about {count} places for a piece: some during "
+              + (f"# What to write\n\nThe session runs {minutes} minutes, with about {count} places for a piece: some during "
               f"steady timed work, while they move, and some in the rests. {count} pieces, each with notes enough for "
               f"about {STORY_WORDS} words once told (anywhere from {STORY_WORDS // 2} to {STORY_WORDS * 4 // 3}), each "
               "marked steady or rest by where it suits (the plan's formats say where each kind lands). The last two are spares, told only if "
-              f"there's room: nothing else depends on them. Search the web at most {SEARCHES} times in all.")
+              f"there's room: nothing else depends on them. Search the web at most {SEARCHES} times in all."
+                 if spots is None else
+                 f"# What to write\n\nThe session runs {minutes} minutes. Its places for a piece, in the order told:\n\n"
+                 f"{place_lines(spots)}\n\nWrite one piece for each place, numbered as the places are and marked "
+                 f"steady or rest as its place is, then one spare, told only if a piece is dropped. They're told in "
+                 "that order, so a question comes before its answer and a serial's beats run in order; where the plan "
+                 "has two topics or more due and there are three places or more, draw on at least two, taking turns; "
+                 "never tell one item twice. "
+                 f"Search the web at most {SEARCHES} times in all."))
     told = await _ask(deps, "research", RESEARCHER, model, prompt, usage, LEVEL["research"], capabilities=search)
     deps.research_history = told.all_messages()   # what a top-up goes on from, once the skeleton's places are known
     found = {s.number: s for s in told.output.stories}
@@ -918,8 +957,11 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         f"{about.output.strip()}\n\n# The plan\n\n{head[0] if head else ''}\n"
         f"{_plan_table(segs, budget, rests, frozenset(marked), host)}")
 
+    lean = bool(getattr(deps, "lean", False))
+    wanted = [("steady" if n in marked else "rest", rests[n][1]) for n in sorted(rests)] if lean else None
+
     async def the_stories() -> list[Told]:   # started as the brief was saved, or written now; topped up to the places
-        job = deps.content_job if deps.content_job is not None and deps.content_for == path else None
+        job = deps.content_job if deps.content_job is not None and deps.content_for == path and not lean else None
         waited = time.monotonic()
         got = None
         if job is not None:
@@ -931,11 +973,21 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
             except Exception:  # noqa: BLE001 - the early run failed: write them now instead
                 logline(deps, "research: the early run failed, written now")
         if got is None:
-            try:
-                got = await stories(deps, model, usage, path, max(1, round(sum(s for _, _, s, _ in segs) / 60)), search)
+            minutes = max(1, round(sum(s for _, _, s, _ in segs) / 60))
+            try:   # lean: written now, for the skeleton's own places
+                got = await stories(deps, model, usage, path, minutes, search, spots=wanted)
             except Exception as e:  # noqa: BLE001 - narrowed below: only a transient failure is carried past
                 if not transient(e):   # a refused key, a quota, a usage limit, a bug: as before, the turn's
                     raise
+                if lean:   # lean has no early run to fall back on: once more, as an early run's failure got
+                    logline(deps, "research failed: written again")
+                    try:
+                        got = await stories(deps, model, usage, path, minutes, search, spots=wanted)
+                    except Exception as again:  # noqa: BLE001 - as the first
+                        if not transient(again):
+                            raise
+                        got = None
+            if got is None:
                 # a 504 both times, 2026-11-09: coaching only
                 logline(deps, "research failed twice: every place gets coaching only" if job is not None else
                         "research failed: every place gets coaching only")
@@ -948,7 +1000,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     # the researcher's notes and the trainer's side by side, each from its own material
     told, noted = await asyncio.gather(the_stories(),
                                        _ask(deps, "trainer", TRAINER, model, trainer_prompt, usage, LEVEL["trainer"]))
-    placed = place(told, rests, marked)   # in order, each to a slot it suits: the spares, last, go when there are fewer
+    placed = place(told, rests, marked, in_order=wanted is not None)   # in order, each to a slot it suits: the spares, last, go when there are fewer
     notes = {x.number: x.notes for x in noted.output.segments}
 
     # the host: every word, from both, as one person talking
@@ -974,7 +1026,6 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     said = "\n\n".join(f"#{n}\n{t.strip()}" for n, t in sorted(notes.items()) if t.strip())
     changed: set[int] = set()
     history = None
-    lean = bool(getattr(deps, "lean", False))
     check = await _lint(deps, plain, path, full, name, coach, draft)
     short, long_words = fill_asks(check) if lean and name and coach else ({}, 0)
     if wants_top_up(check, short, long_words):   # lean: the host once, for the words its quiet couldn't hold, or to cut
