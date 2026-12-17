@@ -2,6 +2,11 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Changed
+- **A release rebuilds only the voice service's code** (`Dockerfile.voice`). Its packages were installed from `pyproject.toml` and `uv.lock` as they stand, so every release's version bump installed them again and rebuilt, exported and pushed every layer under them, the models included: about ten minutes of each deploy that changed the engine. The packages now install from copies with the project's own version blanked, and the models go in first. A trial release's build took 6 seconds against about 10 minutes.
+
 ## [0.106.0] - 2026-12-17
 
 The told check knows what a story was, not just its words, so news of a new event is no retelling, and the researcher pays for one request a script. With 0.105.3 to 0.105.11 it closes a rework of the site's writing: one writer from the catalog's sheets, code that fixes names, time checks and length, a build that stops only for safety and what the ear would catch, and research that pays once for each story it keeps.

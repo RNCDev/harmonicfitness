@@ -14,6 +14,16 @@ COPY tools/voices.py tools/char_weight.py tools/errors.py tools/locks.py tools/p
 ENV HARMONICFITNESS_MODELS=/m/models
 RUN python -c "import sys; sys.path.insert(0, 'tools'); import voices; voices.download()"
 
+# The project's files with its own version blanked (it's never installed: package = false), so a release's version
+# bump leaves the next stage's packages layer, and everything under it, as it was: only a dependency change installs
+# them again (the deploy's check in .github/workflows/ reads the two files the same way)
+FROM python:3.11-slim AS deps
+WORKDIR /d
+COPY pyproject.toml uv.lock .python-version ./
+RUN sed -i '0,/^version = /s/^version = .*/version = "0"/' pyproject.toml \
+    && sed -i '/^name = "harmonicfitness"$/{n;s/^version = .*/version = "0"/}' uv.lock \
+    && grep -qx 'version = "0"' pyproject.toml && grep -A1 -x 'name = "harmonicfitness"' uv.lock | grep -qx 'version = "0"'
+
 FROM python:3.11-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tini \
@@ -29,13 +39,15 @@ ENV UV_COMPILE_BYTECODE=1 \
     HARMONICFITNESS_MODELS=/app/models \
     PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1
-COPY pyproject.toml uv.lock .python-version ./
-RUN uv sync --locked --extra local --extra web --no-dev
-
-COPY . .
+# What changes least goes first, so a release rebuilds and pushes only the layers under what it changed: the models
+# (the largest layer, 77 s to copy) change only with their pins, the packages only with a dependency, the code with every release
 RUN useradd --system --uid 10001 --create-home app
 # Phonon, checked against its pinned SHA-256s, and the take checker at its pinned revision, from the models stage
 COPY --from=models --chown=app:app /m/models /app/models
+COPY --from=deps /d/ ./
+RUN uv sync --locked --extra local --extra web --no-dev
+
+COPY . .
 RUN python -m compileall -q /app/tools /app/web/voiceservice /app/web/webapp/enginelib.py
 
 USER app
