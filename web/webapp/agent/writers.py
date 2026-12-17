@@ -2,10 +2,10 @@
 divided as a show's team divides it since 0.55.0. The agent plans the session (the skeleton: every segment's seconds,
 counts, holds and reps, and an empty [story] [/story] in each steady timed set that carries a piece). Then, side by
 side, a researcher finds what the steady work and the rests carry, from the listener's topics, the day's sheets and
-its own searches (started as the brief is saved), and returns notes, not the telling; and a trainer turns the brief
-and the movements' notes into each segment's notes for the host, the safety points among them. The host, the coach's
-voice, writes every word from both, so the script is one person talking; the trainer's review then checks it with
-the build's check, safety first and the host's voice left alone. Each reads only its own material; code holds what
+its own searches (started as the brief is saved), and returns notes, not the telling; and code lays each segment's
+catalog sheet beside them (since 0.105.3, ONE_WRITER: a trainer's notes before). The host, the coach's voice, writes
+every word from both, the coaching and the safety points included, so the script is one person talking; the review,
+only when the build's check finds something, fixes what it names, safety first and the host's voice left alone. Each reads only its own material; code holds what
 must hold (the clock, the silences, what was told, where each story goes)."""
 import asyncio
 import functools
@@ -105,6 +105,17 @@ RETIME = True
 # preferred 4 to 0; on Sonnet 5.5 it cost $0.87 against $1.49 and its slowest took 6 minutes against 14. A 15-minute
 # stretch was preferred the other way, 2 to 6, on its stories.
 LEAN = True
+# One writer from facts (on since 0.105.3): no trainer call. Code hands the host each segment's catalog sheet
+# (`sheets`), and the host's instructions carry the coaching guidance and the safety rules (onewriter.md), with the
+# listener's kit in its prompt; the review, when the check sends one, reads the same sheets. On the bench
+# (2026-12-17, web/bench/README.md) against the trainer's notes on 18 settings: judged 24 to 12, then 23 to 13 after
+# the judges' faults went into onewriter.md, with fewer safety slips (4 and 7 against 12 and 11); the room cost 4.0
+# and 4.6 cents against 9.4 and took about 60 s against 153. Off, the room asks the trainer as before (the bench's
+# control).
+ONE_WRITER = True
+# Bench only, off (2026-12-17, design B): a lean room fills its places from the listener's stock first, by code
+# (pantry.pick), and researches only the places the stock can't fill.
+PANTRY = False
 LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's left goes to the agent
 # code's skeleton puts a count at each set's go and rest, and the rules' "[hold 5s] between two cues of timed work"
 # had the host time every set itself: a hold between each cue, "Halfway." alone between two, sets 20 % long, and
@@ -222,6 +233,13 @@ def guides(engine_root: str) -> dict[str, str]:
                 + "\n" + bullets(safety, "Never invent facts") + voice(*(h for h in tts if h != "The draft")),
         "review": task("review.md") + f"\n\n## Safety: the rules\n{safety}" + voice(*said, "Markers"),
     }
+    if ONE_WRITER:
+        out["host"] = (task("host.md").replace("A trainer planned the session and left you notes for each segment.",
+                                               "The plan gives each segment the catalog's sheet for its movements.")
+                       .replace("the trainer's notes", "the sheet") + "\n\n" + task("onewriter.md")
+                       + f"\n\n## Safety: the rules\n{safety}\n\n## Getting the workout done\n{done}\n\n"
+                       f"## Keeping them engaged\n{engaged}" + "\n" + bullets(safety, "Never invent facts")
+                       + voice(*(h for h in tts if h != "The draft")))
     out["top-up"] = out["research"]
     return {k: COMMAND.sub("", v) for k, v in out.items()}
 
@@ -320,6 +338,54 @@ def _menu_entries(menu: str, ids: list[str]) -> str:
             keep.insert(0, ln)
     flush()
     return "\n".join(keep + ([side_note] if side_note and any("healthy side only" in k for k in keep) else []))
+
+
+ABOUT_HEAD = re.compile(r"^  (\S[^\n]*?) \([^)\n]*\):$", re.MULTILINE)
+
+
+def sheets(segs: list, about: str, menu: str) -> dict[int, str]:
+    """Design A's notes, by code: each segment's movements (named in its label, longest name first) with their
+    catalog sheet (`movements --about`) and menu flag, marked first set or later, and what comes next."""
+    blocks = {}
+    for m in ABOUT_HEAD.finditer(about):
+        nxt = ABOUT_HEAD.search(about, m.end())
+        blocks[_plain(m.group(1))] = about[m.start():nxt.start() if nxt else len(about)].rstrip()
+    flags, entries = {}, {}
+    for ln in menu.split("\n"):
+        e = MENU_ENTRY.match(ln)
+        if e:
+            entries[_plain(e.group(1))] = "Menu: " + ln.split("): ", 1)[-1]
+        if e and "healthy side only" in ln:
+            flags[_plain(e.group(1))] = "Healthy side only: work the one side today's limits allow, start to finish."
+    last = menu.rstrip().rsplit("\n", 1)[-1]
+    side_note = last.strip() if flags and last.strip() and not last.startswith(("- ", "  ")) else ""
+    seen, out = set(), {}
+    names = sorted(blocks, key=len, reverse=True)
+    for n, (_, label, _, _) in enumerate(segs, 1):
+        text, found = " " + _plain(label) + " ", []
+        for name in names:
+            if f" {name} " in text:
+                found.append(name)
+                text = text.replace(f" {name} ", " | ")
+        lines = []
+        if n == 1:
+            lines.append("The welcome: the session's shape, and the rules this session needs (see your guide).")
+        for name in found:
+            block = blocks[name] if name not in seen else "\n".join(
+                ln for ln in blocks[name].split("\n") if not ln.lstrip().startswith(("Setup:", "Rep:", "Feel:", "Harder:")))
+            lines.append(("First set of it: the lesson." if name not in seen else
+                          "A later set of it: the target and the one point.") + "\n" + block)
+            if name in entries:
+                lines.append(entries[name])
+            if name in flags:
+                lines.append(flags[name] + (f" ({side_note})" if side_note else ""))
+            seen.add(name)
+        if n == len(segs):
+            lines.append("The close.")
+        elif not found and n > 1:
+            lines.append(f"Next: {segs[n][1]}.")
+        out[n] = "\n".join(lines)
+    return out
 
 
 def _section(sheet: str, start: str) -> str:
@@ -974,6 +1040,19 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
                                           f"waited for {time.monotonic() - waited:.1f}s"))
             except Exception:  # noqa: BLE001 - the early run failed: write them now instead
                 logline(deps, "research: the early run failed, written now")
+        stocked: list[Told] = []
+        if got is None and PANTRY and lean:
+            from . import pantry   # noqa: PLC0415 - bench only; pantry imports this module
+            stocked = await asyncio.to_thread(pantry.pick, deps, wanted)
+            logline(deps, f"pantry: {len(stocked)} of {len(wanted)} places from the stock")
+            if len(stocked) >= len(wanted):
+                return stocked
+            wanted_now = wanted[len(stocked):]
+            minutes = max(1, round(sum(s for _, _, s, _ in segs) / 60))
+            more = await stories(deps, model, usage, path, minutes, search, spots=wanted_now)
+            for s in more:
+                s.number += len(stocked)
+            return stocked + more
         if got is None:
             minutes = max(1, round(sum(s for _, _, s, _ in segs) / 60))
             try:   # lean: written now, for the skeleton's own places
@@ -1000,19 +1079,27 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         return got
 
     # the researcher's notes and the trainer's side by side, each from its own material
-    told, noted = await asyncio.gather(the_stories(),
-                                       _ask(deps, "trainer", TRAINER, model, trainer_prompt, usage, LEVEL["trainer"]))
+    if ONE_WRITER:   # design A: code's sheets in place of the trainer's notes
+        told = await the_stories()
+        notes = sheets(segs, about.output, _menu_entries(sections(brief).get("Safe menu", ""), ids))
+    else:
+        told, noted = await asyncio.gather(the_stories(),
+                                           _ask(deps, "trainer", TRAINER, model, trainer_prompt, usage, LEVEL["trainer"]))
+        notes = {x.number: x.notes for x in noted.output.segments}
     placed = place(told, rests, marked, in_order=wanted is not None)   # in order, each to a slot it suits: the spares, last, go when there are fewer
-    notes = {x.number: x.notes for x in noted.output.segments}
 
     # the host: every word, from both, as one person talking
     limits = _section(brief, "Today's limits")
     never = never_said(deps)
     host_prompt = (
         f"Now: {deps.now}.\n\n{_section(brief, 'The listener')}\n\n{never}{limits}\n\n# The weather\n\n{weather}\n\n"
-        f"# The plan\n\nThis coach says about {rate:.1f} words a second, so each segment's words fill its seconds: a "
+        + (f"# Their kit (nothing else is there: no bench, mat or second weight unless it's named here)\n\n"
+           f"{_section(coach_brief(brief, ids), 'Equipment notes')}\n\n" if ONE_WRITER else "")
+        + f"# The plan\n\nThis coach says about {rate:.1f} words a second, so each segment's words fill its seconds: a "
         f"hold or pause you add takes {rate:.1f} words a second from them.\n\n"
-        f"{host_plan(segs, budget, notes, placed, frozenset(marked), rests, host)}"
+        + (host_plan(segs, budget, notes, placed, frozenset(marked), rests, host) if not ONE_WRITER else
+           host_plan(segs, budget, notes, placed, frozenset(marked), rests, host)
+           .replace("Trainer's notes:", "Sheet:").replace("the trainer's notes", "the sheet"))
         + (f"\n\n{LEAN_QUIET}" if getattr(deps, "lean", False) else ""))
     hosted = await _ask(deps, "host", HOST, model, host_prompt, usage, LEVEL["host"])
     edits, unasked = without_unasked(hosted.output.segments, placed)
@@ -1073,7 +1160,8 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     # what was told, for content log: the site logs it itself once the recording is made (agent.log_after)
     # with its key words, which a reworded retelling is caught by later (an empty stock slug before them)
     deps.told = {"draft": path, "items": [
-        " | ".join(f.replace("|", "/") for f in (s.topic, s.format, s.title, s.source)) + " | | "
+        " | ".join(f.replace("|", "/") for f in (s.topic, s.format, s.title, s.source))
+        + f" | {getattr(deps, 'pantry_used', {}).get(s.title, '')} | "
         + " ".join(story_keys(s.title, s.text)) for _, s in sorted(placed.items())]}
     note = (f"The writers' room wrote the words: the host told {len(placed)} stories in {len(rests)} places and wrote "
             f"{len(spoken)} of {len(segs)} segments from the trainer's notes, and "

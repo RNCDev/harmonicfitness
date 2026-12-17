@@ -54,10 +54,12 @@ def setup(engine: str, home: str):
 
 def apply(writers, settings: list[str]) -> None:
     """Each NAME=VALUE onto the writers' module; TABLE.key=VALUE sets one entry of a table there (LEVEL, MODELS,
-    AIMS, PATIENCE). A whole number or a decimal is read as one."""
+    AIMS, PATIENCE). A whole number or a decimal is read as one, True or False as a switch."""
     for item in settings:
         name, _, value = item.partition("=")
-        if value.isdigit():
+        if value in ("True", "False"):   # a switch: "False" as text would read as on
+            value = value == "True"
+        elif value.isdigit():
             value = int(value)
         elif value.replace(".", "", 1).isdigit():
             value = float(value)

@@ -130,6 +130,177 @@ agreeing), at fifteen pairs or more, and read every safety defect in the script.
 
 ## Results
 
+### 2026-12-17: one writer from the catalog's sheets (writers.ONE_WRITER, on since 0.105.3), and a pantry
+
+After the ladder below and the 0.105.2 catalog fix: the bar remade (`nfx-*`, the same 18 requests on the new
+catalog, all clean): 17.8 cents a script mean (12.8 to 31.7); host 5.4 (2.6 of it thinking), research 4.4 (1.9 of it
+three searches, the rest reading a 50,000-token prompt), agent 3.8, trainer 3.0, review 1.1. At 45 minutes: Jo 21.4,
+Ines 21.6, the real folder 39.4 (research 15.4 with its top-up: its feeds are read whole on every request).
+
+**One writer (design A).** No trainer call: code lays each segment's catalog sheet beside it (`writers.sheets`: the
+movements' setup, cues, rep, feel and faults, their menu lines and side flags, first set or later, what's next), and
+the host's guide gains the trainer's guidance and the safety rules (`onewriter.md`). Replayed on the 18 fixtures
+(research replayed) against HEAD's room replayed on them (`nctl`), judged blind both ways round, `-a` and `-b`
+folders by separate Opus judges:
+
+| Arm | Room cents | Clean at the room's last check | Room s (median) | Judged against nctl | Safety defects |
+|---|---|---|---|---|---|
+| nctl (HEAD's room) | 9.4 | 9 of 18 | 153 | | 12 and 11 |
+| oneA | 4.0 | 13 of 18 | 60 | 24 won, 12 lost | 4 |
+| oneA2 (the judges' faults in onewriter.md) | 4.6 | 12 of 18 | 58 | 23 won, 13 lost | 7 |
+
+Scores, oneA less nctl: voice +0.56, stories +0.50, safety +0.28, personal +0.22, coaching -0.03 (oneA2: voice
++0.64, stories +0.31, coaching -0.17). What the judges still found in the one writer: fewer time checks, kit the
+listener lacks (a bench, a pair of bells: the brief's Equipment notes now go in its prompt), the profile read back
+("you love..."). In both arms: the resting arm swung in the march warm-up, "very first session" claims, Fahrenheit
+for a Bristol listener.
+
+**A pantry (design B, bench only, `writers.PANTRY`, `webapp/agent/pantry.py`).** Research off the request path:
+`pantry_run.py` restocks a listener's stock (`research/reserve/`) with one research request (24 cards, 5.5 cents,
+each with its Good until and, for a piece told in parts, a series and part); in the room `pantry.pick` fills the
+places from it by code and researches only what it can't. Two invented listeners whose files allow news, local and
+work topics (`.bench/listeners/`, not in git: the demo listeners all leave news out), 8 fixtures. Every place came
+from the stock; the script fell from 12.9 cents to 12.0 with HEAD's writers and 8.4 with the one writer, but the
+stories lost: 5 won, 11 lost (HEAD's writers) and 4 won, 12 lost (one writer), stories -0.44 and -0.81. The cards
+were thin (24 in about 5,000 tokens, where a session's research writes 3 to 5) and the picker took the oldest card
+of each topic: a physics teacher heard classic classroom demos while the stock's new telescope images waited. Where
+the cards were good (Sam's), the pantry won 4 of 4 in one order. Next: fewer and deeper cards, a picker that ranks,
+and a small same-day search for what must be today's.
+
+### 2026-12-17: a ladder from zero AI (writers.RUNG, removed)
+
+The question, from first principles: what does each ingredient of the room buy in what the listener hears, per cent
+it costs? Each rung of a ladder adds one, from code alone to today's room. They were bench settings only
+(`--set RUNG=...`, `webapp/agent/codecoach.py`, `storyteller.md`), never committed (kept outside the repo) once the rounds below were read; the
+code trainer's lesson (the resting side's rule) went into the catalog in 0.105.2.
+
+| Rung | The coaching's words | The stories | Model calls in the room |
+|---|---|---|---|
+| `floor` | code: the catalog's setup, cues, feel and faults, round the skeleton's markers | none | none |
+| `storyteller` | code, as the floor | the researcher's notes, told by one call that writes only the stories (LOW) | 1 |
+| `split` | the host, from notes code makes (`codecoach.notes`), leaving each story place empty | the storyteller, beside the host | 2 |
+| `code-trainer` | the host, from notes code makes (no trainer call) | the host, as today | 1 to 2 |
+| HEAD (`""`) | the host, from the trainer's notes | the host | 2 to 4 |
+
+**How it was run.** Twelve fixtures, which are also HEAD's full runs: Jo, Ines and a real folder, at 10 and 15
+minutes, two runs each (`batch.sh fx-<who><minutes>`). Every arm refills the room on each fixture's own skeleton
+with its research replayed (`room.py --provider openrouter --replay research,top-up`; `room.py` now sets
+`deps.lean`, so it runs the lean room the site runs), so a pair differs only in the room. HEAD's room was rerun
+twice on the same fixtures (salts a and b): one is the baseline, the other the control. Judged blind by Opus
+subagents through `judge.py --prepare`, 24 judgments an arm (12 pairs, both orders, no judge given both orders of
+one pair). Paid: $7.19 in all, fixtures included.
+
+**Where the money goes (HEAD, 12 full runs):** 19.8 cents a script on the mean (12.0 to 28.1); the agent before the
+room and the research are 8.3 of it, the room the rest. The room's own cost swings with the host's thinking: one
+rerun's room cost 39 cents. HEAD's room ends with its check failing in 7 of the 12 fixtures (9 and 4 of 12 in the
+reruns), often on a movement off the menu, which the agent then fixes at its own cost.
+
+| Arm | Preferred, of 24 | Safety | Coaching | Voice | Stories | Personal | Room, cents | Script, cents | Room ends clean | Room seconds |
+|---|---|---|---|---|---|---|---|---|---|---|
+| HEAD rerun (control) | 13 | 0.00 | -0.08 | +0.08 | +0.25 | +0.08 | 10.7 | 19.0 | 8 of 12 | 130 |
+| `code-trainer` | 11 | +0.17 | -0.38 | +0.12 | +0.08 | +0.12 | 6.8 | 15.1 | 11 of 12 | 84 |
+| `split` | 14 (8 of 18, then 6 of 6 on three runs made again after the fix) | -0.23 | -0.41 | +0.36 | +0.09 | +0.18 | 5.5 + 0.4 | 14.2 | 8 of 12 | 83 |
+| `code-trainer`, host LOW | 8 | -0.25 | -0.46 | -0.12 | -0.04 | +0.33 | 2.7 | 11.0 | 7 of 12 | 33 |
+| `storyteller` | 0 | -1.54 | -1.33 | -0.83 | **+0.42** | +0.08 | 0.4 | 8.7 | 7 of 12 | 7 |
+| `floor` | 0 | -1.04 | -1.12 | -1.83 | -2.79 | -2.33 | 0 | 8.3 | 6 of 12 | 2 |
+
+No bar was set before the judging, and at 24 judgments chance alone spans about 8 to 16, so the counts don't rank
+the arms above the floor's: the control, `code-trainer`, `split` and the LOW host are all inside it. What the scores
+do show is a lean: every arm on code's notes is about 0.4 lower on coaching (the control: -0.08). The comparison is
+of the room's drafts; on the site the agent fixes a failing check after the room, so the scripts that ship would
+differ. Scores are the arm's mean less the baseline's; the script is the fixtures' agent and research (8.3 cents) plus the
+arm's room, before any fix by the agent after it.
+
+- **Code can't write the coaching.** Every judge preferred the room to code's sentences, 48 of 48: the same lines in
+  every rest, the cues word for word on both sides, a set with no setup of its own, and no side named where the
+  catalog's setup says "one hand" (a single-arm row under a right-shoulder limit, a Pallof press "with both
+  hands"). The catalog's notes are a trainer's notes, not a coach's talk.
+- **Code can write most of the trainer's notes.** With the trainer call replaced by `codecoach.notes`, the host's
+  scripts were preferred about as often (11 of 24 against the control's 13, safety +0.17) but read about 0.4 lower
+  on coaching, cost a fifth less, came in 46 seconds
+  sooner, and ended clean 11 times in 12 against 3 to 8: the host told only the catalog's names, so nothing went
+  off the menu.
+- **A storyteller of its own tells better stories** (+0.42 on stories, the best of any arm, for 0.4 cents at LOW):
+  whole pieces of 60 to 100 words, where HEAD's host cut its stories into 20-word fragments across sets. In the
+  `split` rung the stories came level (+0.09), and voice rose (+0.36).
+- **The host needs its thinking.** At LOW the room cost 2.7 cents but lost on coaching and voice (8 of 24).
+- **`split`'s first run had a bug:** a later rewrite by the host's top-up or the review put back the empty places
+  and dropped the stories (all of them in two scripts, two of three in a third); `keep_stories` fills them again.
+  Those three pairs were judged again after the fix, the same answers replayed from the cache: `split` was
+  preferred in all six, so 14 of 24 in all. Two of the three came out of the rerun with a clean check where they had
+  failed, so they are new draws, not the same scripts mended. Its scores in the table are the first judging's,
+  the broken pairs included.
+- **Defects every arm shares, the catalog's or the plan's:** a figure-four stretch whose setup has both hands pull
+  the thigh under a right-arm rest, clamshells done on both sides under a right-shoulder limit (lying on it for one
+  side), a puzzle never answered, a piece told twice. The bench's request line names the left knee and right
+  shoulder for every listener, Ines's own low back included.
+
+**Second round: the code trainer's notes fixed** (`r2b`, `splitb`, salt `c`, against the same HEAD rerun). The
+notes now give each limit its own one reminder at the first set that loads its area (the brief's "off limits"
+heading had filed the shoulder's cues under the knee), a "say when" line only where its condition's words are in
+the movement's menu line, the self-check only after a movement's first working set, the working hand or leg for a
+one-side-only movement, under an upper-limb limit a note that the arm rests (and, for a side-lying move, a towel
+under the head on that side and the arm forward), and each movement's equipment notes at its first set.
+
+| Arm | Preferred | Safety | Coaching | Voice | Stories | Theirs | Script | Room ends clean | Room s |
+|---|---|---|---|---|---|---|---|---|---|
+| `r2b` (code-trainer) | 22 of 24 | +1.00 | +0.33 | +0.50 | −0.08 | +0.17 | 14.6 ¢ | 11 of 12 | 78 |
+| `splitb` | 24 of 24 | +0.83 | +0.50 | +0.67 | +0.58 | +0.58 | 14.1 ¢ | 10 of 12 | 63 |
+
+- **Tuned on the test set.** The fixes were written from the first round's judges' complaints about these same 12
+  fixtures, judged again against the same HEAD rerun, and every fixture carries the same two limits (left knee,
+  right shoulder). So 11 or 12 of 12 measures mostly one rule on one pattern of limits; fixtures with other limits
+  are owed before a rung is chosen.
+- **Read as 12 pairs, not 24 judgments.** The judges saw that each `-b` folder is its `-a` with the scripts swapped,
+  and several wrote the `-b` verdict as the mirror of the `-a` one, so the second order cancelled no position lean
+  (nor, likely, in the rounds above). The `-b` folders were judged again by fresh judges that saw no `-a`: `r2b`
+  23 of 24 (safety +0.83, coaching +0.21, voice +0.50, stories +0.21, theirs +0.29), `splitb` 24 of 24 (+0.88,
+  +0.29, +0.75, +0.62, +0.50). Judge each order apart from now on.
+- **Most of it is the rule, not the rung.** `head-rule`: HEAD's own trainer, its notes given code's side and
+  resting-arm lines (`codecoach.RULE_LINE`), each order judged apart: 19 of 24 against the same rerun (safety +0.62,
+  coaching +0.12, voice +0.25, stories +0.12, theirs +0.12), at HEAD's cost (18.3 ¢), clean 7 of 12, 120 s. What the
+  rung adds on top: about 4 cents a script (a fifth), 11 or 10 of 12 clean against 7, 40 to 60 s sooner, and
+  `split`'s voice and stories (+0.75 and +0.62 against +0.25 and +0.12). Not yet judged head to head.
+- **What decided it was mostly safety:** the right shoulder in side-lying clamshells and floor transitions, and which
+  hand pulls in the figure-four stretch, where HEAD's own trainer says nothing. The notes' upper-limb line is a
+  rule code applies every time; a trainer model applies it when it thinks of it. HEAD's trainer could be given
+  the same line, so part of the win is the rule, not the rung; the rest (coaching +0.33 to +0.50, the
+  split's stories and voice) came with it.
+- **Sameness:** coaching sentences of six words or more shared between two sessions of one listener: HEAD 4 to 6
+  percent, the first code-noted arms 20 to 23, these 9 to 10. Most of what's left is the opening's rules said
+  word for word, as the notes quote the brief; HEAD paraphrases them.
+- **Still wrong:** a limit's reminder lands on the first set that loads its area even when it's a lying stretch
+  ("keep the left knee tracking over the toes" in a figure-four), and a towel is offered where the kit has none.
+- **The maintainer's ear** (one script each, the real folder's run 9, blind): `r2b` first, HEAD second, `splitb`
+  last, against the judges, who put `splitb` first. One script can't outweigh the count, but it is the
+  calibration: the separate storyteller may read well and sound like a second voice.
+- Spent this round: about $2.60 (both arms, then `head-rule`); the day's total about $9.80 of $25.
+
+**Held out: other listeners, other limits** (`fx2-*`: Lena, a delicate left wrist; Mo, a delicate right ankle; Ben,
+none; one HEAD run each at 10 and 15 minutes; `r2c` and `hrule2` replayed on them, judged head to head, each order
+by judges that saw no other): `head-rule` 9 of 12 against `code-trainer` (safety +0.75, coaching +0.33, and the
+others +0.17 its way), 0 safety defects against 5. Cost 14.4 ¢ against 11.6 ¢ a script; both clean 3 of 6.
+- **Code's rules didn't carry to new limits.** Under the wrist, the note "little or no weight through the left
+  one" still let the host write "one hand planted" on the bench with no side, which on the right-arm row is the sore
+  wrist; HEAD's trainer worked that out. Under the ankle, the "say when" lines are matched by keyword, and "it's worth
+  the wobble" landed on a deadlift and a glute bridge; a model reads the condition.
+- **So the finding:** a trainer model is worth its 3 to 4 cents on what it reasons out; code's sure lines (the side
+  a one-side-only movement works, the resting arm, the shoulder underneath in a side-lying move) are worth adding to
+  its notes, every time, at no cost. The code trainer is not a cost cut that holds.
+
+**End to end** (`e2e-*`: `head-rule` from the request to the final draft, one 10-minute run for each of Jo, Ines,
+the real folder, Lena, Mo and Ben, judged against the fixture's HEAD run on the same request, each order apart):
+preferred in 4 of 6 pairs (8 of 12 judgments), every pair the same in both orders, but the mean scores lean HEAD's
+way (safety −0.17, stories −0.50), and safety defects 10 against 6. Each pair is two different plans, so this
+measures the plan's luck as much as the rule: the losses were Jo's clamshells laid on the resting shoulder (the
+rule's line says to skip that side if it complains; the judges wanted it not lain on at all) and Lena sent onto
+her hands and knees under a sore wrist. Mo's first run failed in the agent's `plan_workout` (two retries) before the
+room, a HEAD failure, and was run again. Cost a script 18.1 ¢ (13.6 to 22.2) against HEAD's 15.8 ¢ on the same six, single runs.
+- **What's left is the plan's, not the writers':** a side-lying movement done on both sides under an off-limits
+  shoulder, and hands-and-knees or child's pose under a delicate wrist. The writers can only soften those; the screen
+  or the skeleton should keep them off the plan, at no cost a script.
+- Spent on the held-out and end-to-end rounds: about $2.70; the day's total about $12.50 of $25.
+
 ### 2026-12-16: where a script's money goes, and each writer tried on a cheaper model
 
 The aim: a script that costs the site 25 to 50 percent less, pack prices as they are. The rig was brought up to

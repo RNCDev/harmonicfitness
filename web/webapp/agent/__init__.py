@@ -874,8 +874,8 @@ async def _three_writers(ctx: RunContext[Deps], tool):
 @AGENT.tool(sequential=True, prepare=_three_writers)
 async def write_script(ctx: RunContext[Deps], path: str, build_name: str | None = None,
                        coach: str | None = None) -> ToolResult:
-    """Fill a skeleton with the script's words: a trainer's notes and a researcher's, side by side, then a host who writes
-    every segment to its budget in the coach's voice, then the trainer's review; the draft builds right after (its
+    """Fill a skeleton with the script's words: code's coaching sheets and a researcher's notes, then a host who writes
+    every segment to its budget in the coach's voice, then the review; the draft builds right after (its
     lint, then its price when clean), its result and the draft in this reply. Only when the instructions name it."""
     deps = ctx.deps
     if deps.writers != "three":

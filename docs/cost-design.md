@@ -10,7 +10,7 @@ go? Before changing the writing harness we need to answer that for real workouts
 ## What there was before 0.105.0
 
 - **One writing total per job.** `costs.Metered` wraps the job's model. Every writer's own model is counted
-  `beside` it, so the agent, researcher, trainer, host, review and enricher are all included. Each reply adds
+  `beside` it, so the agent, researcher, host, review and enricher are all included. Each reply adds
   OpenRouter's own charge, and the job writes one `costs` row of kind `write` as it ends.
 - **One voice total per job:** the voice service's busy seconds times its list price, from the `builds.jsonl` lines
   the job's renders added. This is an estimate.
@@ -41,7 +41,7 @@ holds:
 
 | field | what it is |
 |---|---|
-| `who` | the agent, or the writer asking: `research`, `trainer`, `host`, `review`, the `enrich` job |
+| `who` | the agent, or the writer asking: `research`, `host`, `review` (`trainer` only with `writers.ONE_WRITER` off, a bench setting since 0.105.3), the `enrich` job |
 | `phase` | the agent's phase when it asked (`Deps.phase`): `working`, `brief`, `skeleton`, `draft`, `linted`, `priced`, `recorded`, and so on |
 | `model` | the model that answered |
 | `tokens_in`, `tokens_cached`, `tokens_cache_write`, `tokens_out`, `tokens_thinking` | as the provider reported them (thinking is billed as output, and is part of `tokens_out`) |

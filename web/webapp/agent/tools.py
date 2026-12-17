@@ -113,7 +113,7 @@ class Deps:
     # each draft's last "add about N words" as shown to the writer, and its words then: (shown, words), so the
     # next ask is scaled by how much of that one the writer delivered
     asks: dict[str, tuple[int, int]] = field(default_factory=dict)
-    # who writes the script's words: "three" (the writers' room: a trainer, a researcher, a host and the trainer's review, `write_script`; the
+    # who writes the script's words: "three" (the writers' room: a researcher, code's coaching sheets (a trainer with writers.ONE_WRITER off), a host and a review, `write_script`; the
     # site's way since 0.51.0, which the worker sets from settings.writers) or "one" (this agent, in passes; HARMONICFITNESS_WRITERS=one)
     writers: str = "one"
     lean: bool = False   # the lean harness (writers.LEAN): plan_workout, code's quiet, a line back from the room

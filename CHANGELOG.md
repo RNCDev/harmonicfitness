@@ -2,6 +2,30 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.3] - 2026-12-17
+
+The site's script is written by one writer from the catalog's own coaching, with no trainer call. Blind judges preferred it to the old room, and its writing costs less than half as much.
+
+### Changed
+- **One writer from the catalog's sheets** (`web/webapp/agent/writers.py`, `writers.ONE_WRITER`, `onewriter.md`). The trainer's notes are gone from the room.
+  - **Code lays each segment's sheet beside it** (`writers.sheets`): its movements' setup, cues, rep, feel and faults from the catalog, their safe-menu lines with any healthy-side-only flag, first set (the lesson) or a later one (the target and one point), and what comes next.
+  - **The host writes the coaching and the safety points from those facts,** in the coach's voice. Its guide gains the trainer's guidance and the safety rules, and its prompt gains the listener's kit (the brief's Equipment notes), so it names only what they own.
+  - **The review is unchanged.** It still runs only when the build's check finds something, and it reads the same sheets.
+  - **On the bench** (18 settings, replayed on the same plans and stories, judged blind in both orders): preferred 24 to 12, then 23 to 13 after the judges' faults went into its guide, with fewer safety slips (4 and 7 against 12 and 11). The room cost 4.0 to 4.6 cents against 9.4 at 10 and 15 minutes, and 5.6 to 9.2 against 11 to 16 at 45, and took about a minute against two and a half.
+  - With the setting off, the room asks the trainer as before: the bench's control.
+- **The docs say so:** CLAUDE.md, `web/README.md` and `docs/cost-design.md` describe the room without a trainer.
+
+### Tests
+- **`Sheets`** (`web/webtests/test_writers.py`): a healthy-side-only movement's flag reaches every set that names it, and the welcome's sheet asks for the session's rules.
+
+### Bench
+- **A pantry, off** (`writers.PANTRY`, `web/webapp/agent/pantry.py`, `web/bench/pantry_run.py`, `room.py --stock`). It researches stories off the request path into the listener's stock and fills a session's places from it by code. Every place came from the stock, but its stories lost to research made in the session (5 to 11, and 4 to 12 with the one writer): the cards were too thin and the picker took the oldest of each topic. Results in `web/bench/README.md`.
+- **`--set NAME=False` turns a switch off** (`run_one.apply`); before, "False" read as on.
+- **The ladder's results** (2026-12-17, a room built up from code alone, one ingredient at a time) are in `web/bench/README.md`; its bench code was never shipped.
+
+### For forks
+- **No migration.** To keep the trainer, set `writers.ONE_WRITER = False`.
+
 ## [0.105.2] - 2026-12-17
 
 Under a one-sided shoulder limit, the menu no longer offers movements that lie on that shoulder or hold the weight in both hands. Under a wrist limit, it no longer offers a row that leans on a planted hand.

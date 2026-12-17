@@ -144,6 +144,8 @@ def main() -> None:
     p.add_argument("--fresh", help="through OpenRouter, the writers the salt asks anew (trainer,host,review); the "
                                    "others keep their kept answers. All of them when not given")
     p.add_argument("--set", action="append", default=[])
+    p.add_argument("--stock", help="a folder of stock sheets (pantry_run.py's stock/) put in the home's research/reserve "
+                                   "before the room writes: the pantry arm (--set PANTRY=True)")
     p.add_argument("--replay", help="the writers answered from the fixture's own record, not asked again "
                                     "(research,top-up,trainer,host): an arm that differs only in what comes after them")
     p.add_argument("--skeleton", help="a skeleton to fill in place of the fixture's own")
@@ -179,6 +181,11 @@ def main() -> None:
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(os.path.join(out, "drafts"))
     shutil.copytree(os.path.join(fixture, "home"), home, symlinks=True)
+    if a.stock:
+        reserve = os.path.join(home, "workouts", "research", "reserve")
+        os.makedirs(reserve, exist_ok=True)
+        for sheet in glob.glob(os.path.join(a.stock, "*.md")):
+            shutil.copy(sheet, reserve)
     real = fx["draft_path"]
     rel = real[3:] if real.startswith("me/") else os.path.relpath(real, os.path.join(fixture, "home"))
     path = "me/" + rel
@@ -269,6 +276,7 @@ def main() -> None:
                       now=datetime.date.today().strftime("%Y-%m-%d %A") + " 12:00",   # the same in every arm
                       log=lambda text: room.append({"t": stamp(), "line": text}), writers="three")
     deps.brief_coach = coach
+    deps.lean = bool(writers.LEAN)   # the room as the site runs it: its places, --fill and the lean review
     deps.model_for = model_for   # a writer's own model (--set MODELS.<writer>=<id>), through OpenRouter only
     err = None
     try:

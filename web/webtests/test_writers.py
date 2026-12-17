@@ -1,4 +1,4 @@
-"""The writers' room (the site's way since 0.51.0; trainer, researcher, host and review since 0.55.0): what code does
+"""The writers' room (the site's way since 0.51.0; researcher, host and review, with code's coaching sheets since 0.105.3): what code does
 around the models, without them."""
 import os
 import sys
@@ -44,6 +44,32 @@ class Switch(unittest.TestCase):
         self.assertTrue(out.refused)
         time.sleep(0.1)
         self.assertEqual(cancelled, ["me/x.draft.txt"])   # the room's model calls stop with it
+
+
+class Sheets(unittest.TestCase):
+    """The one writer (writers.ONE_WRITER) gets each segment's coaching from code: a one-sided limit's flag must
+    reach the set that names the movement, every time it's named, as the trainer's notes carried it before."""
+    ABOUT = ("  single-arm row (standing, one side at a time):\n    Setup: Hinge forward.\n    Cues: Pull to the hip.\n"
+             "    Faults: If you twist, square up.\n  glute bridge (lying):\n    Setup: Lie on your back.\n"
+             "    Cues: Ribs down.\n")
+    MENU = ("- **single-arm row** (`single-arm-row`): standing; dumbbell; load on today's limits: shoulder 1. "
+            "(healthy side only)\n- **glute bridge** (`glute-bridge`): lying; bodyweight.\n"
+            "Work the left side only: the right shoulder rests.")
+    SEGS = [("", "Welcome", 40, []), ("", "Single-arm row, left arm, forty seconds", 60, []), ("", "Rest", 30, []),
+            ("", "Glute bridge, forty seconds", 60, []), ("", "Single-arm row, left arm, again", 60, []),
+            ("", "Close", 30, [])]
+
+    def test_a_healthy_side_only_movement_is_flagged_wherever_its_set_is(self):
+        notes = writers.sheets(self.SEGS, self.ABOUT, self.MENU)
+        for n in (2, 5):
+            self.assertIn("Healthy side only", notes[n])
+            self.assertIn("Work the left side only", notes[n])
+        self.assertNotIn("Healthy side only", notes[4])
+        self.assertIn("First set of it", notes[2])
+        self.assertIn("A later set of it", notes[5])
+
+    def test_the_welcome_asks_for_the_sessions_rules(self):
+        self.assertIn("rules this session needs", writers.sheets(self.SEGS, self.ABOUT, self.MENU)[1])
 
 
 class Stock(unittest.TestCase):
