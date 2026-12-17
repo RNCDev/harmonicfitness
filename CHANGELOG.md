@@ -2,9 +2,14 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [0.106.1] - 2026-12-17
+
+The admin screen leads with what a workout costs, and a release rebuilds only the voice service's code.
 
 ### Changed
+- **What a workout costs, on the admin screen** (`web/client/src/zones/Admin.tsx`, `web/webapp/costaudit.py`). The page leads with four figures: what a workout costs (writing and voice), what a minute costs to make, the margin on a minute against what it sells for after Stripe, and the profit. Under them, a line per recorded workout from the cost audit (minutes, writing, voice, total, a minute, requests and searches), each itemized on a click by step (tokens, the share read from cache, searches, seconds, cost) and the voice's renders, with the audit's check said in a line: every cost adds up, or what doesn't. The cost audit's rows now carry the workout's recorded minutes and its searches.
+- **An empty month costs nothing** (`web/webapp/books.py`). The books counted a cost as tracked from its first row, so a range with no workouts, or the rows cleared, read "Not tracked" and called the profit incomplete. Costs now count from the day the books began counting them (`books.TRACKED_FROM`, 2026-11-22): after it a day with no rows cost nothing, and only days before it are said to be untracked.
+- **Plainer cost lines.** The profit and loss names writing, voice (the voice machine's busy time, no longer OpenRouter's), OpenRouter's spend no workout claimed, and Fly's machines.
 - **A release rebuilds only the voice service's code** (`Dockerfile.voice`). Its packages were installed from `pyproject.toml` and `uv.lock` as they stand, so every release's version bump installed them again and rebuilt, exported and pushed every layer under them, the models included: about ten minutes of each deploy that changed the engine. The packages now install from copies with the project's own version blanked, and the models go in first. A trial release's build took 6 seconds against about 10 minutes.
 
 ## [0.106.0] - 2026-12-17

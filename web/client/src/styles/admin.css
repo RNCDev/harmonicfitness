@@ -7,7 +7,7 @@
 .bk { display: grid; gap: var(--s-6h); padding-bottom: var(--s-7) }
 .bk-span { margin: calc(-1 * var(--s-3)) 0 0; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums }
 
-/* the four figures: what's left after every cost leads, in the display face */
+/* the four figures: what a workout and a minute cost lead, then the profit, in the display face */
 .bk-heads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2) }
 .bk-head { padding: var(--s-4h) var(--s-5); background: var(--card); box-shadow: var(--ring) var(--border); border-radius: var(--radius-sheet); min-width: 0 }
 .bk-head p { margin: 0 }
@@ -33,6 +33,17 @@
 .bk-pl tbody th { white-space: normal }
 .bk-pl tr.strong th, .bk-pl tr.strong td { color: var(--text); font-weight: var(--w-strong); border-bottom-color: var(--border-strong) }
 .bk-people tbody th { color: var(--text) }
+
+/* the workouts: a row each, the date a toggle that itemizes it underneath */
+.bk-work tbody th .quiet { padding: 0; min-height: 0; font: inherit; color: var(--text); text-decoration: none }
+.bk-strong { color: var(--text); font-weight: var(--w-strong) }
+.bk-items > td { padding: var(--s-2) 0 var(--s-4) var(--s-4); text-align: left; white-space: normal }
+.bk-itemized { display: grid; gap: var(--s-2) }
+.bk-itemized .bk-table { font-size: var(--fs-sm) }
+.bk-itemized tr.strong th, .bk-itemized tr.strong td { color: var(--text); font-weight: var(--w-strong) }
+.bk-warn { padding: var(--s-3) var(--s-4); box-shadow: var(--ring) var(--danger); border-radius: var(--radius-sheet); color: var(--text) }
+.bk-warn p, .bk-warn ul { margin: 0 }
+.bk-warn ul { padding-left: var(--s-4); font-size: var(--fs-sm); color: var(--text-2) }
 
 /* facts: a label and a figure, in a grid of cards */
 .bk-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--s-2); margin: 0 }

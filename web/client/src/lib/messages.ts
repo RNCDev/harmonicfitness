@@ -11,6 +11,7 @@ export const SAID = {
   feed: "Couldn't load your podcast link.",
   workouts: "Couldn't load your workouts.",
   books: "Couldn't load the books.",
+  costs: "Couldn't load what the workouts cost.",
   script: "Couldn't load the script. Try again.",
   minutes: "Couldn't load your minutes.",
   computers: "Couldn't load your computers.",

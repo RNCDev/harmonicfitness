@@ -108,6 +108,20 @@ export type Books = { days: number; from: string; to: string;
     recorded_share: number | null };
   listeners: { username: string; joined: string; balance: number; paid: number; bought: number; packs: number;
     recorded: number; recordings: number; cost: number | null; profit: number }[] };
+/** A workout that made an MP3, as the cost audit sums it (GET /api/admin/costs/recent): dollars, newest first. */
+export type CostRow = { conversation_id: number; recorded: string; began: string; mp3s: number; write: number;
+  voice: number; total: number; requests: number; unreported: number; errors: number; tokens_in: number;
+  tokens_out: number; searches: number; minutes: number };
+/** The cost audit's invariants (GET /api/admin/costs/check): `problems` is empty when they hold. */
+export type CostCheck = { days: number; items_since: string | null; problems: string[]; unclaimed: number | null;
+  raised: { job_id: number; who: string; model: string; error: string; at: string }[] };
+/** One workout itemized (GET /api/admin/costs/workout/{id}): a group per who asked in which phase, and each render. */
+export type CostWorkout = { write: number; voice: number; total: number; voice_idle_upper: number | null;
+  not_tracked: string[];
+  groups: { kind: "write" | "voice"; who: string; phase: string | null; requests: number; tokens_in: number;
+    tokens_cached: number; tokens_out: number; tokens_thinking: number; searches: number; seconds: number;
+    usd: number; unreported: number; errors: number }[];
+  renders: { build_id: string; who: string; busy_s: number; usd: number }[] };
 export type StartKit = { id: string; label: string; preset: boolean };
 type StartLimit = { area: string; side: string | null; level: "delicate" | "off-limits" };
 export type StartInfo = { coaches: StartCoach[]; kits: StartKit[]; minutes: number; limits: StartLimit[];
@@ -191,6 +205,9 @@ export const api = {
   /** The balance of minutes, the packs for sale and what happened lately. */
   minutes: () => call<MinutesState>("GET", "/api/minutes"),
   books: (days: number) => call<Books>("GET", `/api/admin/books?days=${days}`),
+  costsRecent: (days: number) => call<CostRow[]>("GET", `/api/admin/costs/recent?days=${days}&limit=200`),
+  costsCheck: (days: number) => call<CostCheck>("GET", `/api/admin/costs/check?days=${days}`),
+  costWorkout: (id: number) => call<CostWorkout>("GET", `/api/admin/costs/workout/${id}`),
   /** Where to pay for a pack: its checkout page's address. Nothing is credited until the payment is. */
   checkout: (pack: string) => call<{ url: string }>("POST", "/api/minutes/checkout", { pack }),
   deviceLink: () => call<DeviceLink>("POST", "/api/device-link"),

@@ -21,6 +21,10 @@ WINDOWS = (7, 30, 90, 0)   # the screen's ranges in days; 0 is everything
 # The day the site's voice moved from OpenRouter to its own Fly machine (0.96.0): before it, a recording's voice was
 # OpenRouter spend, so OpenRouter's own count for those days is set against the writing and the voice together.
 VOICE_ON_FLY = datetime.date(2026, 11, 29)
+# The day the books began counting what turns and recordings cost (0.87.0): from it, a day with no cost rows cost
+# nothing; before it, nothing was counted, and the screen says so. Never the first row's day, which moves when the
+# rows are cleared and would call an empty month untracked.
+TRACKED_FROM = datetime.date(2026, 11, 22)
 
 
 def stripe_fee(dollars: float) -> float:
@@ -79,11 +83,7 @@ def summary(conn, days: int, fly: Fly) -> dict:
         spent.setdefault(d, {})[kind] = (float(usd), bool(est))
     counted = {d: float(u) for d, u in conn.execute(
         "select day, usd from provider_spend where day >= %s", (start,))}
-    # each kind is tracked from its own first row: a writing cost that never arrived reads "Not tracked", not $0,
-    # even once voices are counted
-    began = {k: at.astimezone(datetime.timezone.utc).date() for k, at in conn.execute(
-        "select kind, min(at) from costs group by kind")}
-    tracking = conn.execute("select min(at) from costs").fetchone()[0]
+    tracking = datetime.datetime.combine(TRACKED_FROM, datetime.time(), datetime.timezone.utc)
     checked = conn.execute("select min(day) from provider_spend").fetchone()[0]
 
     fly_day = fly.per_day()
@@ -98,7 +98,7 @@ def summary(conn, days: int, fly: Fly) -> dict:
         # OpenRouter's count less what the jobs claimed of it: the writing, and the voice only before it moved to
         # Fly (VOICE_ON_FLY); after, taking the voice away too would hide lost writing up to its size
         extra = max(0.0, counted[d] - write - (voice if d < VOICE_ON_FLY else 0.0)) if known else None
-        on = {k: (k in began and d >= began[k]) or known for k in ("write", "voice")}
+        on = {k: d >= TRACKED_FROM or known for k in ("write", "voice")}
         daily.append({"day": d.isoformat(), "sales": _f(s), "refunds": _f(back.get(d)), "fees": _f(fees.get(d)),
                       "write": _f(write) if on["write"] else None, "voice": _f(voice) if on["voice"] else None,
                       "unattributed": _f(extra) if known else None,

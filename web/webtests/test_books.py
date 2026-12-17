@@ -99,20 +99,33 @@ class Books(SiteCase):
             self.assertEqual((got["sales"], got["refunds"]), (10.0, 5.0))
 
     def test_an_untracked_cost_is_said_not_counted_as_nothing(self):
+        import datetime
+        from unittest import mock
         user_id, _ = self.signed_in()
         self.assertEqual(self.webhook(paid_event(user_id, ref="r3")).status_code, 200)
-        got = self.summary()["money"]
-        self.assertIsNone(got["write"])
-        self.assertIsNone(got["fly"])
-        self.assertIn("Fly", got["missing"])
-        with self.subTest("once a cost is reported, it counts from that day"):
-            self.conn.execute("insert into costs (user_id, kind, usd) values (%s, 'write', 0.25), (%s, 'voice', 0.5)",
-                              (user_id, user_id))
-            self.conn.commit()
-            got = self.summary(7)["money"]
-            self.assertEqual((got["write"], got["voice"]), (0.25, 0.5))
-            self.assertEqual(got["profit"], round(5.0 - books.stripe_fee(5.0) - 0.75, 4))
-            self.assertTrue(any(m.startswith("OpenRouter writing before ") for m in got["missing"]))
+        today = self.conn.execute("select (now() at time zone 'utc')::date").fetchone()[0]
+        self.conn.rollback()
+        with mock.patch.object(books, "TRACKED_FROM", today - datetime.timedelta(days=2)):
+            with self.subTest("tracked, and nothing spent: nothing, never untracked"):
+                got = self.summary(1)["money"]
+                self.assertEqual((got["write"], got["voice"]), (0.0, 0.0))
+                self.assertIsNone(got["fly"])
+                self.assertIn("Fly", got["missing"])
+            with self.subTest("a range reaching back before the books counted says so"):
+                got = self.summary(7)["money"]
+                self.assertTrue(any(m.startswith("OpenRouter writing before ") for m in got["missing"]))
+            with self.subTest("a reported cost counts"):
+                self.conn.execute("insert into costs (user_id, kind, usd) values (%s, 'write', 0.25), "
+                                  "(%s, 'voice', 0.5)", (user_id, user_id))
+                self.conn.commit()
+                got = self.summary(7)["money"]
+                self.assertEqual((got["write"], got["voice"]), (0.25, 0.5))
+                self.assertEqual(got["profit"], round(5.0 - books.stripe_fee(5.0) - 0.75, 4))
+        with mock.patch.object(books, "TRACKED_FROM", today + datetime.timedelta(days=1)):
+            with self.subTest("before the books counted anything: said, not $0"):
+                self.conn.execute("delete from costs")
+                self.conn.commit()
+                self.assertIsNone(self.summary(7)["money"]["write"])
 
 
     def test_a_job_ending_puts_its_writing_and_its_renders_in_the_books_once(self):

@@ -134,13 +134,18 @@ def recent(conn, days: int = DAYS, limit: int = LIMIT) -> list[dict]:
                                       and i.tokens_in + i.tokens_out > 0),
                count(*) filter (where i.error is not null),
                coalesce(sum(i.tokens_in) filter (where i.kind = 'write'), 0),
-               coalesce(sum(i.tokens_out) filter (where i.kind = 'write'), 0)
+               coalesce(sum(i.tokens_out) filter (where i.kind = 'write'), 0),
+               coalesce(sum(i.searches) filter (where i.kind = 'write'), 0),
+               (select coalesce(-sum(l.minutes), 0) from minute_ledger l where l.kind = 'record' and l.kept
+                and l.ref in (select j.job_id::text from cost_items j
+                              where j.conversation_id = i.conversation_id and j.job_id is not null))
         from made m join cost_items i on i.conversation_id = m.conversation_id
         group by i.conversation_id, m.at order by m.at desc""", (_since(days), limit)).fetchall()
     return [{"conversation_id": cid, "recorded": at.isoformat(), "began": began.isoformat(), "mp3s": int(mp3s),
              "write": _f(w), "voice": _f(v), "total": _f(w + v), "requests": int(n), "unreported": int(unrep),
-             "errors": int(errs), "tokens_in": int(t_in), "tokens_out": int(t_out)}
-            for cid, at, began, mp3s, w, v, n, unrep, errs, t_in, t_out in rows]
+             "errors": int(errs), "tokens_in": int(t_in), "tokens_out": int(t_out), "searches": int(srch),
+             "minutes": int(mins)}
+            for cid, at, began, mp3s, w, v, n, unrep, errs, t_in, t_out, srch, mins in rows]
 
 
 def check(conn, days: int = DAYS) -> dict:
