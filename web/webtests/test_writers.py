@@ -1,5 +1,6 @@
 """The writers' room (the site's way since 0.51.0; researcher, host and review, with code's coaching sheets since 0.105.3): what code does
 around the models, without them."""
+import json
 import os
 import sys
 import unittest
@@ -142,9 +143,22 @@ class Retold(unittest.TestCase):
         logged = []
         deps = tools.Deps(engine_root=ROOT, home=ROOT, keys={}, today="2026-11-30", now="2026-11-30 Monday 08:00",
                           log=logged.append)
-        with mock.patch.object(tools, "run", return_value=tools.ToolResult(code=1, error="no plan")):
+        from webapp import engine
+        with mock.patch.object(engine, "run", return_value=engine.Result(1, "", "no plan")):
             self.assertEqual(writers.checked_told(deps, 30), [])
         self.assertTrue(any("told check" in line for line in logged), logged)
+
+    def test_a_long_told_list_is_read_whole(self):
+        """A year of told stories makes the plan's JSON longer than a tool's output may be: the check still reads
+        every title (cut there, the JSON couldn't be read and nothing was checked)."""
+        from unittest import mock
+        from webapp import engine
+        deps = tools.Deps(engine_root=ROOT, home=ROOT, keys={}, today="2026-11-30", now="2026-11-30 Monday 08:00")
+        many = [{"title": f"Story number {i} " + "x" * 60, "keys": ["k"]} for i in range(3000)]
+        plan = json.dumps({"told_checked": many})
+        self.assertGreater(len(plan), tools.LIMIT)
+        with mock.patch.object(engine, "run", return_value=engine.Result(0, plan, "")):
+            self.assertEqual(len(writers.checked_told(deps, 30)), 3000)
 
     def test_the_second_research_pass_is_checked_too(self):
         import asyncio

@@ -2,6 +2,13 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.105.5] - 2026-12-17
+
+The site's check against stories told before reads the whole year again.
+
+### Fixed
+- **The told check on a long history** (`web/webapp/agent/writers.py`). The writers' room checks each story against everything told in the last year, read from `content plan --json`. It read that through the agent's tool runner, which cuts output at 120,000 characters, and a year of told stories passes that (one folder's plan was 251,000), so the cut JSON couldn't be read and stories were checked against the plan's short list alone. The plan is now read whole (`writers.plan_facts`), with a test for a told list past the cut.
+
 ## [0.105.4] - 2026-12-17
 
 The weather is said in the listener's own unit, and the writer is told to speak the way their place does.

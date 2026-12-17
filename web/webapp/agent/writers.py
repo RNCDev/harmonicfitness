@@ -401,18 +401,27 @@ def told_titles(plan: str) -> list[str]:
     return list(dict.fromkeys(m.group(1).strip() for m in TOLD.finditer(plan)))
 
 
-def checked_told(plain, minutes: int) -> list[dict]:
+def plan_facts(plain, minutes: int) -> dict:
+    """The content plan as JSON, read whole: read through tools.run it is cut at the model's limit (120,000
+    characters), which a year of told stories passes, and the cut JSON couldn't be read, so the told check fell
+    back to nothing (2026-12-17). {} when it can't be read."""
+    from .. import engine
+    r = engine.run(plain.engine_root, plain.home, ["content", "plan", "--minutes", str(minutes), "--json"],
+                   timeout=tools.TIMEOUT, cancel=plain.cancel)
+    try:
+        got = json.loads(r.stdout) if r.code == 0 else {}
+    except ValueError:
+        got = {}
+    return got if isinstance(got, dict) else {}
+
+
+def checked_told(plain, minutes: int, facts: dict | None = None) -> list[dict]:
     """What a story is checked against in code (retold): every item told in the last year, each {title, keys}
     (content plan's told_checked), far more than the plan lists for the researcher to read; none when that can't
     be read."""
-    r = tools.run(plain, ["content", "plan", "--minutes", str(minutes), "--json"])
-    try:
-        got = json.loads(r.output)["told_checked"] if r.code == 0 else None
-    except (ValueError, KeyError, TypeError):
-        got = None
+    got = (plan_facts(plain, minutes) if facts is None else facts).get("told_checked")
     if not isinstance(got, list):   # the stories are then checked against the plan's told list alone
-        logline(plain, f"told check: content plan --json gave no told list (exit {r.code}); checking against the "
-                       "plan's list only")
+        logline(plain, "told check: content plan --json gave no told list; checking against the plan's list only")
         return []
     return [{"title": t["title"], "keys": [k for k in t.get("keys") or [] if isinstance(k, str)]}
             for t in got if isinstance(t, dict) and isinstance(t.get("title"), str)]
