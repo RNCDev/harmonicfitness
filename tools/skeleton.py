@@ -205,8 +205,8 @@ def _settle(segs, want):
         planned = sum(seg[1] for seg in segs)
         raise Refused(f"the plan comes to {planned} seconds, {abs(want - planned)} "
                       f"{'short of' if want > planned else 'over'} the request's {want}: "
-                      f"{'add' if diff > 0 else 'take away'} about {abs(diff)} seconds of work (a set, a round) and "
-                      "plan again.")
+                      f"{'add' if diff > 0 else 'take away'} between {abs(diff)} and {abs(want - planned)} seconds of "
+                      "work (code settles the rest) and plan again.")
     return [(k, s, label, body) for (k, _, label, body, _), s in zip(segs, secs)]
 
 

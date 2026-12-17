@@ -537,19 +537,19 @@ class SegmentEdit(BaseModel):
 
 class PlanItem(BaseModel):
     movement: str = Field(description="the movement's id on the brief's menu")
-    seconds: int | None = Field(default=None, description="a timed set's work in seconds (a side, for a one-sided "
+    seconds: int | None = Field(default=None, ge=5, description="a timed set's work in seconds (a side, for a one-sided "
                                                           "movement)")
-    reps: int | None = Field(default=None, description="a counted set's reps (a side, for a one-sided movement)")
+    reps: int | None = Field(default=None, ge=1, description="a counted set's reps (a side, for a one-sided movement)")
     load: str = Field(default="", description="its load as the plan has it: '20 lb pair', 'light band', 'bodyweight'")
-    rest: int = Field(default=0, description="the rest after it, in seconds (0 for none)")
+    rest: int = Field(default=0, ge=0, description="the rest after it, in seconds (0 for none)")
 
 
 class PlanPart(BaseModel):
     name: str = Field(description="the part's name: 'Warm-up', 'Circuit', 'Strength', 'Cool-down'")
-    rounds: int = Field(default=1, description="how many times its items run through")
-    rest_after: int = Field(default=0, description="the rest after each round but the last, in seconds, in place "
+    rounds: int = Field(default=1, ge=1, description="how many times its items run through")
+    rest_after: int = Field(default=0, ge=0, description="the rest after each round but the last, in seconds, in place "
                                                    "of the last item's own")
-    transition: int = Field(default=0, description="seconds before the part to change kit or place (0 for none)")
+    transition: int = Field(default=0, ge=0, description="seconds before the part to change kit or place (0 for none)")
     items: list[PlanItem]
 
 

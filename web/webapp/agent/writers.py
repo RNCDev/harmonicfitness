@@ -972,9 +972,9 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     lean = bool(getattr(deps, "lean", False))
     check = await _lint(deps, plain, path, full, name, coach, draft)
     short, long_words = fill_asks(check) if lean and name and coach else ({}, 0)
-    if short or long_words:   # lean: the host once, for the words its quiet couldn't hold, or the words to cut
+    if wants_top_up(check, short, long_words):   # lean: the host once, for the words its quiet couldn't hold, or to cut
         now = _read(full)
-        topped = await _ask(deps, "host", HOST, model, topup_prompt(short, long_words, now), usage, LEVEL["host"],
+        topped = await _ask(deps, "host", HOST, model, topup_prompt(short, long_words, now), usage, TOP_UP_LEVEL,
                             history=hosted.all_messages())
         draft = apply_edits(now, topped.output.segments)
         logline(deps, f"host top-up: {len(short)} short, {long_words} words long, {len(topped.output.segments)} "
@@ -1085,6 +1085,18 @@ def without_table(report: str) -> str:
     """A build's report without its table's quiet rows: the issues, the flagged rows and the summary only."""
     return "\n".join(line for line in report.split("\n")
                      if not REPORT_ROW.match(line) or "<--" in line).strip()
+
+
+# the host's top-up is a narrow edit (words added to or cut from the segments named), not a script: at the host's
+# MEDIUM, Gemini 3.8 Flash thought 16k tokens over 112 s to cut 160 words of a 15-minute stretch (2026-12-16)
+TOP_UP_LEVEL = "LOW"
+
+
+def wants_top_up(check: str, short: dict[int, int], long_words: int) -> bool:
+    """Whether the host is asked again for length: only when the build's check still finds something. A clean
+    script a few words short in a segment or two is close enough (the maintainer: small timing errors are fine), and
+    a top-up asked of one cost a request (2026-12-16)."""
+    return not check.startswith("clean") and bool(short or long_words)
 
 
 def topup_prompt(short: dict[int, int], long_words: int, text: str) -> str:

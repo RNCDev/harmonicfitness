@@ -615,6 +615,22 @@ class Lean(DraftCase):
         check = 'segment "Lunge" (line 6): sends the listener to the other side'
         self.assertEqual(writers.named_segments(check, text), [2])
 
+    def test_a_plan_with_negative_seconds_is_refused(self):
+        import pydantic
+        from webapp.agent import tools as agent_tools
+        for bad in ({"seconds": -45}, {"reps": 0}, {"rest": -10}):
+            with self.assertRaises(pydantic.ValidationError):
+                agent_tools.PlanItem(movement="air-squat", **bad)
+        with self.assertRaises(pydantic.ValidationError):
+            agent_tools.PlanPart(name="Work", rounds=0, items=[])
+
+    def test_a_clean_check_costs_no_top_up(self):
+        from webapp.agent import writers
+        self.assertFalse(writers.wants_top_up("clean: priced", {4: 30}, 0))
+        self.assertTrue(writers.wants_top_up("line 9: the segments add up to ...", {4: 30}, 0))
+        self.assertTrue(writers.wants_top_up("line 9: ...", {}, 160))
+        self.assertFalse(writers.wants_top_up("line 9: ...", {}, 0))
+
     def test_the_top_up_asks_for_the_cut_and_the_words_at_once(self):
         from webapp.agent import writers
         text = "movements: a\n\n@@ 30 | Welcome\nHi.\n\n@@ 60 | Squats\nGo.\n\n@@ 30 | Close\nBye.\n"
