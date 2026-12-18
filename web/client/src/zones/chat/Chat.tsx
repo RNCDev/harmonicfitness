@@ -128,26 +128,28 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
 
   // the first screen shows the box under the request and its button (Starter): the other way to ask
   const onFirst = lines.length === 0 && !working && !!(start || starting);
+  // the photos waiting to go sit in the box, a row above the words they go with; the note on where they go is a line under it
+  const photoStrip = photos.length > 0 && (
+    <ul className="chat-photos" aria-label="Photos to send">
+      {photos.map((p, i) => (
+        <li key={p.preview}>
+          <img src={p.preview} alt={`Photo ${i + 1}`} />
+          <Button variant="bare" className="photo-drop" aria-label={`Remove photo ${i + 1}`} onClick={() => dropPhoto(i)}>
+            <Icon name="close" size="sm" />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
   const waitingPhotos = (photos.length > 0 || photoError) && (
-    <div className="chat-photos">
-      {photos.length > 0 && (
-        <ul aria-label="Photos to send">
-          {photos.map((p, i) => (
-            <li key={p.preview}>
-              <img src={p.preview} alt={`Photo ${i + 1}`} />
-              <Button variant="bare" className="photo-drop" aria-label={`Remove photo ${i + 1}`} onClick={() => dropPhoto(i)}>
-                <Icon name="close" size="sm" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="photo-note">
       {photoError ? <Notice tone="error">{photoError}</Notice>
-        : <small>Photos go to the AI that writes your workouts to be read, and aren't kept here.</small>}
+        : <small>Read by the AI that writes your workouts, then deleted.</small>}
     </div>
   );
   const form = (
     <form className="chat-form" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      {photoStrip}
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-hidden="true" tabIndex={-1}
         onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
       <Button variant="bare" className="photo-add" aria-label="Add photos of your kit"
@@ -161,6 +163,13 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
           : lines.length === 0 ? "Or describe the workout you want in your own words" : "Reply to your coach"}
         disabled={working || scheduled}
         onChange={(e) => setText(e.target.value)}
+        onPaste={(e) => {
+          // a photo pasted in goes with the message as if picked with the camera button; pasted text stays text
+          const files = e.clipboardData.files;
+          if (!Array.from(files).some((f) => f.type.startsWith("image/"))) return;
+          e.preventDefault();
+          addPhotos(files);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();

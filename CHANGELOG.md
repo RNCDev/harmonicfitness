@@ -2,6 +2,14 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.106.2] - 2026-12-18
+
+A kit photo can be pasted into the chat, and photos waiting to go sit in the message box.
+
+### Changed
+- **Paste a photo of your kit** (`web/client/src/zones/chat/Chat.tsx`). The message box took photos only from the camera button's picker; an image pasted in now goes the same way (at most three, shrunk and re-saved without its metadata before it's sent). Pasted text stays text.
+- **Waiting photos in the box** (`web/client/src/styles/chat.css`). They were a row under the box, between it and the asks below; now they're a row of smaller squares at the top of the box, each with its remove button, above the words they go with. The note under the box is one line: "Read by the AI that writes your workouts, then deleted."
+
 ## [0.106.1] - 2026-12-17
 
 The admin screen leads with what a workout costs, and a release rebuilds only the voice service's code.
