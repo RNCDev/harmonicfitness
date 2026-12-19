@@ -516,6 +516,32 @@ class Closes(DraftCase):
         self.assertTrue(out.reply.endswith(f"Your workout with {self.COACH} is ready: play it below."), out.reply)
         self.assertEqual(out.usage["requests"], 2)
 
+    def test_record_runs_the_approved_build_with_no_model_request(self):
+        # the request that only called the build read the whole conversation again, cold, to repeat what the offer
+        # holds whole: a Record press runs it in code, and a recording that's logged ends the turn there too
+        settings = os.path.join(self.deps.home, "settings.toml")
+        with open(settings, encoding="utf-8") as f:
+            text = f.read().replace('setup = "quick"', 'setup = "full"')
+        with open(settings, "w", encoding="utf-8") as f:
+            f.write(text)
+        patch, calls = self.fake()
+        with patch:
+            priced = agent.run_turn(FunctionModel(self.turn()), self.deps, None, "go")
+        offer = self.deps.offer
+        self.deps = self.fresh_deps()
+        self.deps.approved = offer
+
+        def none(messages, info):
+            raise AssertionError("a model request on a Record press")
+        with patch:
+            out = agent.run_turn(FunctionModel(none), self.deps, priced.history_json, "Yes, record it.")
+        self.assertEqual((self.deps.recorded, self.deps.logged), (self.DRAFT, self.DRAFT))
+        self.assertEqual(calls[-2][:3], ["build", calls[-2][1], "Workout A"])   # the build, then its log
+        self.assertEqual(out.reply, f"Your workout with {self.COACH} is ready: play it below.")
+        self.assertEqual(out.usage["requests"], 0)
+        self.assertIn("Yes, record it.", out.history_json)   # the history reads as the agent's own turn
+        self.assertTrue(agent._usable(agent.ModelMessagesTypeAdapter.validate_json(out.history_json)))   # and goes on
+
 
 class Instructions(AgentCase):
     def test_the_web_wording_names_no_key_file(self):

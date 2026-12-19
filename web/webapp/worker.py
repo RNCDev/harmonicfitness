@@ -823,7 +823,7 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
     # the check-in is answered (or, a set-up listener's workout request from the page's sentence, needs none):
     # research begins now, while the model reads
     begin = not first or (agent.intent(line) == "workout" and not agent.needs_setup(ctx.home))
-    if begin and not deps.topics and not os.path.exists(sheet):
+    if begin and not deps.topics and not record and not os.path.exists(sheet):   # a Record press writes nothing
         deps.feeds = agent.start_feeds(deps, background)
     try:
         context = None

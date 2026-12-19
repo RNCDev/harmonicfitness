@@ -21,6 +21,7 @@ from pydantic_ai.capabilities import NativeTool, ProcessHistory
 from pydantic_ai.messages import (BinaryContent, ModelRequest, ModelResponse, NativeToolCallPart, TextPart, ToolCallPart, ToolReturnPart,
                                  UserPromptPart)
 from pydantic_ai.models.wrapper import WrapperModel
+from pydantic_ai.usage import RunUsage
 
 from .. import config
 from . import tools, writers
@@ -1434,6 +1435,31 @@ def recorded_done(deps: Deps) -> bool:
             and deps.logged == deps.recorded and not deps.log_trouble and not quick_setup(deps.home))
 
 
+def pressed_record(deps: Deps) -> list[str] | None:
+    """The build a Record press approved, as the agent would send it (three writers only): the turn runs it in code
+    (record_in_code), with no model request to repeat a command the offer already holds whole. None when the
+    approval lacks a part of it, and the model runs the turn as before."""
+    ok = deps.approved or {}
+    if deps.writers != "three" or not all(isinstance(ok.get(k), str) and ok.get(k) for k in ("draft", "name", "coach")):
+        return None
+    return ["build", ok["draft"], ok["name"], "--coach", ok["coach"]]
+
+
+RECORD_CALL = "record-press"   # the tool call id the history gives a recording run in code
+
+
+async def record_in_code(deps: Deps, prompt: str, args: list[str]) -> list:
+    """The Record press's turn as the model would have made it, up to the recording's result: the listener's line,
+    the build called, and what it returned. The request that only called the build read the whole conversation
+    again, cold minutes after the price (about two cents, and seconds before recording began); the model now hears
+    from this turn only when something is left to explain (recorded_done says it isn't)."""
+    from types import SimpleNamespace
+    result = await asyncio.to_thread(run, SimpleNamespace(deps=deps), args)
+    return [ModelRequest(parts=[UserPromptPart(content=prompt)]),
+            ModelResponse(parts=[ToolCallPart("run", {"args": args}, tool_call_id=RECORD_CALL)]),
+            ModelRequest(parts=[ToolReturnPart("run", result, tool_call_id=RECORD_CALL)])]
+
+
 def quick_setup(home: str) -> bool:
     """Whether the listener's setup is still the quick start's (settings.toml's setup = "quick")."""
     try:
@@ -1541,7 +1567,17 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
     threading.Thread(target=watch, daemon=True).start()
 
     async def go():   # the run, node by node: before each model request, a turn with nothing left closes in code
-        async with AGENT.iter(with_photos(prompt, kit), model=Narrated(model, deps), deps=deps, message_history=history,
+        asked, history_now, said = [], history, prompt
+        pressed = pressed_record(deps) if not kit else None
+        if pressed is not None:   # Record: the approved build, run in code
+            asked = await record_in_code(deps, prompt, pressed)
+            if recorded_done(deps):
+                reply = closing_reply(deps)
+                ending = asked + [ModelResponse(parts=[TextPart(reply)])]
+                return (history or []) + ending, reply, RunUsage(), ending
+            history_now, said = (history or []) + asked, None   # the model explains what went wrong, from here
+        async with AGENT.iter(with_photos(said, kit) if said is not None else None, model=Narrated(model, deps),
+                              deps=deps, message_history=history_now,
                               usage_limits=LIMITS, cancellation_token=token,
                               capabilities=([] if deps.topics else [NativeTool(t) for t in native_tools(model)])
                               + ([ProcessHistory(stub_brief)] if deps.lean else [])) as run:
@@ -1552,9 +1588,9 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
                     # answered by the coach's closing line, so the history goes on from a finished turn
                     reply = closing_reply(deps)
                     ending = ([node.request] if node.request.parts else []) + [ModelResponse(parts=[TextPart(reply)])]
-                    return run.all_messages() + ending, reply, run.usage, run.new_messages()
+                    return run.all_messages() + ending, reply, run.usage, asked + run.new_messages()
                 node = await run.next(node)
-            return run.all_messages(), run.result.output, run.usage, run.new_messages()
+            return run.all_messages(), run.result.output, run.usage, asked + run.new_messages()
     try:
         messages, reply, u, new = _run_loop(go())
     except RunCancelled:

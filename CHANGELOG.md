@@ -2,6 +2,16 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.1] - 2026-12-19
+
+A Record press runs the approved build in code, with no model request, and starts recording at once.
+
+### Changed
+- On a Record press the site runs the build the offer approved (its draft, name and coach) itself (`agent.pressed_record`, `agent.record_in_code`), and writes the turn into the history as the agent would have: the listener's line, the build called and its result. The request it saves only repeated that command, reading the whole conversation again, cold minutes after the price (about two cents a workout, and seconds before the recording began). A recording that's logged then ends the turn in code, as 0.108.0 made it, so a Record press makes no model request at all; one that fails, or whose log is refused, goes to the model from the build's result, to explain or fix. A Record press no longer starts the day's feeds, which only writing reads.
+
+### Tests
+- A Record press records, logs and ends with no model request, and its history goes on.
+
 ## [0.108.0] - 2026-12-19
 
 Three cuts to what the site pays to write a workout, about a fifth of it on a workout like the one they were found on ($0.21 of writing, 2026-12-19), with nothing the listener hears changed.
