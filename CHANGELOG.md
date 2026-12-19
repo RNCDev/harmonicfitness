@@ -2,6 +2,21 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.0] - 2026-12-19
+
+Three cuts to what the site pays to write a workout, about a fifth of it on a workout like the one they were found on ($0.21 of writing, 2026-12-19), with nothing the listener hears changed.
+
+### For forks
+- Nothing to migrate. A recorded turn on the site now ends in code (`agent.recorded_done`, `agent.recorded_reply`), so a model given a recording's result is no longer asked to reply when the site has logged it; `Deps` gains `record_code`, `record_coach`, `record_table` and `log_trouble`. The researcher's second pass is itemized as `research again` in `cost_items`.
+
+### Changed
+- A turn that recorded the workout and logged it ends in code, with the plan's table where no Record card showed it, then that it's ready, with the coach. The request it saves read the whole turn again, cold after the render, for one line, which came back empty ($0.023). A new listener's first workout, and a turn whose log the site couldn't make, still end with the model.
+- The lean step 1 trims the content plan to its topics due, and the log to its last five sessions, on every turn of a set-up listener. Only a request read as a workout was trimmed, and one that named its kit or an injury ("with my hotel kit") read as a task, so the whole plan, about 11,000 tokens, went with each of the turn's requests.
+- The researcher's second pass, for a story told before, shows in the cost audit as `research again`, and the worker's log says when a writer was asked again for its answer's shape, so a researcher's two requests say which they were.
+
+### Tests
+- A recorded and logged turn sends no request after the recording.
+
 ## [0.107.1] - 2026-12-19
 
 The take checker is Parakeet's int8 export, a quarter of the download and half the memory, and local voices run on `ptts` 0.10.0. On a bench of 42 lines from a real script, spoken by two coaches (2026-12-19), the int8 checker caught all 18 takes that dropped a cue word and flagged none of 168 good ones, as the full-size one did; it loads in 0.6 s against 3.1 and peaks at 1.3 GB against 2.8 (measured on onnxruntime 1.32; the lock keeps 1.31.1). `ptts` 0.10.0 rendered the same lines about 5% faster in 12% less memory, at the same length.

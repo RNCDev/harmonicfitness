@@ -499,6 +499,23 @@ class Closes(DraftCase):
                                     "waits for your Record.")
         self.assertEqual(out.usage["requests"], 2)
 
+    def test_a_recorded_and_logged_turn_ends_with_no_more_requests(self):
+        # recorded without asking, and logged by the site: the request that would only say it's ready read the whole
+        # turn again, cold after the render, for a line (2026-12-19), so the turn ends in code
+        settings = os.path.join(self.deps.home, "settings.toml")   # past the quick start, whose closing is the model's
+        with open(settings, encoding="utf-8") as f:
+            text = f.read().replace('setup = "quick"', 'setup = "full"')
+        with open(settings, "w", encoding="utf-8") as f:
+            f.write(text)
+        self.deps.auto_record = True
+        self.deps.reserve = lambda chars: True
+        patch, calls = self.fake()
+        with patch:
+            out = agent.run_turn(FunctionModel(self.turn()), self.deps, None, "go")
+        self.assertEqual((self.deps.recorded, self.deps.logged), (self.DRAFT, self.DRAFT))
+        self.assertTrue(out.reply.endswith(f"Your workout with {self.COACH} is ready: play it below."), out.reply)
+        self.assertEqual(out.usage["requests"], 2)
+
 
 class Instructions(AgentCase):
     def test_the_web_wording_names_no_key_file(self):

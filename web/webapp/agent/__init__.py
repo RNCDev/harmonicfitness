@@ -558,6 +558,7 @@ def log_after(deps: Deps, ok: dict, draft: str, result: ToolResult) -> ToolResul
                 done += len(batch)
             return r
         r = _step(deps, NOTING, "run content log", log_all)
+        deps.log_trouble = deps.log_trouble or r.code != 0
         notes.append(f"The site logged the {len(told)} stories the writers told (content log): don't log them again."
                      if r.code == 0 else
                      f"The site's content log of the writers' stories was refused (exit {r.code}): "
@@ -571,6 +572,7 @@ def log_after(deps: Deps, ok: dict, draft: str, result: ToolResult) -> ToolResul
             notes.append("The site logged the session with the log-session you sent before the recording: don't run "
                          "it again.")
         else:
+            deps.log_trouble = True
             notes.append(f"The log-session you sent before the recording was refused (exit {r.code}): "
                          f"{(r.output + ' ' + r.error).strip()[:600]}. Run it again, fixed.")
     deps.pending_log = None
@@ -685,6 +687,7 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
             deps.phase = "recorded"
             ok = dict(deps.approved)
             result = _recording(deps, args, tool)
+            deps.record_code, deps.record_coach = result.code, ok.get("coach")
             if deps.recorded:   # logged before the checkpoint, so a turn that stops after it keeps the log too
                 result = log_after(deps, ok, deps.recorded, result)
             if deps.recorded and deps.checkpoint is not None:
@@ -739,6 +742,7 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
             if not deps.recorded:
                 return recorded
             table = tools.plan_table(offer)
+            deps.record_table = table
             return recorded.model_copy(update={"output": (SCHEDULED_RECORDED if deps.scheduled_run else AUTO_RECORDED)
                                                + ("\n\n" + table + "\n" if table else "") + "\n" + recorded.output})
     elif first == "brief":
@@ -1279,7 +1283,9 @@ def prefetch(deps: Deps, line: str | None = None) -> str:
                         _capped(plain, ["get", "route", "--coach", name])))
     results.append(("today's workout folders (a new workout's stem takes -2, -3 when one is taken)",
                     ToolResult(code=0, output=_todays_folders(deps))))
-    if deps.lean and want == "workout" and not fresh:
+    # every turn of a set-up listener, not only one read as a workout: "a workout with my hotel kit" reads as a task
+    # (it names the kit), and its whole content plan, 11,000 tokens, went with each of the turn's requests (2026-12-19)
+    if deps.lean and not fresh:
         results = lean_step1(results)
     _say(deps, label, "prefetch", 0, step)
     first = first_text + "\n\n" if first_text else ""
@@ -1419,8 +1425,40 @@ def closed(deps: Deps) -> bool:
             and (bool(offer.get("log")) or deps.logged == offer.get("draft")))
 
 
+def recorded_done(deps: Deps) -> bool:
+    """Three writers only: the workout was recorded this turn (an MP3 made) and the site logged it, with nothing
+    refused, and it isn't a new listener's first workout (its quick start's closing is the model's to write): the
+    turn ends in code on recorded_reply. The request it saves read the whole turn again, cold after the render, for
+    a line (an empty one, 2026-12-19: $0.023)."""
+    return (deps.writers == "three" and bool(deps.recorded) and deps.record_code in tools.MADE_MP3
+            and deps.logged == deps.recorded and not deps.log_trouble and not quick_setup(deps.home))
+
+
+def quick_setup(home: str) -> bool:
+    """Whether the listener's setup is still the quick start's (settings.toml's setup = "quick")."""
+    try:
+        with open(os.path.join(home, "settings.toml"), "rb") as f:
+            return tomllib.load(f).get("setup") == "quick"
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+
+
+def recorded_reply(deps: Deps) -> str:
+    """The line a recorded turn ends on: the plan's table where no Record card showed it, then that it's ready, with
+    the coach."""
+    coach = deps.record_coach or deps.hosted_coach
+    by = f" with {coach}" if coach else ""
+    line = (f"Your workout{by} is recorded and ready for your time." if deps.scheduled_run
+            else f"Your workout{by} is ready: play it below.")
+    if deps.record_code == OFF_PLAN:
+        line += " It came out a little off its planned length."
+    return (deps.record_table + "\n\n" if deps.record_table else "") + line
+
+
 def closing_reply(deps: Deps) -> str:
     """The coach's line a turn closed in code ends on."""
+    if recorded_done(deps):
+        return recorded_reply(deps)
     offer = deps.offer or {}
     over = deps.ceiling is not None and int(offer.get("chars") or 0) > deps.ceiling
     if over:
@@ -1509,7 +1547,7 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
                               + ([ProcessHistory(stub_brief)] if deps.lean else [])) as run:
             node = run.next_node
             while not Agent.is_end_node(node):   # the run's end: the model's reply is in
-                if Agent.is_model_request_node(node) and closed(deps):
+                if Agent.is_model_request_node(node) and (closed(deps) or recorded_done(deps)):
                     # the request it would send holds the tools' results (the price among them): kept, and
                     # answered by the coach's closing line, so the history goes on from a finished turn
                     reply = closing_reply(deps)

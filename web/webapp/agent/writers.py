@@ -20,7 +20,7 @@ from dataclasses import replace
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
-from pydantic_ai.messages import NativeToolCallPart
+from pydantic_ai.messages import NativeToolCallPart, RetryPromptPart
 
 from .. import costs
 from . import tools
@@ -900,17 +900,18 @@ def _thinking(model, level: str) -> dict | None:
     return {**(settings or {}), "openrouter_provider": {"only": only, "allow_fallbacks": False}}
 
 
-async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: str, capabilities=(), history=None):
+async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: str, capabilities=(), history=None,
+               label: str | None = None):
     """One writer's call, on its own model where it has one (writer_model); cut off by Gemini's own deadline (504,
     thinking too long), it's asked again a level lower, as it is when it runs past its PATIENCE. Only a Gemini model
     is asked again (0.76.0): the patience is Gemini's, measured, and any other model's second ask would be a request
     paid for twice on a guess, so it gets one ask with no patience, within the client's own timeout and the turn's
-    clock."""
+    clock. `label` names its requests in the cost items in place of `who` (the researcher's second pass)."""
     model = writer_model(deps, who, model)
     lower = LEVELS[LEVELS.index(level) + 1:] if level in LEVELS and is_gemini(model) else ()
     began = time.monotonic()
     try:
-        with costs.asking(who):   # its requests itemized as this writer's (the task below copies the context)
+        with costs.asking(label or who):   # its requests itemized as this writer's (the task below copies the context)
             result = await asyncio.wait_for(
                 agent.run(prompt, model=model, instructions=guides(deps.engine_root)[who],
                           model_settings=_thinking(model, level), usage=usage, capabilities=list(capabilities),
@@ -922,12 +923,14 @@ async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: s
             raise
         logline(deps, f"{who} {level} gave up {time.monotonic() - began:.1f}s "
                    f"({'504' if isinstance(e, ModelHTTPError) else 'past its patience'}), asked again at {lower[0]}")
-        return await _ask(deps, who, agent, model, prompt, usage, lower[0], capabilities, history)
+        return await _ask(deps, who, agent, model, prompt, usage, lower[0], capabilities, history, label)
     found = sum(isinstance(p, NativeToolCallPart) for m in result.new_messages() for p in m.parts)
+    retried = sum(isinstance(p, RetryPromptPart) for m in result.new_messages() for p in m.parts)
     deps.room_searches += found
     got_in, got_out = _tokens(result)
     logline(deps, f"{who} {level} {time.monotonic() - began:.1f}s, {got_in} tokens in, {got_out} out"
-               + (f", {found} web searches" if found else ""))
+               + (f", {found} web searches" if found else "")
+               + (f", asked again {retried} time{'s' if retried != 1 else ''} for its answer's shape" if retried else ""))
     return result
 
 
@@ -1004,7 +1007,7 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
         again = await _ask(deps, "research", RESEARCHER, model, (
             "Write these again, whole, each about another item, none of them on the told-before list, and return "
             "only these: " + "; ".join(f"story {n} retells \"{t}\", told before" for n, t in ask.items()) + "."),
-            usage, LEVEL["research"], capabilities=search, history=told.all_messages())
+            usage, LEVEL["research"], capabilities=search, history=told.all_messages(), label="research again")
         # the second pass is checked as the first was: a retelling there is dropped, never told
         for s in again.output.stories:
             if s.number in ask and (t := retold(s, titles)):

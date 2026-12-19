@@ -86,6 +86,12 @@ class Deps:
     phase: str = ""                  # what the turn last did (THINK in agent): names what the model is thinking about
     picked: tuple[str, str] | None = None   # the coach chosen on the page (Settings or the sentence): (slug, day)
     recorded: str | None = None      # the draft recorded this turn: the approval is spent, and that workout is final
+    # what the recording ended on, for the line a turn closed in code ends with (agent.recorded_reply): the build's
+    # exit, the coach, and the plan's table where no Record card showed it (recorded without asking, or on time)
+    record_code: int | None = None
+    record_coach: str | None = None
+    record_table: str = ""
+    log_trouble: bool = False        # the site's log after the recording was refused: the model fixes it
     # Logging, done by the site once the recording is made (agent.log_after): the room's stories for content log
     # ({"draft", "items"}), a log-session the agent ran before its draft was built (its argv, kept to run then),
     # and the draft the site logged this turn
