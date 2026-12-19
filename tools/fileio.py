@@ -96,6 +96,27 @@ def atomic_write(path, data):
         raise
 
 
+def atomic_stream(path, chunks):
+    """Write the bytes `chunks` yields to `path` as atomic_write does (a large download, never held whole in
+    memory): readers see the old file or the new one, never a partial one, and a stop leaves no part file."""
+    folder = os.path.dirname(os.path.abspath(path)) or "."
+    os.makedirs(folder, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=os.path.basename(path) + ".", suffix=".part", dir=folder)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            for chunk in chunks:
+                f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
+        replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def jsonl_record(line):
     """One JSONL line (str or bytes) as the dict it holds, or None for a line that holds none: blank, torn by a
     crash, not UTF-8, not JSON, or JSON that isn't an object. The one rule every JSONL reader skips by."""

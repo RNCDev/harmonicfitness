@@ -18,8 +18,8 @@
 #
 # The local voice downloads once from Hugging Face (no account or login needed) into models/ (or
 # HARMONICFITNESS_MODELS): about 0.1 GB for
-# Phonon's public model and 2.5 GB for the speech recognizer that checks each take (Parakeet through
-# ONNX), the same on every computer. The voice comes first: a workout can render once it's in, and one built
+# Phonon's public model and 0.67 GB for the speech recognizer that checks each take (Parakeet through
+# ONNX, int8), the same on every computer. The voice comes first: a workout can render once it's in, and one built
 # while the checker is still downloading goes unchecked by ear (the build says so). Rendering works offline after that. An existing context folder is
 # brought up to this version's format (./harmonicfitness migrate), backed up first; ./harmonicfitness models then lists
 # the models older versions downloaded that nothing uses now.

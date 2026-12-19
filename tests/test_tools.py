@@ -435,7 +435,7 @@ class PhononEngine(unittest.TestCase):
         # the download: with a login in the environment, no request carries one, and the checker is told to send none
         import hashlib
         import net
-        requests, hub = [], []
+        requests = []
 
         class Answer(io.BytesIO):
             def __enter__(self):
@@ -449,29 +449,29 @@ class PhononEngine(unittest.TestCase):
                 requests.append(req)
                 return Answer(req.full_url.rsplit("/", 1)[-1].encode())
 
-        def snapshot_download(repo, **kwargs):
-            hub.append(kwargs)
         with tempfile.TemporaryDirectory() as d:
             files = {name: hashlib.sha256(name.encode()).hexdigest() for name in voices.PHONON_FILES}
+            checks = {name: hashlib.sha256(name.encode()).hexdigest() for name in voices.CHECK_FILES}
             with mock.patch.dict(os.environ, {"HF_TOKEN": "expired", "HUGGING_FACE_HUB_TOKEN": "expired"}), \
                     mock.patch.object(paths, "MODELS", d), \
                     mock.patch.object(voices, "PHONON_DIR", os.path.join(d, "phonon-31m-en")), \
                     mock.patch.object(voices, "PHONON_FILES", files), \
                     mock.patch.object(voices, "CHECK_DIR", os.path.join(d, "checker")), \
+                    mock.patch.object(voices, "CHECK_FILES", checks), \
                     mock.patch.object(voices, "CHECK_LOCK", os.path.join(d, ".lock")), \
                     mock.patch.object(net, "opener", return_value=Opener()), \
                     mock.patch.dict(sys.modules, {"huggingface_hub": mock.MagicMock(
-                        snapshot_download=snapshot_download, hf_hub_download=mock.MagicMock(
-                            side_effect=AssertionError("no hub download for Phonon")))}), \
+                        side_effect=AssertionError("no hub download"))}), \
                     contextlib.redirect_stdout(io.StringIO()):
                 voices.download()
                 self.assertTrue(voices.phonon_present())
-            self.assertEqual(sorted(r.full_url.rsplit("/", 1)[-1] for r in requests), sorted(files))
+                self.assertEqual(voices.checker_damaged(), [])
+            self.assertEqual(sorted(r.full_url.rsplit("/", 1)[-1] for r in requests), sorted(list(files) + list(checks)))
             for r in requests:
-                self.assertIn(f"/{voices.PHONON_REPO}/resolve/{voices.PHONON_REVISION}/", r.full_url)
+                pin = (f"/{voices.CHECK_MODEL[0]}/resolve/{voices.CHECK_MODEL[1]}/" if voices.CHECK_MODEL[0] in r.full_url
+                       else f"/{voices.PHONON_REPO}/resolve/{voices.PHONON_REVISION}/")
+                self.assertIn(pin, r.full_url)
                 self.assertFalse(any(k.lower() == "authorization" for k, _ in r.header_items()), r.header_items())
-            self.assertEqual(len(hub), 1)              # the take checker
-            self.assertIs(hub[0].get("token"), False)  # told to send no token
 
     def test_a_damaged_model_file_is_fetched_again(self):
         """A Phonon file on disk whose SHA-256 isn't the pin's (damaged, or torn by another tool) is fetched afresh
@@ -565,7 +565,7 @@ class PhononEngine(unittest.TestCase):
     def test_the_lock_pins_the_take_checker(self):
         with open(os.path.join(ROOT, "uv.lock"), encoding="utf-8") as f:
             lock = f.read()
-        self.assertRegex(lock, r'name = "onnx-asr"\nversion = "0\.12\.0"')
+        self.assertRegex(lock, r'name = "onnx-asr"\nversion = "0\.13\.0"')
         self.assertNotIn('name = "mlx-audio"', lock)
 
     def test_a_shipped_coach_with_no_voice_id_is_refused(self):

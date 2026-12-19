@@ -353,9 +353,11 @@ class VoiceService(unittest.TestCase):
             with open(os.path.join(folder, name), "wb") as f:
                 f.write(name.encode())
             pins[name] = hashlib.sha256(name.encode()).hexdigest()
+        checks = {}
         for name in voices.CHECK_FILES:
             with open(os.path.join(checker, name), "wb") as f:
                 f.write(b"x")
+            checks[name] = hashlib.sha256(b"x").hexdigest()
         installed = {"ptts": voices.PHONON_VERSION, "onnx-asr": "1"}
 
         def health():
@@ -365,7 +367,7 @@ class VoiceService(unittest.TestCase):
                 return got.json()
 
         with mock.patch.object(voices, "PHONON_DIR", folder), mock.patch.object(voices, "CHECK_DIR", checker), \
-                mock.patch.object(voices, "PHONON_FILES", pins):
+                mock.patch.object(voices, "PHONON_FILES", pins), mock.patch.object(voices, "CHECK_FILES", checks):
             fine = health()
             self.assertIs(fine["ok"], True)
             self.assertIsInstance(fine["runtime"], str)

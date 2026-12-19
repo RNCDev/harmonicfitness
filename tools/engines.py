@@ -126,15 +126,14 @@ def speaker(voice, trimmed=True, loaded=None):
 
 def pinned_problems():
     """What keeps this computer from speaking exactly as the pins say, as short phrases (none: it does): ptts not
-    at voices.PHONON_VERSION, a Phonon file missing or not its pinned SHA-256, the take checker missing. The voice
+    at voices.PHONON_VERSION, a Phonon or take-checker file missing or not its pinned SHA-256. The voice
     service checks this once at its start and refuses to render while any holds."""
     found = _version("ptts")
     out = [] if found == voices.PHONON_VERSION else [f"ptts is {found or 'not installed'}, pinned {voices.PHONON_VERSION}"]
     out += [f"Phonon's {name} is missing or not its pinned SHA-256" for name in voices.phonon_damaged()]
     if _version("onnx-asr") is None:
         out.append("the take checker (onnx-asr) isn't installed")
-    if not voices.checker_present():
-        out.append(f"the take checker's model ({voices.CHECK_MODEL[0]}) isn't in models/")
+    out += [f"the take checker's {name} is missing or not its pinned SHA-256" for name in voices.checker_damaged()]
     return out
 
 
@@ -166,7 +165,7 @@ def load_error(what, where, e, fix):
 
 def listener():
     """Load the speech recognizer that checks local takes (voices.CHECK_MODEL, Parakeet through ONNX, on the
-    processor) and return hear(pcm) -> the words it heard in 16-bit mono PCM at SR."""
+    processor, int8) and return hear(pcm) -> the words it heard in 16-bit mono PCM at SR."""
     import numpy as np
     try:
         import onnx_asr
@@ -180,13 +179,15 @@ def listener():
             raise errors.EngineError(f"Couldn't fetch the take checker ({voices.CHECK_MODEL[0]}): {e}. Check the network "
                              "and rerun (./harmonicfitness setup downloads it ahead of time), or build with --no-check.")
     try:
-        model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", voices.CHECK_DIR, providers=["CPUExecutionProvider"])
+        model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", voices.CHECK_DIR, providers=["CPUExecutionProvider"],
+                                    quantization=voices.CHECK_QUANT)
     except Exception as e:
         raise load_error("the take checker", voices.CHECK_DIR, e, "or build with --no-check") from e
 
     def hear(pcm):
         a = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
-        text = model.recognize(a, sample_rate=SR)
+        with np.errstate(all="ignore"):   # macOS's Accelerate flags its matmul falsely (numpy 2), on every take
+            text = model.recognize(a, sample_rate=SR)
         return (text if isinstance(text, str) else str(text)).strip()
     return hear
 

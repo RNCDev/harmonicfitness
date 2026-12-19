@@ -2,6 +2,21 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.107.1] - 2026-12-19
+
+The take checker is Parakeet's int8 export, a quarter of the download and half the memory, and local voices run on `ptts` 0.10.0. On a bench of 42 lines from a real script, spoken by two coaches (2026-12-19), the int8 checker caught all 18 takes that dropped a cue word and flagged none of 168 good ones, as the full-size one did; it loads in 0.6 s against 3.1 and peaks at 1.3 GB against 2.8 (measured on onnxruntime 1.32; the lock keeps 1.31.1). `ptts` 0.10.0 rendered the same lines about 5% faster in 12% less memory, at the same length.
+
+### For forks
+- Nothing to migrate. The next build or `./harmonicfitness setup` fetches the int8 checker (about 0.67 GB) into `models/parakeet-tdt-0.6b-v3-onnx-int8/`; the old `models/parakeet-tdt-0.6b-v3-onnx/` (2.5 GB) is no longer used, and `./harmonicfitness models` says so. Every clip is rendered once more (the clip cache's key holds the runtime) and every take checked once more (the checker's pin is in its verdicts' key).
+
+### Changed
+- The take checker: `istupakov/parakeet-tdt-0.6b-v3-onnx` at 12905fe, its five int8 files each pinned by SHA-256 (`voices.CHECK_FILES`) and fetched as Phonon's are, with the standard library and no login, streamed to disk (`fileio.atomic_stream`) and checked as they come; a damaged one is fetched again, and the voice service refuses to start on one. `huggingface_hub` is no longer installed (`onnx-asr[cpu]` 0.13.0).
+- `ptts` 0.10.0.
+- `./harmonicfitness models` names any folder in `models/` that nothing uses now.
+
+### Fixed
+- macOS's false matmul warnings (Accelerate under numpy 2) no longer print for every take checked.
+
 ## [0.107.0] - 2026-12-19
 
 A set's setup is never broken by quiet, a movement's later sets carry the stories and its first set the lesson, and the listener chooses how many sets of each movement a session plans. From a listened 30-minute workout: the listener couldn't always tell whether to start or wait, and the third set taught the movement again.

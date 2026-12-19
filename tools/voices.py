@@ -27,7 +27,7 @@ from paths import show  # noqa: E402
 # Phonon 31M (Gradium's ptts runtime): the local voice. A coach speaks from a voice file (voice.safetensors, one
 # speaker_wavs tensor, made once by the maintainer from the catalog voice in [local] voice_id), so no clip is
 # cloned at build time. The voice files belong to this model and its voices catalog.
-PHONON_VERSION = "0.8.0"
+PHONON_VERSION = "0.10.0"
 PHONON_REPO = "gradium/phonon-31m-en"
 PHONON_REVISION = "8f7a37c94a4c58b04c8287300c53f11d2e208eae"
 PHONON_QUANT = "q8"
@@ -53,19 +53,28 @@ PHONON_FILES = {"config.json": "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ec
 # The speech recognizer that checks each local take (tools/verify.py): Parakeet TDT 0.6B v3 through ONNX, on
 # the processor, the same on every computer. Kept as a plain folder in models/, since
 # onnxruntime won't load weights through the Hugging Face cache's links.
-# Pinned to the commit its tag onnx-asr-v0.13 holds: on 2026-12-16 the repo's history was rewritten for a new
-# export and the old pin (8f23f0c) was gone; the tag's files are byte for byte the ones that pin fetched.
-CHECK_MODEL = ("istupakov/parakeet-tdt-0.6b-v3-onnx", "a332dd0b85e0d8c8486ef1b833aea3e89213d725")
-CHECK_FILES = ["config.json", "vocab.txt", "nemo128.onnx", "encoder-model.onnx", "encoder-model.onnx.data",
-               "decoder_joint-model.onnx"]
-CHECK_DIR = os.path.join(paths.MODELS, "parakeet-tdt-0.6b-v3-onnx")
+# The int8 export of 2026-12-16 (onnx-asr 0.13): on 42 lines of a real script, spoken by two coaches on two
+# runtimes, it caught all 18 takes that dropped a cue word and flagged none of 168 good ones, as the full-size
+# export did, in 1.3 GB at its peak against 2.8 and a 0.67 GB download against 2.5 (2026-12-19). Every file is
+# pinned by its SHA-256 as well as the commit: the repo's history was rewritten once (2026-12-16) and an old
+# commit vanished, so a file is known by what it holds.
+CHECK_MODEL = ("istupakov/parakeet-tdt-0.6b-v3-onnx", "12905fe4f1766394867ef901b8ef4673a1f4fe2b")
+CHECK_QUANT = "int8"
+CHECK_FILES = {
+    "config.json": "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
+    "vocab.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+    "nemo128.onnx": "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07",
+    "encoder-model.int8.onnx": "e8d4ad9e39f32d3fa75d7b688bd125fb9e4e471f84ef633254d8407982c80642",
+    "decoder_joint-model.int8.onnx": "f47653b884df8e3ff8fb8153140398c2e3cbc76ef90d1265e2051041e6822c2c",
+}
+CHECK_DIR = os.path.join(paths.MODELS, "parakeet-tdt-0.6b-v3-onnx-int8")
 # Held by download() for its whole run (setup fetches Phonon first, then the checker), so a build that needs the
 # checker meanwhile waits for that download rather than fetching the same files a second time alongside it.
 CHECK_LOCK = os.path.join(paths.MODELS, ".take-checker.lock")
 # The line a web service's voice design speaks (tools/audition.py's auditions, tools/coachmake.py's make).
 DESIGN_LINE = ("Okay, set your feet. Chest up, elbows in, and press. Good. Stay with it, two more. "
                "Breathe out as you drive. That's the pace we want.")
-SIZES_GB = {PHONON_REPO: 0.07, CHECK_MODEL[0]: 2.5}   # download sizes, for the message
+SIZES_GB = {PHONON_REPO: 0.07, CHECK_MODEL[0]: 0.7}   # download sizes, for the message
 EDGE = 0.08              # render.py trims engine silence to 40 ms at each end
 MIN_MEASURED = 30.0      # seconds of rendered speech before a voice's rate counts as measured
 DEFAULT_PACE = 14.5      # weighted chars/s for a new voice when no voice has been measured yet
@@ -311,6 +320,12 @@ def checker_present():
     return all(os.path.exists(os.path.join(CHECK_DIR, f)) for f in CHECK_FILES)
 
 
+def checker_damaged():
+    """The take checker's files that are missing from models/ or aren't their pinned SHA-256."""
+    return [name for name, sha256 in CHECK_FILES.items()
+            if not os.path.exists(os.path.join(CHECK_DIR, name)) or _sha256(os.path.join(CHECK_DIR, name)) != sha256]
+
+
 def checker_downloading():
     """Whether another process is fetching the models now (download(), from setup in the background): its
     lock is held. A lock left by a process that ended is free, so this never holds a build back for good."""
@@ -323,16 +338,6 @@ def checker_downloading():
     return False
 
 
-def _fetch(url):
-    """The file at `url`, through net (a redirect only to another web address: Hugging Face serves weights from its
-    CDN), sent with no Authorization header, so a login saved on this computer (an expired one failed a public
-    download) is never read or sent."""
-    import urllib.request
-    import net
-    with net.opener("web").open(urllib.request.Request(url), timeout=120) as r:
-        return r.read()
-
-
 def _sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -341,30 +346,44 @@ def _sha256(path):
     return h.hexdigest()
 
 
-def _fetch_phonon():
-    """The model's files at the pin into PHONON_DIR; a file already there is fetched again only if its SHA-256 isn't
-    the pinned one (damaged), and each is written whole (fileio.atomic_write), so a torn download never counts as
-    present."""
+def _fetch_pinned(label, repo, revision, files, folder):
+    """`files` ({name: SHA-256}) of `repo` at `revision` into `folder`; a file already there is fetched again only if
+    its SHA-256 isn't the pinned one (damaged), and each is streamed to disk whole (fileio.atomic_stream), hashed as
+    it comes, so a torn or altered download never counts as present."""
+    import urllib.request
     import fileio
+    import net
     told = False
-    for name, sha256 in PHONON_FILES.items():
-        dest = os.path.join(PHONON_DIR, name)
+    for name, sha256 in files.items():
+        dest = os.path.join(folder, name)
         if os.path.exists(dest) and _sha256(dest) == sha256:
             continue
         if not told:
-            print(f"Phonon ({PHONON_REPO}, about {SIZES_GB[PHONON_REPO]} GB)", flush=True)
+            print(f"{label} ({repo}, about {SIZES_GB[repo]} GB)", flush=True)
             told = True
-        url = f"https://huggingface.co/{PHONON_REPO}/resolve/{PHONON_REVISION}/{name}"
-        body = _fetch(url)
-        if hashlib.sha256(body).hexdigest() != sha256:
-            raise errors.EngineError(f"{url} doesn't match the SHA-256 pinned for it in tools/voices.py.")
-        fileio.atomic_write(dest, body)
+        url = f"https://huggingface.co/{repo}/resolve/{revision}/{name}"
+        h = hashlib.sha256()
+
+        def chunks(r):
+            for block in iter(lambda: r.read(1 << 20), b""):
+                h.update(block)
+                yield block
+            if h.hexdigest() != sha256:   # raised inside the write: the part file is removed, nothing replaced
+                raise errors.EngineError(f"{url} doesn't match the SHA-256 pinned for it in tools/voices.py.")
+        # through net, a redirect only to another web address (Hugging Face serves weights from its CDN), sent with
+        # no Authorization header, so a login saved on this computer is never read or sent
+        with net.opener("web").open(urllib.request.Request(url), timeout=120) as r:
+            fileio.atomic_stream(dest, chunks(r))
+
+
+def _fetch_phonon():
+    _fetch_pinned("Phonon", PHONON_REPO, PHONON_REVISION, PHONON_FILES, PHONON_DIR)
 
 
 def download(checker=True):
     """Fetch the local voice's model files, then (with `checker`) the take checker, at their pinned revisions, into
-    models/, with no login sent. Files already there aren't fetched again, unless a Phonon file is damaged (its
-    SHA-256 isn't the pin's). One download at a time (CHECK_LOCK): a build that needs either waits for this one to finish, and every take is checked."""
+    models/, with no login sent. Files already there aren't fetched again, unless one is damaged (its SHA-256 isn't
+    the pin's). One download at a time (CHECK_LOCK): a build that needs either waits for this one to finish, and every take is checked."""
     os.makedirs(paths.MODELS, exist_ok=True)
     with open(CHECK_LOCK, "a", encoding="utf-8") as lock:   # one download at a time, and builds know it's running
         locks.acquire(lock)
@@ -375,14 +394,8 @@ def download(checker=True):
 
 
 def _download(checker):
-    """download()'s work, under its lock. The checker's download is told to send no token (token=False)."""
-    _fetch_phonon()   # every file checked against its pin; a missing or damaged one fetched
-    if not checker:
-        return
-    from huggingface_hub import snapshot_download
-    if checker_present():
-        print(f"The take checker ({CHECK_MODEL[0]})", flush=True)
-    else:
-        print(f"The take checker ({CHECK_MODEL[0]}, about {SIZES_GB[CHECK_MODEL[0]]} GB)", flush=True)
-    snapshot_download(CHECK_MODEL[0], revision=CHECK_MODEL[1], local_dir=CHECK_DIR,
-                      allow_patterns=CHECK_FILES, token=False)
+    """download()'s work, under its lock: every file of both checked against its pin, a missing or damaged one
+    fetched, with no login sent."""
+    _fetch_phonon()
+    if checker:
+        _fetch_pinned("The take checker", CHECK_MODEL[0], CHECK_MODEL[1], CHECK_FILES, CHECK_DIR)

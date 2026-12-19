@@ -165,10 +165,15 @@ def main(argv=None):
         state = "complete" if voices.phonon_present() else "partial (./harmonicfitness setup fetches the rest)"
         print(f"  {voices.PHONON_REPO} (the local voice): {state}, {size(voices.PHONON_DIR) / 1e9:.2f} GB")
     if os.path.isdir(voices.CHECK_DIR):
-        print(f"  {voices.CHECK_MODEL[0]} (the take checker): {size(voices.CHECK_DIR) / 1e9:.1f} GB")
-    unused = sorted(d for d in os.listdir(where) if d.startswith("models--") and os.path.join(where, d) not in ours)
+        state = "complete" if voices.checker_present() else "partial (./harmonicfitness setup fetches the rest)"
+        print(f"  {voices.CHECK_MODEL[0]} (the take checker): {state}, {size(voices.CHECK_DIR) / 1e9:.2f} GB")
+    # a folder of an older version's (the full-size take checker before 0.107.1, Hugging Face's cache before that)
+    current = {os.path.abspath(voices.PHONON_DIR), os.path.abspath(voices.CHECK_DIR)}
+    unused = sorted(d for d in os.listdir(where) if not d.startswith(".") and os.path.isdir(os.path.join(where, d))
+                    and os.path.join(where, d) not in ours and os.path.abspath(os.path.join(where, d)) not in current)
     for d in unused:
-        print(f"  {d[len('models--'):].replace('--', '/')}: not used by this HarmonicFitness "
+        name = d[len('models--'):].replace('--', '/') if d.startswith("models--") else d
+        print(f"  {name}: not used by this HarmonicFitness "
               f"({size(os.path.join(where, d)) / 1e9:.1f} GB; delete the folder to free the space)")
     print(f"  {size(where) / 1e9:.1f} GB in all")
     return cli.OK
