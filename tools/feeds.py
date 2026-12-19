@@ -180,11 +180,22 @@ def parse_date(value):
     return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
 
 
+# a feed's tracking parameters (utm_source and the like): they name no article, and any query string hides the link
+# from the told check (the web writers' `article`), so a PhillyVoice or Vulture item could come back (2026-12-19)
+TRACKING = re.compile(r"^(utm_\w*|fbclid|gclid|mc_cid|mc_eid)$", re.I)
+
+
 def web_link(url):
     """`url` when it's a plain web address (http or https, no spaces), else "": a feed's link goes into a sheet
-    the writer reads and may open, so a javascript:, file: or data: link is dropped."""
+    the writer reads and may open, so a javascript:, file: or data: link is dropped. Tracking parameters go."""
     url = (url or "").strip()
-    return url if re.match(r"https?://[^\s<>\"]+$", url, re.I) else ""
+    if not re.match(r"https?://[^\s<>\"]+$", url, re.I):
+        return ""
+    parts = urllib.parse.urlsplit(url)
+    if not parts.query:
+        return url
+    kept = [(k, v) for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True) if not TRACKING.match(k)]
+    return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(kept)))
 
 
 def parse_rss(data, since, keep=PER_FEED):

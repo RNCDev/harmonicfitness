@@ -498,12 +498,16 @@ NEWS_FRESH = 3
 SERIES = set("beat part question answer episode chapter".split())
 
 
+TRACKING = re.compile(r"^(utm_\w*|fbclid|gclid|mc_cid|mc_eid)$", re.IGNORECASE)
+
+
 def article(url: str) -> str:
     """A link that names one article (its host and path, lowercase, "www." and a trailing / left off), or "": a
     page that lists many (a query string, or a last segment with no dash or digit, as a calendar or a schedule)
     names no one story."""
     m = re.match(r"https?://(?:www\.)?([^/?#]+)(/[^?#]*)?(\?[^#]*)?", str(url or "").strip(), re.IGNORECASE)
-    if not m or m.group(3):
+    # a feed's tracking parameters (utm_source and the like) name no page: a link told with them is its article
+    if not m or (m.group(3) and not all(TRACKING.match(p.split("=", 1)[0]) for p in m.group(3)[1:].split("&") if p)):
         return ""
     path = (m.group(2) or "").rstrip("/")
     last = path.rsplit("/", 1)[-1]

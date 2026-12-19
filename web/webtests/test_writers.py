@@ -159,6 +159,9 @@ class Retold(unittest.TestCase):
         self.assertIsNone(writers.retold(beat, index))
         self.assertEqual(writers.article("https://philadelphia.heliumcomedy.com/calendar?month=12"), "")
         self.assertEqual(writers.article("https://killingtonight.com/philadelphia"), "")
+        # a feed's tracking parameters name no page: told with them or without, it's the one article
+        self.assertEqual(writers.article("https://www.phillyvoice.com/mummers-route-2027/?utm_source=pv-rss&utm_medium=rss"),
+                         writers.article("https://phillyvoice.com/mummers-route-2027/"))
         self.assertEqual(writers.still_told(index), ["The First Mask on the Ice (Beat 1)"])   # old news is no repeat
 
     def test_a_told_list_that_cant_be_read_is_logged(self):

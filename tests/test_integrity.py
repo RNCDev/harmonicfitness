@@ -525,6 +525,10 @@ class LockFilesStayPrivate(unittest.TestCase):
 class Boundaries(unittest.TestCase):
     def test_feed_links_are_plain_web_addresses(self):
         self.assertEqual(feeds.web_link(" https://example.com/a?b=1 "), "https://example.com/a?b=1")
+        # tracking parameters go, so the told check can know the article by its link
+        self.assertEqual(feeds.web_link("https://example.com/a-story/?utm_source=rss&utm_medium=x"),
+                         "https://example.com/a-story/")
+        self.assertEqual(feeds.web_link("https://example.com/a?p=12&utm_campaign=y"), "https://example.com/a?p=12")
         for bad in ("javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "https://a b", ""):
             self.assertEqual(feeds.web_link(bad), "", bad)
 

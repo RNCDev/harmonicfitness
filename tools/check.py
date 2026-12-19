@@ -17,7 +17,7 @@ import errors  # noqa: E402
 import paths  # noqa: E402
 from paths import show  # noqa: E402
 from context import (FEED_KINDS, HANDLE_KEYS, PROFILE_PARTS, SETTING_HOMES, Issue,  # noqa: E402
-                     delivery_patterns, experience, feed_sources, kits, listener_name,
+                     delivery_patterns, experience, feed_key, feed_sources, kits, listener_name,
                      part_paths, persona, profile, route_issues,
                      scalar_problems, shape_problems, SHAPED, str_list, table_list, topics, files as context_files)
 from context import _names, kit_problems, kit_weight_table  # noqa: E402
@@ -97,9 +97,16 @@ def _check_profile(path):
                          note=True))
     for key, message, note in shape_problems(settings, SHAPED):   # interests: below
         out.append(Issue(at(key), 0, message, note=note))
+    seen = {}
     for i, f in enumerate(table_list(settings.get("feeds")), 1):
         kind = str(f.get("kind", "")).lower()
         name = f.get("label") or f"feed {i}"
+        if kind in ("rss", "weekly") and not unfilled(f.get("value")):
+            key = feed_key(f.get("value"))
+            if key in seen:
+                out.append(Issue(at("feeds"), 0, f"feed '{name}' is '{seen[key]}' again (the same address); only "
+                                                 "the first is fetched: delete the other", note=True))
+            seen.setdefault(key, name)
         if kind not in FEED_KINDS:
             out.append(Issue(at("feeds"), 0, f"feed '{name}': unknown kind '{f.get('kind', '')}' "
                                              f"(one of {', '.join(FEED_KINDS)})"))

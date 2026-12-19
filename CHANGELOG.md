@@ -2,6 +2,14 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.2] - 2026-12-19
+
+A feed's tracking parameters no longer hide its stories from the told check, and a feed listed twice is fetched once.
+
+### Fixed
+- A feed's links lose their tracking parameters (`utm_source` and the like, `feeds.web_link`). Any query string made a link name no article to the told check (`writers.article`), so a story told from a feed that tags its links (PhillyVoice, Vulture) could only be caught by its words; the check now also reads a link told with them as the same article.
+- A feed listed twice in `[[feeds]]` (the same address, with or without https, "www." or a trailing slash) is fetched once, the first (`context.feed_sources`), where its items went to the researcher twice; `check` notes the repeat, and `topics add --feed` (`context.add_feed`) refuses an address already there in any of those forms.
+
 ## [0.108.1] - 2026-12-19
 
 A Record press runs the approved build in code, with no model request, and starts recording at once.

@@ -392,12 +392,24 @@ def delivery_note(p):
     return f"Delivery folder {pattern} not found." if pattern and not found else None
 
 
+def feed_key(value):
+    """A feed's address as compared for a repeat: case, http or https, "www." and a trailing / don't count."""
+    v = str(value or "").strip().lower()
+    v = re.sub(r"^https?://(www\.)?", "", v)
+    return v.rstrip("/")
+
+
 def feed_sources(p):
-    """[(label, kind, value)] from [[feeds]], skipping entries not filled in yet."""
-    out = []
+    """[(label, kind, value)] from [[feeds]], skipping entries not filled in yet, and a feed listed twice after its
+    first (check notes it): fetched twice, its items went to the researcher twice (2026-12-19)."""
+    out, seen = [], set()
     for f in table_list(p.settings.get("feeds")):
         label, kind, value = (str(f.get(k, "")).strip() for k in ("label", "kind", "value"))
         if kind.lower() in FEED_KINDS and not unfilled(value) and not unfilled(label):
+            if kind.lower() in ("rss", "weekly"):   # an address; the other kinds' values may well repeat
+                if feed_key(value) in seen:
+                    continue
+                seen.add(feed_key(value))
             out.append((label, kind.lower(), value))
     return out
 
@@ -630,7 +642,7 @@ def _add_feed(label, kind, value, path):
         now = tomllib.loads(block)
     except tomllib.TOMLDecodeError as e:
         raise errors.ContextError(f"{show(path)}'s settings don't read as TOML ({e}): ./harmonicfitness check.") from None
-    if any(str(f.get("value", "")).strip() == value for f in table_list(now.get("feeds"))):
+    if any(feed_key(f.get("value")) == feed_key(value) for f in table_list(now.get("feeds"))):
         return False
     block = block.rstrip("\n") + (f"\n\n[[feeds]]\nlabel = {toml_value(label)}\nkind = {toml_value(kind)}\n"
                                   f"value = {toml_value(value)}")
