@@ -67,7 +67,7 @@ HANDLE_KEYS = {"YouTube favorites": "youtube_favorites", "Puzzles": "puzzles"}
 PROFILE_PARTS = ("profile.md", "training.md", "content.md", "settings.toml")
 SETTING_HOMES = {
     "name": "profile.md", "experience": "profile.md",
-    "kits": "training.md", "likes": "training.md", "dislikes": "training.md",
+    "kits": "training.md", "likes": "training.md", "dislikes": "training.md", "max_sets": "training.md",
     "interests": "content.md", "feeds": "content.md", "youtube_favorites": "content.md", "puzzles": "content.md",
     "skip_formats": "content.md",
     "setup": "settings.toml", "words_per_minute": "settings.toml", "bed": "settings.toml",
@@ -174,6 +174,9 @@ def computer_settings(path=None):
     return {k: v for k, v in data.items() if k in COMPUTER_ONLY}
 
 
+# The most working sets of one movement a session plans, and the default of `max_sets`, the listener's own cap
+# under it: some want each movement once, some twice (the maintainer, 2026-12-19). More sets is more movements.
+MOST_SETS = 3
 CLOUD_MAX_CHARS = 30000   # a cloud build's default ceiling: a 40-minute workout with room for retakes
 
 
@@ -263,6 +266,7 @@ SCALARS = {
     "bed": (("off", "pulse"),),
     "keep_mp3": (int, 0, 50),
     "experience": ("catalog.LEVELS",),   # read when checked: catalog loads the movement catalog
+    "max_sets": (int, 1, MOST_SETS),
 }
 
 
@@ -412,6 +416,22 @@ def experience(p):
     return v if v in catalog.LEVELS else None
 
 
+def max_sets(p):
+    """The most working sets of one movement a session plans: `max_sets` (1 to MOST_SETS), else MOST_SETS; a value
+    out of range raises errors.ContextError."""
+    v = _scalar(p, "max_sets")
+    return MOST_SETS if v is None else v
+
+
+def set_max_sets(n, path=None):
+    """Write `max_sets = <n>` into training.md's settings (its home), every other line kept."""
+    if type(n) is not int or not 1 <= n <= MOST_SETS:
+        raise errors.UsageError(f"max_sets is a whole number from 1 to {MOST_SETS}, not {n!r}")
+    path = path or paths.TRAINING
+    with locks.file_lock(path):
+        _set_line("max_sets", n, path, "training")
+
+
 def set_experience(level, path=None):
     """Write `experience = "<level>"` into profile.md's settings (its home), every other line kept: the line it has is
     replaced, else one is added with its comment. `level` is one of catalog.LEVELS (UsageError otherwise)."""
@@ -420,23 +440,30 @@ def set_experience(level, path=None):
         raise errors.UsageError(f"unknown level \"{level}\" (choose from: {', '.join(catalog.LEVELS)})")
     path = path or paths.PROFILE
     with locks.file_lock(path):
-        _set_experience(level, path)
+        _set_line("experience", level, path, "profile")
 
 
-def _set_experience(level, path):
+def _set_line(key, value, path, what):
+    """`key = value` in the settings block of `path`, the line it has replaced, else added with its comment."""
     try:
-        text = read_raw(path, "profile").lstrip("\ufeff")
+        text = read_raw(path, what).lstrip("\ufeff")
     except FileNotFoundError:
-        raise errors.ContextError(f"No profile at {show(path)} yet: set up first.") from None
+        raise errors.ContextError(f"No {what} at {show(path)} yet: set up first.") from None
     m = frontmatter.TOML_FRONT_RE.match(text)
     if not m:
-        raise errors.ContextError(f"{show(path)} has no settings block (+++ ... +++) to hold the level: run "
+        raise errors.ContextError(f"{show(path)} has no settings block (+++ ... +++) to hold {key}: run "
                                   "./harmonicfitness migrate.")
-    block, line = m.group(1), f"experience = {toml_value(level)}"
-    if re.search(r"(?m)^experience\s*=.*$", block):
-        block = re.sub(r"(?m)^experience\s*=.*$", line, block, count=1)
-    else:
-        block = block.rstrip("\n") + f"\n# {SETTINGS_COMMENTS['experience']}\n{line}"
+    block, line = m.group(1), f"{key} = {toml_value(value)}"
+    pattern = rf"(?m)^{re.escape(key)}\s*=.*$"
+    if re.search(pattern, block):
+        block = re.sub(pattern, lambda _: line, block, count=1)
+    else:   # before the first table and the comments over it: a line after [[kits]] would be one of the kits
+        lines = block.rstrip("\n").split("\n")
+        at = next((i for i, ln in enumerate(lines) if ln.lstrip().startswith("[")), len(lines))
+        while at > 0 and at < len(lines) and (not lines[at - 1].strip() or lines[at - 1].lstrip().startswith("#")):
+            at -= 1
+        lines[at:at] = [f"# {SETTINGS_COMMENTS[key]}", line] + ([""] if at < len(lines) and lines[at].strip() else [])
+        block = "\n".join(lines)
     fileio.atomic_write(path, frontmatter.wrap(block, text[m.end():]))
 
 
@@ -694,6 +721,8 @@ SETTINGS_COMMENTS = {
     "experience": "Your training level: novice (new to this, or it's been a long while), experienced (trained before, knows the basic moves) or advanced (knows their way around, wants to be pushed). The brief's movements and doses match it, and how much the coach explains; until set, it assumes novice.",
     "likes": "Movements you enjoy (ids or names from ./harmonicfitness movements); sessions favour them.",
     "dislikes": "Movements to leave out (ids or names); the brief's menu never lists them.",
+    "max_sets": "The most sets of any one movement in a session: 1 (each movement once), 2 or 3 (the default). Fewer sets "
+                "means more different movements.",
     "deliver_to": "Where finished MP3s go: a folder that syncs to your phone. ~ is your home folder and * "
                   "matches anything (any Google account). Once the copy is there the local MP3 is removed; "
                   "empty keeps MP3s in me/workouts/. A list gives one folder per computer; each copies to those it has.",
@@ -865,8 +894,8 @@ def main(argv=None):
                    help='the value as one JSON object keyed by its name, "-" as "_": {"web_builds": 3}, '
                         '{"routes": ["local"]}, {"coach": null} when there is none')
     st = sub.add_parser("set", help="change one setting in the profile, every other line kept")
-    st.add_argument("what", choices=("experience",))
-    st.add_argument("value", help="experience: novice, experienced or advanced")
+    st.add_argument("what", choices=("experience", "max_sets"))
+    st.add_argument("value", help="experience: novice, experienced or advanced; max_sets: 1, 2 or 3")
     sub.add_parser("deliver", help="print the existing delivery folders, one per line")
     s = sub.add_parser("log-session", help="add a session to log.md, checked")
     s.add_argument("--draft", help="the built draft: its movements: line gives the movements, and its menu the "
@@ -900,6 +929,14 @@ def main(argv=None):
             print(value)
         return cli.OK
     if args.cmd == "set":
+        if args.what == "max_sets":
+            try:
+                n = int(args.value)
+            except ValueError:
+                raise errors.UsageError(f"max_sets is a whole number from 1 to {MOST_SETS}, not {args.value!r}") from None
+            set_max_sets(n)
+            print(f"max_sets = {n}")
+            return cli.OK
         set_experience(args.value)
         print(f"experience = {args.value}")
         return cli.OK

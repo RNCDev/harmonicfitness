@@ -12,3 +12,10 @@ export const LEVEL_SAID: Record<Level, string> = {
   advanced: "I know my way around and want to be pushed.",
 };
 export const LEVELS: Level[] = ["novice", "experienced", "advanced"];
+
+/** The most sets of one movement, as Settings offers them: a short name over what it means for a session. */
+export const SETS_SAID: Record<number, { name: string; said: string }> = {
+  1: { name: "Once", said: "Each movement once: the most variety." },
+  2: { name: "Twice", said: "Two sets of each, and a few more movements." },
+  3: { name: "Three times", said: "Up to three sets of each: fewer movements, done more." },
+};

@@ -86,6 +86,9 @@ class LaidOut(unittest.TestCase):
             {"movement": "cat-cow", "seconds": 45, "rest": 20}, {"movement": "childs-pose", "seconds": 45, "rest": 20}]}]}
         places = lay(plan, 1200, in_work=3).count("[story] [/story]")
         self.assertEqual(places, 6)   # twelve steady sets: half carry a piece, at least the plan's In the work
+        for seg in draft.parse(lay(plan, 1200, in_work=3)):   # the later sets carry them: the first is the lesson
+            if "[story]" in "\n".join(line for _, line in seg["lines"]):
+                self.assertIn("set 2", seg["label"])
         self.assertEqual(lay(plan, 1200, in_work=8).count("[story] [/story]"), 8)
 
     def test_a_stretch_session_s_holds_carry_its_stories(self):
@@ -106,6 +109,16 @@ class LaidOut(unittest.TestCase):
         self.assertIn("air squat", str(caught.exception).lower())
         plan["parts"][1]["rounds"] = 3   # a warm-up's rehearsal of it isn't a working set
         lay(plan, 450)
+
+    def test_the_listener_s_max_sets_is_the_cap(self):
+        # the listener asked for each movement at most twice: a third set is refused, as a fourth always is
+        plan = {"parts": [{"name": "Work", "rounds": 3, "items": [{"movement": "air-squat", "seconds": 45, "rest": 30}]}]}
+        menu = dict(MENU, request={"max_sets": 2})
+        with self.assertRaises(errors.HarmonicFitnessError) as caught:
+            skeleton.lay_out(plan, menu, CAT, 360)
+        self.assertIn("2 working sets", str(caught.exception))
+        plan["parts"][0]["rounds"] = 2
+        skeleton.lay_out(plan, menu, CAT, 300)
 
     def test_a_rest_the_plan_set_is_never_shortened(self):
         # sprints at a rest of four times the work, a plan a little long: the rest stays as planned

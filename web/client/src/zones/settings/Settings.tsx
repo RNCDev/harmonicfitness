@@ -44,7 +44,7 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
   // already says which page is open)
   const sections = [
     ...(minutes ? [{ id: "cx-minutes", name: "Minutes" }] : []),
-    { id: "cx-level", name: "Level" },
+    { id: "cx-level", name: "Program" },
     ...(autoRecord ? [{ id: "cx-rec", name: "Recording" }] : []),
     { id: "cx-feed", name: "Podcast" },
     ...(sky ? [{ id: "cx-sky", name: "Background" }] : []),

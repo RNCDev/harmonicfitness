@@ -43,7 +43,7 @@ STEP = 5
 # want variety more than a fourth round of the same squat (the maintainer, 2026-12-16), and three, as sessions.toml's
 # loop_rounds and the strength doses allow, is the planner's to use (2026-12-17: two refused a plain three-round
 # circuit and cost a paid plan again, both of the real folder's 30-minute runs)
-MOST_SETS = 3
+MOST_SETS = 3   # the listener's max_sets may lower it: the brief saves it in the menu's request (2026-12-19)
 
 
 class Refused(errors.HarmonicFitnessError):
@@ -102,6 +102,13 @@ class Set:
         return f"[count 3 go]{place}\n\n[count 3 rest]"
 
 
+def most_sets(menu) -> int:
+    """The most working sets of one movement today: the menu's max_sets (the listener's, as the brief read it) under
+    MOST_SETS, else MOST_SETS."""
+    v = (menu.get("request") or {}).get("max_sets") if isinstance(menu, dict) else None
+    return min(v, MOST_SETS) if type(v) is int and v >= 1 else MOST_SETS
+
+
 def _segments(plan, menu, cat, pace, in_work=0):
     """[(kind, seconds, label, body, work seconds)] as planned, before settling: kind is talk, easy (a warm-up's or
     cool-down's item), work or rest. A steady timed work set of STORY_LEAST seconds or more gets a story's place;
@@ -120,9 +127,11 @@ def _segments(plan, menu, cat, pace, in_work=0):
             for i in p.get("items") or []:
                 m = _movement(cat, menu, i["movement"])
                 counted[m.id] = counted.get(m.id, 0) + max(int(p.get("rounds") or 1), 1)
-    many = [f"{cat.movements[mid].name} ({n} sets)" for mid, n in counted.items() if n > MOST_SETS]
+    most = most_sets(menu)
+    many = [f"{cat.movements[mid].name} ({n} sets)" for mid, n in counted.items() if n > most]
     if many:
-        raise Refused(f"no movement in more than {MOST_SETS} working sets: " + ", ".join(many)
+        raise Refused((f"no movement in more than {most} working set{'s' if most > 1 else ''} (the listener's choice): "
+                       if most < MOST_SETS else f"no movement in more than {most} working sets: ") + ", ".join(many)
                       + ". Give the other sets to other movements from the menu, for variety.")
     rows = [["talk", OPENING, "Welcome", None]]
     for p in parts:
@@ -155,12 +164,22 @@ def _segments(plan, menu, cat, pace, in_work=0):
                     rows[-1][1] += rest   # coaches it after the rest cue and the build's quiet goes there
                     rows[-1][2] += f", then {rest} seconds' rest"
     rows.append(["talk", CLOSE, "Close", None])
-    # every other steady set carries a piece (the rests carry the rest), and at least In the work: the shorter timed
-    # sets, longest first, when the longer ones run out
+    # half the steady sets carry a piece (the rests carry the rest), and at least In the work: the shorter timed
+    # sets, longest first, when the longer ones run out. A movement's later sets come first and its first set last:
+    # the first is the lesson, which a story squeezed, and a later set left without one was filled by teaching it
+    # again (2026-12-19: goblet squat set 1 had one line before its go; bench press set 3 its whole lesson again)
     timed = [i for i, r in enumerate(rows) if r[0] == "work" and r[3].story_seconds()]
     steady = [i for i in timed if rows[i][3].story_seconds() >= STORY_LEAST]
-    places = set(steady[::2])
-    for i in steady[1::2] + sorted(set(timed) - set(steady), key=lambda i: -rows[i][3].story_seconds()):
+    done, nth = {}, {}
+    for i, r in enumerate(rows):
+        if r[0] == "work":
+            done[r[3].m.id] = nth[i] = done.get(r[3].m.id, 0) + 1
+    ranked = []
+    for n in sorted({nth[i] for i in steady}, reverse=True):
+        same = [i for i in steady if nth[i] == n]
+        ranked += same[::2] + same[1::2]   # spread within a round: every other set first
+    places = set(ranked[:-(-len(steady) // 2)])
+    for i in ranked[len(places):] + sorted(set(timed) - set(steady), key=lambda i: -rows[i][3].story_seconds()):
         if len(places) >= in_work or rows[i][3].story_seconds() < STORY_FLOOR:
             break
         places.add(i)

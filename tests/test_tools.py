@@ -1537,6 +1537,21 @@ note = "Therapist: no weight through the hand."
         self.assertTrue(text.startswith('+++\nschema = 6\nname = "Sam"\n# Your training level'), text)
         self.assertIn('experience = "advanced"\n+++\n# My Profile\n', text)
 
+    def test_set_max_sets_writes_training_and_refuses_out_of_range(self):
+        home = fresh_home(self.dir)
+
+        def set_sets(value):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return cli.run(lambda: context.main(["set", "max_sets", value]))
+        with helpers.home(home):
+            self.assertEqual(set_sets("2"), 0)
+            self.assertEqual(context.max_sets(context.profile()), 2)
+            for bad in ("0", "4", "two"):
+                self.assertEqual(set_sets(bad), cli.USAGE)
+            self.assertEqual(context.max_sets(context.profile()), 2)
+        with open(os.path.join(home, "training.md"), encoding="utf-8") as f:
+            self.assertIn("max_sets = 2", f.read())
+
 
 class CachePrune(unittest.TestCase):
     def test_prune_clips_and_logs_by_age(self):

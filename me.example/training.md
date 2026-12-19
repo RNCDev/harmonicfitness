@@ -4,6 +4,8 @@ schema = 6
 likes = []
 # Movements to leave out (ids or names); the brief's menu never lists them.
 dislikes = []
+# The most sets of any one movement in a session: 1 (each movement once), 2 or 3 (the default). Fewer sets means more different movements.
+max_sets = 3
 
 # Equipment kits a session can be planned with: a name and the equipment ids you have there (./harmonicfitness movements lists them); the first is the default. For free weights, add the weights you have, lightest to heaviest, and their unit, such as weights = { dumbbells = [10, 15, 20] } and unit = "lb".
 

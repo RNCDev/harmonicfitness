@@ -55,7 +55,7 @@ const LEVELS: LevelState = {
     { level: "novice", said: "I'm new to this, or it's been a long while." },
     { level: "experienced", said: "I've trained before and know the basic moves, but I'm no expert." },
     { level: "advanced", said: "I know my way around and want to be pushed." },
-  ],
+  ], max_sets: 3, most_sets: 3,
 };
 
 describe("your level", () => {
@@ -67,7 +67,7 @@ describe("your level", () => {
     open();
     const novice = await screen.findByRole("radio", { name: /I'm new to this/ });
     expect(novice).toHaveAttribute("aria-checked", "true");
-    expect(screen.getAllByRole("radio")).toHaveLength(3);
+    expect(screen.getAllByRole("radio")).toHaveLength(6);   // three levels, then one to three sets
     expect(screen.getByText(/Not chosen yet/)).toBeInTheDocument();
     cleanup();
 
@@ -86,6 +86,24 @@ describe("your level", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /I know my way around/ }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Try again"));
     expect(screen.getByRole("radio", { name: /I've trained before/ })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("saves the most sets of one movement, and puts it back if refused", async () => {
+    vi.spyOn(api, "level").mockResolvedValue(LEVELS);
+    const save = vi.spyOn(api, "setMaxSets").mockResolvedValue(undefined);
+    open();
+    expect(await screen.findByRole("radio", { name: /Three times/ })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: /Twice/ }));
+    expect(save).toHaveBeenCalledWith(2);
+    expect(screen.getByRole("radio", { name: /Twice/ })).toHaveAttribute("aria-checked", "true");
+    cleanup();
+
+    vi.spyOn(api, "level").mockResolvedValue(LEVELS);
+    vi.spyOn(api, "setMaxSets").mockRejectedValue(new Error("down"));
+    open();
+    fireEvent.click(await screen.findByRole("radio", { name: /Once/ }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Couldn't save your sets"));
+    expect(screen.getByRole("radio", { name: /Three times/ })).toHaveAttribute("aria-checked", "true");
   });
 });
 

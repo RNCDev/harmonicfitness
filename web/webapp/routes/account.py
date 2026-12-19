@@ -10,7 +10,7 @@ import anyio
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, RedirectResponse, Response
-from pydantic import BaseModel, ConfigDict, StrictStr, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, StringConstraints, model_validator
 
 from .. import APP_NAME, auth, clerk, computers, level, prefs, start, store, workouts
 from .logs import workout_call
@@ -34,8 +34,16 @@ class ComputerBody(BaseModel):
 
 
 class LevelBody(BaseModel):
+    """One of the two: the level, or the most sets of one movement."""
     model_config = ConfigDict(extra="forbid")
-    level: Literal["novice", "experienced", "advanced"]
+    level: Literal["novice", "experienced", "advanced"] | None = None
+    max_sets: Annotated[StrictInt, Field(ge=1, le=3)] | None = None
+
+    @model_validator(mode="after")
+    def one(self):
+        if (self.level is None) == (self.max_sets is None):
+            raise ValueError("give either level or max_sets")
+        return self
 
 
 def stock_sample_url(engine_root: str, slug: str) -> str | None:
@@ -162,8 +170,12 @@ async def get_level(st: St, uk: User):
 
 @late.put("/api/level", status_code=204, **POST)
 async def put_level(st: St, uk: User, body: Annotated[LevelBody, Body()]):
-    """Set the level in the listener's profile, every other line kept."""
-    await anyio.to_thread.run_sync(lambda: workout_call(st, uk, level.choose, body.level, change=True))
+    """Set the level in the listener's profile, or the most sets of one movement in training.md, every other line
+    kept."""
+    if body.max_sets is not None:
+        await anyio.to_thread.run_sync(lambda: workout_call(st, uk, level.choose_sets, body.max_sets, change=True))
+    else:
+        await anyio.to_thread.run_sync(lambda: workout_call(st, uk, level.choose, body.level, change=True))
     return Response(status_code=204)
 
 @late.post("/api/account/delete", status_code=204, **POST)

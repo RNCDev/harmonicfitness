@@ -2,6 +2,26 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.107.0] - 2026-12-19
+
+A set's setup is never broken by quiet, a movement's later sets carry the stories and its first set the lesson, and the listener chooses how many sets of each movement a session plans. From a listened 30-minute workout: the listener couldn't always tell whether to start or wait, and the third set taught the movement again.
+
+### For forks
+- Nothing to migrate. `training.md` takes an optional `max_sets` (1 to 3; unset is 3, as before), `./harmonicfitness set` takes `max_sets` beside `experience`, and a brief saves the listener's cap in its menu's request, which the skeleton reads. `PUT /api/level` takes `{"max_sets": n}` in place of `{"level": ...}`, and `GET /api/level` returns `max_sets` and `most_sets`.
+
+### Fixed
+- **No quiet between a set's setup and its go** (`tools/fill.py`). `--fill` could hold a short set with quiet after any paragraph, the setup's included: the listener heard the setup, a silence of up to seven seconds, more setup, then the count, and couldn't tell whether to start. In 7 of a 30-minute script's 15 sets. Quiet now goes only after the go, as `draft.spread_breaks` already kept it.
+- **A new setting lands among the settings** (`tools/context.py`). A line added to a settings block went at its end, which in `training.md` is inside the last `[[kits]]` table, where it would be read as one of the kit's.
+
+### Changed
+- **Stories ride a movement's later sets** (`tools/skeleton.py`). Story places went to every other steady set in order, so a movement's first set often carried one (squeezing its lesson to a line before the go) and some third sets none (whose time the host filled by teaching the movement again). Places now go to the latest sets first, every other one within a round, and a first set only when the plan's In the work can't be met without it; as many places as before.
+- **The setup says what's coming** (`web/webapp/agent/onewriter.md`, `knowledge/script.md`). The writer sets a movement up as what they'll do on the go, never as an order they'd start on before the count, and ends the setup on a get-ready line; a later set gets the one point ("Remember: ribs down"), and with no story, the pace, the breath and the time, not a second lesson.
+- **Sets of each movement, the listener's choice** (`tools/context.py`, `tools/brief.py`, `tools/skeleton.py`). `max_sets` in `training.md` caps one movement's working sets at 1, 2 or 3: the brief tells the planner (one set each and more movements, two and never a third, or three as before) and saves the cap in the menu, and the skeleton refuses a plan past it. The setup skill says how to change it.
+- **Settings: Level is now Program** (`web/client/src/zones/settings/LevelBox.tsx`). The tab holds the level cards and, under them, Sets of each movement: Once, Twice or Three times, saved at once and put back if refused.
+
+### Tests
+- **No quiet before the go** (`tests/test_fill.py`), **the listener's cap on sets** (`tests/test_skeleton.py`), **`set max_sets` writes training.md and refuses what's out of range** (`tests/test_tools.py`), **the sets choice in Settings** (`web/client/src/zones/settings/Settings.test.tsx`).
+
 ## [0.106.2] - 2026-12-18
 
 A kit photo can be pasted into the chat, and photos waiting to go sit in the message box.

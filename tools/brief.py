@@ -342,18 +342,35 @@ def _timed_set_seconds(sess: sessions.Sessions, level: str, m) -> int:
     return round(45 + mid(dose.get("rest_seconds") or [60, 60]))
 
 
-def _loops_line(ranked, n_timed: int) -> str:
-    """How today's timed sets split into loops, for a format with a cap on a loop's rounds (sessions.toml loop_rounds):
-    variety comes from more loops of different movements, never more rounds of one."""
+def _sets_words(most_sets: int) -> str:
+    """What the planner is told of sets per movement, from the listener's max_sets."""
+    if most_sets == 1:
+        return "one set of each movement (the listener's choice: no movement repeated), so more movements."
+    if most_sets == 2:
+        return ("two sets of each main movement (the listener's choice: never a third), and more movements for the "
+                "time that leaves.")
+    return ("three sets of each main movement when the time holds them, never two, and no more movements than leaves "
+            "room for that.")
+
+
+def _loops_line(ranked, n_timed: int, most_sets: int = context.MOST_SETS) -> str:
+    """How today's timed sets split into loops, for a format with a cap on a loop's rounds (sessions.toml loop_rounds,
+    and the listener's max_sets under it): variety comes from more loops of different movements, never more rounds."""
     capped = next((x for x in ranked if x.loop_rounds and x.loop_stations), None)
     if capped is None:
         return ""
-    cap, most = capped.loop_rounds, capped.loop_stations[1]
+    cap, most = min(capped.loop_rounds, most_sets), capped.loop_stations[1]
+    if cap == 1:
+        moves = n_timed
+        loops = -(-moves // most)
+        return (f" Each movement once: the listener wants no movement repeated, so {n_timed} timed sets are about "
+                f"{moves} different movements, in {loops} loop{'s' if loops > 1 else ''} of one round each. If the "
+                "menu holds too few movements for that, one may come back, but only ever from the menu.")
     moves = max(round(n_timed / cap), 1)
     loops = -(-moves // most)
     split = "one loop" if loops == 1 else f"{loops} loops of different movements, each whole-body on its own"
     return (f" In a loop, {cap} rounds at most: {n_timed} timed sets are about {moves} different movements, so {split}, "
-            f"and no loop runs a fourth round. If the menu holds too few movements for that, a loop may come back, "
+            f"and no loop runs a round past {cap}. If the menu holds too few movements for that, a loop may come back, "
             f"but only ever with movements from the menu.")
 
 
@@ -366,7 +383,7 @@ def _lean() -> Optional[str]:
         return None
 
 
-def _programming_lines(sess: sessions.Sessions, request: dict, scr, log) -> List[str]:
+def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_sets: int = context.MOST_SETS) -> List[str]:
     goal, minutes = request["goal"], request["minutes"]
     total = minutes * 60
     out = ["Guidance, not a plan: choose a shape inside it that suits this listener today. Where a dose "
@@ -414,8 +431,8 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log) -> List
             n_timed = max(round(work / timed), 1)
             out.append(f"- This session's work: about {sets} hard sets in its {work} s (a counted set with its rest is "
                        f"about two minutes; a timed set of forty-five seconds with its switch and its share of the "
-                       f"round's rest about {timed} s, so about {n_timed} of those): three sets of each main movement when the time "
-                       "holds them, never two, and no more movements than leaves room for that." + _loops_line(ranked, n_timed)
+                       f"round's rest about {timed} s, so about {n_timed} of those): " + _sets_words(most_sets)
+                       + _loops_line(ranked, n_timed, most_sets)
                        + " Make most of them timed, "
                        "each carrying a piece, and keep counted sets for the heaviest lifts: a counted set carries cues "
                        "only, and about half the session's words are the stories. Rests and timed sets are the dose's, never longer to "
@@ -674,7 +691,8 @@ def build(request: dict, cat: catalog.Catalog, sess: sessions.Sessions, profile,
                      + ". Ask once at the check-in if one is on hand; otherwise plan without it.")
     if extra:
         out += [""] + extra
-    out += ["", "## Programming guide"] + _programming_lines(sess, request, scr, log)
+    most_sets = context.max_sets(profile)
+    out += ["", "## Programming guide"] + _programming_lines(sess, request, scr, log, most_sets)
     used = {e for m in list(scr.sel.allowed) + list(scr.sel.healthy_side_only)
             for need in m.needs for e in need.split("|")}
     out += ["", "## Equipment notes"] + _equipment_lines(request, scr.equipment, used)
@@ -695,7 +713,8 @@ def build(request: dict, cat: catalog.Catalog, sess: sessions.Sessions, profile,
                              ("add", sorted(request["add"]) if request.get("add") else None),
                              ("level", scr.level), ("target", request.get("target") or None),
                              ("limits", [f"{lim.area}={lim.level}:{lim.side}" for lim in scr.limits] or None),
-                             ("avoid", sorted(scr.avoid) or None)) if v}
+                             ("avoid", sorted(scr.avoid) or None),
+                             ("max_sets", most_sets if most_sets != context.MOST_SETS else None)) if v}
     record = menu.record(req, scr.sel, sides, minutes * 60, today.isoformat(),
                          health_sha256=menu.health_hash(getattr(health, "path", None) or paths.HEALTH))
     return out, record

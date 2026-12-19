@@ -99,6 +99,16 @@ class Filled(unittest.TestCase):
         self.assertNotIn("[fill]", inside)
         self.assertNotIn("[hold", inside)
 
+    def test_never_between_a_sets_setup_and_its_go(self):
+        # quiet in the setup sounds like the go: the listener can't tell whether to start or wait
+        text = (OPENING + "@@ 75 | Bench press set 1, 40 seconds\nLie back and plant your feet.\n\n"
+                "On the go, you'll press up and lower slowly.\n\n[count 3 go]\n\nPress up with intent.\n\n"
+                "Halfway. Feet planted.\n\n[count 3 rest]\n\n@@ 20 | Close\nGood work today, all of it.\n")
+        new, _ = fill.fill(text, lint)
+        setup = new[new.index("Bench press"):new.index("[count 3 go]")]
+        self.assertNotIn("[hold", setup)
+        self.assertIn("[hold", new[new.index("[count 3 go]"):new.index("[count 3 rest]")])
+
     def test_too_few_places_says_the_words_wanted(self):
         text = OPENING + "@@ 90 | Rest\nShake out the arms and breathe.\n"
         _, tally = fill.fill(text, lint)

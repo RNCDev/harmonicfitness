@@ -30,7 +30,11 @@ export type Me = { app_name: string; username: string; has_password: boolean; ve
   /** One of the accounts HARMONICFITNESS_ADMINS names: the Admin page shows (the server checks again). */
   admin?: boolean };
 /** The listener's level (novice when none is set), and the three to choose from as a listener would say each. */
-export type LevelState = { level: Level; set: boolean; choices: { level: Level; said: string }[] };
+export type LevelState = {
+  level: Level; set: boolean; choices: { level: Level; said: string }[];
+  /** The most sets of any one movement in a session (1 to most_sets, the engine's default when unset). */
+  max_sets: number; most_sets: number;
+};
 export type Level = "novice" | "experienced" | "advanced";
 /** What the sign-in page offers. `clerk`: the Clerk instance's publishable key where sign-in goes through Clerk,
  * else null (or absent) and the page shows its own username and password form. */
@@ -223,6 +227,7 @@ export const api = {
   revokeComputer: (id: string) => call<void>("DELETE", `/api/computers/${encodeURIComponent(id)}`),
   level: () => call<LevelState>("GET", "/api/level"),
   setLevel: (level: Level) => call<void>("PUT", "/api/level", { level }),
+  setMaxSets: (max_sets: number) => call<void>("PUT", "/api/level", { max_sets }),
   /** `day` is the listener's own date (YYYY-MM-DD), as the log's are. */
   setCoach: (slug: string, day: string) => call<void>("PUT", "/api/coach", { slug, day }),
   /** `startAt` (from `withOffset`) asks for the workout at that time: the check-in now, the writing before it. */

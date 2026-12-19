@@ -28,9 +28,12 @@ ONLY_MARKS = re.compile(r"^(?:\s*\[[^\]]*\]\s*)+$")
 
 def _places(paras):
     """The paragraph indexes quiet may follow: coaching or a whole story, never a stretch of reps (a bare hold
-    there is refused) or a line of marks alone."""
-    return [j for j, p in enumerate(paras)
-            if not draft.REPS_RE.search(p) and not ONLY_MARKS.match(p) and draft.MARK_RE.sub("", p).strip()]
+    there is refused) or a line of marks alone, and in a set never its setup before the go: quiet between the
+    setup's lines sounds like the go (the listener couldn't tell whether to start or wait, 2026-12-19), so the
+    setup stays as written and the quiet goes to the work, as draft.spread_breaks keeps it."""
+    go = next((j for j, p in enumerate(paras) if GO.search(p) and not retime._is_story(p)), 0)
+    return [j for j, p in enumerate(paras) if j >= go
+            and not draft.REPS_RE.search(p) and not ONLY_MARKS.match(p) and draft.MARK_RE.sub("", p).strip()]
 
 
 def _spread(places, n):
