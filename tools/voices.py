@@ -53,7 +53,9 @@ PHONON_FILES = {"config.json": "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ec
 # The speech recognizer that checks each local take (tools/verify.py): Parakeet TDT 0.6B v3 through ONNX, on
 # the processor, the same on every computer. Kept as a plain folder in models/, since
 # onnxruntime won't load weights through the Hugging Face cache's links.
-CHECK_MODEL = ("istupakov/parakeet-tdt-0.6b-v3-onnx", "8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce")
+# Pinned to the commit its tag onnx-asr-v0.13 holds: on 2026-12-16 the repo's history was rewritten for a new
+# export and the old pin (8f23f0c) was gone; the tag's files are byte for byte the ones that pin fetched.
+CHECK_MODEL = ("istupakov/parakeet-tdt-0.6b-v3-onnx", "a332dd0b85e0d8c8486ef1b833aea3e89213d725")
 CHECK_FILES = ["config.json", "vocab.txt", "nemo128.onnx", "encoder-model.onnx", "encoder-model.onnx.data",
                "decoder_joint-model.onnx"]
 CHECK_DIR = os.path.join(paths.MODELS, "parakeet-tdt-0.6b-v3-onnx")
