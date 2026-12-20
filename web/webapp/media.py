@@ -69,6 +69,15 @@ def put(conn, uk: UserKey, name: str, body: bytes, build_id: str | None = None,
     return {"id": str(mid), "name": name[:200], "expires_at": _iso(row[0])}
 
 
+def forget_builds(conn, uk: UserKey, builds) -> int:
+    """Delete the listener's MP3s these builds made (a workout taken back on the Logs page); how many. No commit."""
+    builds = [b[:64] for b in builds if b]
+    if not builds:
+        return 0
+    return conn.execute("delete from media where user_id = %s and build_id = any(%s)",
+                        (uk.user_id, builds)).rowcount
+
+
 def by_build(conn, uk: UserKey) -> dict[str, dict]:
     """{build_id: the newest MP3 it made that's still kept, as put() returns it}: what the Logs page can play."""
     return {b: {k: a[k] for k in ("id", "name", "expires_at")} for b, a in kept_workouts(conn, uk).items()}

@@ -150,3 +150,29 @@ def delete(engine_root: str, files: dict[str, bytes], ref: str) -> dict[str, byt
     result, changed = _run(engine_root, files, ["workouts", "delete", check_ref(ref), "--files"])
     _ok(result)
     return changed
+
+
+LOGGED_BUILD = re.compile(r"\bbuild:? ([A-Za-z0-9]{1,64})\b")   # a session's "build: <id>", a feedback's "build <id>)"
+
+
+def builds_in(files: dict[str, bytes | None]) -> set[str]:
+    """The build ids the files name: each build record's, and each one log.md's sessions and feedback name."""
+    out = set()
+    for path, body in files.items():
+        if body is None:
+            continue
+        if path.endswith(".build.json"):
+            try:
+                b = json.loads(body).get("build_id")
+            except (ValueError, AttributeError):
+                continue
+            if isinstance(b, str) and b:
+                out.add(b)
+        elif path == "log.md":
+            out.update(LOGGED_BUILD.findall(body.decode("utf-8", "replace")))
+    return out
+
+
+def deleted_builds(files: dict[str, bytes], changed: dict[str, bytes | None]) -> set[str]:
+    """The builds a delete took back: named in the files before it and nowhere after (so their MP3s go too)."""
+    return builds_in(files) - builds_in({**files, **changed})

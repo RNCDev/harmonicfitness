@@ -24,9 +24,10 @@ class RatingBody(BaseModel):
     rating: Literal["positive", "neutral", "negative", "none"]
 
 
-def workout_call(st: AppState, uk: store.UserKey, call, *args, change: bool = False):
+def workout_call(st: AppState, uk: store.UserKey, call, *args, change: bool = False, then=None):
     """Run a Logs-page call on the listener's files (those workouts.needed takes); a change is written back against
-    the versions read (a conflict, from a turn saving at the same moment, is a 409 to try again)."""
+    the versions read (a conflict, from a turn saving at the same moment, is a 409 to try again). `then(conn, files,
+    changed)` runs in the write-back's transaction, so what it does goes with the change or not at all."""
     with read(st) as conn:
         held = store.read_where(conn, uk, workouts.needed)
     files = {p: body for p, (_, body) in held.items()}
@@ -39,6 +40,8 @@ def workout_call(st: AppState, uk: store.UserKey, call, *args, change: bool = Fa
     with tx(st) as conn:
         if store.write_back(conn, uk, out, {p: v for p, (v, _) in held.items()}):
             raise HTTPException(409, "Your files changed at the same moment. Try again.")
+        if then is not None:
+            then(conn, files, out)
     return None
 
 
@@ -107,5 +110,8 @@ async def workout_rating(st: St, uk: User, ref: Annotated[str, PathParam(max_len
 
 @router.delete("/api/workouts/{ref}", status_code=204, **POST)
 async def workout_delete(st: St, uk: User, ref: Annotated[str, PathParam(max_length=40)]):
-    await anyio.to_thread.run_sync(lambda: workout_call(st, uk, workouts.delete, ref, change=True))
+    """Take a workout back: its files, and its MP3 the site keeps (the conversation that made it then shows it gone)."""
+    def mp3s_too(conn, files, changed):
+        media.forget_builds(conn, uk, workouts.deleted_builds(files, changed))
+    await anyio.to_thread.run_sync(lambda: workout_call(st, uk, workouts.delete, ref, change=True, then=mp3s_too))
     return Response(status_code=204)

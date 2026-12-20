@@ -73,6 +73,22 @@ class Routes(test_api.ApiCase):
         self.assertEqual(self.other_client().get("/api/workouts/ccc333/script?download=1").status_code, 401)
         self.assertEqual(self.client.get("/api/workouts").json()["workouts"][0]["built_on"], "Kitchen Mac")
 
+    def test_a_deleted_workout_takes_its_mp3_with_it(self):
+        from webapp import media
+        _, uk = self.signed_in()
+        store.write_back(self.conn, uk, listener_files(), {})
+        mp3 = bytes(range(256)) * 40
+        mine = media.put(self.conn, uk, "Workout", mp3, build_id="ccc333")
+        other = media.put(self.conn, uk, "Another", mp3, build_id="ddd444")
+        self.conn.commit()
+        r = self.client.delete("/api/workouts/ccc333", headers=self.origin())
+        self.assertEqual(r.status_code, 204, r.text)
+        kept = media.kept_workouts(self.conn, uk)
+        self.assertNotIn("ccc333", kept)
+        self.assertIn("ddd444", kept)
+        self.assertEqual(media.gone(self.conn, uk, [{"audio": mine}, {"audio": other}]), {mine["id"]})
+        self.conn.rollback()
+
     def test_the_logs_routes_need_a_session_and_same_origin(self):
         self.assertEqual(self.client.get("/api/workouts").status_code, 401)
         self.signed_in()

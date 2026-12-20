@@ -2,6 +2,16 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.4] - 2026-12-20
+
+A workout deleted on the Logs page takes its MP3 with it.
+
+### Fixed
+- Delete on the Logs page took the workout's files back but left the MP3 the site keeps. That MP3 still played in the conversation that made it, kept one of the listener's five places (`media.WORKOUTS`), and `./harmonicfitness sync` reported it as a workout with no build record. A delete now removes the MP3s of the builds it took back (`workouts.deleted_builds`, `media.forget_builds`), in the same transaction as the files, and the conversation shows that recording as no longer kept.
+
+### Tests
+- A deleted workout's MP3 goes with it, and another workout's stays.
+
 ## [0.108.3] - 2026-12-20
 
 The take checker hears again on the site's voice machine, and on any x86 processor without VNNI.
