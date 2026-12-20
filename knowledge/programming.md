@@ -142,6 +142,13 @@ Rule: for steady work, cue by talk: "you can speak in sentences" is moderate, "o
 
 Rule: when range of motion is the goal, hold each static stretch about 30 seconds, about 60 seconds in all per muscle per session, and stretch that muscle on as many days as the week allows (five is the target, two the floor). Don't lengthen holds past a minute for more range; add days instead.
 
+## Balance training
+
+- **Balance work prevents falls.** Sherrington and colleagues (2019 Cochrane review, 108 trials, 23,407 people living at home, average age 76) found balance and functional exercise cut the rate of falls by 24 percent (rate ratio 0.76, high certainty) and several kinds of exercise together, most often balance and functional work with resistance, by 34 percent (0.66, moderate certainty); tai chi may cut it by 19 percent (0.81, low certainty). Adverse events were mostly minor and musculoskeletal. Source: https://pubmed.ncbi.nlm.nih.gov/30703272/ (abstract read through Europe PMC). Trials in people discharged from hospital and with particular conditions such as stroke are outside it.
+- **The challenge and the dose matter.** Sherrington and colleagues (2017 meta-analysis, 88 trials, 19,478 people) found greater effects from programmes that challenged balance and gave more than 3 hours of exercise a week; together they cut falls by 39 percent. Source: https://pubmed.ncbi.nlm.nih.gov/27707740/ (abstract only). No effect was found in residential care, in stroke survivors or just after a hospital stay.
+
+Rule: a balance session alternates standing balance and walking drills with leg strength, and each round asks a little more: a narrower stance, then less hand support (a fingertip on the wall, then the hand hovering beside it), then moving rather than still. A wall, counter or sturdy chair stays within reach the whole session, and a wobble is a cue to touch it, not a failure. The eyes stay open on a fixed point ahead: no eyes-closed or head-turning progressions with no one watching (house rule). Say once that a session or two a week is one part of the three hours a week the studies point to; walking counts toward it. A listener who has fallen recently, or is just home from hospital, gets the easiest versions and is told to check with their clinician (the studies above found no effect after discharge).
+
 ## Searched without a confirmed source
 
 - Pauses at the hard point of a rep: not searched within budget; treated as policy, not evidence.

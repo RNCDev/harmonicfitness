@@ -42,7 +42,7 @@ Feeds, knowledge files and the brief come after the check-in.
 |---|---|---|
 | Limits | "ankle feels better", "my legs are sore" | "Anything sore or off today?", one multi-select: an option per health.md limit worded "<area>: same / better / worse", "Sore somewhere else (say where)" when there's room, and "Nothing new" (Recommended). Without limits, just the last two. |
 | Readiness | "slept badly", "feeling strong", "last one was too easy" | "How are you coming in today?": Normal, last one about right (Recommended); Low (tired, short on sleep or stressed); Fresh, and last one felt easy; Last one was too hard. Too long, or anything else, through Other. |
-| Goal | "strength", "bike intervals", "mobility" | Strength (Recommended), General fitness, Conditioning, Mobility and breathing; targeted work and skill through Other |
+| Goal | "strength", "bike intervals", "mobility", "balance" | Strength (Recommended), General fitness, Conditioning, Mobility and breathing; targeted work, skill and balance (steadiness and falls) through Other |
 | Length | "25 minute", "quick" (15) | 25 min (Recommended, training.md's default), 15, 30, 45 |
 | Kit | "hotel", a kit's name | training.md's `[[kits]]`, the first Recommended; a preset (bodyweight, hotel-room, hotel-gym, full-gym) through Other |
 | Coach | a coach's name, "another coach", "a new coach" | Asked whenever there's room: the coach used last (`./harmonicfitness get coach`, Recommended) and the others `./harmonicfitness coaches` lists (all when `get coach` stopped on an archived coach). Name each as the listener does, never by service. Last, with a voice key set: "A new coach of your own" (the `coach` skill's quick coach first) |

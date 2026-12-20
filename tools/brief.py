@@ -72,7 +72,8 @@ DOSE_WORDS = {"sets": "sets", "reps": "reps", "bodyweight_reps": "reps with no l
               "transition_seconds": "switch between movements (s)"}
 GOAL_DOSES = {"strength": ("strength", "conditioning"), "general": ("strength", "conditioning"),
               "targeted": ("strength", "conditioning"), "conditioning": ("conditioning", "strength"),
-              "mobility": ("mobility",), "skill": ("skill", "strength")}
+              "mobility": ("mobility",), "skill": ("skill", "strength"),
+              "balance": ("strength", "mobility")}
 
 
 # said once above the menu, for every movement marked LIGHT ONLY (one that loads a limited area)
@@ -479,6 +480,7 @@ RULES_FOR = {
                           "Rest between intervals", "Effort by ear"},
     "conditioning": _COMMON | {"Rest between intervals", "Effort by ear"},
     "mobility": _COMMON | {"Stretching dose"},
+    "balance": _COMMON | {"Balance training", "Progression", "Variety", "One-sided training"},
 }
 
 
@@ -779,7 +781,8 @@ def _usage(e):
 
 # How a request names a goal (the web page's sentence says "full-body workout", "cardio workout"), as
 # sessions.toml names it: a round trip saved each time a writer guesses the page's word.
-GOAL_ALIASES = {"full-body": "general", "full_body": "general", "fullbody": "general", "cardio": "conditioning"}
+GOAL_ALIASES = {"full-body": "general", "full_body": "general", "fullbody": "general", "cardio": "conditioning",
+                "falls": "balance", "stability": "balance", "steadiness": "balance"}
 
 
 def request_from(args, cat, sess, profile):

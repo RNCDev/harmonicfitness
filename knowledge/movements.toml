@@ -278,7 +278,7 @@ rep = "One rep is sitting back until you touch the seat, then standing all the w
 feel = "Feel it in the glutes and the thighs as you stand, not in the low back."
 faults = ["If you flop onto the seat, slow down and lower under control.", "If you rock forward to stand, keep your chest tall and push the floor away.", "If your knees drift in, press them out."]
 easier = []
-harder = ["air-squat"]
+harder = ["air-squat", "single-leg-box-squat"]
 
 [[movement]]
 id = "goblet-squat"
@@ -381,7 +381,7 @@ rep = "One rep is straight down on the front leg and back up, with the back foot
 feel = "Feel it in the front thigh and glute, with a stretch at the front of the back hip, and no pinch in the front knee."
 faults = ["If the front heel lifts, step a little farther from the bench and press the whole front foot down.", "If you lean far forward, lift your chest and lower straight down.", "If you push hard off the back foot, let it just rest and drive up through the front heel."]
 easier = ["split-squat"]
-harder = []
+harder = ["single-leg-box-squat"]
 
 [[movement]]
 id = "step-up"
@@ -762,7 +762,7 @@ rep = "One rep is hinging down to lift the weight from the floor, standing tall,
 feel = "Feel it in the glutes and hamstrings and the legs pushing the floor away, not the low back."
 faults = ["If your back rounds, brace your belly and lift your chest before you pull.", "If the weight swings out front, keep it close to your shins.", "If you yank it up, push the floor away and stand smoothly."]
 easier = []
-harder = ["romanian-deadlift", "kettlebell-swing"]
+harder = ["romanian-deadlift", "kettlebell-swing", "suitcase-deadlift"]
 
 [[movement]]
 id = "kettlebell-swing"
@@ -814,8 +814,8 @@ cues = ["Push the floor away.", "Ribs down, glutes tight.", "Elbows at a gentle 
 rep = "One rep is lowering your chest toward the floor and pressing back up to straight arms."
 feel = "Feel it in the chest, the fronts of the shoulders and the backs of the arms, with your core tight and no sag in the low back."
 faults = ["If your hips sag, squeeze the glutes and brace your belly.", "If your elbows flare wide, tuck them to a gentle angle.", "If you only go halfway, lower your chest a little closer to the floor."]
-easier = ["incline-push-up"]
-harder = ["weighted-vest-push-up", "handle-push-up"]
+easier = ["incline-push-up", "eccentric-push-up"]
+harder = ["weighted-vest-push-up", "handle-push-up", "decline-push-up"]
 
 [[movement]]
 id = "incline-push-up"
@@ -840,7 +840,7 @@ rep = "One rep is lowering your chest toward the bench edge and pressing back up
 feel = "Feel it in the chest, the fronts of the shoulders and the backs of the arms, with your core tight."
 faults = ["If your hips sag, squeeze the glutes and brace your belly.", "If your elbows flare, tuck them to a gentle angle.", "If the bench slides, set it against a wall before you start."]
 easier = ["wall-push-up"]
-harder = ["push-up"]
+harder = ["push-up", "eccentric-push-up"]
 
 [[movement]]
 id = "wall-push-up"
@@ -1548,8 +1548,8 @@ cues = ["Ribs down, low back gently pressed into the floor.", "Reach one arm and
 rep = "One rep is one reach, an arm and the opposite leg out and back. The other pair is the next rep."
 feel = "Feel the deep belly muscles working to keep the low back down, not the neck or the hip flexors at the front of the hips."
 faults = ["If your low back arches off the floor, shorten the reach and press your ribs down before you go again.", "If you rush, slow the reach to a count of three out and three back.", "If your neck tenses, let your head rest heavy on the floor and soften the jaw."]
-easier = []
-harder = ["hollow-hold"]
+easier = ["pelvic-tilt"]
+harder = ["hollow-hold", "pilates-hundred", "pilates-single-leg-stretch"]
 
 [[movement]]
 id = "bench-dead-bug"
@@ -1599,7 +1599,7 @@ rep = "One rep is one arm reaching forward with the opposite leg reaching back, 
 feel = "Feel the back of the hips and the muscles along your spine holding you level, not a pinch in the low back."
 faults = ["If your low back sags or arches, reach the leg only to hip height and brace your belly.", "If your hips rock to the side, slow down and imagine a cup of water on your low back.", "If your shoulder sinks, push the floor away with the planted hand."]
 easier = []
-harder = []
+harder = ["pilates-swimming", "bear-plank"]
 
 [[movement]]
 id = "forearm-plank"
@@ -1624,7 +1624,7 @@ rep = "Hold the straight line from head to heels, or head to knees. The hold end
 feel = "Feel it in the belly, the glutes and the front of the shoulders, not as a pinch in the low back."
 faults = ["If your hips sag, squeeze the glutes and pull your ribs down toward your hips.", "If your hips pike up high, lower them until your body is one long line.", "If your shoulders sink between the arms, press the forearms into the floor and push the floor away."]
 easier = []
-harder = []
+harder = ["long-lever-plank"]
 
 [[movement]]
 id = "side-plank-from-the-knee"
@@ -1676,7 +1676,7 @@ rep = "Hold the lifted position on one side, hips high, in one straight line fro
 feel = "Feel the side of your waist and the outer hip on the bottom side working, not a strain in the shoulder or neck."
 faults = ["If your hips sag, push the forearm down hard and squeeze the glutes.", "If you tip forward or back, stack your hips and shoulders over each other.", "If it gets shaky, drop to the knees version rather than let the shoulder collapse."]
 easier = ["side-plank-from-the-knee"]
-harder = []
+harder = ["side-plank-hip-dip"]
 
 [[movement]]
 id = "hollow-hold"
@@ -1700,7 +1700,7 @@ cues = ["Low back glued to the floor.", "Bend the knees to make it easier.", "Ch
 rep = "Hold the position with your low back pressed down and your shoulders and legs just off the floor. The hold ends when your low back starts to lift."
 feel = "Feel it low in the belly and the fronts of the thighs, not as an arch or a pinch in the low back."
 faults = ["If your low back lifts off the floor, bend your knees or raise your legs higher until it stays down.", "If your neck strains, tuck the chin gently and lower the head to rest.", "If you hold your breath, take short, steady breaths and keep the ribs pulled down."]
-easier = ["dead-bug"]
+easier = ["dead-bug", "mcgill-curl-up"]
 harder = []
 
 [[movement]]
@@ -2262,7 +2262,7 @@ cues = ["Step wide to the side, then follow.", "Keep tension on the band the who
 rep = "One rep is one step out to the side and the other foot following, the band never going slack. Take your steps one way, then the same number back."
 feel = "Feel it on the outsides of your hips and the sides of the glutes, not in the knees or the low back."
 faults = ["If your knees cave in, step a little shorter and press them out against the band.", "If you stand up tall between steps, stay low in the quarter squat.", "If your body rocks side to side, slow down and keep your shoulders level."]
-easier = ["banded-clamshell"]
+easier = ["banded-clamshell", "side-step-walk"]
 harder = []
 
 # Strength: hips, floor -------------------------------------------------------------------
@@ -2951,7 +2951,7 @@ rep = "One rep is rising as high as you can onto the balls of your feet, a pause
 feel = "Feel it in the calves, the backs of the lower legs, not in the toes or the front of the ankle."
 faults = ["If you're on a step and your foot slips, come down onto the flat floor and keep the whole forefoot on the edge next time.", "If the ankles roll outward, press through the big toe and keep the heels pointing straight back.", "If you bounce, pause at the top and take a slow count down."]
 easier = ["seated-calf-raise"]
-harder = ["single-leg-calf-raise", "step-edge-calf-raise"]
+harder = ["single-leg-calf-raise", "step-edge-calf-raise", "toe-walk", "pogo-hop"]
 
 [[movement]]
 id = "single-leg-calf-raise"
@@ -2976,7 +2976,7 @@ cues = ["Standing knee straight, not locked.", "Rise as high as you can.", "Lowe
 rep = "One rep is rising onto the ball of the standing foot as high as it goes and lowering the heel all the way down. Count reps on each side."
 feel = "Feel it deep in the calf of the standing leg, not a sharp pull at the back of the heel."
 faults = ["If you feel a sharp pain at the back of the heel, stop and go back to both feet.", "If you push yourself up with the hand, keep just the fingertips on the wall for balance.", "If the standing knee bends to help, keep it straight and rise a little less high."]
-easier = ["standing-calf-raise"]
+easier = ["standing-calf-raise", "isometric-calf-raise-hold"]
 harder = ["single-leg-step-edge-calf-raise"]
 
 [[movement]]
@@ -3284,7 +3284,7 @@ rep = "One rep is sliding the forearms up the wall as high as is comfortable, le
 feel = "Feel it along the sides of your ribs under the arms and around the shoulder blades, not a pinch at the top of the shoulder."
 faults = ["If you feel a pinch at the top of the shoulder, stop lower on the wall.", "If your shoulders creep up to your ears, let them drop before you slide.", "If your low back arches, tuck the ribs down and lean in less."]
 easier = []
-harder = []
+harder = ["band-pass-through"]
 
 [[movement]]
 id = "tibialis-raise"
@@ -3309,7 +3309,7 @@ rep = "One rep is lifting the fronts of your feet as high as they go, heels down
 feel = "Feel it along the front of the shins and the tops of the feet, not a cramp in the arch."
 faults = ["If the fronts of the shins burn early, walk the feet a little closer to the wall.", "If you slap the feet down, lower them slowly.", "If your knees bend, keep the legs straight and let only the ankles move."]
 easier = []
-harder = []
+harder = ["heel-walk"]
 
 [[movement]]
 id = "arnold-press"
@@ -4500,7 +4500,7 @@ cues = ["Turn the hips open, chest toward the side.", "Then turn them back close
 rep = "One rep is opening the hips and chest out to the side, then turning them back closed past level, all while balanced on one leg. Count reps on each side."
 feel = "Feel the glute and the side of the standing hip working to steer you, not a pinch at the front of the hip or strain in the low back."
 faults = ["If you lose your balance, touch the free toes down or lean on the wall, then go again.", "If the front of the hip pinches as you turn closed, make that turn smaller and keep the opening turn.", "If the standing knee twists or caves in, keep it pointing forward and turn from the hip only."]
-easier = ["single-leg-balance"]
+easier = ["single-leg-balance", "single-leg-clock-reach"]
 harder = ["single-leg-romanian-deadlift"]
 
 [[movement]]
@@ -4837,7 +4837,7 @@ cues = ["Weight even on both feet.", "Tall chest, eyes on a spot ahead.", "Finge
 rep = "Hold the heel to toe stance on the pad until the time is up, touching the wall whenever you need to. Hold for the time with each foot in front."
 feel = "Feel the ankles, the feet and the sides of the hips making small corrections, not pain in either ankle."
 faults = ["If you start to tip, put a hand on the wall or step off the pad onto the floor.", "If you can't line the feet up, start with the front foot a little to the side and close the gap over time.", "If the knees lock, soften them a little."]
-easier = []
+easier = ["tandem-stance"]
 harder = ["balance-pad-single-leg-stance"]
 
 [[movement]]
@@ -5067,7 +5067,7 @@ rep = "March at an easy, steady rhythm for the whole time. It should feel like a
 feel = "Feel the legs warming up and the heart rate rising a little, with no strain in the knees, hips or back."
 faults = ["If you slump, stand tall and let the opposite arm swing.", "If your steps get heavy, lift the knees only as high as feels easy and land softly.", "If you are out of breath, slow the pace until you can chat easily."]
 easier = ["seated-march"]
-harder = ["high-knees"]
+harder = ["high-knees", "fast-feet", "standing-cross-crunch"]
 
 [[movement]]
 id = "seated-march"
@@ -5170,7 +5170,7 @@ rep = "Step one foot out and the arms up, then step back in and switch sides. Th
 feel = "Feel the heart rate rising and the legs and shoulders warming, with no impact through the knees or back."
 faults = ["If you drift into a lazy shuffle, step wide and lift the arms fully overhead.", "If your shoulders hike toward your ears, press them down as the arms rise.", "If your breath is too easy, pick up the pace. If you cannot talk at all, slow it."]
 easier = []
-harder = ["jumping-jacks"]
+harder = ["jumping-jacks", "skater-step"]
 
 [[movement]]
 id = "high-knees"
@@ -5196,7 +5196,7 @@ rep = "Run in place, driving each knee up toward your hands. The effort is hard,
 feel = "Feel the front of the thighs and the heart rate working hard, with light, quick landings and no pounding in the heels or low back."
 faults = ["If your landings are heavy, stay on the balls of your feet and take quicker, lighter steps.", "If you lean back, stand tall with your chest up and your ribs over your hips.", "If your knee or ankle hurts, stop and switch to marching instead."]
 easier = ["marching-in-place"]
-harder = []
+harder = ["a-skip"]
 
 [[movement]]
 id = "butt-kicks"
@@ -5377,7 +5377,7 @@ cues = ["Bound sideways onto the other foot.", "Stick the landing, then go back.
 rep = "One rep is a sideways bound from one foot to the other, landing softly and steady before you bound back. The effort is hard, so you can only speak a few words at a time."
 feel = "Feel it in the outside of the hips, the glutes and the thighs, with the heart rate climbing and steady, quiet landings, no twist in the knee."
 faults = ["If the landing knee caves in, make the bound shorter and push the knee out over the toes.", "If you wobble on landing, pause and steady yourself before the next bound.", "If a knee or ankle hurts, stop and switch to a side step instead of a hop."]
-easier = []
+easier = ["skater-step"]
 harder = []
 
 [[movement]]
@@ -5454,7 +5454,7 @@ rep = "Skip with both feet together, one small hop for each turn of the rope, un
 feel = "Feel the calves and the heart rate working, with quick, quiet hops and no pounding in the heels, shins or knees."
 faults = ["If your landings are loud or your shins ache, hop lower, just enough to clear the rope, and land on the balls of your feet with soft knees.", "If the rope keeps hitting your legs, relax the shoulders and keep your elbows tucked by your ribs.", "If your calves or the backs of your ankles hurt, stop and step side to side instead."]
 easier = ["jumping-jacks"]
-harder = []
+harder = ["pogo-hop"]
 
 [[movement]]
 id = "running-sprint"
@@ -5479,7 +5479,7 @@ cues = ["Drive the arms.", "Quick feet, tall chest.", "Ease off gradually at the
 rep = "Run fast, building speed over the first few strides, then hold it until the time is up and ease down gradually. The effort is very hard, so you can only say a word or two."
 feel = "Feel the glutes, the backs of the thighs and the calves driving you, with your lungs working hard and no sharp grab in the back of a thigh."
 faults = ["If you feel a sharp pull or grab in the back of a thigh, stop at once and walk, and don't sprint again today.", "If you go flat out from the first step, build up over a few strides instead.", "If you lean back or overstride, stand tall and let your feet land under your hips."]
-easier = []
+easier = ["strides"]
 harder = []
 
 [[movement]]
@@ -5557,7 +5557,7 @@ rep = "Shuffle a few quick steps to one side and a few back, staying low, until 
 feel = "Feel the outsides of the hips, the glutes and the thighs working, with quick, light feet and no roll or twist at the ankles."
 faults = ["If an ankle turns or twinges, slow down and keep the feet flat and close to the floor.", "If you stand up tall as you tire, sit the hips back and stay low.", "If your feet cross or clip each other, take shorter steps and keep them apart."]
 easier = ["step-jack"]
-harder = ["skater-hop"]
+harder = ["skater-hop", "carioca"]
 
 [[movement]]
 id = "leg-swings"
@@ -6185,7 +6185,7 @@ cues = ["Opposite hand and foot move together.", "Knees hover low, back flat.", 
 rep = "Crawl forward a few small steps, then back, moving the opposite hand and foot together, with the knees hovering, until the time is up. The effort is moderate, so you can say a short sentence between breaths but not sing."
 feel = "Feel the shoulders, the belly and the fronts of the thighs working, with your back flat and no strain in the wrists or low back."
 faults = ["If your wrists ache, spread the fingers wide and press through the whole hand, or rest on your knees.", "If your hips pop up high, lower them until your back is flat like a table.", "If your hips sway side to side, take smaller steps and brace your belly."]
-easier = ["bird-dog"]
+easier = ["bird-dog", "bear-plank"]
 harder = []
 
 [[movement]]
@@ -6524,7 +6524,7 @@ rep = "Run at an easy, steady pace you could keep up until the time is up. The e
 feel = "Feel the legs and lungs working steadily, with no sharp pain in the knees, shins or feet."
 faults = ["If you feel a sharp pain in a shin, knee or foot, slow to a walk, and stop running for today if it stays.", "If the ground is uneven, shorten your steps and look at the path a few strides ahead.", "If you are gasping, ease off until you can talk again."]
 easier = ["brisk-outdoor-walk"]
-harder = ["hill-repeats"]
+harder = ["hill-repeats", "strides"]
 
 [[movement]]
 id = "hill-repeats"
@@ -6909,7 +6909,7 @@ rep = "Hold yourself propped on your forearms with the hips heavy on the floor. 
 feel = "Feel a gentle easing along the low back and the front of the belly, not a pinch or pain in the low back."
 faults = ["If your low back pinches, walk the elbows a little forward, and lie flat if it still hurts.", "If your shoulders creep up to your ears, press the forearms down and lengthen the neck.", "If your hips lift off the floor, let them sink and lower your chest a little."]
 easier = []
-harder = []
+harder = ["cobra-stretch"]
 
 [[movement]]
 id = "half-kneeling-hip-flexor-stretch"
@@ -6935,7 +6935,7 @@ rep = "Hold the hips tucked and shifted slightly forward. The hold ends when the
 feel = "Feel a mild stretch in the front of the hip on the kneeling side, not in the low back or the front knee."
 faults = ["If the low back arches, tuck the tailbone and squeeze the back glute.", "If the front knee goes past the toes, step the front foot farther out.", "If the back knee hurts, add more padding under it."]
 easier = []
-harder = []
+harder = ["couch-stretch"]
 
 [[movement]]
 id = "standing-quad-stretch"
@@ -7780,8 +7780,8 @@ cues = ["Soft knee, tall chest, eyes on a spot ahead.", "Lift the fingertips off
 rep = "Stand on one foot with the other just off the floor, the hold ends when you touch down or time is up."
 feel = "Feel the small muscles of the standing ankle and foot working, and the side of the hip, not pain in the ankle."
 faults = ["If the standing knee locks, soften it a little.", "If the hip drops or you lean, stand tall and level the hips.", "If you wobble a lot, keep the fingertips on the wall, safety first."]
-easier = []
-harder = ["balance-pad-single-leg-stance"]
+easier = ["tai-chi-weight-shift"]
+harder = ["balance-pad-single-leg-stance", "single-leg-clock-reach", "tree-pose"]
 
 # Finishers: seated punching and arm drills ---------------------------------------------------
 
@@ -7887,4 +7887,1222 @@ rep = "Punch one fist straight up toward the ceiling and bring it back as the ot
 feel = "Feel the burn in the shoulders and the backs of the arms, not in the neck or low back."
 faults = ["If your shoulders shrug toward your ears, push them down and punch a little slower.", "If your back arches as you tire, pull the ribs down and sit tall.", "If a shoulder pinches overhead, punch straight forward at chest height instead."]
 easier = ["seated-speed-bag"]
+harder = []
+
+# Balance and walking drills, and cyclic sighing (Otago, Cochrane falls review) -----------------------
+
+[[movement]]
+id = "tandem-stance"
+name = "heel-to-toe stance"
+aliases = ["tandem stance on the floor", "heel toe stand"]
+needs = []
+position = "standing"
+sided = true
+measure = "time"
+patterns = ["balance"]
+muscles = ["calves", "abductors", "core"]
+loads = { ankle = 2, foot = 2, knee = 1, hip = 1 }
+support = { ankle = 2, foot = 2, knee = 1, hip = 1 }
+flags = []
+intensity = "strength"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand tall side on to a wall or a kitchen counter, one hand resting on it. Place one foot directly in front of the other, the front heel touching the back toes, so your feet make a straight line."
+cues = ["Weight even on both feet.", "Tall chest, eyes on a spot ahead.", "Lift the hand off the wall when you feel steady, and put it back whenever you need it."]
+rep = "Hold the heel to toe stance until the time is up, touching the wall whenever you need to. Hold for the time with each foot in front."
+feel = "Feel the ankles and feet making small corrections and the sides of the hips working, not pain in either ankle."
+faults = ["If you start to tip, put the hand back on the wall or step the front foot out to the side.", "If you can't line the feet up, set the front foot a little to the side and close the gap over the weeks.", "If the knees lock, soften them a little."]
+easier = []
+harder = ["balance-pad-tandem-stance", "tandem-walk"]
+
+[[movement]]
+id = "tandem-walk"
+name = "tandem walk"
+aliases = ["heel-to-toe walk", "heel toe walking", "tightrope walk"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["balance", "locomotion"]
+muscles = ["calves", "abductors", "core"]
+loads = { ankle = 2, foot = 2, knee = 1, hip = 1 }
+flags = []
+intensity = "strength"
+level = "novice"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Stand tall beside a wall or a kitchen counter with room for about ten steps along it, and rest the nearer hand on it."
+cues = ["Place one foot directly in front of the other, heel to toes.", "Slow steps, eyes ahead, not down at your feet.", "At the end, turn around, change hands and walk back."]
+rep = "Walk heel to toe along the wall, about ten steps, then turn and walk back, until the time is up. Keep a hand on the wall, or lift it off when you feel steady."
+feel = "Feel the ankles, feet and the sides of the hips steering each step, not pain in the ankles or knees."
+faults = ["If you wobble or start to tip, stop, put both feet down side by side and hold the wall before you go on.", "If you look down at your feet, lift your eyes to a spot ahead and feel for the line instead.", "If you rush, slow down so each foot lands fully before the next one moves."]
+easier = ["tandem-stance", "backward-walk"]
+harder = []
+
+[[movement]]
+id = "backward-walk"
+name = "backward walk"
+aliases = ["backward walking", "backwards walking", "walking backwards", "retro walking"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["balance", "locomotion"]
+muscles = ["quads", "calves", "glutes", "core"]
+loads = { ankle = 2, foot = 2, calf = 1, knee = 1, hip = 1 }
+flags = []
+intensity = "strength"
+level = "novice"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Stand tall beside a wall or a kitchen counter, the nearer hand resting on it. Before you start, make sure the floor behind you is clear for about ten steps, with no rugs, cords or pets."
+cues = ["Reach back with the toes first, then roll onto the heel.", "Tall chest, eyes ahead.", "At the end, turn around, change hands and walk backward to the start."]
+rep = "Walk backward along the wall, about ten slow steps, then turn and walk backward to the start, until the time is up. Keep a hand on the wall, or lift it off when you feel steady."
+feel = "Feel the calves, the fronts of the thighs and the balance work in the ankles, not strain in the knees or the low back."
+faults = ["If you lean back to look behind you, stand tall and trust the path you checked, with the hand on the wall.", "If your steps get long, shorten them so each foot lands under you.", "If you feel unsteady, stop with both feet side by side and hold the wall before going on."]
+easier = []
+harder = ["tandem-walk"]
+
+[[movement]]
+id = "side-step-walk"
+name = "sideways walking"
+aliases = ["side-step walk", "sideways walk", "side stepping walk"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["balance", "locomotion"]
+muscles = ["abductors", "adductors", "glutes", "calves"]
+loads = { hip = 2, knee = 1, ankle = 1, foot = 1, groin = 1 }
+flags = ["lateral"]
+intensity = "strength"
+level = "novice"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Stand tall facing a wall or a kitchen counter with room for about ten steps along it, fingertips resting on it, feet under your hips."
+cues = ["Step out to the side, then bring the other foot to meet it.", "Toes point forward at the wall the whole time.", "After about ten steps, walk back the other way."]
+rep = "Step sideways along the wall about ten steps one way and ten back, until the time is up, feet never crossing."
+feel = "Feel the sides of the hips and the glutes working, not a pull in the groin or the knees."
+faults = ["If the feet cross or clip each other, take smaller steps and bring the feet together fully.", "If the body leans as you step, stay tall with the shoulders level over the hips.", "If you feel unsteady, keep the fingertips on the wall and slow down."]
+easier = []
+harder = ["monster-walk"]
+
+[[movement]]
+id = "heel-walk"
+name = "heel walk"
+aliases = ["heel walking", "walking on your heels", "heel walks"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["balance", "locomotion"]
+muscles = ["calves", "core"]
+loads = { ankle = 3, foot = 2, calf = 1, knee = 1 }
+flags = []
+intensity = "strength"
+level = "novice"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Stand tall beside a wall or a kitchen counter with room for about ten steps along it, and rest the nearer hand on it."
+cues = ["Rock back onto your heels and lift the fronts of the feet off the floor.", "Small steps on the heels, eyes ahead.", "At the end, lower the feet, turn around, change hands and walk back."]
+rep = "Walk about ten small steps on your heels, toes lifted, then lower the feet, turn and walk back, until the time is up. Keep a hand on the wall, or lift it off when you feel steady."
+feel = "Feel it along the fronts of the shins and the tops of the feet, not a cramp in the arch or pain in the heels."
+faults = ["If you tip backward, bend the knees a little, lean slightly forward and keep the hand on the wall.", "If the shins burn early, lower the toes, shake out the feet and go again.", "If you stomp, take smaller, quieter steps."]
+easier = ["tibialis-raise"]
+harder = []
+
+[[movement]]
+id = "toe-walk"
+name = "toe walk"
+aliases = ["toe walking", "walking on your toes", "tiptoe walk"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["balance", "locomotion"]
+muscles = ["calves", "core"]
+loads = { calf = 3, ankle = 2, foot = 2, knee = 1 }
+flags = []
+intensity = "strength"
+level = "novice"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Stand tall beside a wall or a kitchen counter with room for about ten steps along it, and rest the nearer hand on it."
+cues = ["Rise high onto the balls of your feet.", "Small steps, heels stay up, eyes ahead.", "At the end, lower the heels, turn around, change hands and walk back."]
+rep = "Walk about ten small steps high on your toes, then lower the heels, turn and walk back, until the time is up. Keep a hand on the wall, or lift it off when you feel steady."
+feel = "Feel it in the calves and the balls of the feet, not pain in the toes or the front of the ankle."
+faults = ["If the heels sink, slow down and rise back up before the next step.", "If the ankles roll outward, press through the big toes.", "If the calves cramp, lower the heels, stretch them out and go again."]
+easier = ["standing-calf-raise"]
+harder = []
+
+[[movement]]
+id = "figure-eight-walk"
+name = "figure eight walk"
+aliases = ["figure of eight walk", "figure eight walking", "walking a figure eight"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["balance", "locomotion"]
+muscles = ["quads", "glutes", "calves", "core"]
+loads = { ankle = 2, foot = 1, knee = 1, hip = 1 }
+flags = []
+intensity = "strength"
+level = "experienced"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Find a clear space beside a wall or a kitchen counter, with no rugs or clutter. Pick two spots on the floor about three big steps apart, both close enough to the counter to reach it."
+cues = ["Walk at your normal pace around one spot, turning one way.", "Then cross the middle and loop the other spot, turning the other way.", "Small steps through the turns, eyes ahead."]
+rep = "Walk figure eights around the two spots at an easy pace until the time is up, turning one way around the first spot and the other way around the second."
+feel = "Feel the ankles and hips steering you through each turn, easy on the breath, with no twisting at the knees."
+faults = ["If you feel dizzy or unsteady in the turns, stop, hold the counter and make the loops wider and slower.", "If you pivot on one planted foot, take small stepping turns instead so the knees never twist.", "If you look down at your feet, lift your eyes ahead into the turn."]
+easier = []
+harder = []
+
+[[movement]]
+id = "single-leg-clock-reach"
+name = "single-leg clock reach"
+aliases = ["single leg clock reach", "clock reach", "star excursion reach", "star reach"]
+needs = []
+position = "standing"
+sided = true
+measure = "reps"
+patterns = ["balance", "hips"]
+muscles = ["glutes", "abductors", "quads", "calves", "core"]
+loads = { ankle = 3, foot = 2, knee = 2, hip = 2 }
+support = { hip = 1, knee = 1 }
+flags = ["single-leg"]
+intensity = "strength"
+level = "experienced"
+seconds_per_rep = 4
+transition_seconds = 10
+draft = false
+setup = "Stand side on to a wall or a kitchen counter, fingertips of the near hand on it, and balance on the leg nearest the wall with a soft knee."
+cues = ["Bend the standing knee a little and reach the free foot forward, just tapping the toes down.", "Back to centre, then reach out to the side, then straight back behind you.", "Light toe taps, no weight on the reaching foot."]
+rep = "One rep is a light toe tap forward, out to the side and straight back, returning to centre after each, while balanced on one leg. Count reps on each side."
+feel = "Feel the standing ankle, the side of the standing hip and the front of the thigh working, not pain in the knee or the ankle."
+faults = ["If you lose your balance, put the reaching foot down, hold the wall, then go again with shorter reaches.", "If the standing knee caves in, keep it pointing over the middle toes and reach less far.", "If you lean on the reaching foot, keep the tap so light it barely touches the floor."]
+easier = ["single-leg-balance"]
+harder = ["hip-airplane"]
+
+[[movement]]
+id = "cyclic-sighing"
+name = "cyclic sighing"
+aliases = ["cyclic sigh", "physiological sigh", "double inhale breathing"]
+needs = []
+position = "seated"
+sided = false
+measure = "time"
+patterns = ["breathing"]
+muscles = ["core"]
+loads = {}
+flags = []
+intensity = "breathing"
+level = "novice"
+hold_seconds = 60
+transition_seconds = 10
+draft = false
+setup = "Sit comfortably, or lie back if you prefer, and rest your hands in your lap or on your belly."
+cues = ["Breathe in slowly through the nose.", "Then a short second sip in through the nose to top up.", "Now a long, slow breath out through the mouth, all the way out."]
+rep = "One cycle is a full breath in through the nose, a short second breath in on top of it, then a long, slow breath out through the mouth, with no pause or hold."
+feel = "Feel the lower ribs and belly fill, a little stretch at the top, and the body settle on the long breath out."
+faults = ["If you feel light headed or tingly, go back to easy normal breathing for a few breaths, then make the breaths smaller.", "If the top up feels strained, make it a small, gentle sip.", "If the shoulders rise as you breathe in, let the belly and ribs expand instead."]
+easier = []
+harder = []
+
+# Core: McGill, Pilates mat, long-lever plank and calf isometric --------------------------------------
+
+[[movement]]
+id = "mcgill-curl-up"
+name = "McGill curl-up"
+aliases = ["mcgill curl up", "mcgill curl-ups", "mcgill curl ups"]
+needs = []
+position = "lying"
+sided = false
+measure = "reps"
+patterns = ["anti-extension"]
+muscles = ["core"]
+loads = { low-back = 1, neck = 1 }
+flags = ["floor", "spine-flexion"]
+intensity = "strength"
+level = "novice"
+seconds_per_rep = 10
+transition_seconds = 10
+draft = false
+setup = "Lie on your back with one knee bent and that foot flat, the other leg long on the floor. Slide both hands, palms down, under the small of your back to keep its natural curve."
+cues = ["Breathe out and lift your head and shoulders just a little, as one piece.", "Keep the low back resting on your hands, no flattening and no rounding.", "Hold, breathing steadily, then lower slowly."]
+rep = "One rep is lifting the head and shoulders a little off the floor, holding about ten seconds with steady breathing, and lowering slowly. Halfway through the set, swap which knee is bent."
+feel = "Feel a firm tension across the front of the belly, not a strain in the neck and not a crunch in the low back."
+faults = ["If your neck strains, keep your chin where it is, neither tucked nor tipped back, and lift only the shoulders a little.", "If you curl up like a sit-up, make the lift smaller. Only the head and shoulders leave the floor.", "If you hold your breath, take short, steady breaths through the whole hold."]
+easier = []
+harder = ["hollow-hold"]
+
+
+[[movement]]
+id = "pelvic-tilt"
+name = "lying pelvic tilt"
+aliases = ["lying pelvic tilts", "supine pelvic tilt"]
+needs = []
+position = "lying"
+sided = false
+measure = "reps"
+patterns = ["mobility"]
+muscles = ["core"]
+loads = { low-back = 1 }
+flags = ["floor", "spine-flexion"]
+intensity = "mobility"
+level = "novice"
+seconds_per_rep = 4
+transition_seconds = 10
+draft = false
+setup = "Lie on your back with your knees bent and feet flat, about hip width apart, arms resting by your sides."
+cues = ["Gently tilt the pelvis so the low back flattens toward the floor.", "Then tilt the other way to make a small arch.", "Chest and shoulders stay relaxed, and keep breathing."]
+rep = "One rep is a gentle tilt to flatten the low back toward the floor, then a gentle tilt the other way to make a small arch. The middle of the two is your neutral."
+feel = "Feel a small, easy rocking low in the back and pelvis, never a pinch or a sharp pain."
+faults = ["If you hold your breath, slow down and breathe easily through both tilts.", "If you push hard with your legs or lift your hips, make the movement smaller and let the pelvis rock on the floor.", "If either end pinches the back, stop short of it and keep to the comfortable middle."]
+easier = []
+harder = ["dead-bug"]
+
+
+[[movement]]
+id = "pilates-hundred"
+name = "Pilates hundred"
+aliases = ["pilates hundreds"]
+needs = []
+position = "lying"
+sided = false
+measure = "time"
+patterns = ["anti-extension"]
+muscles = ["core", "shoulders"]
+loads = { neck = 2, low-back = 2, hip = 1, shoulder = 1 }
+flags = ["floor", "spine-flexion"]
+intensity = "strength"
+level = "experienced"
+hold_seconds = 60
+transition_seconds = 10
+draft = false
+setup = "Lie on your back, knees bent over your hips with the shins level, arms long by your sides a hand's width off the floor. Lift your head and shoulders, eyes toward your knees."
+cues = ["Pump the arms up and down, small and quick.", "Breathe in for five pumps, out for five.", "Head down to rest any time the neck tires."]
+rep = "Hold the lifted position while the straight arms pump small and quick, breathing in for five pumps and out for five. The hold ends when the time is up or the low back lifts off the floor."
+feel = "Feel it across the belly and in the backs of the arms, not as a strain in the neck or an arch in the low back."
+faults = ["If your neck strains, lower your head to rest on the floor and keep pumping, then lift again when it eases.", "If your low back lifts, bring the knees closer over your hips, or put the feet flat on the floor.", "If you hold your breath, slow the pumps until the five in and five out feel easy."]
+easier = ["dead-bug"]
+harder = []
+
+
+[[movement]]
+id = "pilates-single-leg-stretch"
+name = "Pilates single-leg stretch"
+aliases = ["pilates single leg stretch", "pilates one-leg stretch", "pilates one leg stretch"]
+needs = []
+position = "lying"
+sided = false
+measure = "reps"
+patterns = ["anti-extension"]
+muscles = ["core"]
+loads = { neck = 2, low-back = 2, hip = 1, knee = 1 }
+flags = ["floor", "spine-flexion"]
+intensity = "strength"
+level = "experienced"
+seconds_per_rep = 3
+transition_seconds = 10
+draft = false
+setup = "Lie on your back, head and shoulders lifted, one knee pulled in toward your chest with your hands on that shin, the other leg reaching long on a high diagonal."
+cues = ["Switch legs, and switch hands with them.", "Low back stays heavy on the floor.", "Breathe out as each leg reaches."]
+rep = "One rep is switching legs once. The bent knee reaches long while the long leg draws in, and the hands move to the new bent shin. Each switch is the next rep."
+feel = "Feel it in the belly, holding the trunk still, not in the neck or the front of the hips."
+faults = ["If your neck strains, rest your head on the floor and keep the legs going, or hold the head with both hands behind it and drop the leg holds.", "If your low back lifts or the pelvis rocks, reach the long leg higher toward the ceiling.", "If you rush, slow down so the shoulders stay still while the legs switch."]
+easier = ["dead-bug"]
+harder = []
+
+
+[[movement]]
+id = "pilates-swimming"
+name = "Pilates swimming"
+aliases = ["pilates swimmers", "prone swimming"]
+needs = []
+position = "lying"
+sided = false
+measure = "time"
+patterns = ["anti-rotation"]
+muscles = ["back", "glutes", "shoulders", "core"]
+loads = { low-back = 2, shoulder = 2, neck = 2, hip = 1 }
+flags = ["floor", "overhead"]
+intensity = "strength"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Lie face down, arms reaching long past your head a little wider than the shoulders, legs long and about hip width apart. Draw the belly in gently and slide the shoulder blades down."
+cues = ["Lift one arm and the opposite leg a little, then switch, in a slow flutter.", "Reach long, not high.", "Eyes on the floor, neck long."]
+rep = "Flutter the opposite arm and leg, a small lift each, switching in a steady rhythm while the trunk stays still and long. The time ends when the low back pinches or the lifts get sloppy."
+feel = "Feel it along the back of the body, the glutes, the muscles beside the spine and the backs of the shoulders, never as a pinch in the low back."
+faults = ["If your low back pinches, keep your forehead and chest on the floor and lift only the arms and legs, smaller.", "If your head cranes up, look at the floor just past your hands and lengthen the back of the neck.", "If you hurry into big kicks, slow down and make the lifts small and long."]
+easier = ["bird-dog"]
+harder = []
+
+
+[[movement]]
+id = "pilates-leg-circle"
+name = "Pilates leg circle"
+aliases = ["pilates leg circles", "single leg circles", "one-leg circles", "supine leg circles"]
+needs = []
+position = "lying"
+sided = true
+measure = "reps"
+patterns = ["hips", "anti-rotation"]
+muscles = ["core", "quads", "adductors", "abductors"]
+loads = { hip = 2, low-back = 1, hamstring = 1, knee = 1 }
+support = { foot = 1 }
+flags = ["floor"]
+intensity = "strength"
+level = "novice"
+seconds_per_rep = 3
+transition_seconds = 10
+draft = false
+setup = "Lie on your back, arms long by your sides, palms down. Bend one knee with that foot flat, and lift the other leg toward the ceiling, straight or with a soft knee."
+cues = ["Draw a small, slow circle with the raised leg.", "Hips stay still and level on the floor.", "Then circle the other way."]
+rep = "One rep is one slow circle of the raised leg. Do half the set circling one way and half the other way, then do the same with the other leg."
+feel = "Feel the belly working to keep the hips still, and the front and sides of the raised hip moving, not a pull in the low back."
+faults = ["If your hips rock or the hip of the raised leg hikes up, make the circle smaller.", "If the back of the thigh pulls, bend the raised knee a little.", "If your low back arches, press it gently toward the floor and keep the circle low and small."]
+easier = []
+harder = []
+
+
+[[movement]]
+id = "bear-plank"
+name = "bear plank"
+aliases = ["bear hold", "bear plank hold", "hovering bear hold"]
+needs = []
+position = "all-fours"
+sided = false
+measure = "time"
+patterns = ["anti-extension"]
+muscles = ["core", "shoulders", "quads", "glutes"]
+loads = { wrist = 3, shoulder = 2, elbow = 1, knee = 2, hip = 1, foot = 2, ankle = 1, low-back = 1 }
+flags = ["floor"]
+intensity = "strength"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Come onto your hands and knees, hands under shoulders, knees under hips, toes tucked under. Fingers spread wide."
+cues = ["Breathe out, brace, and lift both knees about an inch off the floor.", "Back flat, hips level with the shoulders.", "Push the floor away and keep breathing."]
+rep = "Hold the knees hovering an inch off the floor with a flat back. The hold ends when the hips rise, the back sags, or the shoulders start to sink. Lower the knees gently to finish."
+feel = "Feel the belly, the fronts of the thighs and the shoulders working, not a pinch in the low back or wrists."
+faults = ["If your hips rise up high, lower them until your back is flat like a tabletop.", "If your back sags or arches, pull the belly in and set the knees down to reset.", "If the wrists complain, make fists, or lift one knee at a time instead of both."]
+easier = ["bird-dog"]
+harder = ["bear-crawl"]
+
+
+[[movement]]
+id = "side-plank-hip-dip"
+name = "side plank hip dip"
+aliases = ["side plank hip dips", "side plank dips", "side plank with hip dip"]
+needs = []
+position = "side-lying"
+sided = true
+measure = "reps"
+patterns = ["anti-rotation"]
+muscles = ["core", "shoulders", "glutes", "abductors"]
+loads = { shoulder = 3, elbow = 2, hip = 2, low-back = 2, ankle = 1, wrist = 1 }
+support = {}
+flags = ["floor", "lying-side"]
+intensity = "strength"
+level = "experienced"
+seconds_per_rep = 3
+transition_seconds = 10
+draft = false
+setup = "Lie on your side, elbow under your shoulder, legs long, top foot just in front of the bottom one. Lift into a side plank, top hand resting on your hip."
+cues = ["Lower the hips toward the floor without touching.", "Lift them back up into one straight line.", "Shoulder away from the ear, chest facing forward."]
+rep = "One rep is lowering the hips toward the floor, without resting them, and lifting back up into a straight line. Do all the reps on one side, then the other side, and each side gets the same number."
+feel = "Feel the side of the waist and the outer hip on the bottom side, not a strain in the shoulder or a pinch in the low back."
+faults = ["If the shoulder sinks or shrugs toward the ear, push the forearm into the floor and stand tall through that shoulder, or stop the set.", "If the hips rest on the floor at the bottom, make the dip smaller and do fewer reps.", "If you roll forward or back, stack the hips and shoulders and slow the dip down."]
+easier = ["side-plank"]
+harder = []
+
+
+[[movement]]
+id = "long-lever-plank"
+name = "long-lever plank"
+aliases = ["long lever plank", "long-lever forearm plank", "long lever forearm plank"]
+needs = []
+position = "all-fours"
+sided = false
+measure = "time"
+patterns = ["anti-extension"]
+muscles = ["core", "glutes", "shoulders", "quads"]
+loads = { shoulder = 3, elbow = 2, low-back = 2, foot = 2, ankle = 1, wrist = 1 }
+flags = ["floor"]
+intensity = "strength"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Set up a forearm plank, then walk your elbows forward so they sit a little ahead of your shoulders, under your forehead, fists a few inches apart. Feet about hip width."
+cues = ["Squeeze the glutes hard and tuck the tailbone under.", "Pull the elbows toward the toes without moving them.", "Thighs tight, short steady breaths."]
+rep = "Hold the plank with the elbows ahead of the shoulders and every muscle squeezed, the body one straight line. The hold ends when you can't keep the squeeze or the hips start to sag."
+feel = "Feel it strongly through the whole belly, the glutes and the thighs, and in the shoulders, never as a pinch in the low back."
+faults = ["If the low back sags or aches, drop the knees, reset, and bring the elbows a little closer under the shoulders.", "If you hold your breath, keep the squeeze and take short, steady breaths.", "If the shoulders pinch at the front, walk the elbows back toward the shoulders."]
+easier = ["forearm-plank"]
+harder = []
+
+
+[[movement]]
+id = "suitcase-deadlift"
+name = "suitcase deadlift"
+aliases = ["suitcase deadlifts", "single-arm deadlift", "one-arm deadlift", "offset deadlift"]
+needs = ["dumbbells|kettlebell"]
+position = "standing"
+sided = true
+measure = "reps"
+patterns = ["hinge", "anti-rotation"]
+muscles = ["glutes", "hamstrings", "core", "back", "forearms"]
+loads = { hip = 3, low-back = 3, knee = 2, hamstring = 2, wrist = 1, shoulder = 1, elbow = 1 }
+support = { hip = 3, low-back = 2, knee = 2, hamstring = 2 }
+flags = ["grip"]
+intensity = "strength"
+level = "experienced"
+seconds_per_rep = 3
+transition_seconds = 15
+draft = false
+setup = "Stand with your feet hip width apart and one weight on the floor beside one foot, its handle in line with the middle of that foot. The other arm hangs free."
+cues = ["Push the hips back, soften the knees, and take the handle.", "Shoulders level, chest proud, no leaning toward the weight.", "Stand up tall, then lower it back down the same way."]
+rep = "One rep is hinging down to take the weight beside your foot and standing up tall with it, shoulders level, then lowering it back down. Do all the reps with one hand, then the other hand, the same number each."
+feel = "Feel it in the glutes and the backs of the thighs, and in the side of the waist away from the weight, never as a pull or a pinch in the low back."
+faults = ["If your back rounds, stop the weight higher, at mid shin, or set it on a low step.", "If you lean or twist toward the weight, brace, keep the shoulders level over the hips, and go lighter.", "If the weight drifts out from your leg, keep it close, brushing the side of your leg."]
+easier = ["kettlebell-deadlift"]
+harder = []
+
+
+[[movement]]
+id = "isometric-calf-raise-hold"
+name = "isometric calf raise hold"
+aliases = ["calf raise hold", "heel raise hold", "isometric calf hold"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["hips"]
+muscles = ["calves"]
+loads = { calf = 3, ankle = 2, foot = 2, knee = 1 }
+flags = []
+intensity = "strength"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand tall facing a wall or a counter, fingertips resting on it for balance, feet hip width apart."
+cues = ["Rise up onto the balls of your feet, a little short of your highest.", "Hold still there, weight over the big toes.", "Breathe, and lower slowly when the time is up."]
+rep = "Hold high on the balls of both feet, still and steady, then lower the heels slowly. The hold ends when the heels start to sink or the time is up."
+feel = "Feel a steady, strong effort in the calves, the backs of the lower legs, not a sharp pain at the back of the heel."
+faults = ["If the heels creep down, rise again to the height you can hold, or set a shorter hold.", "If the ankles roll outward, press through the big toes and keep the heels pointing straight back.", "If the Achilles hurts more than mildly, lower the height of the hold, and stop if it stays painful."]
+easier = []
+harder = ["single-leg-calf-raise"]
+
+# Yoga, tai chi and joint mobility --------------------------------------------------------------------
+
+[[movement]]
+id = "downward-dog"
+name = "downward dog"
+aliases = ["downward-facing dog", "downward facing dog", "down dog"]
+needs = []
+position = "all-fours"
+sided = false
+measure = "time"
+patterns = ["mobility"]
+muscles = ["hamstrings", "calves", "shoulders", "back"]
+loads = { wrist = 2, shoulder = 2, elbow = 1, hamstring = 2, calf = 2, ankle = 1, low-back = 1, neck = 1 }
+flags = ["floor", "overhead"]
+intensity = "mobility"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Start on your hands and knees on a mat, hands a little ahead of your shoulders and shoulder width apart, fingers spread, toes tucked under."
+cues = ["Press the floor away and lift the hips up and back.", "Let the head hang between the arms.", "Bend the knees as much as you need to keep the back long."]
+rep = "Hold the hips high and back, the body in an upside down V, arms and back long. The hold ends when the time is up, then lower the knees to the floor."
+feel = "Feel a stretch along the backs of the legs and calves and a working stretch through the shoulders and upper back, not a pinch in the wrists or the front of the shoulders."
+faults = ["If you feel dizzy or pressure in your head, lower the knees and sit back on your heels.", "If your wrists ache, press through the knuckles and fingertips, and come down to the knees if they still ache.", "If your back rounds, bend the knees more and let the heels lift. The heels don't need to reach the floor."]
+easier = []
+harder = []
+
+[[movement]]
+id = "cobra-stretch"
+name = "cobra stretch"
+aliases = ["cobra pose", "prone extension on straight arms", "extension in lying"]
+needs = []
+position = "lying"
+sided = false
+measure = "time"
+patterns = ["mobility"]
+muscles = ["back", "core"]
+loads = { low-back = 3, wrist = 2, elbow = 2, shoulder = 2, neck = 1 }
+flags = ["floor"]
+intensity = "mobility"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Lie face down on a mat, legs long, hands flat on the floor under your shoulders, elbows tucked in by your sides."
+cues = ["Press through the hands and lift the chest, hips heavy.", "Straighten the arms only as far as the hips stay down.", "Let the low back and the buttocks stay relaxed."]
+rep = "Press the chest up with the hips staying on the floor and hold. The hold ends when the time is up, or sooner if the low back pinches, then lower slowly."
+feel = "Feel a gentle stretch across the front of the belly and a mild easing along the low back, never a sharp pinch, and nothing spreading into a buttock or down a leg."
+faults = ["If pain spreads into a buttock or down a leg, lower down and stop for today.", "If your hips lift off the floor, keep the elbows bent and lift the chest only as high as the hips stay down.", "If your shoulders creep up to your ears, press the hands down and lengthen the neck."]
+easier = ["sphinx-stretch"]
+harder = []
+
+[[movement]]
+id = "warrior-two"
+name = "warrior two"
+aliases = ["warrior two pose", "warrior pose two"]
+needs = []
+position = "standing"
+sided = true
+measure = "time"
+patterns = ["mobility", "lunge"]
+muscles = ["quads", "glutes", "adductors", "shoulders"]
+loads = { knee = 3, hip = 2, groin = 2, ankle = 1, shoulder = 1 }
+support = { groin = 2, hip = 1, knee = 1, ankle = 2, foot = 1 }
+flags = []
+intensity = "mobility"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand with your feet wide apart, about a leg's length, with a wall or a sturdy chair within reach. Turn the front foot out to point straight ahead of you and the back foot in a little."
+cues = ["Bend the front knee over the ankle, back leg straight.", "Arms out at shoulder height, eyes over the front hand.", "Shoulders down, hips sinking evenly."]
+rep = "Hold the front knee bent over the ankle, back leg straight and arms reaching out. The hold ends when the time is up, then turn the feet and switch sides."
+feel = "Feel the front thigh and buttock working, a stretch along the inner thigh of the back leg, and the shoulders gently working, not pain in the front knee."
+faults = ["If the front knee drifts inward, press it gently out toward the little toe.", "If the front knee goes past the toes, widen the stance.", "If you lean over the front leg, bring the chest back over the hips and stand tall."]
+easier = []
+harder = []
+
+[[movement]]
+id = "tree-pose"
+name = "tree pose"
+aliases = ["tree balance", "yoga tree pose"]
+needs = []
+position = "standing"
+sided = true
+measure = "time"
+patterns = ["balance", "mobility"]
+muscles = ["calves", "abductors", "adductors", "core"]
+loads = { ankle = 3, foot = 2, knee = 1, hip = 1 }
+support = { hip = 2, groin = 2, knee = 1 }
+flags = ["single-leg"]
+intensity = "strength"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand beside a wall or a sturdy chair, one hand resting on it, weight on one foot. Turn the other knee out and rest the sole of that foot against the inside of the standing ankle, calf or thigh, above or below the knee, never on it."
+cues = ["Press the foot and the leg into each other.", "Hips level, eyes on a still spot ahead.", "Lift the hand from the wall when you're steady, and put it back any time."]
+rep = "Stand on one leg with the other foot resting on the inside of the standing leg, never on the knee. The hold ends when you touch down or the time is up, then switch sides."
+feel = "Feel the standing foot, ankle and the side of the hip working, and a gentle opening in the hip of the bent leg, not pressure on either knee."
+faults = ["If the foot slips toward the knee, move it down to the ankle or calf, with the toes on the floor if you need them.", "If you lean or the hip juts out, stand tall and level the hips.", "If you wobble a lot, keep a hand on the wall, safety first."]
+easier = ["single-leg-balance"]
+harder = []
+
+[[movement]]
+id = "deep-squat-hold"
+name = "deep squat hold"
+aliases = ["supported deep squat", "resting squat hold"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["mobility", "squat"]
+muscles = ["quads", "glutes", "adductors", "calves"]
+loads = { knee = 3, hip = 2, ankle = 2, groin = 1, low-back = 1 }
+flags = []
+intensity = "mobility"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand facing a doorframe, a sturdy counter or the back of a heavy chair, feet a little wider than your hips, toes turned out slightly, and hold on with both hands."
+cues = ["Sit straight down as deep as is comfortable.", "Heels down, knees out over the toes.", "Use your hands as much as you need, and breathe."]
+rep = "Hold the bottom of a squat, heels down, holding your support. The hold ends when the time is up, then stand up using your hands."
+feel = "Feel a stretch in the hips, the inner thighs and the ankles, not a pinch at the front of the hip or pain in the knees."
+faults = ["If your heels lift, stop a little higher or set the feet wider.", "If the knees cave in, press them out over the toes.", "If a knee or hip pinches, come up until it eases, and don't force the depth."]
+easier = []
+harder = []
+
+[[movement]]
+id = "tai-chi-weight-shift"
+name = "tai chi weight shift"
+aliases = ["tai chi weight shifts", "tai chi weight shifting"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["balance", "mobility"]
+muscles = ["quads", "glutes", "calves", "core"]
+loads = { ankle = 2, knee = 2, hip = 2, foot = 1, groin = 1 }
+flags = []
+intensity = "strength"
+level = "novice"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Stand with a wall, a counter or a sturdy chair within arm's reach, feet a little wider than your hips, knees softly bent, arms relaxed and slightly forward."
+cues = ["Slowly shift your weight onto one foot, then the other.", "Keep the knees soft and the head level as you move.", "Move like you're pouring water from one leg to the other."]
+rep = "Shift the weight slowly from one foot to the other and back, then with one foot ahead, forward and back, feet staying on the floor. Keep moving smoothly until the time is up."
+feel = "Feel the thighs and ankles working gently and the balance moving under you, not strain in the knees."
+faults = ["If you wobble, make the shifts smaller and touch the wall, safety first.", "If you lean the upper body, keep the chest tall and let the hips carry the weight.", "If the knees lock, keep them softly bent the whole time."]
+easier = []
+harder = ["single-leg-balance"]
+
+[[movement]]
+id = "couch-stretch"
+name = "couch stretch"
+aliases = ["kneeling couch stretch", "wall couch stretch"]
+needs = []
+position = "kneeling"
+sided = true
+measure = "time"
+patterns = ["mobility"]
+muscles = ["quads", "glutes", "core"]
+loads = { knee = 3, hip = 2, low-back = 1, ankle = 1 }
+support = { knee = 1, hip = 1, ankle = 1, foot = 1 }
+flags = ["floor", "kneeling"]
+intensity = "mobility"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Kneel facing away from a wall or a couch, with a folded towel or cushion under the back knee near the wall. Slide the back shin up the wall or couch, top of the foot against it, and step the other foot flat in front."
+cues = ["Tuck the tailbone and squeeze the back glute.", "Hands on the front thigh, lift the chest only as far as it stays easy.", "Breathe slowly."]
+rep = "Hold the back shin up the wall with the hips tucked and the chest lifted as far as is comfortable. The hold ends when the time is up, then switch sides."
+feel = "Feel a strong stretch along the front of the back thigh and hip, not pain in the knee cap or a pinch in the low back."
+faults = ["If the stretch is too strong, move the knee a little farther from the wall and keep your hands on the floor.", "If your low back arches, tuck the tailbone and lower the chest a little.", "If the back knee hurts, add more padding or take the half-kneeling hip flexor stretch instead."]
+easier = ["half-kneeling-hip-flexor-stretch"]
+harder = []
+
+[[movement]]
+id = "frog-stretch"
+name = "frog stretch"
+aliases = ["frog pose", "all-fours groin stretch"]
+needs = []
+position = "all-fours"
+sided = false
+measure = "time"
+patterns = ["mobility"]
+muscles = ["adductors", "glutes"]
+loads = { groin = 3, hip = 2, knee = 2, low-back = 1, elbow = 1, shoulder = 1 }
+flags = ["floor", "kneeling"]
+intensity = "mobility"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Start on your hands and knees on a mat with padding under the knees. Slide the knees out wide, ankles in line with the knees and the insides of the feet flat on the floor."
+cues = ["Widen the knees only until you feel the inner thighs.", "Lower to the forearms if that's easy.", "Ease the hips back a little and breathe."]
+rep = "Hold the knees wide with the ankles behind them and the hips eased back. The hold ends when the time is up, then walk the knees back together."
+feel = "Feel a stretch along the inner thighs and the groin, mild, never sharp, and no pain in the knees."
+faults = ["If the groin pulls sharply, bring the knees closer together, never force them wider.", "If the feet swing out past the knees, line the ankles up behind the knees.", "If your low back sags, draw the belly in gently and keep the back flat."]
+easier = []
+harder = []
+
+[[movement]]
+id = "hip-cars"
+name = "controlled hip circles"
+aliases = ["standing controlled hip circles"]
+needs = []
+position = "standing"
+sided = true
+measure = "time"
+patterns = ["mobility", "balance"]
+muscles = ["glutes", "adductors", "abductors", "core"]
+loads = { hip = 3, groin = 2, low-back = 1, knee = 1 }
+support = { hip = 2, ankle = 2, foot = 1, knee = 1 }
+flags = ["single-leg"]
+intensity = "mobility"
+level = "experienced"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand side on to a wall or a sturdy chair with the near hand on it, weight on the near foot, standing knee soft."
+cues = ["Lift the free knee up in front, then open it out to the side.", "Turn it behind you and bring it back down, slowly.", "Only the hip moves, the trunk stays still."]
+rep = "Draw a slow, big circle with the free knee, up in front, out to the side, round behind and down, then circle the other way. Keep circling slowly until the time is up, then switch sides."
+feel = "Feel the muscles all around the hip of the moving leg working through its range, not a pinch at the front of the hip or a twist in the low back."
+faults = ["If the trunk tips or twists with the leg, make the circle smaller and keep the chest still.", "If the front of the hip pinches, lower the knee and make the circle smaller there.", "If you wobble, hold the wall more firmly, safety first."]
+easier = []
+harder = []
+
+[[movement]]
+id = "band-pass-through"
+name = "band pass-through"
+aliases = ["band pass-throughs", "band shoulder pass-through", "shoulder pass-through"]
+needs = ["band"]
+position = "standing"
+sided = false
+measure = "reps"
+patterns = ["mobility"]
+muscles = ["shoulders", "chest", "back"]
+loads = { shoulder = 3, elbow = 1, wrist = 1, low-back = 1, neck = 1 }
+flags = ["overhead"]
+intensity = "mobility"
+level = "experienced"
+seconds_per_rep = 4
+transition_seconds = 15
+draft = false
+setup = "Stand tall, feet hip width apart, holding a long band in both hands in front of your hips, hands far wider than your shoulders, arms straight."
+cues = ["Lift the band up and over your head with straight arms.", "Carry it back until it touches your back, then bring it over and down in front.", "Ribs down, slow and smooth."]
+rep = "One rep is carrying the band from in front of your hips, up over your head to behind you, and back again, arms straight the whole way."
+feel = "Feel a stretch across the front of the shoulders and chest, not a pinch at the top or front of the shoulder."
+faults = ["If a shoulder pinches or the arms won't pass, stop the rep there and set the hands wider before the next one.", "If the elbows bend, widen the grip until the arms stay straight.", "If your low back arches as the band goes over, tuck the ribs down and stand tall."]
+easier = ["wall-slide"]
+harder = []
+
+[[movement]]
+id = "wrist-mobility"
+name = "wrist mobility"
+aliases = ["wrist warm-up", "wrist circles and stretches"]
+needs = []
+position = "seated"
+sided = false
+measure = "time"
+patterns = ["mobility"]
+muscles = ["forearms"]
+loads = { wrist = 2, elbow = 1 }
+flags = []
+intensity = "mobility"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Sit or stand tall with both arms reaching out in front of you at shoulder height, hands loose."
+cues = ["Circle both wrists slowly one way, then the other.", "Palm up, ease the fingers down with the other hand.", "Palm down, ease the back of the hand down with the other hand."]
+rep = "Circle the wrists slowly both ways, then ease each wrist gently back and then forward with the other hand. Keep going until the time is up."
+feel = "Feel a mild stretch through the forearms and the wrists loosening, no pain and no tingling in the hand."
+faults = ["If a wrist hurts, make the circles smaller and stretch more gently.", "If the hand tingles or goes numb, stop and shake the arms out loose.", "If your shoulders creep up, let them drop and keep the elbows soft."]
+easier = []
+harder = []
+
+# Strength gaps: push-up steps, chest, single-leg squat, forearms, neck, pelvic floor -----------------
+
+[[movement]]
+id = "eccentric-push-up"
+name = "eccentric push-up"
+aliases = ["negative push-up", "eccentric pushup", "slow-lowering push-up", "push-up negative"]
+needs = []
+position = "all-fours"
+sided = false
+measure = "reps"
+patterns = ["horizontal-push"]
+muscles = ["chest", "triceps", "shoulders", "core"]
+loads = { wrist = 2, shoulder = 3, elbow = 2, knee = 2, low-back = 1, ankle = 1, foot = 2 }
+flags = ["floor", "kneeling"]
+intensity = "strength"
+level = "novice"
+seconds_per_rep = 4
+transition_seconds = 10
+draft = false
+setup = "On a mat, hands under your shoulders and legs straight out behind you, body in one long line from head to heels, the top of a push-up."
+cues = ["Lower slowly, a long count down.", "Body moves in one piece.", "Knees down at the bottom, then back up to the top."]
+rep = "One rep is lowering your chest slowly from the top of a push-up to the floor, then putting your knees down and pushing back up to the top any way that's easy, ready for the next slow lower."
+feel = "Feel the chest, the fronts of the shoulders and the backs of the arms working hardest near the bottom, with your core tight and no sag in the low back."
+faults = ["If you drop the last part fast, stop lowering when control goes, put your knees down and push back up.", "If your hips sag, squeeze the glutes and brace your belly.", "If your elbows flare wide, tuck them to a gentle angle."]
+easier = ["incline-push-up"]
+harder = ["push-up"]
+
+[[movement]]
+id = "decline-push-up"
+name = "decline push-up"
+aliases = ["decline pushup", "decline push up", "feet-elevated push-up", "feet elevated push-up"]
+needs = ["bench|chair|box"]
+position = "all-fours"
+sided = false
+measure = "reps"
+patterns = ["horizontal-push"]
+muscles = ["chest", "shoulders", "triceps", "core"]
+loads = { wrist = 2, shoulder = 3, elbow = 2, low-back = 2, neck = 1, ankle = 1, foot = 1 }
+flags = ["floor"]
+intensity = "strength"
+level = "experienced"
+seconds_per_rep = 3
+transition_seconds = 10
+draft = false
+setup = "Kneel facing away from a sturdy bench, chair or box set against a wall. Put your hands on the floor under your shoulders, then place your feet on the seat one at a time, toes down, body in one long line."
+cues = ["Push the floor away.", "Ribs down, glutes tight.", "Look at the floor just ahead of your hands."]
+rep = "One rep is lowering your chest toward the floor with your feet on the seat and pressing back up to straight arms."
+feel = "Feel it in the chest, the fronts of the shoulders and the backs of the arms, with no sag in the low back and no pinch at the front of the shoulder."
+faults = ["If your hips sag, squeeze the glutes and brace your belly, or take your feet down to the floor.", "If the seat shifts, stop, step your feet down and set it against a wall.", "If your head drops toward the floor first, keep the neck long and lead with the chest."]
+easier = ["push-up"]
+harder = []
+
+[[movement]]
+id = "floor-fly"
+name = "floor fly"
+aliases = ["dumbbell floor fly", "floor chest fly", "floor flye"]
+needs = ["dumbbells"]
+position = "lying"
+sided = false
+measure = "reps"
+patterns = ["horizontal-push"]
+muscles = ["chest", "shoulders"]
+loads = { shoulder = 3, elbow = 2, wrist = 1, rib = 1 }
+flags = ["floor"]
+intensity = "strength"
+level = "novice"
+seconds_per_rep = 3
+transition_seconds = 15
+draft = false
+setup = "Lie on your back, knees bent and feet flat, a light dumbbell in each hand held up over your chest, palms facing each other and elbows softly bent."
+cues = ["Open the arms wide, like hugging a big tree.", "Elbows stay softly bent.", "Squeeze the chest to bring them back together."]
+rep = "One rep is opening the arms out to the sides until the backs of your upper arms touch the floor, then bringing the weights back together over your chest."
+feel = "Feel it across the chest, with the floor stopping the stretch, and no pinch at the front of the shoulders or ache inside the elbows."
+faults = ["If the elbows bend more and more as you lower, take lighter weights.", "If you drop the arms onto the floor, slow down and touch it lightly.", "If your low back arches, plant your feet and keep your ribs down."]
+easier = []
+harder = []
+
+[[movement]]
+id = "single-leg-box-squat"
+name = "single-leg box squat"
+aliases = ["single leg box squat", "single-leg chair squat", "one-leg box squat", "one-leg chair squat"]
+needs = ["bench|chair|box"]
+position = "standing"
+sided = true
+measure = "reps"
+patterns = ["squat", "balance"]
+muscles = ["quads", "glutes", "adductors", "core"]
+loads = { knee = 3, hip = 2, ankle = 2, calf = 1, groin = 1, foot = 1 }
+support = { hip = 1 }
+flags = ["single-leg"]
+intensity = "strength"
+level = "advanced"
+seconds_per_rep = 4
+transition_seconds = 10
+draft = false
+setup = "Stand with your back to a sturdy chair or bench set against a wall, close enough that the backs of your legs nearly touch it, beside a wall or counter you can rest a hand on. Shift your weight onto one foot and lift the other just off the floor in front of you."
+cues = ["Hips back, sit down slowly on one leg.", "Tap the seat, don't flop.", "Press through the whole standing foot to rise."]
+rep = "One rep is sitting back on one leg until you touch the seat, then standing all the way up without the other foot helping. Count reps on each side."
+feel = "Feel it in the thigh and glute of the standing leg, with the knee in line with the middle toes, and no pain at the kneecap."
+faults = ["If you wobble or can't stand, put the other foot down or a hand on the wall, then go again.", "If you drop onto the seat, use a higher seat and lower under control.", "If the standing knee falls inward, press it out over the middle toes."]
+easier = ["box-squat", "bulgarian-split-squat"]
+harder = []
+
+[[movement]]
+id = "wrist-curl"
+name = "wrist curl"
+aliases = ["wrist curls", "dumbbell wrist curl", "palm-up wrist curl", "wrist flexion curl"]
+needs = ["dumbbells", "bench|chair"]
+position = "seated"
+sided = true
+measure = "reps"
+patterns = ["arms"]
+muscles = ["forearms"]
+loads = { wrist = 3, elbow = 2 }
+flags = ["grip"]
+intensity = "strength"
+level = "novice"
+seconds_per_rep = 3
+transition_seconds = 15
+draft = false
+setup = "Sit on a bench or chair holding a light dumbbell in one hand. Rest that forearm along your thigh, palm up, so the hand reaches just past your knee."
+cues = ["Forearm stays on your thigh.", "Curl the hand up toward you.", "Lower slowly."]
+rep = "One rep is lowering the hand gently below the knee and curling it up as far as is comfortable, the forearm resting still. Count reps on each side."
+feel = "Feel it on the palm side of the forearm, not a sharp pain at the inside of the elbow."
+faults = ["If the forearm lifts off the thigh, press it down and move only the wrist.", "If the inside of the elbow hurts, take a lighter weight or make the movement smaller.", "If you rush, lift and lower at an even, slow pace."]
+easier = []
+harder = []
+
+[[movement]]
+id = "reverse-wrist-curl"
+name = "reverse wrist curl"
+aliases = ["reverse wrist curls", "palm-down wrist curl", "wrist extension curl", "dumbbell wrist extension"]
+needs = ["dumbbells", "bench|chair"]
+position = "seated"
+sided = true
+measure = "reps"
+patterns = ["arms"]
+muscles = ["forearms"]
+loads = { wrist = 3, elbow = 2 }
+flags = ["grip"]
+intensity = "strength"
+level = "novice"
+seconds_per_rep = 4
+transition_seconds = 15
+draft = false
+setup = "Sit on a bench or chair holding a very light dumbbell in one hand. Rest that forearm along your thigh, palm down, so the hand reaches just past your knee."
+cues = ["Lift the back of the hand up.", "Lower slowly, a long count down.", "Forearm stays on your thigh."]
+rep = "One rep is lifting the back of the hand up toward you and lowering it slowly below the knee, the forearm resting still. Count reps on each side."
+feel = "Feel it along the back of the forearm, a mild effort at most at the outside of the elbow, settling soon after the set."
+faults = ["If the outside of the elbow hurts more than mildly, take a lighter weight, or lift with the other hand and only lower with the working one.", "If the forearm lifts off the thigh, press it down and move only the wrist.", "If the weight drops, slow the lowering to a long, even count."]
+easier = []
+harder = []
+
+[[movement]]
+id = "chin-tuck"
+name = "chin tuck"
+aliases = ["chin tucks", "chin retraction", "seated chin tuck", "lying chin tuck"]
+needs = []
+position = "seated"
+sided = false
+measure = "time"
+patterns = ["mobility"]
+muscles = ["neck"]
+loads = { neck = 2 }
+flags = []
+intensity = "mobility"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Sit tall with your shoulders relaxed and your eyes level, or lie on your back with your head resting on a folded towel."
+cues = ["Glide the chin straight back, eyes level.", "A gentle double chin, not a nod down.", "Hold a few seconds, then let go."]
+rep = "Glide the chin straight back and hold for about five seconds, then relax forward. Keep repeating until the time is up."
+feel = "Feel a gentle effort deep at the front of the neck and a light stretch at the base of the skull, and no pain, tingling or dizziness."
+faults = ["If you feel pain, tingling or dizziness, stop and sit still.", "If the head tips down or, lying, presses into the towel, glide it straight back instead, keeping the effort gentle.", "If the shoulders lift or you hold your breath, let them drop and breathe easily."]
+easier = []
+harder = ["neck-isometric"]
+
+[[movement]]
+id = "neck-isometric"
+name = "neck isometric"
+aliases = ["neck isometrics", "isometric neck press", "isometric neck holds", "hand-resisted neck isometrics"]
+needs = []
+position = "seated"
+sided = false
+measure = "time"
+patterns = ["mobility"]
+muscles = ["neck"]
+loads = { neck = 3, shoulder = 1 }
+flags = []
+intensity = "mobility"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Sit tall with your shoulders relaxed and look straight ahead. Rest the heel of one hand on your forehead."
+cues = ["Press gently, the head doesn't move.", "About a third of your strength, no more.", "Keep breathing all the way through."]
+rep = "Press your head into your hand for about five seconds without letting it move, then relax. Go forehead, back of the head with both hands, then the side of the head above each ear, and round again until the time is up."
+feel = "Feel a light, steady effort in the neck muscles, and no pain, tingling or dizziness."
+faults = ["If you feel pain, tingling or dizziness, stop and sit still.", "If the head moves, press more gently so the hand and head stay matched.", "If you hold your breath or clench your jaw, ease off and breathe out slowly."]
+easier = ["chin-tuck"]
+harder = []
+
+[[movement]]
+id = "pelvic-floor-squeeze"
+name = "pelvic floor squeeze"
+aliases = ["pelvic floor squeezes", "pelvic floor exercise", "pelvic floor exercises", "kegel", "kegels", "kegel exercises"]
+needs = []
+position = "seated"
+sided = false
+measure = "time"
+patterns = ["breathing"]
+muscles = ["core"]
+loads = {}
+flags = []
+intensity = "breathing"
+level = "novice"
+hold_seconds = 60
+transition_seconds = 10
+draft = false
+setup = "Sit upright on a firm chair, weight even on both sitting bones, feet flat. Lying on your back with your knees bent works too."
+cues = ["Squeeze and lift, as if holding in wind.", "Keep breathing, belly and buttocks soft.", "Let go fully and rest."]
+rep = "One squeeze is tightening and lifting the muscles you'd use to hold in wind and stop the flow of pee, holding as long as is comfortable, up to about ten seconds, then letting go completely and resting a few seconds. Keep going until the time is up, and finish with a few quick squeezes, each let go at once."
+feel = "Feel a gentle lift and tightening deep between the sitting bones, with the buttocks, thighs and belly staying soft and the breath moving."
+faults = ["If you hold your breath, ease the squeeze and breathe out slowly as you lift.", "If the buttocks or thighs clench or the belly pulls in hard, make the squeeze smaller and keep only the lift inside.", "If you can't feel a full let go, rest longer between squeezes."]
+easier = []
+harder = []
+
+# Low-impact cardio, running drills and pogo hops -----------------------------------------------------
+
+[[movement]]
+id = "skater-step"
+name = "skater steps"
+aliases = ["skater step", "low-impact skaters", "no-jump skaters", "skater reach"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["locomotion", "balance"]
+muscles = ["glutes", "quads", "abductors", "adductors"]
+loads = { knee = 2, hip = 2, groin = 2, ankle = 2, calf = 1, foot = 1, low-back = 1 }
+flags = ["lateral", "single-leg"]
+intensity = "conditioning"
+effort = "moderate"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand with your feet under your hips and a soft bend in the knees, with a long step of clear floor to each side. No jumping, so it stays quiet."
+cues = ["Take a long step out to the side and sink into that hip.", "Let the other foot sweep behind and tap down lightly.", "Step back across and do the same the other way."]
+rep = "One rep is a long sideways step onto one foot, sinking into the hip as the other foot sweeps behind and taps the floor, then the same back the other way. Both feet stay close to the floor, never leaving it together. The effort is moderate, so you can say a short sentence between breaths but not sing."
+feel = "Feel it in the outsides of the hips, the glutes and the thighs, with the heart rate rising and no twist or pinch in the knee."
+faults = ["If the standing knee caves in, shorten the step and push the knee out over the toes.", "If you wobble, let the back toe tap down sooner and take a little weight on it.", "If the effort feels too easy, sink a little lower and quicken the rhythm rather than adding a hop."]
+easier = ["step-jack"]
+harder = ["skater-hop"]
+
+
+[[movement]]
+id = "fast-feet"
+name = "fast feet"
+aliases = ["fast feet drill", "quick feet", "quick feet drill"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["locomotion"]
+muscles = ["calves", "quads", "glutes"]
+loads = { ankle = 3, calf = 3, foot = 2, knee = 2, hip = 1, low-back = 1 }
+flags = ["impact", "fast"]
+intensity = "conditioning"
+effort = "hard"
+level = "novice"
+hold_seconds = 20
+transition_seconds = 10
+draft = false
+setup = "Stand with your feet about hip width, sink into a shallow quarter squat, chest up, and come up onto the balls of your feet with your arms bent at your sides."
+cues = ["Tiny, quick steps on the balls of your feet.", "Feet only just leave the floor.", "Stay low, chest up."]
+rep = "Patter the feet as fast as you can in tiny steps, each foot only just leaving the floor, staying low until the time is up. The effort is hard, so you can only speak a few words at a time."
+feel = "Feel the calves and the fronts of the thighs burning, with the heart rate climbing fast and quick, quiet contacts, no pounding in the heels or knees."
+faults = ["If your feet get loud or heavy, make the steps smaller and stay up on the balls of your feet.", "If you stand up tall as you tire, sink the hips a little and keep the chest up.", "If an ankle or calf hurts, stop and march in place instead."]
+easier = ["marching-in-place"]
+harder = []
+
+
+[[movement]]
+id = "standing-cross-crunch"
+name = "standing cross crunches"
+aliases = ["standing cross crunch", "standing cross-body crunch", "standing knee to elbow", "standing x crunch"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["locomotion", "rotation"]
+muscles = ["core", "quads", "glutes"]
+loads = { hip = 2, low-back = 2, knee = 1, ankle = 1, calf = 1, neck = 1 }
+flags = ["spine-flexion", "spine-twist"]
+intensity = "conditioning"
+effort = "moderate"
+level = "novice"
+hold_seconds = 30
+transition_seconds = 10
+draft = false
+setup = "Stand tall with your feet about hip width and a soft bend in the knees. Rest your fingertips lightly by your ears with the elbows wide, never pulling on your head."
+cues = ["Lift one knee as you bring the opposite elbow down across to meet it.", "Breathe out as they come together.", "Stand tall again and switch sides."]
+rep = "Lift one knee up and a little across as the opposite elbow comes down toward it, then stand tall and switch, alternating sides at a brisk, even rhythm until the time is up. The elbow doesn't have to touch the knee. The effort is moderate, so you can say a short sentence between breaths but not sing."
+feel = "Feel the sides of the waist and the front of the hips working, with the heart rate rising and no strain in the low back or the neck."
+faults = ["If you yank on your head or neck, lighten the fingertips and let the twist come from the ribs, not the head.", "If you hunch and force the elbow all the way to the knee, meet it halfway and stand fully tall between reps.", "If you wobble on the standing leg, slow the rhythm or rest one hand on a wall or a chair back."]
+easier = ["marching-in-place"]
+harder = []
+
+
+[[movement]]
+id = "a-skip"
+name = "A-skips"
+aliases = ["a skips", "a skip", "high-knee skip", "high-knee skips"]
+needs = ["outdoors"]
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["locomotion", "skill"]
+muscles = ["quads", "calves", "glutes", "hamstrings", "core"]
+loads = { ankle = 3, calf = 3, foot = 3, knee = 2, hip = 2, hamstring = 1, low-back = 1 }
+flags = ["impact"]
+intensity = "conditioning"
+effort = "moderate"
+level = "experienced"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Outdoors on a track, a field or a flat, even path, with about twenty strides of clear ground ahead, in running shoes. Stand tall with your elbows bent."
+cues = ["Skip forward, driving one knee up to hip height, toes pulled up.", "Push the ground away with the other foot, landing under your hips.", "Opposite arm and knee, chest proud."]
+rep = "Skip forward in a steady rhythm, each skip driving one knee up toward hip height with the toes pulled up while the other foot strikes down and pushes the ground away, over about twenty strides, then walk back and go again until the time is up. The effort is moderate, so you can say a short sentence between breaths but not sing."
+feel = "Feel the front of the hips, the calves and the ankles working springily, with light landings under your hips and no pounding in the shins or knees."
+faults = ["If you lean forward or back, stand tall with a proud chest and the hips under you.", "If the same arm and knee swing together, slow right down until it's opposite arm and opposite knee.", "If a shin, ankle or calf hurts, stop skipping and walk."]
+easier = ["high-knees"]
+harder = []
+
+
+[[movement]]
+id = "carioca"
+name = "carioca"
+aliases = ["carioca drill", "grapevine drill", "karaoke drill", "crossover shuffle"]
+needs = ["outdoors"]
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["locomotion", "rotation"]
+muscles = ["adductors", "abductors", "glutes", "calves", "core"]
+loads = { ankle = 3, hip = 2, groin = 2, knee = 2, calf = 2, foot = 2, low-back = 2 }
+flags = ["impact", "lateral", "spine-twist"]
+intensity = "conditioning"
+effort = "moderate"
+level = "experienced"
+hold_seconds = 45
+transition_seconds = 10
+draft = false
+setup = "Outdoors on a track, a field or flat, even grass, with about ten steps of clear ground to one side, in running shoes. Stand sideways to that space, feet about hip width, knees soft, arms out to the sides at shoulder height."
+cues = ["Cross the back foot in front, step out, then cross it behind.", "Chest stays facing forward while the hips swivel under you.", "Light on the balls of your feet."]
+rep = "Travel sideways, the trailing foot crossing in front of the leading foot, the leading foot stepping out, then the trailing foot crossing behind, for about ten steps, then lead with the other side to come back. Start at a walk until the pattern feels easy, then quicken it. The effort is moderate, so you can say a short sentence between breaths but not sing."
+feel = "Feel the hips, the inner and outer thighs and the waist working, with quick, light feet and no twist or pinch in the knees or ankles."
+faults = ["If a knee caves in or twists as you cross, slow down and keep the knee over the little toe.", "If your shoulders turn to face the way you're going, keep the chest square and let only the hips turn.", "If you trip or lose the pattern, stop, walk it through slowly, then build back up."]
+easier = ["lateral-shuffle"]
+harder = []
+
+
+[[movement]]
+id = "strides"
+name = "running strides"
+aliases = ["stride outs", "strideouts", "stride-outs"]
+needs = ["outdoors"]
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["locomotion"]
+muscles = ["hamstrings", "glutes", "quads", "calves"]
+loads = { hamstring = 2, hip = 2, knee = 2, ankle = 3, calf = 3, foot = 3, groin = 1, low-back = 1 }
+flags = ["impact", "fast"]
+intensity = "conditioning"
+effort = "hard"
+level = "experienced"
+hold_seconds = 20
+transition_seconds = 10
+draft = false
+setup = "Outdoors on a track or a flat, clear stretch of about a hundred steps, with room to ease down at the end, in running shoes, after at least a few minutes of easy running."
+cues = ["Build up smoothly over the first few strides.", "Fast but relaxed, shoulders and hands loose.", "Ease down gradually, then walk back."]
+rep = "Build smoothly from a jog to a fast, relaxed run of about eight or nine out of ten, never flat out, hold it for a few seconds, then ease down gradually and walk back to the start before the next one. The effort is hard by the end, so you can only say a few words, and the walk back brings the breathing down."
+feel = "Feel the glutes, the backs of the thighs and the calves driving you, with quick, light steps and the body relaxed, no grab in the back of a thigh."
+faults = ["If you feel a sharp pull or grab in the back of a thigh, stop at once and walk, and run no more strides today.", "If you strain or tense up, back off the speed until the shoulders and face are loose.", "If you go hard from the first step, start slower and let the speed come over several strides."]
+easier = ["outdoor-run"]
+harder = ["running-sprint"]
+
+
+[[movement]]
+id = "pogo-hop"
+name = "pogo hops"
+aliases = ["pogo hop", "pogo jumps", "pogo jump", "pogos", "ankle hops"]
+needs = []
+position = "standing"
+sided = false
+measure = "time"
+patterns = ["locomotion"]
+muscles = ["calves", "quads"]
+loads = { ankle = 3, calf = 3, foot = 3, knee = 2, hip = 1, low-back = 1 }
+flags = ["impact", "fast"]
+intensity = "conditioning"
+effort = "hard"
+level = "experienced"
+hold_seconds = 20
+transition_seconds = 10
+draft = false
+setup = "Stand on a firm, non-slip floor with your feet under your hips, knees almost straight but not locked, arms relaxed at your sides, with clear space around you."
+cues = ["Small, quick hops from the ankles.", "Knees nearly straight, bouncing off the balls of your feet.", "Short, springy contacts, as quiet as you can."]
+rep = "Hop in place with both feet, just a few inches off the floor, springing from the ankles with the knees nearly straight and the heels just kissing the floor or staying off it, until the time is up. The effort is hard, so you can only speak a few words at a time."
+feel = "Feel the calves and the backs of the ankles working like springs, with quick, light landings and no pain in the heels, the Achilles or the shins."
+faults = ["If the knees start bending deeply, make the hops smaller and let the ankles do the work.", "If the landings get loud or slow, hop lower and quicker, or stop and rest.", "If the Achilles, a heel or a shin hurts, stop and do standing calf raises instead."]
+easier = ["standing-calf-raise", "jump-rope"]
 harder = []

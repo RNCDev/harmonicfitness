@@ -2,6 +2,26 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.109.0] - 2026-12-20
+
+The movement catalog grows from 299 to 346, filling the gaps a literature review found, and a session can now be a balance session.
+
+### For forks
+- Nothing to migrate. `knowledge/sessions.toml` has a seventh goal, `balance`, and a `balance` method; a fork with its own `brief.GOAL_DOSES` or `RULES_FOR` adds `balance` to them, and a fork's own catalog entries must not take the 47 new names or aliases (the catalog's check says which).
+
+### Added
+- 47 movements, every field filled (`knowledge/research/2026-12-20-movement-library-2.md` lists the sources opened; as before, the joint loads follow the catalog's own rules, rated up where unsure, and several of the coaching notes rest on clinical how-to pages rather than trials):
+  - Balance and walking drills, after the Otago programme: heel-to-toe stance and walk, backward walk, sideways walking, heel and toe walks, figure-of-eight walk, single-leg clock reach. A wall or counter stays within reach in every setup.
+  - Core: the McGill curl-up, bear plank, side plank hip dip, suitcase deadlift, pelvic tilt, long-lever plank, a calf raise hold, and four Pilates mat moves (the hundred, single-leg stretch, swimming, leg circles). Their coaching claims endurance and control, never a treatment for back pain.
+  - Yoga, tai chi and joint mobility: downward dog, cobra stretch, warrior two, tree pose, a supported deep squat hold, a tai chi weight shift, couch and frog stretches, controlled hip circles, a band pass-through, wrist mobility.
+  - Strength gaps: an eccentric push-up between the incline and full push-up, a decline push-up, a floor fly, a single-leg box squat (advanced), wrist curls both ways (an elbow limit screens them out today), a chin tuck and neck isometrics, and a pelvic floor squeeze.
+  - Cardio and drills: a skater step with no hop and fast feet for small rooms, a standing cross crunch, A-skips, carioca and strides outdoors, and pogo hops. Cyclic sighing joins the breathing.
+  - Easier and harder links run both ways between the new entries and the ones they sit beside. Names that ordinary coaching says ("long strides", "a pelvic tilt", "tandem stance" for the pad version) match nothing: the new entries are "running strides", "lying pelvic tilt" and "heel-to-toe stance".
+- A balance goal (`brief --goal balance`; "falls", "stability" and "steadiness" read as it) with a `balance` method: timed stations alternating balance and walking drills with leg strength, each round a little harder, after the Cochrane falls review (balance and functional exercise cut falls by about a quarter). `programming.md` gains a Balance training rule: support always within reach, eyes open on a fixed point, and a clinician's word for someone just home from hospital. The workout skill and the site's agent know the word; the site's request picker doesn't offer it yet.
+
+### Not added
+- An isometric blood-pressure method (four two-minute wall sits) and Norwegian four-by-four intervals: both need doses past today's sixty-second limits, and four minutes of hard effort on short cues sits badly with the silence rule. A box drop landing and any bone-density claim for hopping, for a listener with no one watching.
+
 ## [0.108.7] - 2026-12-20
 
 A coaching line that is one sentence alone is spoken with the line beside it, so it no longer comes out rushed.

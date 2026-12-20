@@ -12,7 +12,7 @@
 
 format = 2
 
-goals = ["strength", "general", "targeted", "conditioning", "mobility", "skill"]
+goals = ["strength", "general", "targeted", "conditioning", "mobility", "skill", "balance"]
 
 # Strength methods -------------------------------------------------------------------------------
 
@@ -120,6 +120,24 @@ levels = ["novice", "experienced", "advanced"]
 warmup = { share = 0.15, seconds = [120, 360] }     # house default: short and specific, as Iversen advises; no opened source scales it with length
 cooldown = { share = 0.10, seconds = [120, 300] }   # house default: slow breathing to close; no opened source gives a length
 work = "rounds"
+
+# Balance methods --------------------------------------------------------------------------------
+
+[methods.balance]
+about = "Standing balance and walking drills with leg strength between them, a wall or counter always in reach, each round a little harder than the last."
+goals = ["balance"]
+minutes = [15, 45]   # house default: a quarter hour holds a loop of four stations and its rounds with warm-up and cool-down; Sherrington 2017 found the larger effects with over three hours of exercise a week https://pubmed.ncbi.nlm.nih.gov/27707740/, which this session is one part of
+levels = ["novice", "experienced", "advanced"]
+warmup = { share = 0.15, seconds = [120, 360] }     # house default: easy marching and ankle work first; no opened source scales it with length
+cooldown = { share = 0.10, seconds = [120, 300] }   # house default: slow breathing to close; no opened source gives a length
+work = "timed"   # each station the strength dose's timed_seconds: a balance hold or walk, or a leg-strength set
+loop_stations = [4, 6]    # house default: balance and walking drills alternate with leg strength (sit to stand, calf raises, side leg raises), as the Cochrane review's multi-type programmes combine them https://pubmed.ncbi.nlm.nih.gov/30703272/
+loop_rounds = 3           # house default, as timed-sets: more work is another loop of different movements
+rest_seconds = [60, 90]   # house default: as timed-sets; standing balance work tires the legs and the attention, so the rest is seated if the listener likes
+# Balance and functional exercise cut the rate of falls by about a quarter (rate ratio 0.76, high certainty), and
+# several kinds together, most often balance and functional work with resistance, by about a third (0.66, moderate
+# certainty): Sherrington 2019, Cochrane https://pubmed.ncbi.nlm.nih.gov/30703272/ (abstract read through Europe PMC).
+# Programmes that challenge balance work best, Sherrington 2017 https://pubmed.ncbi.nlm.nih.gov/27707740/ (abstract).
 
 # All-out sprints ---------------------------------------------------------------------------------
 # A hard timed effort of `most_seconds` or less is an all-out sprint, and rests at least `rest_ratio`
