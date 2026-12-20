@@ -50,7 +50,9 @@ SAME = {"ok": "okay", "alright": "all right"}
 def checker_id():
     """What a verdict depends on, hashed: read at call time, so a changed cue list or threshold counts."""
     import voices
-    raw = "|".join([voices.CHECK_MODEL[0], voices.CHECK_MODEL[1], ",".join(sorted(CUES)), str(ERROR_SHARE),
+    raw = "|".join([voices.CHECK_MODEL[0], voices.CHECK_MODEL[1], voices.CHECK_QUANT,
+                    ",".join(f"{k}={v}" for k, v in sorted(voices.CHECK_SESSION.items())),
+                    ",".join(sorted(CUES)), str(ERROR_SHARE),
                     str(QUIET_DB), str(MAX_GAP), str(LONG), str(LONG_PAD), str(SHORT), str(CLIPPED)])
     return hashlib.sha256(raw.encode()).hexdigest()[:12]
 

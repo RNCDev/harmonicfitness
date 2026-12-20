@@ -2,6 +2,17 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.3] - 2026-12-20
+
+The take checker hears again on the site's voice machine, and on any x86 processor without VNNI.
+
+### Fixed
+- On an x86 processor with AVX2 and no VNNI, such as Fly's voice machine, onnxruntime's int8 matmul saturates, and the int8 checker (0.107.1) heard gibberish: "Strofstorm of." for a clean opening, and "It." for a recorded "eight". It failed 69 of the bench's 168 good takes at 80% word errors, so the site's first recording on it (2026-12-20) stopped three times on lines that were fine. The agent then rewrote them until they passed: $1.02 and 54 minutes for a 30-minute workout, against $0.22 and 12 the day before. The checker now loads with `session.x64quantprecision` (`voices.CHECK_SESSION`), which has it multiply exactly on x86. On the voice machine it then failed none of the 168 good takes and caught all 18 that dropped a cue word, at 0.74% word errors and about 5% slower; on Apple Silicon nothing changed (0.70%). Intel Macs and Windows x64 computers without VNNI had the same fault and get the same fix.
+- A verdict's key (`verify.checker_id`) now holds the checker's quantization and session options, so the verdicts the faulty checker cached are heard again rather than trusted.
+
+### Tests
+- The take checker loads with its session options, and a verdict made without them is heard again.
+
 ## [0.108.2] - 2026-12-19
 
 A feed's tracking parameters no longer hide its stories from the told check, and a feed listed twice is fetched once.

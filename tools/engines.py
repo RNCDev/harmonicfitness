@@ -179,8 +179,12 @@ def listener():
             raise errors.EngineError(f"Couldn't fetch the take checker ({voices.CHECK_MODEL[0]}): {e}. Check the network "
                              "and rerun (./harmonicfitness setup downloads it ahead of time), or build with --no-check.")
     try:
+        import onnxruntime
+        options = onnxruntime.SessionOptions()
+        for k, v in voices.CHECK_SESSION.items():   # exact int8 maths on x86 (voices.CHECK_SESSION)
+            options.add_session_config_entry(k, v)
         model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", voices.CHECK_DIR, providers=["CPUExecutionProvider"],
-                                    quantization=voices.CHECK_QUANT)
+                                    quantization=voices.CHECK_QUANT, sess_options=options)
     except Exception as e:
         raise load_error("the take checker", voices.CHECK_DIR, e, "or build with --no-check") from e
 

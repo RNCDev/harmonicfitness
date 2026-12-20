@@ -60,6 +60,12 @@ PHONON_FILES = {"config.json": "b5d0f88353638370d94035b7d73d7d6577c0554d78f8d7ec
 # commit vanished, so a file is known by what it holds.
 CHECK_MODEL = ("istupakov/parakeet-tdt-0.6b-v3-onnx", "12905fe4f1766394867ef901b8ef4673a1f4fe2b")
 CHECK_QUANT = "int8"
+# onnxruntime's int8 matmul saturates on an x86 processor with AVX2 and no VNNI (Fly's voice machine): there the
+# checker heard "Strofstorm of." for a clean opening and failed 69 of the bench's 168 good takes (80% word errors,
+# 2026-12-20). This option has it multiply exactly on x86 (u8u8): 0 of 168 and all 18 dropped cues caught, 0.74%
+# word errors, 5% slower; on Apple Silicon it changes nothing. Read only by engines.listener, and part of the
+# verdicts' key (verify.checker_id).
+CHECK_SESSION = {"session.x64quantprecision": "1"}
 CHECK_FILES = {
     "config.json": "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
     "vocab.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",

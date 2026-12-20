@@ -526,5 +526,34 @@ class RemoteRender(unittest.TestCase):
         self.assertNotIn("Traceback", out)
 
 
+class CheckerPrecision(unittest.TestCase):
+    """The int8 take checker heard gibberish on an x86 processor without VNNI (the voice machine, 2026-12-20)
+    unless onnxruntime multiplies exactly: it must load with voices.CHECK_SESSION, and verdicts made without it
+    must not be trusted."""
+
+    def test_the_checker_loads_with_its_session_options(self):
+        got = {}
+
+        class Options:
+            def add_session_config_entry(self, k, v):
+                got[k] = v
+
+        fake_ort = mock.MagicMock(SessionOptions=Options)
+        fake_asr = mock.MagicMock()
+        with mock.patch.dict(sys.modules, {"onnx_asr": fake_asr, "onnxruntime": fake_ort}), \
+                mock.patch.object(voices, "checker_present", return_value=True):
+            engines.listener()
+        self.assertEqual(got, voices.CHECK_SESSION)
+        self.assertIn("session.x64quantprecision", got)
+        self.assertIsInstance(fake_asr.load_model.call_args.kwargs["sess_options"], Options)
+
+    def test_a_verdict_made_without_them_is_heard_again(self):
+        now = verify.checker_id()
+        with mock.patch.object(voices, "CHECK_SESSION", {}):
+            self.assertNotEqual(verify.checker_id(), now)
+        with mock.patch.object(voices, "CHECK_QUANT", "fp32"):
+            self.assertNotEqual(verify.checker_id(), now)
+
+
 if __name__ == "__main__":
     unittest.main()
