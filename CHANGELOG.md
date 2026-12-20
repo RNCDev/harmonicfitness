@@ -2,6 +2,19 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.5] - 2026-12-20
+
+The site records a workout's voice about twice as fast: a 30-minute workout's voice in about four and a half minutes instead of nine.
+
+### Changed
+- The voice service speaks a batch's clips two at a time, on two Phonon models, while two take checkers hear the takes spoken before (`voiceservice/app.py` `SPEAKERS`, `HEARERS`). Each clip still goes through `render.best_take` with the same seeds, cues, check and four takes, so only how many run at once changed. Phonon runs on one thread a stream (`RAYON_NUM_THREADS=1`). The voice machine is now a performance-4x with 8 GB (`fly.voice.toml`).
+- Benched on Fly on the 2026-12-20 30-minute workout (245 clips, sent in the client's 13 batches): 267 s of voice-machine time against 530 s, with the same take check results (16 lines spoken again against 15 to 17, 9 kept unclear against 9 to 10, no missed cue). Of 40 clips compared, those spoken one at a time and five at once came out byte for byte the same.
+- The cost estimates follow: `VOICE_USD_PER_SECOND` is twice the performance-2x price, and `VOICE_BUSY_SHARE` is 0.21. A recording's voice costs about the same; Fly's idle minutes before it stops the machine cost about a cent more.
+- `engines.listener` takes an optional thread count. It isn't part of `verify.checker_id`, so cached verdicts stay valid.
+
+### Tests
+- A batch spoken several clips at once answers each line with its own take, in order; the voice service still loads its models once, a warm loads what a batch uses, and a client that leaves stops what hasn't started.
+
 ## [0.108.4] - 2026-12-20
 
 A workout deleted on the Logs page takes its MP3 with it.

@@ -163,9 +163,12 @@ def load_error(what, where, e, fix):
                               f"damaged, ./harmonicfitness setup fetches them again; {fix}.")
 
 
-def listener():
+def listener(threads=None):
     """Load the speech recognizer that checks local takes (voices.CHECK_MODEL, Parakeet through ONNX, on the
-    processor, int8) and return hear(pcm) -> the words it heard in 16-bit mono PCM at SR."""
+    processor, int8) and return hear(pcm) -> the words it heard in 16-bit mono PCM at SR. `threads`, when given, is
+    how many processor threads it works on (the voice service runs two recognizers side by side, each on one); it
+    changes how fast it hears, not what, so it isn't part of verify.checker_id (the Fly bench, 2026-12-20: the same
+    verdicts on every line either way)."""
     import numpy as np
     try:
         import onnx_asr
@@ -183,6 +186,9 @@ def listener():
         options = onnxruntime.SessionOptions()
         for k, v in voices.CHECK_SESSION.items():   # exact int8 maths on x86 (voices.CHECK_SESSION)
             options.add_session_config_entry(k, v)
+        if threads:
+            options.intra_op_num_threads = threads
+            options.inter_op_num_threads = 1
         model = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", voices.CHECK_DIR, providers=["CPUExecutionProvider"],
                                     quantization=voices.CHECK_QUANT, sess_options=options)
     except Exception as e:

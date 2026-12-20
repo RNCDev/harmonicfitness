@@ -56,7 +56,7 @@ class Fakes:
             return pcm
         return say
 
-    def listener(self):
+    def listener(self, threads=None):
         self.hears += 1
 
         def hear(pcm):
@@ -221,6 +221,27 @@ class VoiceService(unittest.TestCase):
         v = plain.json()["clips"][0]["verdict"]
         self.assertEqual((v["missed_cues"], v["takes"]), (["left"], render.CHECK_TAKES))   # without cues, as before
 
+    def test_a_batch_spoken_at_once_answers_each_line_with_its_own_take_in_order(self):
+        lines = ["Step to the left, and go." + " Steady now." * n for n in range(9)]   # each its own length, so its own take
+        fakes = Fakes(mishear={42})   # every first take drops "left": each line is spoken again, out of step
+
+        def jittery(voice, trimmed=True, loaded=None):
+            plain = Fakes.speaker(fakes, voice, trimmed, loaded)
+
+            def say(text, seed):
+                time.sleep(0.001 * (hash(text) % 7))   # streams finish in another order than they started
+                return plain(text, seed)
+            return say
+        with fakes.on(), mock.patch.object(engines, "speaker", jittery), TestClient(app()) as c:
+            got = c.post("/render", json=body([{"text": t, "seed": 42} for t in lines]), headers=auth())
+        self.assertEqual(got.status_code, 200)
+        clips = got.json()["clips"]
+        self.assertEqual([c["text"] for c in clips], lines)
+        for clip in clips:
+            pcm = service.base64.b64decode(clip["pcm_b64"])
+            self.assertEqual(fakes.takes[pcm], (clip["text"], clip["seed"]))   # the take spoken for this line
+            self.assertEqual((clip["verdict"]["ok"], clip["verdict"]["takes"], clip["seed"]), (True, 2, 43))
+
     def test_a_batch_without_the_check_hears_nothing(self):
         fakes = Fakes()
         with fakes.on(), TestClient(app()) as c:
@@ -235,7 +256,7 @@ class VoiceService(unittest.TestCase):
             self.assertEqual(fakes.loads, 0)   # nothing loads before the first request
             for _ in range(3):
                 self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
-        self.assertEqual((fakes.loads, fakes.hears), (1, 1))
+        self.assertEqual((fakes.loads, fakes.hears), (service.SPEAKERS, service.HEARERS))   # one per stream
 
     def test_warm_needs_the_token_and_loads_what_the_first_batch_uses(self):
         fakes = Fakes()
@@ -251,7 +272,7 @@ class VoiceService(unittest.TestCase):
                     break
                 time.sleep(0.02)
             self.assertEqual(c.post("/render", json=body(), headers=auth()).status_code, 200)
-        self.assertEqual((fakes.loads, fakes.hears), (1, 1))   # the batch used what the warm loaded
+        self.assertEqual((fakes.loads, fakes.hears), (service.SPEAKERS, service.HEARERS))   # what the warm loaded
 
     def test_a_voice_key_that_isnt_the_services_is_refused_and_none_is_spoken_as_before(self):
         fakes = Fakes()
@@ -302,11 +323,14 @@ class VoiceService(unittest.TestCase):
                 gone.set()   # the client leaves while the first clip is spoken
                 return tone(1.0, seed)
             return say
-        lines = [(f"Line {n}, and go.", 42, None) for n in range(3)]
+        lines = [(f"Line {n}, and go.", 42, None) for n in range(service.SPEAKERS + 3)]
         with mock.patch.object(engines, "speaker", speaker):
             with self.assertRaises(service.Refused) as e:
                 state.render(SLUG, voices.SLOW, False, lines, gone)
-        self.assertEqual((e.exception.status, spoken), (service.GONE, [lines[0][0]]))
+        self.assertEqual(e.exception.status, service.GONE)
+        # only the clips already being spoken when it left: one a stream at most
+        self.assertLessEqual(len(spoken), service.SPEAKERS)
+        self.assertNotIn(lines[-1][0], spoken)
 
     def test_one_voice_per_coach_and_a_warm_only_when_it_would_load_something(self):
         fakes = Fakes()

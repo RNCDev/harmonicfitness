@@ -12,7 +12,12 @@ Each clip is spoken and checked as a local build does it: the first take with it
 take check's own loop, up to render.CHECK_TAKES takes, the best one kept), its verdict exactly what check_one caches.
 A coach is named by its stock folder (coaches/<slug>/), never a path, and only a shipped local coach speaks. The
 model loads at the first request and stays for the machine's life, with one voice per coach (a different pace
-replaces it); one batch renders at a time. `key` is the client's clip key for the coach (personas.clip_key, the hash of
+replaces it); one batch renders at a time, its clips SPEAKERS at once on as many Phonon models, each heard by one of
+HEARERS recognizers while the next is spoken (the Fly bench, 2026-12-20, on a performance-4x: a 30-minute workout's
+245 clips in 267 s, against 530 s one clip at a time on the performance-2x, with the same take check results). Each
+clip is still spoken and checked by render.best_take, as one at a time; only how many run at once changed. Phonon runs
+on one thread a stream (RAYON_NUM_THREADS, set here before it loads): streams sharing the processor's threads ran
+slower than one alone. `key` is the client's clip key for the coach (personas.clip_key, the hash of
 its voice file and pace): a key that isn't this machine's is a 409, so no clip is cached under a voice it wasn't
 spoken in; a request without one (an older client) is spoken as before. A batch whose client has gone (it timed out
 and may be sending it again) is skipped if it hasn't started, and stops between clips if it has, so its retry doesn't
@@ -31,11 +36,13 @@ here: this machine is the voice service.
 """
 import base64
 import asyncio
+import concurrent.futures
 import hmac
 import json
 import logging
 import math
 import os
+import queue
 import threading
 import time
 from dataclasses import dataclass
@@ -44,6 +51,8 @@ from typing import Callable, Optional
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
+
+os.environ.setdefault("RAYON_NUM_THREADS", "1")   # read once, when Phonon first loads: one thread a speech stream
 
 from webapp import enginelib
 
@@ -59,6 +68,9 @@ SLOW_RANGE = (0.0, 2.0)  # what a coach's [local] slow may be
 SLOW_DIGITS = 3          # a pace is told apart to this many decimals when a loaded voice is reused
 GONE_POLL = 1.0          # seconds between looks at whether a batch's client is still there
 GONE = 499               # the status a batch whose client left is answered with (nobody reads it)
+SPEAKERS = 2             # Phonon models speaking a batch's clips at once (performance-4x, 4 CPUs: fly.voice.toml)
+HEARERS = 2              # take-check recognizers hearing them at once, each on CHECK_THREADS
+CHECK_THREADS = 1
 log = logging.getLogger("harmonicfitness.voice")
 
 
@@ -152,15 +164,34 @@ def _request(raw, coaches):
     return slug, float(slow), check, key, out
 
 
+class _Pool:
+    """Loaded engines handed out one caller at a time: `call(*args)` waits for a free one and runs it. `gone`, once set,
+    stops a call before it starts (Refused(GONE)), so a batch whose client left speaks or hears nothing more."""
+
+    def __init__(self, items, gone=None):
+        self.free, self.gone = queue.Queue(), gone
+        for item in items:
+            self.free.put(item)
+
+    def __call__(self, *args):
+        item = self.free.get()
+        try:
+            if self.gone is not None and self.gone.is_set():
+                raise Refused(GONE, "the client left")
+            return item(*args)
+        finally:
+            self.free.put(item)
+
+
 class Voices:
-    """The loaded model and recognizer, kept for the machine's life, and one batch at a time through them."""
+    """The loaded models and recognizers, kept for the machine's life, and one batch at a time through them."""
 
     def __init__(self, coaches):
         self.coaches = coaches
         self.lock = threading.Lock()
-        self.loaded = {}   # the Phonon model, once loaded (engines.speaker's `loaded`)
-        self.says = {}     # slug -> (its pace, rounded, say): one voice per coach, replaced at another pace
-        self.hear = None
+        self.loaded = [{} for _ in range(SPEAKERS)]   # each speech stream's Phonon model (engines.speaker's `loaded`)
+        self.says = {}     # slug -> (its pace, rounded, [say per stream]): one voice per coach, replaced at another pace
+        self.hears = []    # the recognizers, once loaded
         self.warming = set()          # slugs a warm is loading or waiting to load
         self.warming_lock = threading.Lock()
 
@@ -173,17 +204,25 @@ class Voices:
         return personas.clip_key(self.coaches[slug])[0]
 
     def _say(self, slug, slow, voice=None):
-        """The coach's loaded voice at `slow`, loaded now when it isn't (under the lock)."""
+        """The coach's loaded voice at `slow` on every stream, loaded now when it isn't (under the lock). Loaded one
+        after another: engines.speaker quiets stdout while it loads, which two loads at once would leave quieted."""
         pace = round(slow, SLOW_DIGITS)
         got = self.says.get(slug)
         if got is None or got[0] != pace:
-            got = self.says[slug] = (pace, engines.speaker(voice or self.voice(slug, slow), loaded=self.loaded))
+            voice = voice or self.voice(slug, slow)
+            got = self.says[slug] = (pace, [engines.speaker(voice, loaded=loaded) for loaded in self.loaded])
         return got[1]
 
+    def _hear(self):
+        """The recognizers, loaded now when they aren't (under the lock)."""
+        if not self.hears:
+            self.hears = [engines.listener(threads=CHECK_THREADS) for _ in range(HEARERS)]
+        return self.hears
+
     def ready(self, slug, slow):
-        """Whether a warm would load nothing: the coach's voice at `slow` and the recognizer are loaded."""
+        """Whether a warm would load nothing: the coach's voice at `slow` and the recognizers are loaded."""
         got = self.says.get(slug)
-        return self.hear is not None and got is not None and got[0] == round(slow, SLOW_DIGITS)
+        return bool(self.hears) and got is not None and got[0] == round(slow, SLOW_DIGITS)
 
     def start_warm(self, slug, slow):
         """Whether a warm for `slug` should start: not when it would load nothing, nor while one for it is pending."""
@@ -194,15 +233,14 @@ class Voices:
             return True
 
     def warm(self, slug, slow):
-        """Load the model, this coach's voice at `slow` and the recognizer before the first batch, so a recording
+        """Load the models, this coach's voice at `slow` and the recognizers before the first batch, so a recording
         doesn't wait for them (a cold first batch took about 38 s of loading). Under the render's lock: a batch that
         comes in meanwhile waits for the load it would have done itself."""
         try:
             with self.lock:
                 started = time.monotonic()
                 self._say(slug, slow)
-                if self.hear is None:
-                    self.hear = engines.listener()
+                self._hear()
             log.info("warmed %s in %.1fs", slug, time.monotonic() - started)
         finally:
             with self.warming_lock:
@@ -210,21 +248,20 @@ class Voices:
 
     def render(self, slug, slow, check, todo, gone=None):
         """The batch's answer. `gone`, a threading.Event set once the client has left, is looked at before the
-        batch starts and between its clips: once set, nothing more is spoken (Refused(GONE))."""
+        batch starts and before each take is spoken or heard: once set, nothing more is (Refused(GONE))."""
         with self.lock:
             started = time.monotonic()
             voice = self.voice(slug, slow)
             if gone is not None and gone.is_set():
                 raise Refused(GONE, "the client left before the batch started")
-            say = self._say(slug, slow, voice)
-            if check and self.hear is None:
-                self.hear = engines.listener()
+            say = _Pool(self._say(slug, slow, voice), gone)
+            hear = _Pool(self._hear(), gone) if check else None
             rate = voices.pace(voice)[0]
-            clips = []
-            for text, seed, cues in todo:
-                if gone is not None and gone.is_set():
-                    log.info("client left: stopped after %d of %d clip(s)", len(clips), len(todo))
-                    raise Refused(GONE, "the client left")
+            stop = threading.Event()   # set at the first clip that fails: the clips not started yet aren't
+
+            def one(text, seed, cues):
+                if stop.is_set():
+                    return None
                 pcm = say(text, seed)
                 if len(pcm) < clipcache.MIN_BYTES:
                     words = " ".join(text.split()[:6])
@@ -232,11 +269,24 @@ class Voices:
                 verdict = None
                 if check:
                     predicted = voices.clip_seconds(text, voice, rate)
-                    verdict, pcm, _, _ = render.best_take(voice, text, seed, pcm, self.hear(pcm), say, self.hear,
-                                                          predicted, cues)
+                    verdict, pcm, _, _ = render.best_take(voice, text, seed, pcm, hear(pcm), say, hear, predicted,
+                                                          cues)
                     seed = verdict["seed"]
-                clips.append({"text": text, "seed": seed, "pcm_b64": base64.b64encode(pcm).decode("ascii"),
-                              "verdict": verdict, "speech_s": round(len(pcm) / 2 / engines.SR, 3)})
+                return {"text": text, "seed": seed, "pcm_b64": base64.b64encode(pcm).decode("ascii"),
+                        "verdict": verdict, "speech_s": round(len(pcm) / 2 / engines.SR, 3)}
+
+            # SPEAKERS + HEARERS workers, so the streams speak while the recognizers hear the takes before
+            with concurrent.futures.ThreadPoolExecutor(SPEAKERS + (HEARERS if check else 0)) as pool:
+                futures = [pool.submit(one, *clip) for clip in todo]
+                concurrent.futures.wait(futures, return_when=concurrent.futures.FIRST_EXCEPTION)
+                stop.set()
+                failed = [f for f in futures if f.done() and f.exception() is not None]
+            if failed:
+                clips_done = sum(1 for f in futures if f.done() and f.exception() is None and f.result())
+                if any(isinstance(f.exception(), Refused) and f.exception().status == GONE for f in failed):
+                    log.info("client left: stopped after %d of %d clip(s)", clips_done, len(todo))
+                raise failed[0].exception()
+            clips = [f.result() for f in futures]
             busy = time.monotonic() - started
         log.info("rendered %d clip(s) in %.1fs", len(clips), busy)
         # The pinned runtime: the service won't render unless its ptts is the pin (pinned_problems), so this is the

@@ -48,7 +48,9 @@ kill_timeout = 60
     timeout = "5s"
     grace_period = "30s"
 
-# Phonon and the take checker peak near 3.5 GB together (the Fly bench, 2026-11-29)
+# Four CPUs for the service's two speech streams and two take checkers (voiceservice/app.py SPEAKERS, HEARERS): a
+# 30-minute workout in 267 s against 530 s on the performance-2x, at about the same cost a recording (the Fly bench,
+# 2026-12-20, which ran them in 8 GB)
 [[vm]]
-  size = "performance-2x"
-  memory = "4gb"
+  size = "performance-4x"
+  memory = "8gb"
