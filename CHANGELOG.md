@@ -2,6 +2,19 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.7] - 2026-12-20
+
+A coaching line that is one sentence alone is spoken with the line beside it, so it no longer comes out rushed.
+
+### Changed
+- Phonon reads a clip of one short sentence fast. Of 1,341 local takes, 15% of one-sentence clips ran under 85% of their predicted length, against 6.5% of clips of three sentences or more. Retakes don't help (every seed of a rushed line came out about as fast), and neither does a higher `slow`. Spoken after another sentence in the same clip, the same line comes out at an even pace, judged better by ear on Coach Mike and Coach Jake.
+- `build --join` (`tools/rejoin.py`), after `--fill` and before the lint, joins each paragraph of one sentence to the paragraph before it (or, opening its segment, the one after), up to four sentences a clip and under `MAX_CLIP`. It joins only across a plain paragraph break: never next to a marker (`[hold]`, `[pause]`, a count or cue), into a `[reps]` set, across a story's edge, or in an unheld segment whose breaks take its spare time. No word changes. A segment the lint likes less joined goes back as written, and the report says how many were left alone. A web coach's draft is left as written.
+- On in the site's writing step and build (`writers.JOIN`) and in the workout skill's lint and build lines. On the 2026-12-20 30-minute draft, one-sentence clips drop from 184 to 94; the rest sit beside a hold or count on purpose. A bench draft's predicted total moved from +0.4% to +0.1% of plan, with the same warnings, and a second pass leaves the draft unchanged.
+- Joined lines render as new clips once, on the voice service too.
+
+### Tests
+- A join changes no word, never crosses a marker, a story or a counted set, and leaves a web coach's draft alone.
+
 ## [0.108.6] - 2026-12-20
 
 Coach Jake and Coach Danny speak a little slower.

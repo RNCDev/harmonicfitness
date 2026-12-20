@@ -26,6 +26,11 @@ ahead of its day needs a brief written with the same --today).
 taken out when its sentence says nothing else. It rewrites the draft, and the lint, the menu check and the render
 see the rewritten text; no word of a story, a cue or a movement changes.
 
+--join, after --fill, has each lone one-sentence paragraph spoken with the paragraph beside it (tools/rejoin.py):
+Phonon reads a sentence alone too fast. Only a plain paragraph break goes, never one beside a marker, a [reps] set
+or a story, nor in a segment whose breaks take its spare time; no word changes, a segment the lint likes less goes
+back as written, and a web coach's draft is left alone.
+
 --follow renders ahead while the draft is still being written: it keeps the voice model loaded,
 renders each new or edited paragraph as it appears in the draft, and stops when the full build starts
 (which then renders only what's left), or after --idle seconds with nothing new. --clips-only renders
@@ -254,6 +259,7 @@ class BuildOptions:
     names: bool = False
     retime: bool = False
     fill: bool = False
+    join: bool = False
     allow_estimated: bool = False
     follow: bool = False
     clips_only: bool = False
@@ -477,6 +483,19 @@ def filled(b, text, voice):
     return new, fill.said(tally)
 
 
+def joined(b, text, voice):
+    """(`text` with each lone sentence spoken with the paragraph beside it, what was done in a line): --join, after
+    --fill and before the lint. Written again only when it changed, as retimed() does."""
+    import rejoin
+    from voices import clip_seconds
+    new, n, back = rejoin.rejoin(text, lambda segments: lint(segments, voice, b.opts, text),
+                           lambda clip: clip_seconds(clip, voice) <= draft.MAX_CLIP, voice)
+    if new != text:
+        fileio.atomic_write(b.opts.draft, new)
+        b.draft_sha256 = hashlib.sha256(new.encode("utf-8")).hexdigest()
+    return new, rejoin.said(n, back)
+
+
 def gate(segments, voice, opts, text, smoke):
     """(issues, warnings, report): the lint's report for `voice`, and the menu check's issues and warnings. The
     smoke test exists to measure a voice: it needs no menu. Every other draft is held to its menu, from today
@@ -623,6 +642,11 @@ def _run(b, text):
             text, again = retimed(b, text, voice)
             placed = "\n".join(x for x in (placed, again) if x)
             segments = draft.parse(text)
+    rejoined = ""
+    if opts.join and not smoke:   # a lone sentence spoken with its neighbour: Phonon reads one alone too fast
+        b.stage = "join"
+        text, rejoined = joined(b, text, voice)
+        segments = draft.parse(text)
     b.stage = "lint"
     issues, warnings, report = gate(segments, voice, opts, text, smoke)
     b.say("\n".join(tts_build.render_report(report)))
@@ -632,6 +656,8 @@ def _run(b, text):
         b.say("\n" + placed)
     if held:
         b.say("\n" + held)
+    if rejoined:
+        b.say("\n" + rejoined)
     if not smoke:
         import catalog
         import menu
@@ -796,6 +822,9 @@ def parser():
     ap.add_argument("--fill", action="store_true",
                     help="hold each segment short of words to its seconds with quiet where a coach stops talking "
                          "(after --retime); the words still wanted are said as a warning; the draft is rewritten")
+    ap.add_argument("--join", action="store_true",
+                    help="then speak each lone one-sentence paragraph with the paragraph beside it, across a plain "
+                         "break only (a local coach reads one alone too fast); no word changes; the draft is rewritten")
     ap.add_argument("--today", type=cli._date, help="pretend today is this date, YYYY-MM-DD, for the menu's "
                                                      "day (a brief written with the same --today); default: today")
     ap.add_argument("--allow-estimated", action="store_true",

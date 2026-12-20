@@ -813,7 +813,8 @@ def _then_build(ctx: RunContext[Deps], path: object, written: ToolResult, name: 
         return written
     unfinished = written.unfinished > 0
     ctx.deps.skeleton = ("skeleton" if written.unfinished == written.segments else "partial") if unfinished else ""
-    lean = (["--retime"] if writers.RETIME else []) + ["--fill"] if ctx.deps.lean and not unfinished else []
+    lean = ((["--retime"] if writers.RETIME else []) + ["--fill"] + (["--join"] if writers.JOIN else [])
+            if ctx.deps.lean and not unfinished else [])
     built = run(ctx, ["build", path, name, "--coach", coach] + (["--lint-only"] if unfinished else []) + lean)
     output = built.output
     if written.unfinished == written.segments:   # a skeleton's budgets: what the writers write to

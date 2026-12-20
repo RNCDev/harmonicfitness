@@ -103,6 +103,11 @@ RETIME = True
 # still named one when the room was done, 2026-12-17). With NAMES the check says it in full by code first (build
 # --names, tools/shortnames.py), where it ends the name of exactly one declared movement.
 NAMES = True
+# Phonon reads a lone one-sentence clip too fast (15 percent of them ran under 85 percent of their length against 6.5
+# of longer clips, every seed alike, 2026-12-20), and most coaching is a sentence a paragraph. With JOIN the check
+# speaks each lone sentence with the paragraph beside it by code (build --join, tools/rejoin.py), across a plain
+# paragraph break only, after --fill; no word changes.
+JOIN = True
 # The lean harness (on since 0.104.0): the agent sends the plan and code lays out the skeleton
 # (`skeleton`), the room's check holds a segment short of words to its seconds with code's quiet (build --fill), the
 # host is asked once for the words the clock still needs, the review reads only the segments the check names, and
@@ -1287,8 +1292,8 @@ async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str 
     await asyncio.to_thread(tools.write_file, deps, path, draft)
     argv = ["build", path, name, "--coach", coach, "--lint-only"]
     r = await asyncio.to_thread(tools.run, plain, argv + (["--names"] if NAMES else []) + (["--retime"] if RETIME else [])
-                                + (["--fill"] if getattr(deps, "lean", False) else []))
-    if (RETIME or NAMES) and r.code == 70:   # a bug in the step (it writes the draft last, or not at all): the check as it was
+                                + (["--fill"] if getattr(deps, "lean", False) else []) + (["--join"] if JOIN else []))
+    if (RETIME or NAMES or JOIN) and r.code == 70:   # a bug in the step (it writes the draft last, or not at all): the check as it was
         logline(deps, "retime failed (exit 70): the draft checked as written")
         r = await asyncio.to_thread(tools.run, plain, argv)
     out = (r.output + "\n" + r.error).strip()

@@ -89,14 +89,16 @@ Write in this order, so nothing waits:
 2. **The skeleton, then coaching, without waiting for research.** The skeleton's lint gives each segment's budget; then every segment's coaching, to it, from the brief: the opening with its weather, setups, cues, targets, self-checks, transitions. Stories come later.
 3. **The stories, once research reports.** Fill the timed sets and rests from the research sheet, the video sheet and the stock: the plan's topics, each in the format that suits it, woven through the session, each wrapped in `[story]` ... `[/story]`, and an open thread from the plan brought back where it fits (`knowledge/script.md`). Once the plan is posted, SendMessage any agent still searching to return what it has verified; script around gaps with coaching, never guesses.
 4. **Read it through and rewrite** it as one piece, every safety line kept (`knowledge/script.md`, Last).
-5. **Lint.** `./harmonicfitness build "<draft>" "<name>" --lint-only --coach "<coach>"`, fix, repeat; only changed paragraphs render again. Rewrite any sentence it warns was said in an earlier workout.
+5. **Lint.** `./harmonicfitness build "<draft>" "<name>" --lint-only --coach "<coach>" --join`, fix, repeat; only changed paragraphs render again. Rewrite any sentence it warns was said in an earlier workout.
 <!-- web: end -->
 
 ## 6. Build
 
 ```
-./harmonicfitness build "me/workouts/<stem>/<stem>.draft.txt" "Workout <YYYY-MM-DD> <Focus> <N> min" --coach "<coach>"
+./harmonicfitness build "me/workouts/<stem>/<stem>.draft.txt" "Workout <YYYY-MM-DD> <Focus> <N> min" --coach "<coach>" --join
 ```
+
+`--join` has a lone one-sentence paragraph spoken with the paragraph beside it, across a plain paragraph break only, since a local coach reads one alone too fast; it changes no word and rewrites the draft.
 
 <!-- web: skip -->
 Run it with `run_in_background: true`, always with the coach. **While it renders:** when the plan has a Restock section, launch the stock agent (`research.md`) in the background.
