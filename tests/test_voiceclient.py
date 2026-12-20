@@ -540,7 +540,11 @@ class CheckerPrecision(unittest.TestCase):
 
         fake_ort = mock.MagicMock(SessionOptions=Options)
         fake_asr = mock.MagicMock()
-        with mock.patch.dict(sys.modules, {"onnx_asr": fake_asr, "onnxruntime": fake_ort}), \
+        try:   # CI's engine environment has no numpy, which listener() imports before anything else
+            import numpy
+        except ImportError:
+            numpy = mock.MagicMock()
+        with mock.patch.dict(sys.modules, {"onnx_asr": fake_asr, "onnxruntime": fake_ort, "numpy": numpy}), \
                 mock.patch.object(voices, "checker_present", return_value=True):
             engines.listener()
         self.assertEqual(got, voices.CHECK_SESSION)
