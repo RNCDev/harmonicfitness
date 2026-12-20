@@ -2,6 +2,14 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.108.6] - 2026-12-20
+
+Coach Jake and Coach Danny speak a little slower.
+
+### Changed
+- Jake and Danny were the fastest of the ten local coaches, at about 181 and 177 words a minute, where the others speak at 150 to 165. Their `[local] slow` is now 2.0, up from the others' 0.4 (`coaches/roster.toml`), chosen by ear. That's the most the voice service takes: the setting slows them less and less the higher it goes (Jake 186 words a minute at 0.4, 176 at 1.2 and 170 at 2.0, on 40 lines of a workout). Their paces were measured again (about 11% slower) and their 45-second samples remade and uploaded.
+- Their clips render afresh once, since a coach's pace is part of every clip's cache key. Their recorded counts and cues are unchanged.
+
 ## [0.108.5] - 2026-12-20
 
 The site records a workout's voice about twice as fast: a 30-minute workout's voice in about four and a half minutes instead of nine.

@@ -128,6 +128,7 @@ catalog_says = "Punchy and close in, with crisp consonant attack that cuts throu
 who = "Mid-20s, young trainer"
 sound = "Close, punchy young voice with a crisp attack, lifting across each line, American"
 energy = "Young, punchy and quick"
+slow = 2.0   # this voice runs fast at the others' 0.4: Jake about 186 words a minute there, 170 at 2.0, the most the voice service takes (chosen by ear, 2026-12-20)
 
 [coach.character]
 tone = "Young and punchy, a trainer right beside the listener with quick, keen energy; lively, never shouting"
@@ -148,6 +149,7 @@ catalog_says = "A high-energy American adult voice that pushes and encourages wi
 who = "Mid-30s, high-energy coach"
 sound = "Strong, bright mid-range voice, American"
 energy = "High-energy and encouraging"
+slow = 2.0   # this voice runs fast at the others' 0.4: Jake about 186 words a minute there, 170 at 2.0, the most the voice service takes (chosen by ear, 2026-12-20)
 
 [coach.character]
 tone = "High-energy and encouraging, a coach who genuinely believes in the listener and lets it show; intense without shouting"

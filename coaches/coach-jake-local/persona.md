@@ -10,7 +10,7 @@ description = "Mid-20s, young trainer. Close, punchy young voice with a crisp at
 [local]
 engine = "phonon"
 voice_id = "LMDIYE0Oa377Qh6Z"
-slow = 0.4
+slow = 2.0
 
 [voice]
 who = "Mid-20s, young trainer"

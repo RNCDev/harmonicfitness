@@ -10,7 +10,7 @@ description = "Mid-30s, high-energy coach. Strong, bright mid-range voice, Ameri
 [local]
 engine = "phonon"
 voice_id = "_6Aslh2DxfmnRLmP"
-slow = 0.4
+slow = 2.0
 
 [voice]
 who = "Mid-30s, high-energy coach"

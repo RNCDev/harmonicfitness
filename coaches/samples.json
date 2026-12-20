@@ -23,7 +23,7 @@
   },
   "coach-danny-local": {
    "bytes": 569739,
-   "sha256": "5f1225cd4b698412b1205e1702ef45b6477c0b79b6880aa523b868b77850827d"
+   "sha256": "fffaf709a1f03672e62c34f8e512e3570e2bc2638ac6aa0d04ec735fcbbbfe52"
   },
   "coach-dev-openrouter": {
    "bytes": 569736,
@@ -67,7 +67,7 @@
   },
   "coach-jake-local": {
    "bytes": 569738,
-   "sha256": "3ee71c0be0886c04f84c811852095cab8babf0c41101657d899bd50abf5eee8c"
+   "sha256": "76a9217abb38f55819762b3669eeecf3bb551e82dc8635804c33a6a7305da02f"
   },
   "coach-jess-local": {
    "bytes": 569738,

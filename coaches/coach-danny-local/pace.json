@@ -1,8 +1,8 @@
 {
- "32297cd86e2d|phonon|gradium/phonon-31m-en": {
+ "a6bd3eb081c1|phonon|gradium/phonon-31m-en": {
   "name": "Coach Danny",
   "weight": 2166.7,
-  "seconds": 160.181,
+  "seconds": 178.721,
   "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
  }
