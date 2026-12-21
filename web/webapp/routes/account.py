@@ -12,7 +12,8 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, StringConstraints, model_validator
 
-from .. import APP_NAME, auth, clerk, computers, level, prefs, start, store, workouts
+from .. import APP_NAME, accounts, clerk, computers, level, prefs, refusals, start, store
+from ..refusals import Refusal
 from .logs import workout_call
 from .state import COOKIE, POST, St, Synced, User, confirming, is_admin, read, tx
 
@@ -62,15 +63,13 @@ def stock_sample_url(engine_root: str, slug: str) -> str | None:
 @router.get("/api/me")
 def me(st: St, uk: Synced):
     with read(st) as conn:
-        name, pw, linked, have = conn.execute(
-            "select username, password_hash is not null, clerk_id is not null, minutes from users "
-            "where id = %s", (uk.user_id,)).fetchone()
+        who = accounts.profile(conn, uk)
         sky = prefs.sky(conn, uk)
         auto = prefs.auto_record(conn, uk)
     # clerk: sign-in goes through Clerk here (no password to set or ask for); `minutes` is the balance
-    return {"app_name": APP_NAME, "username": name, "has_password": pw, "version": st.version, "sky": sky,
-            "auto_record": auto, "clerk": st.clerk is not None, "clerk_linked": linked,
-            "minutes": have,
+    return {"app_name": APP_NAME, "username": who.username, "has_password": who.has_password, "version": st.version,
+            "sky": sky, "auto_record": auto, "clerk": st.clerk is not None, "clerk_linked": who.clerk_linked,
+            "minutes": who.minutes,
             "admin": is_admin(st, uk)}
 
 
@@ -93,7 +92,8 @@ def link_computer(st: St, uk: User, body: ComputerBody):
         with tx(st) as conn:
             cid, key = computers.make(conn, uk, body.name)
     except computers.TooMany:
-        raise HTTPException(409, f"{computers.MOST} computers are linked already: revoke one first.") from None
+        raise Refusal(409, f"{computers.MOST} computers are linked already: revoke one first.",
+                      refusals.TOO_MANY_COMPUTERS) from None
     return {"id": cid, "name": computers.clean_name(body.name), "key": key}
 
 
@@ -184,30 +184,24 @@ def delete_account(st: St, uk: User, body: Annotated[Confirm, Body()]):
     left. Needs the password, or, where sign-in goes through Clerk, a fresh Clerk session token for this account
     (its Clerk user is deleted too); nothing can bring it back."""
     key = confirming(st, uk)
-    with tx(st) as conn:
-        row = conn.execute("select password_hash, clerk_id from users where id = %s for update",
-                           (uk.user_id,)).fetchone()
-        if row is not None and st.clerk is not None and row[1]:
-            try:
-                proven = body.token is not None and st.clerk.verify(body.token) == row[1]
-            except clerk.Refused:
-                proven = False
-            except clerk.Unavailable:
-                raise HTTPException(503, "Sign-in isn't answering just now. Try again in a minute.") from None
-            if not proven:
-                st.throttles["confirms"].hit(key)
-                raise HTTPException(400, "That didn't confirm it's you. Sign in again, then try once more.")
-        elif row is None or not auth.verify_password(body.password or "", row[0]):
-            st.throttles["confirms"].hit(key)
-            raise HTTPException(400, "That password isn't right.")
-        conn.execute("delete from users where id = %s", (uk.user_id,))
-        if st.clerk is not None and row[1]:
-            try:    # before the commit: if Clerk can't, nothing here is deleted either, and they can try again
-                st.clerk.delete(row[1])
-            except clerk.Unavailable:
-                raise HTTPException(503, "The account couldn't be deleted just now. Try again in a minute.") from None
-    start.forget(uk.user_id)
-    workouts.forget(uk.user_id)
+    try:
+        with read(st) as conn:
+            proof = accounts.proof(conn, uk)
+        try:
+            accounts.check(proof, st.clerk, body.password, body.token)   # no connection held while Clerk is asked
+        except clerk.Unavailable:
+            raise Refusal(503, refusals.SIGNIN_DOWN, refusals.SIGNIN_UNAVAILABLE) from None
+        with tx(st) as conn:
+            accounts.delete(conn, uk, proof, st.clerk)
+    except accounts.NotProven as e:
+        st.throttles["confirms"].hit(key)
+        raise HTTPException(400, str(e)) from None
+    except accounts.Changed:
+        raise HTTPException(409, "Your account changed just now. Sign in again, then try once more.") from None
+    except clerk.Unavailable:
+        raise Refusal(503, "The account couldn't be deleted just now. Try again in a minute.",
+                      refusals.SIGNIN_UNAVAILABLE) from None
+    accounts.forget(uk.user_id)
     r = Response(status_code=204)
     r.delete_cookie(COOKIE, path="/")
     return r

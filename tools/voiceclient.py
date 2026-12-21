@@ -90,8 +90,11 @@ def _send(url, token, body):
     """The service's answer to one batch, as bytes: sent once more after a dropped connection or a 5xx."""
     data = json.dumps(body).encode("utf-8")
     for attempt in range(1, TRIES + 1):
-        req = urllib.request.Request(f"{url}/render", data=data, method="POST",
-                                     headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
+        job = os.environ.get("HARMONICFITNESS_JOB_ID", "")
+        if job.isdigit():   # the site's job, so the voice service's lines can be read beside the worker's
+            headers["X-Request-ID"] = f"job-{job}"
+        req = urllib.request.Request(f"{url}/render", data=data, method="POST", headers=headers)
         again = attempt < TRIES
         try:
             with net.opener("never").open(req, timeout=TIMEOUT) as resp:

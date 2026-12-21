@@ -20,7 +20,9 @@ engine: its traceback (with every key value taken out) goes to stderr and the co
 reads a crash as a draft to fix.
 
 Output: a command's report goes to stdout; the line saying why it failed (and every message cli.run
-prints) goes to stderr. A command the skills read for facts may take --json: one JSON object on stdout,
+prints) goes to stderr. With HARMONICFITNESS_KINDS set (the web app sets it), a reported problem's message is
+followed by one more line, "kind: <its class>" (errors.NotFound, errors.UsageError, ...), so a caller tells kinds
+apart without reading the words; exit codes are the same either way. A command the skills read for facts may take --json: one JSON object on stdout,
 the same facts as the text, with the keys its --help names (coaches list, content plan, coverage, get).
 
 Flag names: --date is a day on record (the session being logged: log-session, content log); --today
@@ -28,6 +30,7 @@ only ever means "pretend today is" (planning as of another day: brief, content p
 No command takes both; test_contract walks every parser to hold this.
 """
 import argparse
+import os
 import sys
 
 import redact   # key values out of a crash's traceback; redact reads keys, which never imports this module
@@ -60,6 +63,7 @@ def run(main, argv=None):
             print(_traceback(), file=sys.stderr, end="")
             return BUG
         _say(e)
+        _kind(e)
         _debug()
         return code
     except KeyboardInterrupt:
@@ -72,9 +76,17 @@ def _say(message):
     print(_scrub(str(message)), file=sys.stderr)
 
 
+KIND_LINE = "kind: "
+
+
+def _kind(e):
+    """With HARMONICFITNESS_KINDS set, the reported problem's kind on a line of its own, after its message."""
+    if os.environ.get("HARMONICFITNESS_KINDS"):
+        print(f"{KIND_LINE}{type(e).__name__}", file=sys.stderr)
+
+
 def _debug():
     """With HARMONICFITNESS_DEBUG set, the current exception's traceback (scrubbed) after its message."""
-    import os
     if os.environ.get("HARMONICFITNESS_DEBUG"):
         print(_traceback(), file=sys.stderr, end="")
 

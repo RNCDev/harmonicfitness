@@ -58,8 +58,8 @@ def pick(refs: List[str], sessions) -> list:
         else:
             s = next((x for x in sessions if x.build_id and x.build_id == ref), None)
         if s is None:
-            raise errors.UsageError(f"no logged workout '{ref}': give its number from ./harmonicfitness workouts, "
-                                    "its build id, or all")
+            raise errors.NotFound(f"no logged workout '{ref}': give its number from ./harmonicfitness workouts, "
+                                  "its build id, or all")
         if s not in out:
             out.append(s)
     return out
@@ -377,7 +377,7 @@ def main(argv=None):
     if args.cmd == "show":
         script = script_of(pick([args.workout], sessions)[0])
         if not script:
-            raise errors.HarmonicFitnessError("no script is kept for that workout")
+            raise errors.NotFound("no script is kept for that workout", exit_code=errors.ISSUES)
         with open(script, encoding="utf-8") as f:
             print(f.read(), end="")
     elif args.cmd == "context":

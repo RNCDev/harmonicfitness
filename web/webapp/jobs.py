@@ -21,8 +21,11 @@ from uuid import UUID
 
 import psycopg
 
-from . import crypto
+from . import crypto, log
+from .refusals import NotFound, QueueFull
 from .store import UserKey
+
+MAX_QUEUED = 3            # queued jobs a user may have at once (a guard against a stuck button)
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,7 @@ def add(conn, uk: UserKey, kind: str, args: dict, not_before=None) -> int:
     conn.execute("update jobs set args = %s where id = %s",
                  (_seal(uk, args, _aad(uk, job_id, "args")), job_id))
     conn.execute("select pg_notify('jobs_queued', '')")
+    log.event(f"job {job_id} queued", job=job_id, kind=kind)   # the request's id beside the job's: one trail
     return job_id
 
 
@@ -229,8 +233,29 @@ def _row(conn, uk: UserKey, job_id: int, column: str):
     row = conn.execute(f"select {column} from jobs where id = %s and user_id = %s",
                        (job_id, uk.user_id)).fetchone()
     if row is None:
-        raise LookupError("no such job")
+        raise NotFound("no such job")
     return row[0]
+
+
+def reserve_slot(conn, uk: UserKey, *, kinds: tuple[str, ...] | None = None, due_only: bool = False,
+                 cap: int = MAX_QUEUED) -> None:
+    """Room for one more queued job, or QueueFull (429 queue_full): the one rule every route that queues asks
+    (0.111.0; three routes each counted their own way before). Locks the user's row, serialising this count against
+    their other posts until the caller's transaction ends. What counts:
+      kinds     None counts every kind; feedback's enrichment counts only its own (it runs in a lane of its own)
+      due_only  leaves out a turn scheduled for later (not_before still ahead), so a scheduled workout never blocks
+                chatting now
+    No commit."""
+    conn.execute("select 1 from users where id = %s for update", (uk.user_id,))
+    sql = "select count(*) from jobs where user_id = %s and state = 'queued'"
+    params: list = [uk.user_id]
+    if kinds:
+        sql += " and kind = any(%s)"
+        params.append(list(kinds))
+    if due_only:
+        sql += " and (not_before is null or not_before <= now())"
+    if conn.execute(sql, params).fetchone()[0] >= cap:
+        raise QueueFull()
 
 
 def args(conn, uk: UserKey, job_id: int) -> dict:
@@ -249,5 +274,5 @@ def status(conn, uk: UserKey, job_id: int) -> dict:
     row = conn.execute("select kind, state, error, error_code from jobs where id = %s and user_id = %s",
                        (job_id, uk.user_id)).fetchone()
     if row is None:
-        raise LookupError("no such job")
+        raise NotFound("no such job")
     return {"kind": row[0], "state": row[1], "error": row[2], "code": row[3]}

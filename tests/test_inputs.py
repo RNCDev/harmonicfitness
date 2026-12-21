@@ -135,6 +135,7 @@ class RunOutput(unittest.TestCase):
         with mock.patch.dict(os.environ, {"FISH_AUDIO_API_KEY": KEY, **(env or {})}):
             if not env:
                 os.environ.pop("HARMONICFITNESS_DEBUG", None)
+                os.environ.pop("HARMONICFITNESS_KINDS", None)
             return capture(cli.run, main)
 
     def test_every_message_is_scrubbed(self):
@@ -145,6 +146,17 @@ class RunOutput(unittest.TestCase):
                 self.assertEqual(got, code)
                 self.assertNotIn(KEY, err)
                 self.assertIn("<key>", err)
+
+    def test_the_web_app_is_told_a_problems_kind_and_no_one_else_is(self):
+        """The web app reads a missing workout by its kind, never its words; the exit code is the same either way."""
+        exc = errors.NotFound(f"no logged workout 'x' {KEY}")
+        got, _, err = self.run_main(exc)
+        self.assertEqual(got, cli.USAGE)
+        self.assertNotIn(cli.KIND_LINE, err)
+        got, _, err = self.run_main(exc, env={"HARMONICFITNESS_KINDS": "1"})
+        self.assertEqual(got, cli.USAGE)
+        self.assertEqual(err.strip().splitlines()[-1], f"{cli.KIND_LINE}NotFound")
+        self.assertNotIn(KEY, err)
 
     def test_interrupted_says_so(self):
         got, _, err = self.run_main(KeyboardInterrupt())

@@ -3,6 +3,8 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
+from unittest import mock  # noqa: E402
+
 from webapp import conversations  # noqa: E402
 from webtests.dbcase import DBCase  # noqa: E402
 
@@ -22,6 +24,44 @@ class Conversations(DBCase):
     def raw(self, cid):
         return bytes(self.conn.execute("select body from conversations where id = %s",
                                        (cid,)).fetchone()[0])
+
+    def test_the_history_reads_in_either_form_and_a_save_never_drops_one_it_didnt_read(self):
+        _, uk = self.make_user()
+        cid = conversations.create(self.conn, uk, "a 25 minute workout")
+        c = conversations.load(self.conn, uk, cid)
+        c.history = '[{"said": "the model\'s side"}]'
+        self.assertTrue(conversations.save(self.conn, uk, c, c.version))
+        self.conn.commit()
+        with self.subTest("as 0.110.0 wrote it: inside the body, read with or without asking"):
+            for asked in (True, False):
+                self.assertEqual(conversations.load(self.conn, uk, cid, with_history=asked).history, c.history)
+        with mock.patch.object(conversations, "HISTORY_APART", True):
+            c = conversations.load(self.conn, uk, cid)
+            self.assertTrue(conversations.save(self.conn, uk, c, c.version))
+            self.conn.commit()
+            body, apart = self.conn.execute("select body, history from conversations where id = %s",
+                                            (cid,)).fetchone()
+            self.assertNotIn(b"the model", bytes(apart))                # sealed
+            with self.subTest("apart: read only when asked for"):
+                self.assertEqual(conversations.load(self.conn, uk, cid).history, c.history)
+                shown = conversations.load(self.conn, uk, cid, with_history=False)
+                self.assertIsNone(shown.history)
+            with self.subTest("a save of one read without it keeps the history"):
+                shown.lines.append({"role": "agent", "text": "Here it is."})
+                self.assertTrue(conversations.save(self.conn, uk, shown, shown.version))
+                self.conn.commit()
+                self.assertEqual(conversations.load(self.conn, uk, cid).history, c.history)
+        with self.subTest("switched off again (a rollback): still read, and written inside the body"):
+            shown = conversations.load(self.conn, uk, cid, with_history=False)
+            self.assertTrue(conversations.save(self.conn, uk, shown, shown.version))
+            self.conn.commit()
+            self.assertEqual(conversations.load(self.conn, uk, cid).history, c.history)
+            full = conversations.load(self.conn, uk, cid)
+            self.assertTrue(conversations.save(self.conn, uk, full, full.version))
+            self.conn.commit()
+            self.assertIsNone(self.conn.execute("select history from conversations where id = %s",
+                                                (cid,)).fetchone()[0])
+            self.assertEqual(conversations.load(self.conn, uk, cid, with_history=False).history, c.history)
 
     def test_create_load_roundtrip_sealed(self):
         _, uk = self.make_user()

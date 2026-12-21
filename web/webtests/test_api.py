@@ -108,7 +108,7 @@ class SignIn(ApiCase):
         self.assertIn("profile.md", [f["path"] for f in self.client.get("/api/sync").json()["files"]])
         r = self.register("FRESH.ONE", client=self.other_client())
         self.assertEqual(r.status_code, 409)
-        self.assertEqual(r.json(), {"detail": "That username is taken.", "field": "username",
+        self.assertEqual(r.json(), {"detail": "That username is taken.", "field": "username", "code": "conflict",
                                     "error": {"code": "conflict", "message": "That username is taken.",
                                               "field": "username"}})
         r = self.register("pw", "short", client=self.other_client())
@@ -305,6 +305,14 @@ class SignIn(ApiCase):
         self.assertEqual(self.client.get("/api/me").headers["referrer-policy"], "same-origin")
         self.assertIn('<meta name="robots" content="noindex">', self.client.get("/link/x").text)
 
+    def test_every_response_carries_its_request_id_and_only_a_plain_one_is_taken(self):
+        made = self.client.get("/api/me").headers["x-request-id"]
+        self.assertRegex(made, r"^[0-9a-f]{16}$")
+        self.assertEqual(self.client.get("/api/me", headers={"X-Request-ID": "job-42"}).headers["x-request-id"],
+                         "job-42")
+        odd = self.client.get("/api/me", headers={"X-Request-ID": "a b\"c{}"}).headers["x-request-id"]
+        self.assertRegex(odd, r"^[0-9a-f]{16}$")
+
 
 class LocalCookie(ApiCase):
     base_url = "http://localhost:8000"
@@ -350,7 +358,33 @@ class Api(ApiCase):
             self.assertEqual(self.client.post("/api/jobs", json=body, headers=self.origin())
                              .status_code, 202)
         r = self.client.post("/api/jobs", json=body, headers=self.origin())
-        self.assertEqual(r.status_code, 429)
+        self.assertEqual((r.status_code, r.json()["code"]), (429, "queue_full"))
+
+    def test_a_brief_job_is_checked_at_the_door_and_a_failed_one_never_sends_what_the_engine_said(self):
+        _, uk = self.signed_in()
+        good = {"kind": "brief", "goal": "strength", "minutes": 20, "preset": "bodyweight", "today": today()}
+        for bad in ({**good, "goal": "nap"}, {**good, "preset": "moon-base"}, {**good, "minutes": 9},
+                    {**good, "minutes": 61}, {**good, "goal": "x" * 65}):
+            self.assertEqual(self.client.post("/api/jobs", json=bad, headers=self.origin()).status_code, 422, bad)
+        job = enqueue(self.conn, uk, "brief", good)
+        jobs.fail(self.conn, uk, job, "the engine stopped (exit 1)",
+                  {"stderr": "Traceback (most recent call last):\nKeyError: 'my knee'"})
+        got = self.client.get(f"/api/jobs/{job}").json()
+        self.assertEqual((got["state"], got["result"]), ("failed", None))
+        self.assertNotIn("knee", json.dumps(got))
+
+    def test_a_scheduled_turn_never_fills_the_queue_for_chatting_now(self):
+        from webapp import refusals
+        _, uk = self.signed_in()
+        later = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=3)
+        for _ in range(jobs.MAX_QUEUED):
+            committed(jobs.add, self.conn, uk, "turn", {}, not_before=later)
+        committed(jobs.reserve_slot, self.conn, uk, due_only=True)            # room: none of them is due
+        with self.assertRaises(refusals.QueueFull):
+            committed(jobs.reserve_slot, self.conn, uk)                       # every kind, every time, counts
+        with self.assertRaises(refusals.QueueFull):
+            committed(jobs.reserve_slot, self.conn, uk, kinds=("turn",))
+        committed(jobs.reserve_slot, self.conn, uk, kinds=("enrich",))
 
     def test_other_users_job_is_404(self):
         _, uk_a = self.make_user()
@@ -977,6 +1011,25 @@ class Media(ApiCase):
             self.assertEqual(self.put_audio("abc123", stamp).status_code, 413)
         self.assertEqual(self.client.get("/api/sync/audio").json()["audio"], [])
 
+    def test_an_mp3_streamed_past_the_limit_is_refused_unbuffered(self):
+        """The audio PUT is counted as it streams (never buffered by the body limit first): past the route's limit,
+        declared or sent in chunks with no length, 413, and nothing kept."""
+        from webapp import api
+        self.signed_in()
+        stamp = "2026-11-01T10:00:00+00:00"
+        url, params = "/api/sync/audio/abc123", {"name": "Workout", "made_at": stamp}
+        headers = {**self.origin(), "Content-Type": "audio/mpeg"}
+        with mock.patch.object(api._BodyLimit, "limit_for", classmethod(lambda cls, path: (100, "too big"))):
+            declared = self.client.put(url, params=params, content=b"ID3" + b"x" * 300, headers=headers)
+            self.assertEqual((declared.status_code, declared.json()["detail"]), (413, "too big"))
+
+            def chunks():
+                yield b"ID3" + b"x" * 60
+                yield b"x" * 60
+            streamed = self.client.put(url, params=params, content=chunks(), headers=headers)
+            self.assertEqual((streamed.status_code, streamed.json()["detail"]), (413, "too big"))
+        self.assertEqual(self.client.get("/api/sync/audio").json()["audio"], [])
+
     def test_sealed_at_rest(self):
         """In chunks since 0.77.0: each sealed, none in plain."""
         _, uk = self.signed_in()
@@ -1001,9 +1054,8 @@ class Media(ApiCase):
         audio, body = self.chunked(uk)
         self.assertEqual(self.conn.execute("select count(*), min(n), max(n) from media_chunks where media_id = %s",
                                            (audio["id"],)).fetchone(), (10, 0, 9))
-        # kept whole too, for one release, so a 0.76.2 web process still plays it during the deploy
-        whole = self.conn.execute("select body from media where id = %s", (audio["id"],)).fetchone()[0]
-        self.assertEqual(media.crypto.open_(uk.key, bytes(whole), f"{uk.user_id}:media:{audio['id']}".encode()), body)
+        # never kept whole as well (0.77.0 to 0.110.0 did, read by nothing): the chunks alone
+        self.assertIsNone(self.conn.execute("select body from media where id = %s", (audio["id"],)).fetchone()[0])
         self.conn.rollback()
         opened = []
         real = media.crypto.open_

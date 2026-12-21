@@ -248,6 +248,8 @@ def release(conn, user_id, ref) -> int:
     held_id, back = row[0], -row[1]
     if not _credit(conn, user_id, "release", back, ref):
         return 0
+    # closed for the sweep (0.111.0): the release row above stays what hold and keep go by
+    conn.execute("update minute_ledger set released = true where id = %s", (held_id,))
     left = back
     refunds = conn.execute(
         "select r.id, coalesce(p.minutes, 0) + r.minutes from minute_ledger r left join minute_ledger p "
@@ -263,16 +265,39 @@ def release(conn, user_id, ref) -> int:
     return left
 
 
+def apply_stripe_event(conn, event) -> None:
+    """Stripe's word (a billing.Event, signature already checked) applied to the ledger and the books: a pack paid
+    for is credited and sold, a refund taken back and marked; each once however often Stripe sends it (the ledger's
+    unique refs). An account deleted since it paid has nothing left to credit, but the books still keep the money.
+    No commit."""
+    if conn.execute("select 1 from users where id = %s for update", (event.user_id,)).fetchone() is None:
+        if event.kind == "paid":
+            sold(conn, None, event.pack, event.ref, event.cents)
+        else:   # a refund before Stripe's word that it was paid: the sale is written now, refunded, so the
+            if event.pack is not None:   # paid event that follows finds it and adds no unrefunded sale
+                sold(conn, None, event.pack, event.ref)
+            refunded(conn, event.ref)
+        return
+    if event.kind == "paid":
+        purchase(conn, event.user_id, event.pack.minutes, event.ref, event.pack.label)
+        sold(conn, event.user_id, event.pack, event.ref, event.cents)
+    else:
+        refund(conn, event.user_id, event.ref)
+        refunded(conn, event.ref)
+
+
 def sweep(conn) -> int:
     """Hand back every hold left by a turn that never finished (a worker that died, a job reaped): one that's
     neither kept nor released, whose job is no longer queued or running. The holds handed back."""
     rows = conn.execute(
-        "select h.user_id, h.ref from minute_ledger h where h.kind = 'record' and not h.kept "
+        "select h.user_id, h.ref from minute_ledger h where h.kind = 'record' and not h.kept and not h.released "
         "and h.at < now() - make_interval(mins => %s) "
+        # still asked: a worker on 0.110.0, running during the deploy, releases without setting `released`
         "and not exists (select 1 from minute_ledger r where r.user_id = h.user_id and r.kind = 'release' "
         "                and r.ref = h.ref) "
-        "and not exists (select 1 from jobs j where j.id::text = h.ref and j.user_id = h.user_id "
-        "                and j.state in ('queued', 'running'))", (STALE_MINUTES,)).fetchall()
+        # a hold's ref is its turn's job id; a `<ref>:kept` row is never open, so never asked about here
+        "and not exists (select 1 from jobs j where j.id = (case when h.ref ~ '^[0-9]{1,18}$' then h.ref::bigint end) "
+        "                and j.user_id = h.user_id and j.state in ('queued', 'running'))", (STALE_MINUTES,)).fetchall()
     for user_id, ref in rows:
         release(conn, user_id, ref)
     return len(rows)

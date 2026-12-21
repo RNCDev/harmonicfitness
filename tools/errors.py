@@ -35,6 +35,12 @@ class ContextError(HarmonicFitnessError):
     """A file in the context folder is missing, unreadable, or at a schema this engine doesn't read."""
 
 
+class NotFound(UsageError):
+    """Something the command named isn't there: a logged workout (64, the command named it wrongly), or its script
+    (raised with exit_code=ISSUES). The web app asks for the kind by name (cli.KIND_LINE), so a missing workout is
+    its 404 without reading the words."""
+
+
 class LogRefused(HarmonicFitnessError):
     """log-session refused a session line (its message starts "Not logged:")."""
 

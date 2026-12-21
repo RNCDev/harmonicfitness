@@ -13,9 +13,10 @@ from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, StrictStr, StringConstraints
 
-from .. import APP_NAME, auth, clerk, minutes, start, workouts
-from ..api import _address, _secure, error_body
-from .state import COOKIE, POST, AppState, St, User, confirming, tx
+from .. import APP_NAME, accounts, auth, clerk, minutes, refusals
+from ..edge import address as _address, secure as _secure
+from ..refusals import SIGNIN_DOWN, Refusal, error_body
+from .state import COOKIE, POST, AppState, St, User, confirming, read, tx
 
 router = APIRouter()
 
@@ -102,8 +103,8 @@ def clerk_session(st: St, request: Request, body: Annotated[ClerkToken, Body()])
         raise HTTPException(429, "Too many tries. Wait 15 minutes and try again.")
     try:
         clerk_id = st.clerk.verify(body.token)
-        with tx(st) as conn:
-            known = conn.execute("select id from users where clerk_id = %s", (clerk_id,)).fetchone()
+        with read(st) as conn:
+            known = accounts.by_clerk_id(conn, clerk_id)
         # Clerk is asked who this is only the first time (never inside a transaction): later sign-ins need no call
         person = clerk.Person(clerk_id, None, None) if known else st.clerk.person(clerk_id)
         with tx(st) as conn:
@@ -114,7 +115,7 @@ def clerk_session(st: St, request: Request, body: Annotated[ClerkToken, Body()])
         st.throttles["login_addr"].hit(addr)
         raise HTTPException(401, "That sign-in didn't work. Try again.") from None
     except clerk.Unavailable:
-        raise HTTPException(503, "Sign-in isn't answering just now. Try again in a minute.") from None
+        raise Refusal(503, SIGNIN_DOWN, refusals.SIGNIN_UNAVAILABLE) from None
     except auth.Closed:
         raise HTTPException(403, "New accounts are closed for now.") from None
     return signed_in(st, token)
@@ -211,8 +212,7 @@ async def redeem(st: St, request: Request):
 def sign_out(st: St, request: Request, uk: User):
     with tx(st) as conn:
         auth.sign_out(conn, request.cookies[COOKIE])
-    start.forget(uk.user_id)
-    workouts.forget(uk.user_id)
+    accounts.forget(uk.user_id)
     r = Response(status_code=204)
     r.delete_cookie(COOKIE, path="/", secure=_secure(st.settings), httponly=True, samesite="lax")
     return r

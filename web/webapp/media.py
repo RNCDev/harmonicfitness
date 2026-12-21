@@ -4,7 +4,7 @@ in the chat) for 24 hours. None of these commit, except sweep: the caller does.
 
 Since 0.77.0 an MP3 is kept in chunks of CHUNK bytes (media_chunks), each sealed bound to its place, so a byte range
 opens only the chunks it covers. A row kept before then holds the whole MP3 in media.body (chunk_bytes null); both
-are read. 0.77.0 writes media.body too, for the web processes still on 0.76.2 during its deploy."""
+are read. Since 0.111.0 a chunked row's media.body is null: 0.77.0 to 0.110.0 also wrote it whole, read by nothing."""
 import datetime
 import uuid
 
@@ -38,7 +38,7 @@ def _iso(t: datetime.datetime | None) -> str | None:
     return t.isoformat() if t else None
 
 
-def put(conn, uk: UserKey, name: str, body: bytes, build_id: str | None = None,
+def put(conn, uk: UserKey, name: str, body: bytes | bytearray | memoryview, build_id: str | None = None,
         made_at: datetime.datetime | None = None) -> dict:
     """Keep an MP3; its id, name and expiry (null for a workout's), as a chat line's `audio` holds them.
     `build_id` names the build that made a workout's MP3, for the Logs page; keeping it deletes the listener's
@@ -52,16 +52,15 @@ def put(conn, uk: UserKey, name: str, body: bytes, build_id: str | None = None,
     # clock_timestamp, not now(): two kept in one transaction still sort newest first
     row = conn.execute(
         "insert into media (id, user_id, name, body, bytes, chunk_bytes, created_at, expires_at, build_id) "
-        "values (%s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()), "
+        "values (%s, %s, %s, null, %s, %s, coalesce(%s, clock_timestamp()), "
         "case when %s::text is null then now() + %s end, %s) returning expires_at",
-        # kept whole as well, for 0.77.0 only: a 0.76.2 web process, still serving during the deploy, reads only
-        # media.body; nothing of 0.77.0 reads it for a chunked row. The next release stops writing it.
-        (mid, uk.user_id, name[:200], crypto.seal(uk.key, body, _aad(uk, mid)), len(body), CHUNK, made_at, build,
-         KEEP, build)).fetchone()
+        (mid, uk.user_id, name[:200], len(body), CHUNK, made_at, build, KEEP, build)).fetchone()
+    # one chunk sealed and sent at a time, sliced without a copy: never the whole MP3 sealed in memory at once
+    view = memoryview(body)
     with conn.cursor() as cur:
-        cur.executemany("insert into media_chunks (media_id, n, body) values (%s, %s, %s)",
-                        [(mid, n, crypto.seal(uk.key, body[at:at + CHUNK], _chunk_aad(uk, mid, n)))
-                         for n, at in enumerate(range(0, len(body), CHUNK))])
+        for n, at in enumerate(range(0, len(body), CHUNK)):
+            cur.execute("insert into media_chunks (media_id, n, body) values (%s, %s, %s)",
+                        (mid, n, crypto.seal(uk.key, view[at:at + CHUNK], _chunk_aad(uk, mid, n))))
     if build:
         conn.execute("delete from media where user_id = %s and build_id is not null and id not in "
                      "(select id from media where user_id = %s and build_id is not null "

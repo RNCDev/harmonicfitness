@@ -152,7 +152,7 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_VOICE_API_TOKEN }}
           APP: harmonicfitness-voice
         run: |
-          inputs="tools coaches knowledge web/voiceservice web/webapp/__init__.py web/webapp/enginelib.py
+          inputs="tools coaches knowledge web/voiceservice web/webapp/__init__.py web/webapp/enginelib.py web/webapp/log.py
                   .python-version Dockerfile.voice fly.voice.toml .dockerignore"
           # pyproject.toml and uv.lock count too, but not a release's bump of the project's own version: each read
           # with that one line blanked (in uv.lock, the version after name = "harmonicfitness"), so a dependency

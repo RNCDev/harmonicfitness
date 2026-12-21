@@ -2,12 +2,11 @@
 import base64
 import binascii
 import os
-import sys
 import uuid
 from dataclasses import dataclass, field
 from typing import Mapping
 
-from . import spend
+from . import log, spend
 
 ROLES = ("web", "worker")
 WRITERS = ("one", "three")   # who writes a script's words: the agent, in passes, or the writers' room
@@ -95,8 +94,8 @@ def _admins(env: Mapping[str, str]) -> tuple[str, ...]:
         try:
             out.append(str(uuid.UUID(part)))
         except ValueError:
-            print("config: HARMONICFITNESS_ADMINS lists account ids (python -m webapp.admin id <username>); one entry "
-                  "isn't one and is ignored", file=sys.stderr, flush=True)
+            log.event("config: HARMONICFITNESS_ADMINS lists account ids (python -m webapp.admin id <username>); one "
+                      "entry isn't one and is ignored", "warning")
     return tuple(out)
 
 
@@ -107,8 +106,8 @@ def _voice(env: Mapping[str, str]) -> tuple[str, str]:
     url = env.get("HARMONICFITNESS_VOICE_URL", "").strip().rstrip("/")
     token = env.get("HARMONICFITNESS_VOICE_TOKEN", "").strip()
     if bool(url) != bool(token):
-        print("config: HARMONICFITNESS_VOICE_URL and HARMONICFITNESS_VOICE_TOKEN go together; with one alone the site "
-              "records nothing", file=sys.stderr, flush=True)
+        log.event("config: HARMONICFITNESS_VOICE_URL and HARMONICFITNESS_VOICE_TOKEN go together; with one alone the "
+                  "site records nothing", "warning")
         return "", ""
     return url, token
 

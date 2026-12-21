@@ -32,6 +32,59 @@ class SyncWrite(BaseModel):
     changes: Annotated[list[SyncChange], Field(max_length=500)]
 
 
+# What the sync routes answer (0.111.0): the shapes `./harmonicfitness sync` on listeners' computers reads, declared so
+# a renamed key fails here and in webtests/test_contract.py, never silently there. Each route answers with
+# response_model_exclude_unset, so no key is added that wasn't sent before.
+class SyncedFile(BaseModel):
+    path: str
+    version: int
+    sha256: str
+
+
+class SyncListing(BaseModel):
+    fingerprint: str
+    unchanged: bool | None = None
+    files: list[SyncedFile] | None = None
+
+
+class SyncBody(BaseModel):
+    path: str
+    version: int
+    body: str
+
+
+class SyncFiles(BaseModel):
+    files: list[SyncBody]
+
+
+class SyncWritten(BaseModel):
+    written: dict[str, int | None]
+    conflicts: list[str]
+    refused: list[str]
+    fingerprint: str
+
+
+class SyncAudioItem(BaseModel):
+    build_id: str
+    id: str
+    name: str
+    bytes: int
+    made_at: str | None
+
+
+class SyncAudio(BaseModel):
+    keep: int
+    audio: list[SyncAudioItem]
+
+
+class AudioKept(BaseModel):
+    id: str
+    kept: bool
+
+
+SHAPE = {"response_model_exclude_unset": True}
+
+
 def _syncable(path: str) -> bool:
     try:
         store.check_path(path)
@@ -40,7 +93,7 @@ def _syncable(path: str) -> bool:
     return not folder.skipped(path) and not path.startswith(folder.AUDITIONS) and not folder.local_only(path)
 
 
-@router.get("/api/sync")
+@router.get("/api/sync", response_model=SyncListing, **SHAPE)
 def sync_listing(st: St, uk: Synced, since: Annotated[str | None, Query(max_length=64)] = None):
     """Every file `./harmonicfitness sync` keeps in step: its path, version and sha256 (the bodies come
     from /api/sync/read, only those the computer lacks). From each file's sealed digest: no body is opened.
@@ -55,7 +108,7 @@ def sync_listing(st: St, uk: Synced, since: Annotated[str | None, Query(max_leng
             "files": [{"path": p, "version": v, "sha256": d} for p, (v, d) in files.items() if _syncable(p)]}
 
 
-@router.post("/api/sync/read", **SYNC_POST)
+@router.post("/api/sync/read", response_model=SyncFiles, **SHAPE, **SYNC_POST)
 def sync_read(st: St, uk: Synced, body: SyncRead):
     """The named files' bodies (base64) and versions; a path the site doesn't hold is left out."""
     import base64
@@ -66,7 +119,7 @@ def sync_read(st: St, uk: Synced, body: SyncRead):
                       for p in asked if p in files]}
 
 
-@router.post("/api/sync/write", **SYNC_POST)
+@router.post("/api/sync/write", response_model=SyncWritten, **SHAPE, **SYNC_POST)
 def sync_write(st: St, uk: Synced, body: SyncWrite):
     """Each change applied only over the version the computer last saw (`base`): a file changed on the
     site since is a conflict, left as the site has it. Returns each written path's new version (None:
@@ -113,7 +166,7 @@ def _is_mp3(body: bytes) -> bool:
     return body[:3] == b"ID3" or (len(body) > 1 and body[0] == 0xFF and body[1] & 0xE0 == 0xE0)
 
 
-@router.get("/api/sync/audio")
+@router.get("/api/sync/audio", response_model=SyncAudio, **SHAPE)
 def sync_audio(st: St, uk: Synced):
     """The workout MP3s the site keeps (the newest `keep`), by the build that made each, with when it was made:
     `./harmonicfitness sync` sends the newer ones it has and fetches the ones it lacks (`/api/media/{id}`)."""
@@ -123,7 +176,7 @@ def sync_audio(st: St, uk: Synced):
             "audio": [{"build_id": b, **{k: a[k] for k in ("id", "name", "bytes", "made_at")}} for b, a in kept.items()]}
 
 
-@router.put("/api/sync/audio/{build_id}", **SYNC_POST)
+@router.put("/api/sync/audio/{build_id}", response_model=AudioKept, **SHAPE, **SYNC_POST)
 async def sync_audio_put(st: St, uk: Synced, request: Request,
                          build_id: Annotated[str, PathParam(pattern=f"^{BUILD_ID}$")],
                          name: Annotated[str, Query(min_length=1, max_length=200)],
@@ -151,7 +204,7 @@ async def sync_audio_put(st: St, uk: Synced, request: Request,
             have = media.kept_workouts(conn, uk).get(build_id)
             if have is not None:
                 return {"id": have["id"], "kept": True}
-            got = media.put(conn, uk, name, bytes(body), build_id=build_id, made_at=made_at)
+            got = media.put(conn, uk, name, memoryview(body), build_id=build_id, made_at=made_at)
             return {"id": got["id"], "kept": media.describe(conn, uk, got["id"]) is not None}
     return await anyio.to_thread.run_sync(save)
 

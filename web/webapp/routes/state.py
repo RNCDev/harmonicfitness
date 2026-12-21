@@ -11,16 +11,15 @@ from fastapi import Path as PathParam
 from pydantic import StrictStr, StringConstraints
 
 from .. import auth, computers, config, store
-from ..api import _origin
+from ..edge import origin as _origin
 
 if TYPE_CHECKING:
     from .. import streams
-    from ..api import Throttle
+    from ..edge import Throttle
     from ..billing import Client as Stripe
     from ..clerk import Client as Clerk
 
 COOKIE = "wt_session"
-MAX_QUEUED = 3            # queued jobs a user may have at once (a guard against a stuck button)
 JOB_ID = PathParam(ge=1, le=2**63 - 1)
 Day = Annotated[StrictStr, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 

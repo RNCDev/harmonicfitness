@@ -269,7 +269,7 @@ class Site:
 
     def _post(self, path, body):
         status, _, data = self.app._request("POST", path, body)
-        if status != 200:
+        if not 200 <= status < 300:
             detail = self.app._detail(data)
             raise errors.HarmonicFitnessError(f"The web app answered HTTP {status} for {path}"
                                               + (f": {detail}" if detail else "."))
@@ -298,7 +298,7 @@ class Site:
         status, _, data = self.app._request("GET", "/api/sync/audio")
         if status in (404, 405):
             return None
-        if status != 200:
+        if not 200 <= status < 300:
             raise errors.HarmonicFitnessError(f"The web app answered HTTP {status} for /api/sync/audio.")
         got = json.loads(data)
         return int(got["keep"]), {a["build_id"]: a for a in got["audio"]}
@@ -313,7 +313,7 @@ class Site:
         query = urllib.parse.urlencode({"name": name[:200], "made_at": made_at})
         path = f"/api/sync/audio/{urllib.parse.quote(build_id, safe='')}?{query}"
         status, _, body = self.app._request("PUT", path, raw=data, content_type="audio/mpeg")
-        if status != 200:
+        if not 200 <= status < 300:
             detail = self.app._detail(body)
             raise errors.HarmonicFitnessError(f"The web app answered HTTP {status} for an MP3"
                                               + (f": {detail}" if detail else "."))
@@ -373,7 +373,7 @@ def sync(account, home=None, prefer=None, dry_run=False, site=None, now=None, li
                 raise errors.UsageError("The web app doesn't know this computer's key (revoked, or from another "
                                         "account): link it again in Settings > Account > Computers, then "
                                         "./harmonicfitness keys paste computer --replace.")
-            if status != 200:
+            if not 200 <= status < 300:
                 raise errors.HarmonicFitnessError(f"The web app answered HTTP {status} for /api/me.")
             username = json.loads(me).get("username") or username
         elif link:

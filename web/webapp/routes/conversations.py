@@ -9,9 +9,11 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, StringConstraints
 
-from .. import conversations, jobs, media, minutes, photos, spend, store, turns
+from .. import conversations, jobs, later as scheduling, media, minutes, photos, refusals, spend, store, turns
+from ..later import LEAD
+from ..refusals import Refusal
 from .billing import NoMinutes
-from .state import JOB_ID, MAX_QUEUED, POST, AppState, Day, St, User, read, tx
+from .state import JOB_ID, POST, AppState, Day, St, User, read, tx
 
 router = APIRouter()
 
@@ -46,9 +48,6 @@ class TurnLine(BaseModel):
     photos: Photos | None = None
 
 
-LEAD = datetime.timedelta(minutes=15)    # a scheduled workout's turn starts this long before its time
-
-
 FURTHEST = datetime.timedelta(hours=24)  # the furthest ahead: the check-in's "today" limits stay the day's
 
 
@@ -74,7 +73,7 @@ def later_from(start_at: str | None, utc: datetime.datetime | None = None) -> di
             "offset": int(off.total_seconds() // 60)}
 
 
-STILL_WORKING = "Still working on the last message."
+STILL_WORKING = refusals.STILL_WORKING_SAID
 
 
 def turn_args(cid: int, line: str | None, answer: dict | None, today: str, now: str,
@@ -95,14 +94,11 @@ def turn_transaction(st: AppState, uk: store.UserKey):
     """One transaction for a POST that queues a turn: the user's row locked (serialising the
     queued count against the user's other posts), 429 at the cap; commits on success."""
     with tx(st) as conn:
-        conn.execute("select 1 from users where id = %s for update", (uk.user_id,))
-        queued = conn.execute("select count(*) from jobs where user_id = %s and state = 'queued' "
-                              "and (not_before is null or not_before <= now())", (uk.user_id,)).fetchone()[0]
-        if queued >= MAX_QUEUED:
-            raise HTTPException(429, "too many jobs waiting")
+        # every kind counts, less a turn scheduled for later: a workout at seven never blocks chatting now
+        jobs.reserve_slot(conn, uk, due_only=True)
         # the site pays for every turn's writing, so a day's turns have a ceiling well above any real use
         if minutes.turns_today(conn, uk.user_id) >= minutes.DAILY_TURNS:
-            raise HTTPException(429, "That's a lot of messages for one day. Come back tomorrow.")
+            raise Refusal(429, "That's a lot of messages for one day. Come back tomorrow.", refusals.DAILY_TURNS)
         yield conn
 
 
@@ -146,10 +142,7 @@ def shown(conn, uk: store.UserKey, c: conversations.Conversation) -> dict:
 
 
 def healed(conn, uk: store.UserKey, cid: int) -> conversations.Conversation:
-    try:
-        return conversations.heal(conn, uk, conversations.load(conn, uk, cid))
-    except LookupError:
-        raise HTTPException(404, "no such conversation") from None
+    return conversations.heal(conn, uk, conversations.load(conn, uk, cid, with_history=False))
 
 
 @router.post("/api/conversations", status_code=202, **POST)
@@ -172,7 +165,7 @@ def start_conversation(st: St, uk: User, body: Annotated[TurnLine, Body()]):
 @router.get("/api/conversations/latest")
 def latest_conversation(st: St, uk: User):
     with tx(st) as conn:
-        c = conversations.latest(conn, uk)
+        c = conversations.latest(conn, uk, with_history=False)
         if c is not None:
             c = conversations.heal(conn, uk, c)
         out = None if c is None else shown(conn, uk, c)
@@ -193,10 +186,7 @@ def conversation_history(st: St, uk: User, cid: Annotated[int, JOB_ID]):
     history.json): every request and response, each tool call with its arguments and result, and their
     times. The page never shows it."""
     with read(st) as conn:
-        try:
-            c = conversations.load(conn, uk, cid)
-        except LookupError:
-            raise HTTPException(404, "no such conversation") from None
+        c = conversations.load(conn, uk, cid)
     try:
         history = json.loads(c.history) if c.history else []
     except ValueError:
@@ -213,13 +203,13 @@ def record_offer(st: St, uk: User, cid: Annotated[int, JOB_ID], body: Annotated[
     with turn_transaction(st, uk) as conn:
         c = healed(conn, uk, cid)
         if c.state not in ("idle", "failed") or not c.offer:
-            raise HTTPException(409, "There's no recording waiting for you here.")
+            raise Refusal(409, "There's no recording waiting for you here.", refusals.NOTHING_WAITING)
         cap = st.settings.daily_chars
         if not spend.reserve(conn, uk, body.today, int(c.offer.get("chars") or 0), cap):
-            raise HTTPException(409, f"That's over today's allowance of {cap:,} characters of recording. "
-                                     "A shorter workout fits, or try again tomorrow.")
+            raise Refusal(409, f"That's over today's allowance of {cap:,} characters of recording. "
+                               "A shorter workout fits, or try again tomorrow.", refusals.DAILY_CHARS)
         if not conversations.begin_turn(conn, uk, cid, RECORD_LINE, None):
-            raise HTTPException(409, STILL_WORKING)
+            raise Refusal(409, STILL_WORKING, refusals.STILL_WORKING)
         job_id = queue_turn(conn, uk, args)
         need = minutes.for_offer(c.offer)
         if not minutes.hold(conn, uk.user_id, job_id, need, minutes.offer_tag(uk, c.offer)):
@@ -233,35 +223,14 @@ def schedule_later(st: St, uk: User, cid: Annotated[int, JOB_ID], body: Annotate
     that writes and records it is queued, due fifteen minutes before."""
     with turn_transaction(st, uk) as conn:
         c = healed(conn, uk, cid)
-        later = c.later or {}
-        if c.state != "idle" or not later.get("chars") or not later.get("at"):
-            raise HTTPException(409, "There's nothing waiting to be scheduled here.")
-        if conn.execute("select 1 from conversations where user_id = %s and state = 'scheduled'",
-                        (uk.user_id,)).fetchone():
-            raise HTTPException(409, "You've a workout scheduled already: cancel it first.")
-        now = datetime.datetime.now(datetime.timezone.utc)
-        at = datetime.datetime.fromisoformat(later["at"])
-        if at <= now:
-            raise HTTPException(409, "That time has passed: ask for the workout again.")
-        # held when it records; here, only that the balance covers what was asked for
-        need, left = max(1, int(later.get("minutes") or 0)), minutes.balance(conn, uk.user_id)
-        if left < need:
-            raise NoMinutes(need, left)
-        due = max(now, at - LEAD)
-        when = turns.said_when(later.get("local", ""))
-        today, local_now = turns.local_clock(int(later.get("offset") or 0), now)
-        line = (f"(From the site; the listener isn't here.) It's time for the workout they scheduled for {when}: "
-                "write it now from the check-in above, then build it. Their Schedule it approved one recording "
-                f"of up to {int(later.get('ceiling_chars') or 0):,} characters, so a clean price records on its "
-                "own. Ask nothing: where anything is open, take your pick and say so in your last line.")
-        args = dict(turn_args(cid, line, None, today, local_now), scheduled=True, offset=int(later.get("offset") or 0))
-        problem = turns.check(args)
-        if problem is not None:
-            raise HTTPException(422, problem)
-        if not conversations.schedule(conn, uk, cid, f"Schedule it for {when}.", due.isoformat()):
-            raise HTTPException(409, STILL_WORKING)
-        job_id = jobs.add(conn, uk, "turn", args, not_before=due)
-        conversations.set_job(conn, uk, cid, job_id)
+        try:
+            job_id, due = scheduling.schedule(conn, uk, c, datetime.datetime.now(datetime.timezone.utc))
+        except scheduling.Unpaid as e:
+            raise NoMinutes(e.need, e.have) from None
+        except scheduling.NotSchedulable as e:
+            if e.code:
+                raise Refusal(e.status, e.words, e.code) from None
+            raise HTTPException(e.status, e.words) from None
     return {"job_id": job_id, "due": due.isoformat()}
 
 
@@ -269,17 +238,14 @@ def schedule_later(st: St, uk: User, cid: Annotated[int, JOB_ID], body: Annotate
 def cancel_later(st: St, uk: User, cid: Annotated[int, JOB_ID]):
     """Cancel a scheduled workout before its turn begins; once it has, Stop ends it instead."""
     with tx(st) as conn:
-        try:
-            c = conversations.load(conn, uk, cid)
-        except LookupError:
-            raise HTTPException(404, "no such conversation") from None
+        c = conversations.load(conn, uk, cid)
         if c.state != "scheduled":
-            raise HTTPException(409, "Nothing's scheduled here.")
+            raise Refusal(409, "Nothing's scheduled here.", refusals.NOTHING_WAITING)
         if c.job_id is None or not jobs.cancel_queued(conn, uk, c.job_id):
-            raise HTTPException(409, "It's being written now: use Stop to end it.")
+            raise Refusal(409, "It's being written now: use Stop to end it.", refusals.BEING_WRITTEN)
         out = conversations.unschedule(conn, uk, cid)
         if out is None:
-            raise HTTPException(409, "Nothing's scheduled here.")
+            raise Refusal(409, "Nothing's scheduled here.", refusals.NOTHING_WAITING)
         view = shown(conn, uk, out)
     return view
 
@@ -288,10 +254,7 @@ def cancel_later(st: St, uk: User, cid: Annotated[int, JOB_ID]):
 def stop_turn(st: St, uk: User, cid: Annotated[int, JOB_ID]):
     """The listener's Stop: the running turn's work is killed within a few seconds."""
     with tx(st) as conn:
-        try:
-            c = conversations.load(conn, uk, cid)
-        except LookupError:
-            raise HTTPException(404, "no such conversation") from None
+        c = conversations.load(conn, uk, cid)
         stopped = c.state == "working" and c.job_id is not None and jobs.request_stop(conn, uk, c.job_id)
     return {"stopping": stopped}
 
@@ -303,6 +266,6 @@ def post_message(st: St, uk: User, cid: Annotated[int, JOB_ID], body: Annotated[
     with turn_transaction(st, uk) as conn:
         healed(conn, uk, cid)
         if not conversations.begin_turn(conn, uk, cid, body.line, None, len(kit)):
-            raise HTTPException(409, STILL_WORKING)
+            raise Refusal(409, STILL_WORKING, refusals.STILL_WORKING)
         job_id = queue_turn(conn, uk, args, kit)
     return {"job_id": job_id}

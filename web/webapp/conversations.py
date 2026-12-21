@@ -10,9 +10,14 @@ import json
 from dataclasses import dataclass, field
 
 from . import crypto
+from .refusals import NotFound
 from .store import UserKey
 
 _STARTABLE = ("waiting", "idle", "failed")
+# The model's history sealed in a column of its own (migration 032) rather than inside `body`. Off in 0.111.0, which
+# reads both forms, so a worker still on 0.110.0 during the deploy never meets a body without its history; the next
+# release turns it on. A row in either form is read either way.
+HISTORY_APART = False
 INTERRUPTED = "That didn't work: interrupted"
 
 
@@ -36,21 +41,44 @@ class Conversation:
     later: dict | None = None
     job_id: int | None = None   # plain; written only by set_job, never by save
     updated_at: datetime.datetime | None = None   # plain, as last read; save moves it to now() in the row
+    # whether `history` was read (load(..., with_history=False) leaves it unread): save never writes an unread one
+    history_read: bool = True
 
 
 def _aad(uk: UserKey, cid: int) -> bytes:
     return f"{uk.user_id}:conversations:{cid}".encode()
 
 
-def _seal(uk: UserKey, c: Conversation) -> bytes:
-    body = {"history": c.history, "lines": c.lines, "question": c.question,
-            "plan": c.plan, "stem": c.stem, "offer": c.offer, "coach": c.coach, "later": c.later, "asked": c.asked}
+def _history_aad(uk: UserKey, cid: int) -> bytes:
+    return f"{uk.user_id}:conversations:{cid}:history".encode()
+
+
+def _seal(uk: UserKey, c: Conversation, apart: bool = False) -> bytes:
+    """The sealed body: what the page shows and the turn's state, with the history inside unless `apart`."""
+    body = {"lines": c.lines, "question": c.question, "plan": c.plan, "stem": c.stem, "offer": c.offer,
+            "coach": c.coach, "later": c.later, "asked": c.asked}
+    if not apart:
+        body = {"history": c.history, **body}
     return crypto.seal(uk.key, json.dumps(body).encode("utf-8"), _aad(uk, c.id))
 
 
-def _open(uk: UserKey, cid: int, state: str, version: int, job_id, sealed, updated_at=None) -> Conversation:
+def _seal_history(uk: UserKey, c: Conversation) -> bytes | None:
+    return None if c.history is None else crypto.seal(uk.key, c.history.encode("utf-8"), _history_aad(uk, c.id))
+
+
+def _open(uk: UserKey, cid: int, state: str, version: int, job_id, sealed, updated_at=None, history=None,
+          with_history: bool = True) -> Conversation:
+    """A row, in either form: the history inside the body (every row before HISTORY_APART), or in its own column,
+    opened only `with_history`."""
     body = json.loads(crypto.open_(uk.key, bytes(sealed), _aad(uk, cid)).decode("utf-8"))
-    return Conversation(id=cid, state=state, version=version, history=body.get("history"),
+    if "history" in body:
+        said, read = body.get("history"), True
+    elif with_history:
+        said = None if history is None else crypto.open_(uk.key, bytes(history), _history_aad(uk, cid)).decode("utf-8")
+        read = True
+    else:
+        said, read = None, False
+    return Conversation(id=cid, state=state, version=version, history=said, history_read=read,
                         lines=body.get("lines") or [], question=body.get("question"),
                         plan=body.get("plan"), stem=body.get("stem"), offer=body.get("offer"), coach=body.get("coach") is True, asked=body.get("asked") is True, job_id=job_id, updated_at=updated_at,
                         later=body.get("later") if isinstance(body.get("later"), dict) else None)
@@ -71,32 +99,47 @@ def create(conn, uk: UserKey, first_line: str, later: dict | None = None, photos
     c = Conversation(id=cid, state="working", version=1,
                      lines=[_said(first_line, photos)], later=later)
     conn.execute("update conversations set body = %s where id = %s and user_id = %s",
-                 (_seal(uk, c), cid, uk.user_id))
+                 (_seal(uk, c, apart=HISTORY_APART), cid, uk.user_id))
     return cid
 
 
-def load(conn, uk: UserKey, cid: int) -> Conversation:
-    row = conn.execute("select state, version, job_id, body, updated_at from conversations "
-                       "where id = %s and user_id = %s", (cid, uk.user_id)).fetchone()
+def load(conn, uk: UserKey, cid: int, with_history: bool = True) -> Conversation:
+    """The listener's conversation, or NotFound. Without `with_history` (what the page shows), a history kept apart
+    is neither read nor opened."""
+    row = conn.execute("select state, version, job_id, body, updated_at, case when %s then history end "
+                       "from conversations where id = %s and user_id = %s",
+                       (with_history, cid, uk.user_id)).fetchone()
     if row is None:
-        raise LookupError(f"no conversation {cid}")
-    return _open(uk, cid, *row)
+        raise NotFound("no such conversation")
+    return _open(uk, cid, *row, with_history=with_history)
 
 
-def latest(conn, uk: UserKey) -> Conversation | None:
-    row = conn.execute("select id, state, version, job_id, body, updated_at from conversations "
-                       "where user_id = %s order by updated_at desc, id desc limit 1",
-                       (uk.user_id,)).fetchone()
-    return None if row is None else _open(uk, *row)
+def latest(conn, uk: UserKey, with_history: bool = True) -> Conversation | None:
+    row = conn.execute("select id, state, version, job_id, body, updated_at, case when %s then history end "
+                       "from conversations where user_id = %s order by updated_at desc, id desc limit 1",
+                       (with_history, uk.user_id)).fetchone()
+    return None if row is None else _open(uk, *row, with_history=with_history)
 
 
 def save(conn, uk: UserKey, conv: Conversation, expect_version: int) -> bool:
     """Write the conversation if its version is still `expect_version`; bumps the version.
     Leaves job_id as it is (set_job writes it)."""
-    n = conn.execute(
-        "update conversations set state = %s, body = %s, version = version + 1, "
-        "updated_at = now() where id = %s and user_id = %s and version = %s",
-        (conv.state, _seal(uk, conv), conv.id, uk.user_id, expect_version)).rowcount
+    if not conv.history_read:   # read without its history (kept apart): the history column is left as it is
+        n = conn.execute(
+            "update conversations set state = %s, body = %s, version = version + 1, "
+            "updated_at = now() where id = %s and user_id = %s and version = %s",
+            (conv.state, _seal(uk, conv, apart=True), conv.id, uk.user_id, expect_version)).rowcount
+    elif not HISTORY_APART:   # the history inside the body, as 0.110.0 reads it; the column cleared, never stale
+        n = conn.execute(
+            "update conversations set state = %s, body = %s, history = null, version = version + 1, "
+            "updated_at = now() where id = %s and user_id = %s and version = %s",
+            (conv.state, _seal(uk, conv), conv.id, uk.user_id, expect_version)).rowcount
+    else:
+        n = conn.execute(
+            "update conversations set state = %s, body = %s, history = %s, version = version + 1, "
+            "updated_at = now() where id = %s and user_id = %s and version = %s",
+            (conv.state, _seal(uk, conv, apart=True), _seal_history(uk, conv), conv.id, uk.user_id,
+             expect_version)).rowcount
     if n == 1:
         conv.version = expect_version + 1
     return n == 1

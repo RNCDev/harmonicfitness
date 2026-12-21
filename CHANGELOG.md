@@ -2,6 +2,42 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.111.0] - 2026-12-21
+
+The web server after a back-end audit: one refusal shape with a code on every refusal, the rules a route held moved into services, the worker split by job kind, an MP3 stored once, and log lines that follow one recording from the request to the voice.
+
+### For forks
+- Migrations 031 and 032 run at start. 031 adds `minute_ledger.released`, marks the holds already handed back, rebuilds `minute_ledger_open` on it and adds two time indexes (`jobs_user_kind_created`, `minute_ledger_kind_at`). 032 adds `conversations.history`, which stays empty for now (see Not done).
+- Every refusal's body has a top-level `code` now, the status's when the route gave none. The codes and `error_body` live in `webapp/refusals.py`, and `api.py` re-exports them. A route raises `refusals.Refusal(status, words, code)`. A service raises `refusals.NotFound` (answered 404) or `QueueFull` (answered 429 `queue_full`), never an `HTTPException`. `web/client/src/lib/api.ts`'s `ErrorCode` lists every code, and `webtests/test_contract.py` holds the two in step.
+- `webapp/edge.py` holds `Throttle`, `address`, `origin` and `secure`, out of `api.py` and `routes/state.py`. `routes/state.MAX_QUEUED` is now `jobs.MAX_QUEUED`, and every route that queues a job goes through `jobs.reserve_slot`.
+- New services: `webapp/accounts.py` (the profile, sign-in's account, deleting an account, `forget`), `webapp/later.py` (scheduling a workout) and `minutes.apply_stripe_event`. A fork's own routes call them in place of the code they replace.
+- The worker is `worker.py` (the loop), `handlers/brief.py`, `handlers/enrich.py` and `handlers/turn.py` (a module per job kind) and `jobctx.py` (`Ctx`, `JobFailed`, the stop words, the model and its costs). `worker.HANDLERS`, `worker.Ctx` and `worker.JobFailed` still work. A fork's own job kind is a module in `handlers/`, added to `HANDLERS`. The agent's pure text and clock functions are in `agent/drafttext.py`, and `agent.tools` re-exports them.
+- `media.body` is written as null: an MP3 is kept only in `media_chunks`. Reading it is unchanged.
+- The server's own log lines are JSON (uvicorn's access and start lines aren't), one object per line: `ts`, `level`, `svc` (web, worker or voice), `msg` (the line as it read before) and, when known, `req` and `job`. Every response carries `X-Request-ID`. The voice image sets `HARMONICFITNESS_ROLE=voice`. A fork that parses the old free-text lines reads `msg`.
+- The engine prints a last stderr line `kind: <class>` when `HARMONICFITNESS_KINDS` is set; the web app sets it and reads that line, no longer the wording. `errors.NotFound` (a `UsageError`, exit 64, or 1 where it says) is a workout or script that isn't there.
+- `POST /api/workouts/{ref}/feedback` answers with `queued` (false when the enrich queue is full). A failed job's `GET /api/jobs/{id}` no longer returns its `result`. The brief job route checks `minutes` (10 to 60), the goal and the preset against the engine's lists, and caps every text's length.
+
+### Changed
+- One cap on queued jobs, checked in one place (`jobs.reserve_slot`), where three routes counted three ways.
+- An MP3 a computer syncs up is counted as it streams and refused at the limit, no longer held in memory first, and stored once (it had been stored twice: as a whole and in chunks).
+- A minutes hold handed back is marked released, so the sweep of holds left by dead turns reads only open ones. The jobs list and the admin's minutes views read by time on an index.
+- A conversation's saved history can live in a sealed column of its own: reading it works either way now, a save keeps the form it read, and the page's list of conversations no longer opens every history.
+- Sign-in through Clerk keeps working when Clerk's key list can't be fetched. The keys already held are trusted for a day, and an unknown key is asked for once a minute, by one request at a time.
+- Deleting an account checks the password with no transaction open, then deletes in one transaction with Clerk's own delete inside it. A sign-in in between is caught, and the account is never left half gone.
+- A failed engine command reaches the page as `engine_failed` (502), and a workout that isn't there as a 404, read from the engine's kind line.
+- `./harmonicfitness pull` and `sync` take any 2xx answer as success.
+
+### Added
+- `webtests/test_contract.py`: every code the server sends is one the client knows, and the sync routes keep their statuses, keys and response models.
+- Request ids. A request's id is bound for its log lines and sent back, the request that queues a job logs both, the worker binds the job while it runs, and the engine hands the voice service `X-Request-ID: job-<id>`. One recording reads as one trail across the web process, the worker and the voice service. The voice service's lines, which went nowhere before, now print, and an error it didn't expect is answered `{"error": "internal"}` and logged by type and frames, never with a traceback holding a line it was given.
+
+### Not done
+- The conversation history's own column is written only once `conversations.HISTORY_APART` is switched on, a release from now. Turning it on now would leave the conversations a 0.110.0 worker still draining saves unreadable to it.
+- The rows saved before this release still hold their second copy in `media.body`. Nothing has read it since 0.77.0, and a row expires on its own, but the space comes back sooner with `update media set body = null where chunk_bytes is not null` and a vacuum. That runs by hand at a quiet moment, not in a migration that every deploy waits on.
+- The throttles stay in the web process's memory, so they hold for the one web machine `fly.toml` runs. A second web machine needs them in Postgres first (`edge.py` says so, and `accounts.forget` is the one place a listener's cached state is cleared).
+- `_turn` is still one long function. Splitting it into prepare, run and persist steps, and giving the worker a unit-of-work helper, waits for a change that needs it. This release only moved the code.
+- The 0.111.0 site hasn't yet been watched making a real recording end to end.
+
 ## [0.110.0] - 2026-12-21
 
 The web client after a front-end audit: one look for a chosen or pressed control, forms that say what's wrong where it's wrong, text that follows the browser's font size, and outlines that stay in high contrast mode.

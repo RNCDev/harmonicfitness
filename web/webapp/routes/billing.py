@@ -6,7 +6,8 @@ import anyio
 from fastapi import APIRouter, Body, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, StrictStr, StringConstraints
 
-from .. import billing, minutes
+from .. import billing, minutes, refusals
+from ..refusals import Refusal
 from .state import POST, St, User, read, tx
 
 router = APIRouter()
@@ -51,7 +52,8 @@ def checkout(st: St, uk: User, body: Annotated[PackBody, Body()]):
     try:
         return {"url": st.billing.checkout(uk.user_id, pack)}
     except billing.Unavailable:
-        raise HTTPException(503, "The checkout page isn't answering just now. Try again in a minute.") from None
+        raise Refusal(503, "The checkout page isn't answering just now. Try again in a minute.",
+                      refusals.CHECKOUT_UNAVAILABLE) from None
 
 
 @router.post("/api/stripe/webhook")
@@ -68,21 +70,7 @@ async def webhook(st: St, request: Request):
 
     def work() -> None:
         with tx(st) as conn:
-            # an account deleted since it paid has nothing left to credit, but the books still keep the money
-            if conn.execute("select 1 from users where id = %s for update", (event.user_id,)).fetchone() is None:
-                if event.kind == "paid":
-                    minutes.sold(conn, None, event.pack, event.ref, event.cents)
-                else:   # a refund before Stripe's word that it was paid: the sale is written now, refunded, so the
-                    if event.pack is not None:   # paid event that follows finds it and adds no unrefunded sale
-                        minutes.sold(conn, None, event.pack, event.ref)
-                    minutes.refunded(conn, event.ref)
-                return
-            if event.kind == "paid":
-                minutes.purchase(conn, event.user_id, event.pack.minutes, event.ref, event.pack.label)
-                minutes.sold(conn, event.user_id, event.pack, event.ref, event.cents)
-            else:
-                minutes.refund(conn, event.user_id, event.ref)
-                minutes.refunded(conn, event.ref)
+            minutes.apply_stripe_event(conn, event)
     if event is not None:
         await anyio.to_thread.run_sync(work)
     return {"received": True}

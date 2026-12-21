@@ -11,10 +11,10 @@ from typing import Annotated, Literal
 import anyio
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, StringConstraints
 
-from .. import codes, jobs, store
-from .state import JOB_ID, MAX_QUEUED, POST, AppState, St, User, read, tx
+from .. import codes, enginelib, jobs, store
+from .state import JOB_ID, POST, AppState, St, User, read, tx
 
 router = APIRouter()
 
@@ -24,26 +24,31 @@ CLOSED_RETRY_MS = 15_000  # how long a browser waits to reopen a stream the list
 WAIT_SLICE = 1.0          # seconds a stream blocks at most, so a client gone away is noticed soon
 
 
+Name = Annotated[StrictStr, StringConstraints(min_length=1, max_length=64)]
+
+
 class BriefJob(BaseModel):
+    """A brief on its own (no page sends one since the chat writes the brief in a turn; kept for scripts and the
+    worker's tests). Checked here, as the worker checks it again: a goal and kit the engine knows, 10 to 60 minutes."""
     model_config = ConfigDict(extra="forbid")
     kind: Literal["brief"]
-    goal: StrictStr
-    minutes: StrictInt
-    preset: StrictStr
+    goal: Name
+    minutes: Annotated[StrictInt, Field(ge=10, le=60)]
+    preset: Name
     today: Annotated[StrictStr, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
 
 
 @router.post("/api/jobs", status_code=202, **POST)
 def post_job(st: St, uk: User, body: Annotated[BriefJob, Body()]):
+    goals, presets = enginelib.lists(st.settings.engine_root)
+    if body.goal not in goals:
+        raise HTTPException(422, "That isn't a goal the engine knows.")
+    if body.preset not in presets:
+        raise HTTPException(422, "That isn't a kit the engine knows.")
     args = {"goal": body.goal, "minutes": body.minutes, "preset": body.preset,
             "today": body.today}
     with tx(st) as conn:   # commits the job, releasing the lock
-        # the user's row, locked, serialises this count against the user's other posts
-        conn.execute("select 1 from users where id = %s for update", (uk.user_id,))
-        queued = conn.execute("select count(*) from jobs where user_id = %s and "
-                              "state = 'queued'", (uk.user_id,)).fetchone()[0]
-        if queued >= MAX_QUEUED:
-            raise HTTPException(429, "too many jobs waiting")
+        jobs.reserve_slot(conn, uk)   # every queued job counts here
         job_id = jobs.add(conn, uk, body.kind, args)
     return {"id": job_id, "job_id": job_id}   # job_id as every other route names it; id kept for older pages
 
@@ -52,11 +57,10 @@ def post_job(st: St, uk: User, body: Annotated[BriefJob, Body()]):
 @router.get("/api/jobs/{job_id}")
 def get_job(st: St, uk: User, job_id: Annotated[int, JOB_ID]):
     with read(st) as conn:
-        try:
-            status = jobs.status(conn, uk, job_id)
-            res = jobs.result(conn, uk, job_id)
-        except LookupError:
-            raise HTTPException(404, "no such job") from None
+        status = jobs.status(conn, uk, job_id)
+        # a failed job's result is what the engine said (kept sealed for the record): never sent, as no engine output
+        # or traceback ever is (0.111.0); the page reads `error` and `code`
+        res = jobs.result(conn, uk, job_id) if status["state"] == "done" else None
     return {"id": job_id, "state": status["state"], "error": status["error"], "code": codes.of_status(status),
             "result": res}
 
@@ -64,10 +68,7 @@ def get_job(st: St, uk: User, job_id: Annotated[int, JOB_ID]):
 @router.get("/api/jobs/{job_id}/events")
 def job_events(st: St, request: Request, uk: User, job_id: Annotated[int, JOB_ID]):
     with read(st) as conn:
-        try:
-            jobs.status(conn, uk, job_id)
-        except LookupError:
-            raise HTTPException(404, "no such job") from None
+        jobs.status(conn, uk, job_id)
     try:
         after = max(0, int(request.headers.get("last-event-id", "0")))
     except ValueError:

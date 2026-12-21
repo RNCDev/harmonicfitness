@@ -8,8 +8,9 @@ from fastapi import Path as PathParam
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import jobs, media, store, workouts
-from .state import MAX_QUEUED, POST, AppState, St, User, read, tx
+from .. import jobs, media, refusals, store, workouts
+from ..refusals import QueueFull, Refusal
+from .state import POST, AppState, St, User, read, tx
 
 router = APIRouter()
 
@@ -34,12 +35,14 @@ def workout_call(st: AppState, uk: store.UserKey, call, *args, change: bool = Fa
     try:
         out = call(st.settings.engine_root, files, *args)
     except workouts.Refused as e:
-        raise HTTPException({"not_found": 404, "failed": 502}.get(e.kind, 400), str(e)) from None
+        if e.kind == "failed":
+            raise Refusal(502, str(e), refusals.ENGINE_FAILED) from None
+        raise HTTPException(404 if e.kind == "not_found" else 400, str(e)) from None
     if not change:
         return out
     with tx(st) as conn:
         if store.write_back(conn, uk, out, {p: v for p, (v, _) in held.items()}):
-            raise HTTPException(409, "Your files changed at the same moment. Try again.")
+            raise Refusal(409, "Your files changed at the same moment. Try again.", refusals.FILES_CHANGED)
         if then is not None:
             then(conn, files, out)
     return None
@@ -90,15 +93,17 @@ async def workout_feedback(st: St, uk: User, ref: Annotated[str, PathParam(max_l
                                                          change=True))
 
     def queue() -> int | None:
-        with tx(st) as conn:
-            # within the queued-jobs cap, as every other job is (0.76.0): the feedback itself is saved either way
-            conn.execute("select 1 from users where id = %s for update", (uk.user_id,))
-            if conn.execute("select count(*) from jobs where user_id = %s and state = 'queued' and kind = 'enrich'",
-                            (uk.user_id,)).fetchone()[0] >= MAX_QUEUED:
-                return None
-            return jobs.add(conn, uk, "enrich", {"ref": workouts.check_ref(ref), "text": body.text,
-                                                 "today": datetime.date.today().isoformat()})
-    return {"job_id": await anyio.to_thread.run_sync(queue)}
+        try:
+            with tx(st) as conn:
+                # within the cap, counting only enrichment, which runs in a lane of its own: the feedback itself is
+                # saved either way, so a full queue is 202 with no job (`queued` false), never a refusal
+                jobs.reserve_slot(conn, uk, kinds=("enrich",))
+                return jobs.add(conn, uk, "enrich", {"ref": workouts.check_ref(ref), "text": body.text,
+                                                     "today": datetime.date.today().isoformat()})
+        except QueueFull:
+            return None
+    job_id = await anyio.to_thread.run_sync(queue)
+    return {"job_id": job_id, "queued": job_id is not None}
 
 
 @router.put("/api/workouts/{ref}/rating", status_code=204, **POST)

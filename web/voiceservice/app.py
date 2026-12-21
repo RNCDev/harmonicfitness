@@ -39,7 +39,6 @@ import asyncio
 import concurrent.futures
 import hmac
 import json
-import logging
 import math
 import os
 import queue
@@ -54,7 +53,7 @@ from starlette.concurrency import run_in_threadpool
 
 os.environ.setdefault("RAYON_NUM_THREADS", "1")   # read once, when Phonon first loads: one thread a speech stream
 
-from webapp import enginelib
+from webapp import enginelib, log
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"
@@ -71,7 +70,6 @@ GONE = 499               # the status a batch whose client left is answered with
 SPEAKERS = 2             # Phonon models speaking a batch's clips at once (performance-4x, 4 CPUs: fly.voice.toml)
 HEARERS = 2              # take-check recognizers hearing them at once, each on CHECK_THREADS
 CHECK_THREADS = 1
-log = logging.getLogger("harmonicfitness.voice")
 
 
 @dataclass(frozen=True)
@@ -241,7 +239,7 @@ class Voices:
                 started = time.monotonic()
                 self._say(slug, slow)
                 self._hear()
-            log.info("warmed %s in %.1fs", slug, time.monotonic() - started)
+            log.event(f"voice: warmed {slug} in {time.monotonic() - started:.1f}s")
         finally:
             with self.warming_lock:
                 self.warming.discard(slug)
@@ -284,11 +282,11 @@ class Voices:
             if failed:
                 clips_done = sum(1 for f in futures if f.done() and f.exception() is None and f.result())
                 if any(isinstance(f.exception(), Refused) and f.exception().status == GONE for f in failed):
-                    log.info("client left: stopped after %d of %d clip(s)", clips_done, len(todo))
+                    log.event(f"voice: client left: stopped after {clips_done} of {len(todo)} clip(s)")
                 raise failed[0].exception()
             clips = [f.result() for f in futures]
             busy = time.monotonic() - started
-        log.info("rendered %d clip(s) in %.1fs", len(clips), busy)
+        log.event(f"voice: rendered {len(clips)} clip(s) in {busy:.1f}s")
         # The pinned runtime: the service won't render unless its ptts is the pin (pinned_problems), so this is the
         # string the client keys its cache on.
         return {"runtime": engines.runtime(dict(voice, backend="remote")), "busy_s": round(busy, 3), "clips": clips}
@@ -323,6 +321,8 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
     runtime = engines.runtime({"backend": "phonon"})
     state = Voices(_local_coaches())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(log.Failures, prefix="voice")   # never a traceback, nor a line it was given, in a 500
+    app.add_middleware(log.RequestIds)   # the engine sends "job-<id>": a batch's lines name the job that sent it
 
     @app.get("/healthz")
     def healthz():   # a 503 while anything is off, so Fly's check marks the machine unhealthy
@@ -356,7 +356,7 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             try:
                 state.warm(slug, float(slow))
             except errors.PROBLEMS as e:   # the first batch loads it again and says why it can't
-                log.error("warm failed: %s", e)
+                log.failure("warm failed", e, prefix="voice")   # its type and frames: never a line it was given
         threading.Thread(target=load, daemon=True).start()
         return JSONResponse({"warming": slug}, status_code=202)
 
@@ -379,10 +379,10 @@ def create_app(settings: Optional[Settings] = None) -> FastAPI:
             answer = await run_in_threadpool(state.render, slug, slow, check, todo, gone)
         except Refused as e:
             if e.status == GONE:
-                log.info("batch skipped: %s", e.why)
+                log.event(f"voice: batch skipped: {e.why}")
             return JSONResponse({"error": e.why}, status_code=e.status)
         except errors.PROBLEMS as e:   # the model wouldn't load, or a line wouldn't speak: worth one more try
-            log.error("render failed: %s", e)
+            log.failure("render failed", e, prefix="voice")
             return JSONResponse({"error": "the voice couldn't render that batch"}, status_code=500)
         finally:
             if watcher is not None:

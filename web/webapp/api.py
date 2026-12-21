@@ -7,7 +7,7 @@ holds the app itself: its middleware, its one shape of error, and its connection
 
 Every route under /api but sign-in, registration, a link's redeem and Stripe's webhook (which carries Stripe's
 signature instead) needs the session cookie `wt_session` (else 401). Failed sign-ins and registrations are throttled in memory (one web
-process), by username and by client address.
+process: edge.py says why), by username and by client address. Every refusal has one shape (refusals.py).
 The private podcast feed (/feed/<token>.xml and its MP3s) needs no session: a podcast app can't sign in, so
 its unguessable token is the key, and Settings can replace or turn it off.
 Every POST but Stripe's webhook needs an Origin (or, without one, a Referer) of HARMONICFITNESS_BASE_URL's origin
@@ -21,16 +21,12 @@ for its whole life, in autocommit: it LISTENs on job_events and reads the job's 
 on that same connection (each read its own transaction, so it sees every commit), and closes it
 when the stream ends or the client goes away.
 """
-import collections
 import json
 import os
 import re
-import threading
-import time
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Callable
-from urllib.parse import urlsplit
 
 import psycopg
 from fastapi import FastAPI, Request
@@ -39,59 +35,14 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import APP_NAME, config, db, engine, enginelib, log, streams
+from .edge import Throttle, origin as _origin, secure as _secure
+from .refusals import ERROR_CODES, INTERNAL, QUEUE_FULL, TOO_MANY_JOBS, NotFound, QueueFull, error_body  # noqa: F401
 from .folder import IMPORT_MAX_TOTAL, IMPORT_MAX_ZIP
 from .media import MAX_BYTES as MP3_MAX_BYTES
 from .photos import MOST as PHOTOS_MOST, RAW_MOST as PHOTO_RAW_MOST
 
 CLIENT_DIST = Path(__file__).resolve().parent.parent / "client" / "dist"
 HSTS = (b"strict-transport-security", b"max-age=31536000")
-
-
-class Throttle:
-    """At most `limit` hits per key in a sliding window."""
-
-    def __init__(self, limit: int, window: float, clock=time.monotonic):
-        self.limit, self.window, self.clock = limit, window, clock
-        self.hits: dict[str, collections.deque] = {}
-        self.lock = threading.Lock()
-
-    def _live(self, key: str) -> collections.deque:
-        q = self.hits.setdefault(key, collections.deque())
-        cutoff = self.clock() - self.window
-        while q and q[0] <= cutoff:
-            q.popleft()
-        return q
-
-    def full(self, key: str) -> bool:
-        with self.lock:
-            full = len(self._live(key)) >= self.limit
-            if not self.hits[key]:
-                del self.hits[key]
-            return full
-
-    def hit(self, key: str) -> None:
-        with self.lock:
-            if len(self.hits) >= 10_000:      # keep memory bounded: forget keys gone quiet
-                for k in [k for k in self.hits if not self._live(k)]:
-                    del self.hits[k]
-            self._live(key).append(self.clock())
-
-
-def _address(request: Request) -> str:
-    """The client's address: the last X-Forwarded-For entry (the one our host's proxy added),
-    else the socket's peer."""
-    fwd = request.headers.get("x-forwarded-for", "")
-    last = fwd.split(",")[-1].strip()
-    return last or (request.client.host if request.client else "")
-
-
-def _origin(url: str) -> str:
-    parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.netloc}".lower()
-
-
-def _secure(settings: config.Settings) -> bool:
-    return not settings.base_url.startswith(("http://localhost", "http://127.0.0.1"))
 
 
 class _Headers:
@@ -121,29 +72,6 @@ class _Headers:
         await self.app(scope, receive, sending)
 
 
-# Every refusal's body (0.76.0): `detail` as before (the words, or a validation error's list), and `error` beside it,
-# the same shape on every route: a code the page can branch on, the words, and the form's box it's about. The page
-# reads `code` and `field` at the top too, as it always has.
-ERROR_CODES = {400: "invalid", 401: "not_signed_in", 402: "no_minutes", 403: "forbidden", 404: "not_found",
-               405: "not_allowed",
-               409: "conflict", 410: "gone", 413: "too_large", 416: "bad_range", 422: "invalid", 429: "too_many",
-               500: "internal"}
-INTERNAL = "Something went wrong on the site's side. Try again in a minute."
-
-
-def error_body(status: int, detail, code: str | None = None, field: str | None = None) -> dict:
-    """A refusal's body: {"detail", "error": {"code", "message", "field"}}, with `code` and `field` at the top when
-    given."""
-    message = detail if isinstance(detail, str) else "That request isn't right."
-    body = {"detail": detail, "error": {"code": code or ERROR_CODES.get(status, "error"), "message": message,
-                                        "field": field}}
-    if code:
-        body["code"] = code
-    if field:
-        body["field"] = field
-    return body
-
-
 class _Errors:
     """An error no route caught is a 500 in the usual shape, logged by type and frames only (log.failure): never its
     message, which may hold a listener's words, never a traceback in the response (pure ASGI, so a stream is untouched).
@@ -166,7 +94,7 @@ class _Errors:
             await self.app(scope, receive, sending)
         except Exception as e:  # noqa: BLE001 - the one place an unexpected error ends: logged, then a 500
             route = scope.get("route")
-            log.failure(f"web {scope.get('method', '')} {getattr(route, 'path', 'a route')}", e)
+            log.failure(f"{scope.get('method', '')} {getattr(route, 'path', 'a route')}", e, prefix="web")
             if started:
                 return
             body = json.dumps(error_body(500, INTERNAL)).encode()
@@ -190,6 +118,7 @@ class _BodyLimit:
         "/api/sync/write": (IMPORT_MAX_TOTAL * 4 // 3 + 2_000_000,
                             f"Over {IMPORT_MAX_TOTAL // 1_000_000} MB in one sync; send it in parts."),
         "/api/sync/read": (512_000, TOO_LARGE),   # up to 500 paths of 400 characters
+        "/api/stripe/webhook": (512_000, TOO_LARGE),   # a Checkout event with its line items can pass 64 KB
     }
     # a message, which may carry kit photos (0.83.0): base64 of photos.MOST at photos.RAW_MOST, with the JSON around
     # them; the route checks each photo's own size once decoded
@@ -199,6 +128,9 @@ class _BodyLimit:
                 # a workout MP3 sync sends from a computer, raw (routes/files.py's sync_audio_put)
                 (re.compile(r"/api/sync/audio/[0-9a-f]{6,64}"),
                  (MP3_MAX_BYTES, f"That MP3 is over {MP3_MAX_BYTES // 1_000_000} MB.")))
+    # routes that read their own body as a stream: counted as it passes, never buffered here first (an 80 MB MP3
+    # held twice over in one process, 0.111.0)
+    STREAMED = (re.compile(r"/api/sync/audio/[0-9a-f]{6,64}"),)
 
     @classmethod
     def limit_for(cls, path: str) -> tuple[int, str]:
@@ -227,6 +159,8 @@ class _BodyLimit:
                 return await self._refuse(send, words)
         except ValueError:
             return await self._refuse(send, words)
+        if any(p.fullmatch(scope.get("path", "")) for p in self.STREAMED):
+            return await self._counted(scope, receive, send, limit, words)
         parts, size = [], 0
         while True:
             message = await receive()
@@ -251,6 +185,34 @@ class _BodyLimit:
                 return {"type": "http.request", "body": body, "more_body": False}
             return await receive()
         await self.app(scope, replay, send)
+
+    async def _counted(self, scope, receive, send, limit: int, words: str) -> None:
+        """The body handed on as it arrives, counted: past `limit`, 413 (when nothing was answered yet)."""
+        size, started = 0, False
+
+        async def counting():
+            nonlocal size
+            message = await receive()
+            if message["type"] == "http.request":
+                size += len(message.get("body", b""))
+                if size > limit:
+                    raise _TooLarge()
+            return message
+
+        async def watching(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+        try:
+            await self.app(scope, counting, watching)
+        except _TooLarge:
+            if not started:
+                await self._refuse(send, words)
+
+
+class _TooLarge(Exception):
+    """A streamed body went past its route's limit."""
 
 
 def build_version(engine_root: str, env=os.environ) -> str:
@@ -313,6 +275,7 @@ def create_app(settings: config.Settings, connect: Callable[[], psycopg.Connecti
                   openapi_url=None)
     app.add_middleware(_BodyLimit)
     app.add_middleware(_Errors)
+    app.add_middleware(log.RequestIds)   # outside _Errors, so a 500's line carries the request's id
     app.add_middleware(_Headers, secure=_secure(settings))   # added last, so it runs first: a 413 or 500 gets them too
 
     @app.exception_handler(RequestValidationError)
@@ -326,6 +289,15 @@ def create_app(settings: config.Settings, connect: Callable[[], psycopg.Connecti
         """Every HTTPException in the one shape (error_body)."""
         return JSONResponse(error_body(e.status_code, e.detail, code=getattr(e, "code", None)), e.status_code,
                             headers=getattr(e, "headers", None))
+
+    @app.exception_handler(NotFound)
+    def not_found(_request: Request, e: NotFound):
+        """A row the listener doesn't have, as a service said it: 404 with its words."""
+        return JSONResponse(error_body(404, str(e) or "not found"), 404)
+
+    @app.exception_handler(QueueFull)
+    def queue_full(_request: Request, _e: QueueFull):
+        return JSONResponse(error_body(429, TOO_MANY_JOBS, code=QUEUE_FULL), 429)
 
     # ---- the routes, in the order they're matched -------------------------------------------
 

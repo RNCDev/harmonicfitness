@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 API = "https://api.clerk.com/v1"
 LEEWAY = 10                 # seconds a token's times may be off by
 KEYS_FOR = 60 * 60          # seconds the instance's public keys are kept
+STALE_FOR = 24 * 60 * 60    # seconds kept keys still verify while a refetch keeps failing (Clerk down at the hour)
 TOKEN_MAX = 8_192
 HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
 ID = re.compile(r"^user_[A-Za-z0-9]{8,64}$")
@@ -80,32 +81,52 @@ class Client:
         self.issuer = f"https://{self.host}"
         self.secret, self.origin, self.send, self.clock = secret_key, origin, send, clock
         self.keys: dict[str, rsa.RSAPublicKey] = {}
-        self.fetched = 0.0
-        self.lock = threading.Lock()
+        self.fetched = 0.0      # when the keys above were read
+        self.tried = 0.0        # when they were last asked for, read or not
+        self.lock = threading.Lock()          # guards the four above; never held over the network
+        self.fetching = threading.Lock()      # one fetch at a time: the others wait for it, then read what it got
 
     # ---- the session token ------------------------------------------------------------------
 
-    def _key(self, kid: str) -> rsa.RSAPublicKey | None:
+    def _cached(self, kid: str) -> tuple[bool, rsa.RSAPublicKey | None]:
+        """(whether the keys held answer for `kid` now, the key). Kept keys answer for KEYS_FOR; an unknown key id is
+        asked for again (Clerk rotated) at most once a minute; and after a failed fetch, kept keys answer for up to
+        STALE_FOR, asked for again once a minute."""
         with self.lock:
             now = self.clock()
-            # an unknown key id fetches again (Clerk rotated), at most once a minute
-            if (kid in self.keys and now - self.fetched < KEYS_FOR) or (kid not in self.keys
-                                                                         and now - self.fetched < 60):
-                return self.keys.get(kid)
+            if kid in self.keys and now - self.fetched < KEYS_FOR:
+                return True, self.keys[kid]
+            if now - self.tried < 60:
+                return True, self.keys.get(kid) if now - self.fetched < STALE_FOR else None
+            return False, None
+
+    def _key(self, kid: str) -> rsa.RSAPublicKey | None:
+        ok, key = self._cached(kid)
+        if ok:
+            return key
+        with self.fetching:          # sign-ins wait for one fetch, never queue behind the network in self.lock
+            ok, key = self._cached(kid)
+            if ok:                   # another sign-in fetched while this one waited
+                return key
+            with self.lock:
+                self.tried = self.clock()
             status, body = self.send("GET", f"{self.issuer}/.well-known/jwks.json", {})
-            if status != 200 or not isinstance(body, dict):
-                raise Unavailable("Clerk's keys couldn't be read")
-            keys = {}
-            for k in body.get("keys") or []:
-                try:
-                    if k.get("kty") == "RSA" and k.get("kid"):
-                        n = int.from_bytes(_b64(k["n"]), "big")
-                        e = int.from_bytes(_b64(k["e"]), "big")
-                        keys[str(k["kid"])] = rsa.RSAPublicNumbers(e, n).public_key()
-                except (KeyError, ValueError, TypeError, AttributeError):
-                    continue
-            self.keys, self.fetched = keys, now
-            return keys.get(kid)
+            with self.lock:
+                if status != 200 or not isinstance(body, dict):
+                    if kid in self.keys and self.clock() - self.fetched < STALE_FOR:
+                        return self.keys[kid]     # Clerk down at the refresh: the keys held still verify
+                    raise Unavailable("Clerk's keys couldn't be read")
+                keys = {}
+                for k in body.get("keys") or []:
+                    try:
+                        if k.get("kty") == "RSA" and k.get("kid"):
+                            n = int.from_bytes(_b64(k["n"]), "big")
+                            e = int.from_bytes(_b64(k["e"]), "big")
+                            keys[str(k["kid"])] = rsa.RSAPublicNumbers(e, n).public_key()
+                    except (KeyError, ValueError, TypeError, AttributeError):
+                        continue
+                self.keys, self.fetched = keys, self.tried
+                return keys.get(kid)
 
     def verify(self, token: str) -> str:
         """The Clerk user id a live session token is for, else Refused."""

@@ -170,6 +170,54 @@ class Ledger(DBCase):
         self.assertEqual(committed(minutes.sweep, self.conn), 0)
         self.assertEqual(self.have(user_id), 20)    # the dead turn's ten back; the queued one's and the kept one's held
 
+    def test_a_hold_handed_back_is_closed_for_the_sweep_and_the_ledger_still_sums_to_the_balance(self):
+        user_id, uk = self.make_user()
+        committed(minutes.grant, self.conn, user_id, 40, "gift")
+        swept, old, kept = (committed(jobs.add, self.conn, uk, "turn", {}) for _ in range(3))
+        for job in (swept, old, kept):
+            self.assertTrue(committed(minutes.hold, self.conn, user_id, job, 10))
+        self.conn.execute("update jobs set state = 'failed', finished_at = now() where user_id = %s", (user_id,))
+        self.conn.execute("update minute_ledger set at = now() - interval '1 hour' where user_id = %s", (user_id,))
+        self.conn.commit()
+        self.assertEqual(committed(minutes.sweep, self.conn), 3)
+        released = dict(self.conn.execute("select ref, released from minute_ledger where user_id = %s "
+                                          "and kind = 'record'", (user_id,)).fetchall())
+        self.assertEqual(released, {str(swept): True, str(old): True, str(kept): True})
+        with self.subTest("one a 0.110.0 worker released (no flag) is still never handed back twice"):
+            committed(lambda c: c.execute("update minute_ledger set released = false where ref = %s", (str(old),)),
+                      self.conn)
+            self.assertEqual(committed(minutes.sweep, self.conn), 0)
+        with self.subTest("kept after it was handed back: paid once, never swept"):
+            self.assertTrue(committed(minutes.keep, self.conn, user_id, kept))
+            self.assertEqual(committed(minutes.sweep, self.conn), 0)
+        self.assertEqual(self.have(user_id), 30)
+        self.balanced(user_id)
+
+    def test_the_migration_marks_only_holds_already_handed_back(self):
+        """031's backfill, run over rows as 0.110.0 left them: a released hold, an open one, a kept one, and a
+        `<ref>:kept` row paid after its hold was handed back."""
+        import pathlib
+        user_id, uk = self.make_user()
+        committed(minutes.grant, self.conn, user_id, 60, "gift")
+        back, open_, kept, again = (committed(jobs.add, self.conn, uk, "turn", {}) for _ in range(4))
+        for job in (back, open_, kept, again):
+            self.assertTrue(committed(minutes.hold, self.conn, user_id, job, 10))
+        committed(minutes.release, self.conn, user_id, back)
+        committed(minutes.keep, self.conn, user_id, kept)
+        committed(minutes.release, self.conn, user_id, again)
+        committed(minutes.keep, self.conn, user_id, again)
+        self.conn.execute("update minute_ledger set released = false")   # as 0.110.0 left them
+        sql = pathlib.Path(minutes.__file__).with_name("migrations").joinpath(
+            "031_ledger_released_and_time_indexes.sql").read_text(encoding="utf-8")
+        update = next(x for x in sql.split(";") if "update minute_ledger" in x)
+        self.conn.execute(update.split("\n", 1)[1] if update.lstrip().startswith("--") else update)
+        self.conn.commit()
+        flags = dict(self.conn.execute("select ref, released from minute_ledger where user_id = %s and kind = 'record'",
+                                       (user_id,)).fetchall())
+        self.assertEqual(flags, {str(back): True, str(open_): False, str(kept): False, str(again): True,
+                                 f"{again}:kept": False})
+        self.balanced(user_id)
+
     def balanced(self, user_id):
         """The ledger's sum is the balance, whatever changed it."""
         total = self.conn.execute("select coalesce(sum(minutes), 0) from minute_ledger where user_id = %s",
@@ -294,6 +342,29 @@ class Token(unittest.TestCase):
             with self.subTest(why):
                 with self.assertRaises(clerk.Refused):
                     self.clerk.verify(t)
+
+    def test_kept_keys_still_verify_while_clerk_is_down_and_an_unknown_one_is_asked_for_once_a_minute(self):
+        now = [time.time()]
+        c = clerk.Client(PUBLISHABLE, "sk_test_x", BASE, send=self.fake, clock=lambda: now[0])
+        self.assertEqual(c.verify(token()), "user_abcdefgh1234")
+        fetches = lambda: sum(1 for _, url in self.fake.asked if url.endswith("jwks.json"))   # noqa: E731
+        self.assertEqual(fetches(), 1)
+        now[0] += clerk.KEYS_FOR + 1                        # the hour's refresh, and Clerk is down
+        down = lambda method, url, headers: (503, None)     # noqa: E731
+        c.send = down
+        with mock.patch("time.time", return_value=now[0]):
+            self.assertEqual(c.verify(token()), "user_abcdefgh1234")   # the keys held still verify
+            with self.assertRaises(clerk.Refused):
+                c.verify(token(head={"kid": "k9"}))          # one it never held: refused, not asked again yet
+        now[0] += clerk.STALE_FOR                            # down all day: held keys are too old to trust
+        with mock.patch("time.time", return_value=now[0]):
+            with self.assertRaises(clerk.Unavailable):
+                c.verify(token())
+        c.send = self.fake                                   # back: read again, and verifying
+        now[0] += 61
+        with mock.patch("time.time", return_value=now[0]):
+            self.assertEqual(c.verify(token()), "user_abcdefgh1234")
+        self.assertEqual(fetches(), 2)
 
     def test_the_publishable_key_names_the_instance(self):
         self.assertEqual(clerk.frontend_api(PUBLISHABLE), HOST)

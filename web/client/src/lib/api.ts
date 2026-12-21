@@ -7,8 +7,14 @@ export const APP_NAME = "HarmonicFitness";
 
 export class NotSignedIn extends Error {}
 /** What the page offers for a refusal or a failed job, named by the server beside its words (0.71.0): the page reads
- * the code, never the wording. */
-export type ErrorCode = "no_minutes";
+ * the code, never the wording. Every refusal carries one since 0.111.0 (web/webapp/refusals.py); a status's own
+ * code ("conflict", "too_many", ...) when the route names none. A code only grows. */
+export type ErrorCode =
+  | "no_minutes" | "queue_full" | "daily_turns" | "daily_chars" | "still_working" | "nothing_waiting"
+  | "already_scheduled" | "time_passed" | "being_written" | "files_changed" | "too_many_computers"
+  | "signin_unavailable" | "checkout_unavailable" | "engine_failed"
+  | "invalid" | "not_signed_in" | "forbidden" | "not_found" | "not_allowed" | "conflict" | "gone" | "too_large"
+  | "unsupported_type" | "bad_range" | "too_many" | "internal" | "upstream" | "unavailable" | "error";
 /** A refusal, in the server's words; `field` names the form's box it's about, and `code` what the page can offer for
  * it, when the server says. */
 export class ApiError extends Error {

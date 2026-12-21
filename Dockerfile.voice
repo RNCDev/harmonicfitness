@@ -35,6 +35,7 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_PREFERENCE=only-system \
     HARMONICFITNESS_PYTHON=/app/.venv/bin/python \
     HARMONICFITNESS_MODELS=/app/models \
+    HARMONICFITNESS_ROLE=voice \
     PATH=/app/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1
 # What changes least goes first, so a release rebuilds and pushes only the layers under what it changed: the models

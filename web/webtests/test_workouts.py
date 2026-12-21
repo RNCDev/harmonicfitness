@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from webapp import folder, store, workouts  # noqa: E402
 from webtests import test_api  # noqa: E402
+from webtests.dbcase import enqueue  # noqa: E402
 from webtests.test_api import ROOT  # noqa: E402
 
 LINE = "- 2026-10-30 | 15 min | home | Coach Reed | easy spin | Sixers | format: intervals | build: ccc333\n"
@@ -59,6 +60,30 @@ class Routes(test_api.ApiCase):
         self.assertIsInstance(r.json()["job_id"], int)
         self.assertEqual(self.conn.execute("select count(*) from jobs where kind = 'enrich'").fetchone()[0], 1)
         self.conn.rollback()
+
+    def test_feedback_counts_only_enrichment_in_the_queue_and_is_saved_when_it_is_full(self):
+        from webapp import jobs
+        _, uk = self.signed_in()
+        store.write_back(self.conn, uk, listener_files(), {})
+        self.conn.commit()
+        for _ in range(jobs.MAX_QUEUED):   # turns waiting don't hold feedback back: it runs in a lane of its own
+            enqueue(self.conn, uk, "turn", {})
+        r = self.client.post("/api/workouts/ccc333/feedback", json={"text": "too long"}, headers=self.origin())
+        self.assertEqual((r.status_code, r.json()["queued"]), (202, True))
+        for _ in range(jobs.MAX_QUEUED - 1):
+            enqueue(self.conn, uk, "enrich", {})
+        r = self.client.post("/api/workouts/ccc333/feedback", json={"text": "and loud"}, headers=self.origin())
+        self.assertEqual((r.status_code, r.json()), (202, {"job_id": None, "queued": False}))
+        self.assertIn("and loud", self.client.get("/api/workouts").text + str(store.read_all(self.conn, uk)))
+        self.conn.rollback()
+
+    def test_a_workout_that_isnt_there_is_404_by_the_engines_kind_not_its_words(self):
+        _, uk = self.signed_in()
+        store.write_back(self.conn, uk, listener_files(), {})
+        self.conn.commit()
+        r = self.client.get("/api/workouts/fff999/script")
+        self.assertEqual((r.status_code, r.json()["code"]), (404, "not_found"))
+        self.assertIn("no logged workout", r.json()["detail"])
 
     def test_a_script_downloads_as_a_file_and_the_list_says_where_it_was_made(self):
         _, uk = self.signed_in()

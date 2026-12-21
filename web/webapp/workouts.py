@@ -25,7 +25,8 @@ FEEDBACK_MAX = 1000
 
 class Refused(Exception):
     """The engine refused the request (an unknown workout, a script not kept); its message says why, and `kind`
-    what the route answers: "not_found" (404) for a workout or script that isn't there, else "invalid" (400)."""
+    what the route answers: "not_found" (404) for a workout or script that isn't there, "failed" (502, engine_failed)
+    when the engine didn't finish or its answer couldn't be read, else "invalid" (400)."""
 
     def __init__(self, message: str, kind: str = "invalid"):
         super().__init__(message)
@@ -74,8 +75,9 @@ def forget(user_id) -> None:
         _kept.pop(user_id, None)
 
 
-NOT_FOUND = ("no logged workout", "no script")   # the engine's words for a workout or script that isn't there
 SAID = (1, 64)   # the engine's exits whose last line is its reason for a person; any other is a fault of its own
+KINDS = {"HARMONICFITNESS_KINDS": "1"}   # the engine names a refusal's kind after its reason (tools/cli.py)
+KIND_LINE = "kind: "
 DIDNT_WORK = "That didn't work. Try again in a minute."
 
 
@@ -85,7 +87,7 @@ def _run(engine_root: str, files: dict[str, bytes], argv: list[str]):
         home = os.path.join(tmp, "me")
         os.mkdir(home)
         written = folder.materialize(hosted.engine_files({**folder.seed(engine_root), **files}), home)
-        result = engine.run(engine_root, home, argv, timeout=TIMEOUT)
+        result = engine.run(engine_root, home, argv, extra_env=KINDS, timeout=TIMEOUT)
         changed = folder.harvest(home, written)
     # the starter files the listener never had stay unwritten unless the command changed them
     changed = {p: b for p, b in changed.items() if not (b is None and p not in files)}
@@ -99,8 +101,10 @@ def _ok(result) -> str:
         if result.code not in SAID:
             raise Refused(DIDNT_WORK, "failed")
         lines = [x for x in (result.stderr or result.stdout or "").strip().splitlines() if x.strip()]
+        kind = lines.pop()[len(KIND_LINE):] if lines and lines[-1].startswith(KIND_LINE) else None
         reason = lines[-1] if lines else DIDNT_WORK
-        raise Refused(reason, "not_found" if any(w in reason for w in NOT_FOUND) else "invalid")
+        # the kind the engine named, never its words (0.111.0): a missing workout or script is the page's 404
+        raise Refused(reason, "not_found" if kind == "NotFound" else "invalid")
     return result.stdout
 
 
@@ -116,7 +120,7 @@ def listing(engine_root: str, files: dict[str, bytes]) -> list[dict]:
     try:
         data = json.loads(_ok(result))
     except ValueError:
-        raise Refused("The workout list couldn't be read.") from None
+        raise Refused("The workout list couldn't be read.", "failed") from None
     rows = data.get("workouts") if isinstance(data, dict) else None
     return rows if isinstance(rows, list) else []
 

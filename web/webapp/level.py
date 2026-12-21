@@ -47,7 +47,7 @@ def choose_sets(engine_root: str, files: dict[str, bytes], n: int) -> dict[str, 
     result, changed = _run(engine_root, files, ["set", "max_sets", str(int(n))])
     _ok(result)
     if not changed:
-        raise Refused("The sets couldn't be saved.")
+        raise Refused("The sets couldn't be saved.", "failed")
     return changed
 
 
@@ -56,5 +56,5 @@ def choose(engine_root: str, files: dict[str, bytes], level: str) -> dict[str, b
     result, changed = _run(engine_root, files, ["set", "experience", level])
     _ok(result)
     if not changed:
-        raise Refused("The level couldn't be saved.")
+        raise Refused("The level couldn't be saved.", "failed")
     return changed

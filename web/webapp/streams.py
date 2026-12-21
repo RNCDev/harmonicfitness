@@ -7,9 +7,10 @@ the database drops is opened again; every stream is woken meanwhile, and each st
 seconds covers a NOTIFY sent while none was listening.
 """
 import asyncio
-import sys
 import threading
 from typing import Any, Callable
+
+from . import log
 
 PER_USER = 3          # streams a listener may have open; a fourth closes their oldest (the browser reconnects it)
 SLICE = 0.5           # seconds the thread waits for a NOTIFY before checking it should still run
@@ -142,8 +143,7 @@ class Hub:
             except Exception as e:  # noqa: BLE001 - only the type: the message may name the database
                 listening.clear()
                 if self._live(gen):
-                    print(f"web: the job events listener lost the database ({type(e).__name__}); listening again",
-                          file=sys.stderr, flush=True)
+                    log.event(f"web: the job events listener lost the database ({type(e).__name__}); listening again")
                     self._wake(None)   # each stream reads its job's status meanwhile
                     stop.wait(RECONNECT_WAIT)
             finally:

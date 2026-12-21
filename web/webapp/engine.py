@@ -11,6 +11,8 @@ import threading
 import time
 from typing import Iterable, Mapping, NamedTuple
 
+from . import log
+
 ALLOWED = ("PATH", "LANG", "LC_ALL", "TZ", "UV_CACHE_DIR", "HARMONICFITNESS_PYTHON")
 RESERVED = ("HOME", "HARMONICFITNESS_HOME", "HARMONICFITNESS_WEB")
 TIMED_OUT = 124
@@ -55,6 +57,9 @@ def _env(home: str, extra_env: Mapping[str, str]) -> dict[str, str]:
             raise ValueError(f"extra_env may not set {name}")
     env = {k: os.environ[k] for k in ALLOWED if k in os.environ}
     env.update(HOME=home, HARMONICFITNESS_HOME=home, HARMONICFITNESS_WEB="1")
+    job = log.current("job")
+    if job is not None:   # the voice client sends it on as X-Request-ID "job-<id>" (log.py)
+        env["HARMONICFITNESS_JOB_ID"] = str(job)
     env.update(extra_env)
     return env
 
