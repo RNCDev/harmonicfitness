@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useFocusTrap } from "../../lib/useFocusTrap";
 import { useAccount } from "../../lib/account";
+import { ShownSection, useSeen } from "../../lib/sections";
 import { Button } from "../../ui/Button";
 import { Account } from "./Account";
 import { FeedBox } from "./FeedBox";
@@ -54,6 +55,8 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
   const [shown, setShown] = useState(sections[0].id);
   const has = (id: string) => sections.some((x) => x.id === id);
   useEffect(() => { if (goTo && has(goTo.section)) setShown(goTo.section); }, [goTo]); // eslint-disable-line react-hooks/exhaustive-deps -- each new ask (goTo.n) only, not each render's sections
+  // a section's box mounts (and loads) the first time the open drawer shows it, then stays
+  const seen = useSeen(open ? shown : null);
   return (
     <>
       <div className={`ctx-scrim${open ? " show" : ""}`} onClick={onClose} aria-hidden="true" data-scrim="" />
@@ -70,16 +73,18 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
             </Button>
           ))}
         </nav>
-        <div className="cx-main" data-shown={shown}>
-          {minutes && <MinutesBox minutes={minutes} back={back} />}
-          <LevelBox />
-          {autoRecord && <RecordBox on={autoRecord.value} onChange={autoRecord.choose} error={autoRecord.error} />}
-          {shown === "cx-feed" && <FeedBox />}{/* loaded when opened: most visits to Settings never need it */}
-          {sky && <SkyBox sky={sky.value} onSky={sky.choose} error={sky.error} />}
-          <FilesBox />
-          <Account username={username} onSignOut={onSignOut} onDeleted={onDeleted} clerkLinked={clerkLinked}
-            open={shown === "cx-account"} />
-        </div>
+        <ShownSection.Provider value={shown}>
+          <div className="cx-main">
+            {minutes && seen("cx-minutes") && <MinutesBox minutes={minutes} back={back} />}
+            {seen("cx-level") && <LevelBox />}
+            {autoRecord && seen("cx-rec") && <RecordBox on={autoRecord.value} onChange={autoRecord.choose} error={autoRecord.error} />}
+            {seen("cx-feed") && <FeedBox />}
+            {sky && seen("cx-sky") && <SkyBox sky={sky.value} onSky={sky.choose} error={sky.error} />}
+            {seen("cx-files") && <FilesBox />}
+            {seen("cx-account") && <Account username={username} onSignOut={onSignOut} onDeleted={onDeleted}
+              clerkLinked={clerkLinked} />}
+          </div>
+        </ShownSection.Provider>
         {version && <footer className="cx-foot"><p className="cx-version">Version {version}</p></footer>}
       </aside>
     </>

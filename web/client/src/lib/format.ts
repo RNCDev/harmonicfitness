@@ -103,3 +103,9 @@ export function usd(n: number | null | undefined, fine = false): string {
 
 /** A share as a percent to a tenth ("12.5%"), or a dash where there's none. */
 export const pct = (n: number | null | undefined) => (n === null || n === undefined ? "\u2014" : `${Math.round(n * 1000) / 10}%`);
+
+/** Dollars under one as cents, to a tenth ("14.3¢"); a dollar or more as dollars (the Admin page's books). */
+export const cents = (v: number) => (Math.abs(v) < 1 ? `${(v * 100).toFixed(1)}¢` : usd(v));
+
+/** A UTC time to the minute: "2026-12-17 14:02". */
+export const utcMinute = (iso: string) => new Date(iso).toISOString().slice(0, 16).replace("T", " ");

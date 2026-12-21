@@ -129,17 +129,16 @@ function ViaPassword({ version, open, mode, onMode, onFront, onSignedIn }: {
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const form = useChecked();
-
   const fresh = mode === "new";
-  const short = fresh ? form.check(tooShort, password) : null;
-  const nameWrong = fresh ? form.check(badName, username) : null;
   const go = useAction(async () => {
     if (fresh && (tooShort(password) || badName(username))) throw new Quiet();
     await (fresh ? api.register : api.signIn)(username, password);
     remember();
     onSignedIn();
   });
+  const form = useChecked(go.error);
+  const short = fresh ? form.check(tooShort, password) : null;
+  const nameWrong = fresh ? form.check(badName, username) : null;
 
   const switchTo = (m: Mode) => {
     onMode(m);

@@ -4,7 +4,7 @@ import type { FormEvent } from "react";
 import { useChecked } from "./useChecked";
 
 const long = (v: string) => (v.length < 8 ? "At least eight characters." : null);
-const submitEvent = () => ({ preventDefault: vi.fn() }) as unknown as FormEvent;
+const submitEvent = () => ({ preventDefault: vi.fn(), currentTarget: document.createElement("form") }) as unknown as FormEvent<HTMLFormElement>;
 
 describe("useChecked", () => {
   it("says nothing while they first type, then each rule's message once they've tried to send, and untried again on reset", () => {

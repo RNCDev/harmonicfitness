@@ -1,6 +1,6 @@
 /* A page with one short task (sign in, a password, unreachable), and the sign-in page's demos. Part of theme.css, which imports every part in order. */
 /* ---------- signed out, unreachable ---------- */
-.solo { margin: auto 0 0; width: 100%; max-width: calc(30rem + 2 * var(--gut)); padding: var(--s-7) var(--gut) var(--s-8) }
+.solo { margin: auto 0 0; width: 100%; max-width: calc(var(--task) + 2 * var(--gut)); padding: var(--s-7) var(--gut) var(--s-8) }
 .solo h1:not(.cl-headerTitle) { font: var(--w-bold) var(--fs-hero)/var(--lh-solid) var(--display); letter-spacing: var(--track-head); text-transform: uppercase; margin: 0 0 var(--s-3h) }
 .solo p { color: var(--text-2); margin: 0 0 var(--s-5) }
 .solo .hint { margin: -4px 0 var(--s-1) }
@@ -32,18 +32,18 @@
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 26rem); grid-template-areas: "pitch task" "after task";
   gap: var(--s-5) clamp(var(--s-6h), 6vw, var(--s-8)); padding: var(--s-6h) var(--gut) var(--s-7);
 }
-.solo-pitch { grid-area: pitch; align-self: end; max-width: 46rem }
+.solo-pitch { grid-area: pitch; align-self: end; max-width: var(--pitch) }
 .solo-task { grid-area: task; align-self: center; min-width: 0 }
 .solo-after { grid-area: after; align-self: start }
 .solo-split .auth-clerk { margin: 0 }
 .solo-split .auth-clerk .cl-rootBox, .solo-split .auth-clerk .cl-cardBox { width: 100%; max-width: 100% }
 .pitch-line { margin: 0 0 var(--s-4); font: var(--w-bold) var(--fs-hero)/var(--lh-solid) var(--display); letter-spacing: var(--track-head);
   text-transform: uppercase; color: var(--text); text-wrap: balance; max-width: 8.5em }   /* three lines, at any size */
-.pitch-more { margin: 0; max-width: 32rem; font-size: var(--fs-lg); line-height: var(--lh-body); color: var(--text-2) }
+.pitch-more { margin: 0; max-width: var(--task); font-size: var(--fs-lg); line-height: var(--lh-body); color: var(--text-2) }
 .to-front { display: inline-flex; align-items: center; gap: var(--s-2h); max-width: 100%; white-space: normal; text-align: left }
 .to-front svg { color: var(--sample) }
 @media (max-width: 1000px) {
-  .solo-split { grid-template-columns: minmax(0, 30rem); grid-template-areas: "pitch" "task" "after"; align-content: start; gap: var(--s-5) }
+  .solo-split { grid-template-columns: minmax(0, var(--task)); grid-template-areas: "pitch" "task" "after"; align-content: start; gap: var(--s-5) }
   .solo-pitch, .solo-task, .solo-after { align-self: start }
   .pitch-line { font-size: var(--fs-welcome) }
 }
@@ -77,7 +77,6 @@
 .demo-chip { min-height: var(--control-sm); padding: 0 var(--s-3h); border-radius: var(--radius-pill); color: var(--text-2);
   box-shadow: var(--ring) var(--border); font-size: var(--fs-md); transition: color var(--t-fast), box-shadow var(--t-fast) }
 .demo-chip:hover:not(:disabled) { color: var(--text-strong); box-shadow: var(--ring) var(--border-strong) }
-.demo-chip[aria-pressed="true"] { color: var(--text); box-shadow: var(--ring-strong) var(--accent) }
 .demo-free { display: none; justify-self: start; color: var(--text); font-size: var(--fs-md); text-decoration-color: var(--accent); text-underline-offset: var(--s-1) }
 
 /* the free workouts (Ready.tsx's panel): a sheet with the brand's line along its top */

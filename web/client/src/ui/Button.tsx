@@ -1,11 +1,13 @@
 // A button that may wait on the server: while `busy` it's switched off, says so to a screen reader, and shows
 // `busyLabel` in place of its words (without one, the button keeps its words and shows it's working). `pressed`
-// marks a toggle that's on (aria-pressed), which every look shows the same way. The look is the variant's
+// marks a toggle that's on (aria-pressed), which every outlined look shows the same way (primitives.css: on); a
+// setting chosen and kept is a radio instead (role="radio", aria-checked: chosen). The look is the variant's
 // (styles/primitives.css): cream for the one action on a screen, an outline for the rest, underlined words for a quiet
 // one, a brick outline to stop what's running, a square outlined icon, the header's buttons, a picture or card to
 // pick (a tile), and brick for anything that deletes; `bare` leaves the look to the className. Every button outside
 // ui/ is this component, but for the few custom widgets layers.test.ts names.
 import { forwardRef, type ButtonHTMLAttributes } from "react";
+import { cx } from "../lib/cx";
 
 const LOOK = {
   primary: "go",          // the screen's one action
@@ -30,7 +32,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({ variant = "secondary", size = "md",
   danger = false, busy = false, busyLabel, pressed, className, disabled, children, type = "button", ...rest }, ref) {
-  const cls = [LOOK[variant], SIZE[size], danger ? "danger" : "", className ?? ""].filter(Boolean).join(" ");
+  const cls = cx(LOOK[variant], SIZE[size], danger && "danger", className);
   return (
     <button ref={ref} type={type} className={cls} disabled={disabled || busy} aria-busy={busy || undefined}
       aria-pressed={pressed} {...rest}>

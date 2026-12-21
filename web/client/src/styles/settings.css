@@ -26,17 +26,13 @@
   transition: color var(--t-fast), box-shadow var(--t-fast);
 }
 .cx-tabs button:hover:not(:disabled) { color: var(--text) }
-.cx-tabs button[aria-current="true"], .cx-tabs button[aria-current="true"]:hover:not(:disabled) { color: var(--text); box-shadow: var(--mark-bottom) var(--text) }
+.cx-tabs button[aria-current="true"], .cx-tabs button[aria-current="true"]:hover:not(:disabled) { color: var(--text); box-shadow: var(--mark-bottom) var(--accent) }
 .cx-tabs button:focus-visible { outline: none; box-shadow: var(--focus-ring-inset) }
 
 /* the chosen section alone; its name is the tab's, so its heading is for screen readers only */
 .cx-main { flex: 1 0 auto; padding: var(--s-6) var(--s-6h) var(--s-7) }
 .cx-sec { gap: var(--s-4); align-content: start; min-width: 0 }
-.cx-main > .cx-sec { display: none }
-.cx-main:is([data-shown="cx-keys"]) > #cx-keys, .cx-main:is([data-shown="cx-level"]) > #cx-level,
-.cx-main:is([data-shown="cx-rec"]) > #cx-rec, .cx-main:is([data-shown="cx-sky"]) > #cx-sky,
-.cx-main:is([data-shown="cx-feed"]) > #cx-feed, .cx-main:is([data-shown="cx-minutes"]) > #cx-minutes,
-.cx-main:is([data-shown="cx-files"]) > #cx-files, .cx-main:is([data-shown="cx-account"]) > #cx-account { display: grid }
+.cx-sec[hidden] { display: none }   /* the drawer shows one (lib/sections.ts); .cx-box's grid would show it anyway */
 .cx-sec > :is(.level-opts + .cx-s, .switch + .switch-note) { margin-top: calc(var(--s-2) * -1) }   /* a choice's note sits with the choice */
 
 /* the foot: the version alone */
@@ -62,14 +58,14 @@
 .confirm-form { display: grid; gap: var(--s-3); justify-items: start; width: 100% }
 .confirm-form .field { width: 100% }
 
-/* your level: three cards side by side (stacked on a phone), each a short name over the sentence; the chosen one ringed */
+/* your level: three cards side by side (stacked on a phone), each a short name over the sentence; the chosen one ringed in ember */
 .level-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: 0 0 var(--s-1) }
 .level-card {
   display: grid; align-content: start; gap: var(--s-1h); padding: var(--s-3) var(--s-3h) var(--s-3h); text-align: left; min-width: 0;
   box-shadow: var(--ring) var(--border-strong); transition: background-color var(--t-fast), box-shadow var(--t-fast);
 }
 .level-card:hover:not(:disabled) { background: var(--hover); box-shadow: var(--ring) var(--text-2) }
-.level-card[aria-checked="true"], .level-card[aria-checked="true"]:hover:not(:disabled) { background: var(--surface-selected); box-shadow: var(--ring-strong) var(--accent) }
+.level-card[aria-checked="true"], .level-card[aria-checked="true"]:hover:not(:disabled) { background: var(--surface-selected) }   /* its ring is the chosen one (primitives.css) */
 .level-name { font-size: var(--fs-md); font-weight: var(--w-strong); line-height: var(--lh-head); color: var(--text) }
 .level-said { font-size: var(--fs-sm); line-height: var(--lh-ui); color: var(--text-2) }
 @media (max-width: 480px) { .level-opts { grid-template-columns: minmax(0, 1fr) } }
@@ -97,7 +93,7 @@
 .sky-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px }
 
 /* minutes, where the site sells them: what's left in the display face, then the packs as three cards side by side
-   (stacked on a phone), the best value ringed in the brand's ember, then what was added and used, newest first */
+   (stacked on a phone), the best value tagged, then what was added and used, newest first */
 .min-left { margin: 0; color: var(--text-2) }
 .min-left strong { font: var(--w-bold) var(--fs-d4)/var(--lh-solid) var(--display); color: var(--text); font-variant-numeric: tabular-nums }
 .min-packs { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2) }
@@ -105,10 +101,9 @@
   position: relative; display: grid; align-content: start; justify-items: start; gap: var(--s-1); min-width: 0;
   padding: var(--s-4) var(--s-3h) var(--s-3h); box-shadow: var(--ring) var(--border-strong); background: var(--surface)
 }
-.min-pack[data-best] { background: var(--surface-selected); box-shadow: var(--ring-strong) var(--accent) }
 .min-pack-tag {
   position: absolute; top: 0; right: 0; padding: 2px var(--s-2); background: var(--accent); color: var(--on-action);
-  font-size: var(--fs-sm); font-weight: var(--w-strong); letter-spacing: .06em; text-transform: uppercase
+  font-size: var(--fs-sm); font-weight: var(--w-strong); letter-spacing: var(--track-head); text-transform: uppercase
 }
 .min-pack-n { color: var(--text-2); font-size: var(--fs-md) }
 .min-pack-n strong { font: var(--w-bold) var(--fs-d3)/var(--lh-solid) var(--display); color: var(--text); font-variant-numeric: tabular-nums }
@@ -135,12 +130,9 @@
 .act-row > .cx-box > :not(.act, .quiet) { order: 1; flex-basis: 100% }
 .cx-version { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums }
 .device { margin-top: var(--s-3) }
-.qr { display: block; margin: var(--s-3) 0; width: 200px; height: 200px; max-width: 100% }
+.qr { display: block; margin: var(--s-3) 0; width: var(--qr); height: var(--qr); max-width: 100% }
 .link { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere }
 
-/* the brand's ember, here and there: on what's chosen in Settings */
-.cx-tabs button[aria-current="true"], .cx-tabs button[aria-current="true"]:hover:not(:disabled) { box-shadow: var(--mark-bottom) var(--accent) }
-.sky-opt[aria-pressed="true"], .sky-opt[aria-pressed="true"]:hover:not(:disabled) { box-shadow: var(--ring-strong) var(--accent) }
 
 /* a phone: a narrower margin, and the tabs closer, so they keep to one line */
 @media (max-width: 480px) {

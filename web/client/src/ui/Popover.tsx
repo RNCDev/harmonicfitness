@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useFocusTrap } from "../lib/useFocusTrap";
+import { cx } from "../lib/cx";
 
 type Props = {
   /** The control that opened it: a list sits under it, and focus returns to it. */
@@ -85,7 +86,7 @@ export function Popover({ anchor, host, onClose, label, kind, className, childre
     return createPortal(
       <>
         <div className="pick-scrim" aria-hidden="true" data-scrim="" />
-        <div className={`pick pick-body${className ? " " + className : ""}`} ref={panel} role="dialog" aria-modal="true"
+        <div className={cx("pick pick-body", className)} ref={panel} role="dialog" aria-modal="true"
           aria-label={label}>
           {children}
         </div>
@@ -94,7 +95,7 @@ export function Popover({ anchor, host, onClose, label, kind, className, childre
     );
   }
   return (
-    <div className={`pick${className ? " " + className : ""}`} ref={panel} role="listbox" aria-label={label}
+    <div className={cx("pick", className)} ref={panel} role="listbox" aria-label={label}
       onKeyDown={keys} onBlur={left}>
       {children}
     </div>

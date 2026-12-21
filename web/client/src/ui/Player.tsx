@@ -5,6 +5,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import { mss } from "../lib/format";
 import { Icon } from "./icons";
 import { Notice } from "./Notice";
+import { cx } from "../lib/cx";
 
 function PlayButton({ playing, onClick, label, large = false }: {
   playing: boolean; onClick: () => void; label: string; large?: boolean;
@@ -120,7 +121,7 @@ export const AudioPlayer = forwardRef<AudioHandle, Props>(function AudioPlayer({
   const sync = (a: HTMLAudioElement) => { setAt(a.currentTime); setLength(Number.isFinite(a.duration) ? a.duration : 0); };
 
   return (
-    <div className={`player${on ? " on" : ""}${className ? " " + className : ""}`}>
+    <div className={cx("player", on && "on", className)}>
       <audio ref={audio} preload={lazy ? "none" : preload} src={lazy ? undefined : src} aria-label={label}
         onPlay={() => setOn(true)} onPause={() => setOn(false)} onEnded={() => { setOn(false); setAt(0); }}
         onTimeUpdate={(e) => sync(e.currentTarget)} onLoadedMetadata={(e) => sync(e.currentTarget)} />

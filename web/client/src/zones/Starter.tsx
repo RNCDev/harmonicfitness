@@ -7,7 +7,7 @@
 // answers the setup's first questions here, in one go (AboutYou), so the chat asks none of them, and their first
 // workout records as soon as it's written: the form says where the script goes and that its length is taken from
 // their minutes.
-import { Fragment, useRef, useState, type ReactNode } from "react";
+import { Fragment, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Level as Experience } from "../lib/api";
 import { dayPart } from "../lib/format";
 import { LEVEL_SAID, LEVELS } from "../lib/levels";
@@ -16,7 +16,7 @@ import { aboutMe, areaName, kitWords, MINUTES, requestParts, sentence, lastType,
 import { privacyNote } from "../lib/site";
 import { useStart } from "../lib/start";
 import { Quiet, useAction } from "../lib/useAction";
-import { ahead, slots, withOffset } from "../lib/when";
+import { ahead, LATER_THAN_MS, slots, withOffset } from "../lib/when";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
 import { Flap } from "../ui/Flap";
@@ -42,6 +42,10 @@ function Slot({ k, label, text, open, onOpen, tone }: { k: SlotKey; label: strin
     </button>
   );
 }
+
+/** What the listener picked in the request's blanks (a blank not touched is left out). */
+type Picks = { coach: string; minutes: number; place: string; type: string; body: Record<string, Level>; when: Date | null };
+type Pick = { [K in keyof Picks]: { key: K; value: Picks[K] } }[keyof Picks];
 
 /** The other asks, as they read in "Something changed? Tell <coach> about ...": each sends its line at once. */
 const OTHER: { label: string; line: string }[] = [
@@ -92,13 +96,10 @@ export function Starter({ onStart, ask: box }: Props) {
   const floor: Record<string, Level> = {};
   for (const l of info?.limits ?? []) floor[areaName(l.area, l.side)] = l.level === "off-limits" ? "off" : "easy";
 
-  const [coach, setCoach] = useState<string | null>(null);
-  const [minutes, setMinutes] = useState<number | null>(null);
-  const [place, setPlace] = useState<string | null>(null);
-  const [type, setType] = useState<string | null>(null);
-  const [body, setBody] = useState<Record<string, Level> | null>(null);
+  // what the listener picked in the blanks; a blank they haven't touched says what the app knows
+  const [picks, pick] = useReducer((s: Partial<Picks>, a: Pick) => ({ ...s, [a.key]: a.value }), {});
   /** A time picked for the workout (null: right now). */
-  const [at, setAt] = useState<Date | null>(null);
+  const at = picks.when ?? null;
   // a new listener's answers to the setup's first questions (AboutYou)
   const [aboutName, setAboutName] = useState("");
   const [aboutLevel, setAboutLevel] = useState<Experience>("novice");
@@ -111,11 +112,11 @@ export function Starter({ onStart, ask: box }: Props) {
   // What the app knows, until the listener changes it.
   const cur = info?.coaches.find((c) => c.current && c.ready) ?? ready[0];
   const v = {
-    coach: coach ?? cur?.first ?? (info ? "Coach" : "…"),
-    minutes: minutes ?? info?.minutes ?? 25,
-    place: place ?? (kits[0] ? kitWords(kits[0]) : "at home"),
-    type: type ?? lastType(info) ?? "full-body workout",
-    body: body ?? floor,
+    coach: picks.coach ?? cur?.first ?? (info ? "Coach" : "…"),
+    minutes: picks.minutes ?? info?.minutes ?? 25,
+    place: picks.place ?? (kits[0] ? kitWords(kits[0]) : "at home"),
+    type: picks.type ?? lastType(info) ?? "full-body workout",
+    body: picks.body ?? floor,
     when: whenWords(at),
   };
 
@@ -130,26 +131,25 @@ export function Starter({ onStart, ask: box }: Props) {
     setOpen(k);
   }
 
-  const choose = (set: (x: never) => void, value: unknown) => { set(value as never); close(); };
-
-  let options: { label: string; value: unknown; set: (x: never) => void; on: boolean }[] = [];
-  if (open === "coach") options = ready.map((c) => ({ label: c.first, value: c, on: c.first === v.coach,
-    set: ((c: typeof ready[number]) => { if (onCoach) onCoach(c.slug); else setCoach(c.first); }) as (x: never) => void }));
+  // the open blank's list: each option's words, whether it's the one now, and choosing it
+  let options: { label: string; on: boolean; choose: () => void }[] = [];
+  if (open === "coach") options = ready.map((c) => ({ label: c.first, on: c.first === v.coach,
+    choose: () => (onCoach ? onCoach(c.slug) : pick({ key: "coach", value: c.first })) }));
   if (open === "minutes") options = [...new Set([...MINUTES, v.minutes])].sort((a, b) => a - b)
-    .map((m) => ({ label: `${m} minutes`, value: m, on: m === v.minutes, set: setMinutes as (x: never) => void }));
+    .map((m) => ({ label: `${m} minutes`, on: m === v.minutes, choose: () => pick({ key: "minutes", value: m }) }));
   if (open === "place") options = kits.map((k) => kitWords(k))
-    .map((w) => ({ label: w, value: w, on: w === v.place, set: setPlace as (x: never) => void }));
+    .map((w) => ({ label: w, on: w === v.place, choose: () => pick({ key: "place", value: w }) }));
   if (open === "type") options = [...new Set([...TYPES, v.type])]
-    .map((t) => ({ label: t, value: t, on: t === v.type, set: setType as (x: never) => void }));
-  if (open === "when") options = [{ label: "right now", value: null, on: !at, set: setAt as (x: never) => void },
-    ...slots().map((d) => ({ label: ahead(d), value: d, on: !!at && at.getTime() === d.getTime(),
-      set: setAt as (x: never) => void }))];
+    .map((t) => ({ label: t, on: t === v.type, choose: () => pick({ key: "type", value: t }) }));
+  if (open === "when") options = [{ label: "right now", on: !at, choose: () => pick({ key: "when", value: null }) },
+    ...slots().map((d) => ({ label: ahead(d), on: !!at && at.getTime() === d.getTime(),
+      choose: () => pick({ key: "when", value: d }) }))];
 
 
   // busy until the chat takes over; a refused start gives the button back
   const begin = useAction(async () => {
     // a time already passed while the page sat open is a workout now
-    const later = at && at.getTime() > Date.now() + 20 * 60000 ? at : null;
+    const later = at && at.getTime() > Date.now() + LATER_THAN_MS ? at : null;
     const about: About = { name: aboutName, said: LEVEL_SAID[aboutLevel], home: aboutHome };
     const line = sentence({ ...v, when: whenWords(later) }) + (isNew ? " " + aboutMe(about) : "");
     if ((await onStart(line, later ? withOffset(later) : undefined)) === false) throw new Quiet();
@@ -214,13 +214,13 @@ export function Starter({ onStart, ask: box }: Props) {
         <Popover kind="listbox" anchor={anchor.current} host={wrap} onClose={close} label={LIST_NAMES[open]}>
           {options.map((o) => (
             <button key={o.label} type="button" role="option" aria-selected={o.on} className={`opt${o.on ? " on" : ""}`}
-              onClick={() => choose(o.set, o.value)}>{o.label}</button>
+              onClick={() => { o.choose(); close(); }}>{o.label}</button>
           ))}
         </Popover>
       )}
       {open === "body" && (
         <Popover kind="dialog" anchor={anchor.current} host={wrap} onClose={close} label={LIST_NAMES.body}>
-          <BodyChart marks={v.body} floor={floor} onChange={setBody} onDone={() => close()} />
+          <BodyChart marks={v.body} floor={floor} onChange={(b) => pick({ key: "body", value: b })} onDone={() => close()} />
         </Popover>
       )}
     </section>

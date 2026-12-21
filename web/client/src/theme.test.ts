@@ -4,6 +4,7 @@
 // heights, opacities, durations and focus rings only from their tokens, lines drawn with the line tokens, layout widths
 // from their tokens, corners only from the corner tokens, the four breakpoints, and no hover look on a disabled
 // control. docs/tokens.css is a copy of tokens.css, and the style guide's swatches show its colours.
+// The web player page (tools/webcopy.py) inlines tokens.css and keeps to it by hand: this test does not read it.
 import { describe, expect, it } from "vitest";
 import theme from "./theme.css?raw";
 import tokens from "./tokens.css?raw";
@@ -113,6 +114,24 @@ describe("theme.css", () => {
     expect(small).toEqual([]);
   });
 
+  it("draws \"this one\" (pressed, or a radio chosen) in primitives.css alone, in its two looks", () => {
+    // a page may set a pressed or chosen control's colour or fill (a rating is a value, filled), never its ring
+    // (the forced-colours block in primitives.css draws them as outlines, so it's primitives.css's too)
+    expect(broken((css) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter((m) => /\[aria-(?:pressed|checked)="true"\]/.test(m[1]) && /box-shadow:(?!\s*none\b)/.test(m[2]))
+      .map((m) => m[1].trim().split("\n").pop()!.trim()))
+      .filter((x) => !x.startsWith("./styles/primitives.css:"))).toEqual([]);
+  });
+
+  it("draws lines, rings and focus again where Windows' high contrast drops every shadow", () => {
+    const prim = strip(PARTS["./styles/primitives.css"]);
+    const block = prim.slice(prim.indexOf("@media (forced-colors: active)"));
+    expect(block.length).toBeGreaterThan(0);
+    expect(block).toContain(":focus-visible");
+    expect(block).toContain("var(--hc-line)");
+    expect(block).toContain("var(--hc-focus)");
+  });
+
   it("rounds corners only by the corner tokens (or a circle)", () => {
     expect(broken((css) => (css.match(/border-radius:\s*[^;}]+/g) ?? []).map((d) => d.trim())
       .filter((d) => !/^border-radius:\s*(var\(--radius-(control|sheet|pill)\)|50%|inherit)$/.test(d)))).toEqual([]);
@@ -148,10 +167,13 @@ describe("theme.css", () => {
       .map((sel) => sel.split("\n").pop()!.trim()))).toEqual([]);
   });
 
-  it("caps a layout's width with its token, not pixels", () => {
+  it("caps a layout's width with its token, not pixels, and a measure of text with its own", () => {
     // a width of more than a control's: a column, a panel, a player (the docs' own page width is theirs)
     expect(broken((css) => [...css.matchAll(/(?:^|[;{\s])(?:max-)?width\s*:([^;}]*)/g)]
       .flatMap((m) => (m[1].match(/(?<![\w.-])\d+px/g) ?? []).filter((v) => parseInt(v, 10) > 400)))).toEqual([]);
+    // and in em or rem: a measure (--measure and its kin) or a layout width; a short one (a label's few words) may be typed
+    expect(broken((css) => [...css.matchAll(/(?:^|[;{\s])(?:max-)?width\s*:([^;}]*)/g)]
+      .flatMap((m) => (m[1].match(/(?<![\w.-])\d*\.?\d+r?em\b/g) ?? []).filter((v) => parseFloat(v) > 20)))).toEqual([]);
   });
 });
 

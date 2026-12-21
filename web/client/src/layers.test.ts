@@ -81,6 +81,14 @@ describe("the client's layers", () => {
     expect(bad).toEqual([]);
   });
 
+  it("writes no loading line of its own: a page's \"Loading…\" goes through Notice or Loadable", () => {
+    // the words, not only the attribute: a plain element that opens with "Loading" is a busy line no screen reader
+    // hears as one. App.tsx's first screen, before the app exists, says it for screen readers alone.
+    const bad = Object.entries(SOURCES).filter(([p, src]) => p !== "./App.tsx" && /<(p|span|div)\b[^>]*>\s*Loading/.test(src))
+      .map(([p]) => p);
+    expect(bad).toEqual([]);
+  });
+
   it("names what a submit button is doing while it waits (busyLabel), not just its dots", () => {
     // a tag's attributes run to the first ">" that isn't an arrow's
     const tags = (src: string) => [...src.matchAll(/<Button\b(?:[^>]|=>)*>/g)].map((m) => m[0]);

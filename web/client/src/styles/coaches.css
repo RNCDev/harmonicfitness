@@ -19,9 +19,8 @@
 .cg-tile-name { font-size: var(--fs-d3); line-height: var(--lh-solid); letter-spacing: var(--track-head); text-transform: uppercase; overflow-wrap: anywhere }
 .cg-tile-tone { font-size: var(--fs-md); line-height: var(--lh-ui); color: var(--text-2) }
 .cg-mark { font-size: var(--fs-sm); line-height: var(--lh-solid); color: var(--sample); white-space: nowrap }
-/* the coach coaching you: the blue wash; the one in the bar: a cream ring */
+/* the coach coaching you: the blue wash; the one in the bar: on, as every pressed tile (primitives.css) */
 .cg-tile.cur > button { background: var(--current-wash) }
-.cg-tile > button[aria-pressed="true"], .cg-tile > button[aria-pressed="true"]:hover:not(:disabled) { box-shadow: var(--ring-strong) var(--text) }
 .cg-tile > button[aria-pressed="true"] .cg-tile-name { color: var(--sample-strong) }
 
 /* the bar: who you're hearing, their sample, and the button that makes them your coach. Held at the top of the page

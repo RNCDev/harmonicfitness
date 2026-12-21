@@ -6,6 +6,7 @@ import { api, type Computer } from "../../lib/api";
 import { lastAt } from "../../lib/format";
 import { SAID } from "../../lib/messages";
 import { useAction } from "../../lib/useAction";
+import { useChecked } from "../../lib/useChecked";
 import { useResource } from "../../lib/useResource";
 import { Button } from "../../ui/Button";
 import { ConfirmInline } from "../../ui/ConfirmInline";
@@ -31,6 +32,8 @@ function Row({ c, onRevoked }: { c: Computer; onRevoked: () => void }) {
   );
 }
 
+const unnamed = (v: string) => (v.trim() ? null : "Name the computer, so you know which key is which.");
+
 function LinkOne({ onLinked }: { onLinked: () => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -43,6 +46,7 @@ function LinkOne({ onLinked }: { onLinked: () => void }) {
     setMade({ name: r.name, key: r.key });
     onLinked();
   }, { fallback: SAID.linkComputer });
+  const form = useChecked(link.error);
 
   async function copy(key: string) {
     try {
@@ -58,7 +62,7 @@ function LinkOne({ onLinked }: { onLinked: () => void }) {
   }
 
   function done() {
-    setOpen(false); setMade(null); setName(""); setCopied(null); link.clear();
+    setOpen(false); setMade(null); setName(""); setCopied(null); link.clear(); form.reset();
   }
 
   if (made) {
@@ -80,13 +84,13 @@ function LinkOne({ onLinked }: { onLinked: () => void }) {
     return <div className="cx-box"><Button variant="text" onClick={() => setOpen(true)}>Link a computer</Button></div>;
   }
   return (
-    <form className="cx-box computer-form" onSubmit={(e) => { e.preventDefault(); if (name.trim()) void link.run(); }}>
-      <Field id="computer-name" label="The computer's name" error={link.error}>
+    <form className="cx-box computer-form" onSubmit={(e) => form.submit(e, () => { if (!unnamed(name)) void link.run(); })} noValidate>
+      <Field id="computer-name" label="The computer's name" error={form.check(unnamed, name) ?? link.error}>
         <input className="input" value={name} maxLength={60} placeholder="Kitchen Mac" autoFocus
           onChange={(e) => setName(e.target.value)} />
       </Field>
       <div className="act-row">
-        <Button type="submit" variant="secondary" disabled={!name.trim()} busy={link.busy} busyLabel="Making its key…">
+        <Button type="submit" variant="secondary" busy={link.busy} busyLabel="Making its key…">
           Make its key</Button>
         <Button variant="text" onClick={done}>Cancel</Button>
       </div>

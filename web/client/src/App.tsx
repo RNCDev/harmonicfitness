@@ -24,7 +24,7 @@ import { Solo } from "./ui/Solo";
 import { Chat } from "./zones/chat/Chat";
 import { Settings } from "./zones/settings/Settings";
 import { Logs } from "./zones/logs/Logs";
-import { AdminPage } from "./zones/Admin";
+import { AdminPage } from "./zones/admin/Admin";
 import { CoachesPage } from "./zones/Coaches";
 
 type Auth = "loading" | "in" | "out" | "error";
@@ -121,7 +121,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
   const { conv, working, error, noMinutes, send, record, schedule, cancel, halt, reset, job, waiting, resume } = useConversation();
   const steps = stepsOf(job?.stages ?? []);
   const plan = planOf(job?.stages ?? []);
-  const { start, error: startError, reload: reloadStart, coaches, coachBar, chooseCoach, coachError } = useStartInfo();
+  const { start, error: startError, reload: reloadStart, coachBar, chooseCoach, coachError } = useStartInfo();
 
   // the settings that switch at once and save behind, put back with the reason if the server refuses
   const [sky, chooseSky, skyError] = useSaved<SkyKind>(me.sky ?? "flow", api.setSky,
@@ -212,9 +212,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             {page === "admin" && me.admin && <Boundary key="admin" what="The Admin page">
               <AdminPage onClose={() => go("chat")} /></Boundary>}
             {page === "coaches" && <Boundary key="coaches" what="The Coaches page">
-              <CoachesPage coaches={start && !startError ? coaches : null} loadError={startError}
-                onRetry={reloadStart} onCoach={(slug) => void chooseCoach(slug)}
-                onClose={() => go("chat")} error={coachError} />
+              <CoachesPage onClose={() => go("chat")} />
             </Boundary>}
             {/* an earlier day's conversation shows as history; the next message starts a new one */}
             <Boundary what="The chat"><Chat lines={conv?.lines ?? []} working={working} steps={steps} plan={plan} error={error}

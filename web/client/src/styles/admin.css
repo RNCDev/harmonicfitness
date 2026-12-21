@@ -3,7 +3,6 @@
    more on every site, which left the page blank. */
 /* ---------- Admin: four figures, the profit and loss, a chart, then the tables ---------- */
 .bk-range { display: flex; flex-wrap: wrap; gap: var(--s-2); margin: 0 0 var(--s-5) }
-.bk-range [aria-pressed="true"], .bk-range [aria-pressed="true"]:hover:not(:disabled) { box-shadow: var(--ring-strong) var(--text); color: var(--text-strong) }
 .bk { display: grid; gap: var(--s-6h); padding-bottom: var(--s-7) }
 .bk-span { margin: calc(-1 * var(--s-3)) 0 0; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums }
 
@@ -29,7 +28,7 @@
 .bk-table th:first-child, .bk-table td:first-child { text-align: left; padding-left: 0 }
 .bk-table thead th { font-size: var(--fs-sm); font-weight: var(--w-medium); color: var(--text-muted); letter-spacing: var(--track-wide); text-transform: uppercase }
 .bk-table tbody th { font-weight: var(--w-regular); color: var(--text-2) }
-.bk-pl { max-width: 40rem }
+.bk-pl { max-width: var(--measure) }
 .bk-pl tbody th { white-space: normal }
 .bk-pl tr.strong th, .bk-pl tr.strong td { color: var(--text); font-weight: var(--w-strong); border-bottom-color: var(--border-strong) }
 .bk-people tbody th { color: var(--text) }
@@ -53,7 +52,7 @@
 .bk-fact-v { font: var(--w-bold) var(--fs-d2)/var(--lh-tight) var(--display); font-variant-numeric: tabular-nums }
 
 /* the chart: money in the soft blue, money out the coral; each bar's numbers on hover, and as a table */
-.bk-chart { display: grid; gap: var(--s-2); justify-items: start; max-width: 60rem }
+.bk-chart { display: grid; gap: var(--s-2); justify-items: start; max-width: var(--page) }
 .bk-chart svg { width: 100%; height: auto; display: block }
 .bk-legend { display: flex; gap: var(--s-4); font-size: var(--fs-sm); color: var(--text-2) }
 .bk-key { display: inline-block; width: var(--s-2h); height: var(--s-2h); border-radius: var(--radius-sheet); margin-right: var(--s-1h); vertical-align: -1px }

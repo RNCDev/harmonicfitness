@@ -32,7 +32,7 @@
 .logs-topics-all { margin: 0; font-size: var(--fs-md); color: var(--text-muted); overflow-wrap: anywhere }
 .logs-made { margin: 0; font-size: var(--fs-sm); color: var(--text-muted) }   /* where the workout was made */
 .logs-topics-h { color: var(--text-2) }
-.logs-more .audio-file { max-width: 36rem }
+.logs-more .audio-file { max-width: var(--player-w) }
 .logs-more .audio-file .cx-s { font-size: var(--fs-sm); color: var(--text-muted); margin-top: var(--s-1) }
 .logs-feedback { list-style: none; margin: 0; padding: 0 0 0 var(--s-3); box-shadow: var(--mark-left) var(--border-strong); display: grid; gap: var(--s-1); font-size: var(--fs-md) }
 .logs-noted { margin: var(--s-1h) 0 0; font-size: var(--fs-md); color: var(--text-2); font-style: italic }

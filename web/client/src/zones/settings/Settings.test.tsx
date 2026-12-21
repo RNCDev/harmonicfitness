@@ -12,6 +12,7 @@ describe("Settings", () => {
         <Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} />
       </AccountContext.Provider>,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Background" }));   // a section mounts as its tab opens
     const link = screen.getByRole("link", { name: "Book of Shapes" });
     expect(link).toHaveAttribute("href", "https://bookofshapes.com");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
@@ -110,14 +111,17 @@ describe("your level", () => {
 describe("deleting the account", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("asks for the password in place, deletes only once it's typed, and Keep my account sends nothing", async () => {
+  it("asks for the password in place, says it's needed when sent empty, deletes only once it's typed, and Keep my account sends nothing", async () => {
     const del = vi.spyOn(api, "deleteAccount").mockResolvedValue(undefined);
     const onDeleted = vi.fn();
     render(<Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} onDeleted={onDeleted} />);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     const box = screen.getByLabelText("Your password");
     expect(box).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Delete everything" })).toBeDisabled();
+    fireEvent.submit(box.closest("form")!);   // empty: said in words, never a switched-off button
+    expect(box).toHaveAccessibleDescription(expect.stringContaining("Type your password"));
+    expect(del).not.toHaveBeenCalled();
     fireEvent.change(box, { target: { value: "hunter22" } });
     fireEvent.submit(box.closest("form")!);
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
@@ -126,6 +130,7 @@ describe("deleting the account", () => {
 
     del.mockClear();
     render(<Settings username="sam" open onClose={vi.fn()} onSignOut={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
     fireEvent.click(screen.getByRole("button", { name: "Keep my account" }));
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeInTheDocument();
@@ -190,8 +195,12 @@ describe("linked computers", () => {
     openOn();
     expect(await screen.findByText("Kitchen Mac")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Link a computer" }));
-    expect(screen.getByRole("button", { name: "Make its key" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("The computer's name"), { target: { value: "Desk PC" } });
+    fireEvent.click(screen.getByRole("button", { name: "Make its key" }));   // no name: said in words, nothing sent
+    const named = screen.getByLabelText("The computer's name");
+    expect(named).toHaveAccessibleDescription(expect.stringContaining("Name the computer"));
+    await waitFor(() => expect(named).toHaveFocus());
+    expect(link).not.toHaveBeenCalled();
+    fireEvent.change(named, { target: { value: "Desk PC" } });
     fireEvent.click(screen.getByRole("button", { name: "Make its key" }));
     expect(await screen.findByText(KEY)).toBeInTheDocument();
     expect(link).toHaveBeenCalledWith("Desk PC");

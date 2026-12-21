@@ -5,11 +5,14 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { NotSignedIn, plainError } from "./api";
 
-type Resource<T> = {
+export type Resource<T> = {
   /** The answer, null until it's in. */
   data: T | null;
   /** Why the last ask failed, in words for a person; null while it's fine. */
   error: string | null;
+  /** Asking again (a change in `deps`, or `reload`) while the last answer is still shown: Loadable marks it as on its
+   * way out, so an old range's figures never pass for the new one's. */
+  pending: boolean;
   /** Ask again (a Try again button). */
   reload: () => void;
   /** Change the answer here, as a save changes it on the server. */
@@ -22,6 +25,7 @@ type Resource<T> = {
 export function useResource<T>(load: () => Promise<T>, fallback: string, deps: unknown[] = []): Resource<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(true);
   const [n, reload] = useReducer((x: number) => x + 1, 0);
   const latest = useRef(load);
   latest.current = load;
@@ -29,8 +33,11 @@ export function useResource<T>(load: () => Promise<T>, fallback: string, deps: u
   useEffect(() => {
     let live = true;
     setError(null);
-    latest.current().then((d) => { if (live) setData(d); }, (e) => {
-      if (live && !(e instanceof NotSignedIn)) setError(plainError(e, fallback));
+    setPending(true);
+    latest.current().then((d) => { if (live) { setData(d); setPending(false); } }, (e) => {
+      if (!live) return;
+      setPending(false);
+      if (!(e instanceof NotSignedIn)) setError(plainError(e, fallback));
     });
     return () => { live = false; };
   }, [n, fallback, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps -- the caller's deps say when to ask again; `load` is read through a ref
@@ -48,5 +55,5 @@ export function useResource<T>(load: () => Promise<T>, fallback: string, deps: u
       if (mounted.current && !(e instanceof NotSignedIn)) setError(plainError(e, said.current));
     }
   }, []);
-  return { data, error, reload, set, refresh };
+  return { data, error, pending, reload, set, refresh };
 }

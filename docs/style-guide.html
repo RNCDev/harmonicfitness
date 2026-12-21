@@ -101,7 +101,7 @@ words or go. Each coach's own voice is in its <code>persona.md</code>.</div>
 <p class="sub">Five brand colours, from <code>assets/brand/README.md</code>. Ember is the meter's gradient. Change
 them there and in <code>make.py</code>, never by hand.</p>
 <div class="swatches">
-  <div class="sw" style="--s:#FF5A3C"><i></i><div><b>Coral</b><code>#FF5A3C</code><span>The brand colour. In the app, the request's fixed words and, in Settings, what's chosen (a tab, a level, the switch, a background, the key in use); in these docs, links, the current page and the kicker.</span></div></div>
+  <div class="sw" style="--s:#FF5A3C"><i></i><div><b>Coral</b><code>#FF5A3C</code><span>The brand colour. In the app, the request's fixed words and a setting chosen and kept (a tab in Settings, a level, the switch, a background); in these docs, links, the current page and the kicker.</span></div></div>
   <div class="sw" style="--s:#8C2F22"><i></i><div><b>Ember low</b><code>#8C2F22</code><span>The foot of the meter.</span></div></div>
   <div class="sw" style="--s:#FFC2AE"><i></i><div><b>Ember high</b><code>#FFC2AE</code><span>The top of the meter.</span></div></div>
   <div class="sw" style="--s:#111215"><i></i><div><b>Ink</b><code>#111215</code><span>Dark backgrounds; words on light.</span></div></div>
@@ -164,7 +164,7 @@ body text under about 64 characters wide.</div>
 <ul class="card plain">
   <li><b>Space:</b> steps of 4 and 8 px (<code>--s-1</code> to <code>--s-8</code>), with half steps at 6, 10, 14, 20, 28 and 40.</li>
   <li><b>Corners:</b> controls are square (<code>--radius-control</code>); cards, panels, bubbles and menus are 2 px round (<code>--radius-sheet</code>); a pill is fully round.</li>
-  <li><b>Lines:</b> drawn as inset shadows, a geometry token and a colour: a 1 px ring around (<code>--ring</code>) or a hairline on one side (<code>--line-*</code>). What's chosen takes a 2 px ring (<code>--ring-strong</code>) or, on a tab, a 2 px mark under it (<code>--mark-bottom</code>), in coral.</li>
+  <li><b>Lines:</b> drawn as inset shadows, a geometry token and a colour: a 1 px ring around (<code>--ring</code>) or a hairline on one side (<code>--line-*</code>). "This one" has two looks, both a 2 px ring (<code>--ring-strong</code>): cream for what's on or picked right now (<code>--on</code>: a toggle, a filter, the coach you're hearing, the demo that plays) and coral for a setting chosen and kept (<code>--chosen</code>, a radio; on a tab, a 2 px mark under it, <code>--mark-bottom</code>). Under Windows' high contrast, which drops every shadow, lines and rings come back as outlines in the system's colours (<code>--hc-line</code>, <code>--hc-focus</code>).</li>
   <li><b>Weights:</b> <code>--w-regular</code> 400, <code>--w-medium</code> 500, <code>--w-strong</code> 600, <code>--w-bold</code> 700 and <code>--w-heavy</code> 800, the last only for the sign-in page's free count.</li>
   <li><b>A fingertip:</b> on a touch screen every control takes a tap at least 44 px across (<code>--hit</code>); a control is 40 px tall (<code>--control</code>).</li>
   <li><b>Breakpoints:</b> 480 (a phone), 640 (narrow), 760 (a tablet) and 1000 px (wide), and no others.</li>

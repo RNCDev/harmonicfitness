@@ -2,15 +2,16 @@
 // picker (Bring in a folder). Both take Button's outlined look here, so no page draws a shared look by hand
 // (layers.test.ts).
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { cx } from "../lib/cx";
 
 /** A link drawn as an outlined button. */
 export function LinkButton({ className, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { children: ReactNode }) {
-  return <a className={`act outlined${className ? " " + className : ""}`} {...rest}>{children}</a>;
+  return <a className={cx("act outlined", className)} {...rest}>{children}</a>;
 }
 
 /** A link drawn as a text button (underlined words), for a download among text buttons. */
 export function TextLink({ className, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { children: ReactNode }) {
-  return <a className={`quiet${className ? " " + className : ""}`} {...rest}>{children}</a>;
+  return <a className={cx("quiet", className)} {...rest}>{children}</a>;
 }
 
 /** A file picker drawn as an outlined button: `onFile` gets the file chosen; while `busy`, `busyLabel` shows and it's

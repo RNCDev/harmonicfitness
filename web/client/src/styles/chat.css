@@ -2,11 +2,11 @@
 /* ---------- chat ---------- */
 .chat-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-5) 0 var(--s-4); display: flex; flex-direction: column; gap: var(--s-4h);
   scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent }
-.m { max-width: 46em; margin: 0 }
+.m { max-width: var(--measure-wide); margin: 0 }
 .m.a { align-self: flex-start }
 .m.md, .m.thinking { background: var(--veil); box-shadow: var(--fade-edge) var(--veil) }
 .m.u {
-  align-self: flex-end; max-width: 34em; background: var(--surface-2); color: var(--text); padding: var(--s-3) var(--s-4);
+  align-self: flex-end; max-width: var(--measure-line); background: var(--surface-2); color: var(--text); padding: var(--s-3) var(--s-4);
   border-radius: var(--radius-sheet); white-space: pre-wrap; box-shadow: var(--ring) var(--border);
 }
 .m.thinking { color: var(--text-2); min-width: 16em }
@@ -41,13 +41,13 @@
 .m.md :is(th, td), .m:is(.offer, .thinking) .plan :is(th, td) { border-bottom: 1px solid var(--border); padding: var(--s-1h) var(--s-3) var(--s-1h) 0; text-align: left; vertical-align: top }
 .m.md th { font-weight: var(--w-strong); color: var(--text-2) }
 .m.offer, .m.audio {
-  display: grid; gap: var(--s-1h); padding: var(--s-5) var(--s-5); border-radius: var(--radius-sheet); background: var(--surface-raised); width: 100%; max-width: 40em;
+  display: grid; gap: var(--s-1h); padding: var(--s-5) var(--s-5); border-radius: var(--radius-sheet); background: var(--surface-raised); width: 100%; max-width: var(--measure);
   box-shadow: var(--ring) var(--border), var(--lift);
 }
 .m.offer p { margin: 0 }
 .m.offer .go { justify-self: start; margin-top: var(--s-3) }
 .m.offer { box-shadow: var(--ring) var(--border-strong), var(--lift) }
-.m:is(.offer, .thinking) table.plan { border-collapse: collapse; margin: var(--s-2) 0; font-size: var(--fs-md); width: 100%; max-width: 28em }
+.m:is(.offer, .thinking) table.plan { border-collapse: collapse; margin: var(--s-2) 0; font-size: var(--fs-md); width: 100%; max-width: var(--measure-note) }
 .m:is(.offer, .thinking) .plan thead th { font-weight: var(--w-strong); color: var(--text-2) }
 .m:is(.offer, .thinking) .plan :is(td, th):nth-child(n+2) { text-align: right; font-variant-numeric: tabular-nums; width: 4.5em }
 .m.thinking .plan caption { caption-side: top; text-align: left; font-size: var(--fs-sm); color: var(--text-2); padding-bottom: var(--s-1h) }
@@ -82,7 +82,7 @@
   min-height: var(--control); max-height: 30vh; outline: none; field-sizing: content;
 }
 .chat-form textarea::placeholder { color: var(--text-muted) }
-.chat-form textarea:disabled { color: var(--text-muted); cursor: not-allowed }
+.chat-form textarea:disabled { opacity: 1; color: var(--text-muted); cursor: not-allowed }   /* dims its words, not the box, while the coach works */
 .chat-form .go { padding: var(--s-3) var(--s-4h); font-size: var(--fs-lg) }
 /* nothing to send yet: an outline, so an empty box's heaviest thing isn't a button that does nothing */
 .chat-form .go:disabled { background: transparent; color: var(--text-muted); box-shadow: var(--ring) var(--border-strong); opacity: 1 }

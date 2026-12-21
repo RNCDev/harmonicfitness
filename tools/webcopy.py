@@ -88,7 +88,7 @@ PAGE = """<!doctype html>
 {tokens}
 * {{ box-sizing: border-box; }}
 body {{ margin: 0; background: var(--surface); color: var(--text); font: var(--fs-body)/var(--lh-body) var(--font); }}
-main {{ max-width: 560px; margin: 0 auto; padding: var(--s-6) var(--s-4) var(--s-7); }}
+main {{ max-width: var(--player-w); margin: 0 auto; padding: var(--s-6) var(--s-4) var(--s-7); }}
 h1 {{ font: var(--w-bold) var(--fs-d3)/var(--lh-tight) var(--display); letter-spacing: var(--track-head); text-transform: uppercase; margin: 0 0 var(--s-2); }}
 p {{ color: var(--text-2); margin: 0 0 var(--s-4h); }}
 .card {{ background: var(--surface-raised); box-shadow: var(--ring) var(--border); border-radius: var(--radius-sheet); padding: var(--s-4); }}

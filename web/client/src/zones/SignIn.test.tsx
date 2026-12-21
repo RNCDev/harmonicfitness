@@ -46,27 +46,32 @@ describe("the sign-in page", () => {
     expect(done).not.toHaveBeenCalled();
   });
 
-  it("checks a new password and username before sending, and says the server's refusal under the username", async () => {
+  it("checks a new password and username before sending, takes focus to the box that's wrong, and says the server's refusal under the username", async () => {
     const calls = serve(true, { status: 409, body: { detail: "That username is taken.", field: "username" } });
     render(<SignIn onSignedIn={() => {}} />);
     fireEvent.click(await screen.findByRole("button", { name: "Make an account" }));
     const name = screen.getByLabelText("Username");
     fireEvent.change(name, { target: { value: "ana" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "short" } });
+    const password = screen.getByLabelText("Password");
+    fireEvent.change(password, { target: { value: "short" } });
     fireEvent.click(screen.getByRole("button", { name: "Make my account" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("at least 8 characters");
+    await waitFor(() => expect(password).toHaveFocus());
+    expect(password).toHaveAccessibleDescription(expect.stringContaining("at least 8 characters"));
     expect(calls.map((c) => c.url)).toEqual(["/api/auth"]);
 
     fireEvent.change(name, { target: { value: "a!" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "long enough" } });
+    fireEvent.change(password, { target: { value: "long enough" } });
     fireEvent.click(screen.getByRole("button", { name: "Make my account" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("3 to 32 letters");
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(name).toHaveAccessibleDescription(expect.stringContaining("3 to 32 letters"));
     expect(name).toHaveAttribute("aria-invalid", "true");
     expect(calls.map((c) => c.url)).toEqual(["/api/auth"]);   // nothing sent
 
     fireEvent.change(name, { target: { value: "ana" } });
+    password.focus();
     fireEvent.click(screen.getByRole("button", { name: "Make my account" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("That username is taken."));
+    await waitFor(() => expect(name).toHaveAccessibleDescription(expect.stringContaining("That username is taken.")));
+    expect(name).toHaveFocus();   // the server's refusal, too, takes focus to its box
     expect(name).toHaveAttribute("aria-invalid", "true");
     expect(name.getAttribute("aria-describedby")).toContain("signin-username-err");
   });

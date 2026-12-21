@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { StartCoach } from "../lib/api";
+import type { StartCoach, StartInfo } from "../lib/api";
+import { NO_START, StartContext, type Start } from "../lib/start";
 import { CoachesPage } from "./Coaches";
 
 const coaches: StartCoach[] = [
@@ -11,11 +12,19 @@ const coaches: StartCoach[] = [
     current: false, tone: "Direct and precise.", sample: true, powered_by: "ElevenLabs" },
 ];
 
-const page = (over: Partial<Parameters<typeof CoachesPage>[0]> = {}) => {
-  const props = { coaches, onCoach: vi.fn(), onClose: vi.fn(), ...over };
-  render(<CoachesPage {...props} />);
+type Given = { coaches: StartCoach[] | null; onCoach: (slug: string) => void; onClose: () => void; loadError?: string | null;
+  onRetry?: () => void; error?: string | null };
+
+/** The page as the signed-in page gives it its coaches (lib/start.ts). */
+const page = (over: Partial<Given> = {}) => {
+  const props: Given = { coaches, onCoach: vi.fn(), onClose: vi.fn(), ...over };
+  const start: Start = { ...NO_START, info: props.coaches ? { ...START, coaches: props.coaches } : { ...START, coaches: [] },
+    onCoach: props.onCoach, coachError: props.error ?? null, loadError: props.loadError ?? null, onRetry: props.onRetry };
+  render(<StartContext.Provider value={start}><CoachesPage onClose={props.onClose} /></StartContext.Provider>);
   return props;
 };
+
+const START: StartInfo = { coaches: [], kits: [], minutes: 25, limits: [], last: null, setup_quick: false };
 
 const tiles = () => screen.getAllByRole("listitem").map((li) => li.querySelector(".cg-tile-name")?.textContent);
 const stage = () => screen.getByRole("region", { name: /, on stage$/ });

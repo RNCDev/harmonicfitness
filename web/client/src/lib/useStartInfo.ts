@@ -41,5 +41,5 @@ export function useStartInfo() {
   const coaches = start?.coaches ?? [];
   const shown = coaches.find((c) => c.current) ?? null;
   const coachBar = shown ? { name: shown.name, service: shown.service_name } : null;
-  return { start, error, reload, coaches, coachBar, chooseCoach, coachError };
+  return { start, error, reload, coachBar, chooseCoach, coachError };
 }

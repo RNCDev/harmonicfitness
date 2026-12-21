@@ -80,7 +80,7 @@ export function Demos() {
       <div className="demo-people" role="group" aria-labelledby="demo-people-h">
         <span className="label" id="demo-people-h">Hear another</span>
         {DEMOS.map((x, i) => (
-          <Button key={x.slug} variant="bare" className="demo-chip" pressed={i === at} onClick={() => pick(i)}>
+          <Button key={x.slug} variant="tile" className="demo-chip" pressed={i === at} onClick={() => pick(i)}>
             {x.name}</Button>
         ))}
       </div>

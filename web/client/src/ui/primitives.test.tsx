@@ -36,14 +36,14 @@ describe("Button", () => {
 });
 
 describe("Field", () => {
-  it("ties its label, hint and error to the input, and without an error announces nothing", () => {
+  it("ties its label, hint and error to the input, the error read as its description and never an alert", () => {
     const { rerender } = render(<Field id="pw" label="Password" hint="At least ten letters." error="Too short.">
       <input />
     </Field>);
     const input = screen.getByLabelText("Password");
     expect(input).toHaveAttribute("aria-invalid", "true");
     expect(input).toHaveAccessibleDescription("At least ten letters. Too short.");
-    expect(screen.getByRole("alert")).toHaveTextContent("Too short.");
+    expect(screen.queryByRole("alert")).toBeNull();   // a tried form moves focus here, where it's read (useChecked)
 
     rerender(<Field id="pw" label="Password"><input /></Field>);
     expect(screen.getByLabelText("Password")).not.toHaveAttribute("aria-invalid");

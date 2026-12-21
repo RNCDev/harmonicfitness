@@ -2,7 +2,6 @@
 /* ---------- one rule for every disabled control ---------- */
 :is(button, input, select, textarea, .act):disabled, :is(button, a, .act)[aria-disabled="true"],
 label.act:has(input:disabled) { opacity: var(--disabled); cursor: not-allowed }
-.chat-form textarea:disabled { opacity: 1 }   /* the chat box dims its words instead, while the coach works */
 
 /* ---------- labels: the small uppercase line over a section or a field ---------- */
 .label {
@@ -79,9 +78,12 @@ select.input { padding-right: var(--s-2) }
 .go.danger { background: var(--danger); color: var(--on-action) }
 .go.danger:hover:not(:disabled) { background: var(--danger-hover) }
 
-/* ---------- chosen: one look per shape ---------- */
-/* a picture or card to pick (a tile): ringed while it's the one */
-.tile[aria-pressed="true"], .tile[aria-pressed="true"]:hover:not(:disabled) { box-shadow: var(--ring-strong) var(--text) }
+/* ---------- "this one": two looks, here alone (theme.test.ts) ---------- */
+/* on, or picked right now: every outlined variant of Button pressed (an outlined action, an icon, the header's
+   buttons, a tile) */
+.outlined[aria-pressed="true"], .outlined[aria-pressed="true"]:hover:not(:disabled) { box-shadow: var(--on); color: var(--text-strong) }
+/* a setting chosen and kept: a radio */
+[role="radio"][aria-checked="true"], [role="radio"][aria-checked="true"]:hover:not(:disabled) { box-shadow: var(--chosen) }
 
 /* ---------- a button at work: it keeps its words (or says what it's doing) and shows it's busy, not switched off ---------- */
 :is(button, .act)[aria-busy="true"]:disabled { opacity: var(--o-busy); cursor: progress }
@@ -90,6 +92,8 @@ select.input { padding-right: var(--s-2) }
 /* ---------- a list's other states: failed (the reason, then Try again) and empty (what will show, then the way there) ---------- */
 .failed, .empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3) }
 .failed .notice, .empty .page-note { margin: 0 }
+/* an answer shown while the next is on its way (Loadable's pending): dimmed, so it doesn't pass for the new one */
+.stale { opacity: var(--o-busy); transition: opacity var(--t-fast) }
 
 /* ---------- a fingertip's target: on a touch screen, a small control's tap area grows to --hit around it ---------- */
 /* every control drawn smaller than --hit is named here (theme.test.ts holds the list against the stylesheet) */
@@ -99,5 +103,18 @@ select.input { padding-right: var(--s-2) }
   .photo-add::after, .photo-drop::after {
     content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--hit)); height: max(100%, var(--hit));
     transform: translate(-50%, -50%);
+  }
+}
+
+/* ---------- Windows' high contrast: shadows are dropped there, so lines, rings and focus come back as outlines ---------- */
+@media (forced-colors: active) {
+  .outlined, .input, .act, .level-card, .cg-tile > button, .demo-chip, .chat-form, .bk-head, .min-pack, .switch input {
+    outline: var(--hc-line); outline-offset: var(--focus-inset);
+  }
+  :focus-visible, .input:focus-visible, .cx-tabs button:focus-visible, .opt:focus-visible, .chat-form:focus-within {
+    outline: var(--hc-focus); outline-offset: var(--focus-offset);
+  }
+  .outlined[aria-pressed="true"], [role="radio"][aria-checked="true"], .cx-tabs button[aria-current="true"] {
+    outline: var(--hc-focus); outline-offset: var(--focus-inset);
   }
 }

@@ -8,6 +8,7 @@ import { clockAt } from "../../lib/format";
 import { SAID } from "../../lib/messages";
 import { useSite } from "../../lib/site";
 import { Quiet, useAction } from "../../lib/useAction";
+import { useChecked } from "../../lib/useChecked";
 import { useFreshToken } from "../../lib/useClerkSession";
 import { useResource } from "../../lib/useResource";
 import { Button } from "../../ui/Button";
@@ -53,11 +54,16 @@ function DeviceLinkBox() {
   );
 }
 
+const noPassword = (v: string) => (v ? null : "Type your password to delete the account.");
+
 function DeleteBox({ onDeleted }: { onDeleted: () => void }) {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
-  const remove = useAction(async () => { await api.deleteAccount(password); onDeleted(); },
-    { fallback: SAID.deleteAccount, hold: true });
+  const remove = useAction(async () => {
+    await api.deleteAccount(password);
+    onDeleted();
+  }, { fallback: SAID.deleteAccount, hold: true });
+  const form = useChecked(remove.error);
 
   return (
     <div className="cx-box">
@@ -66,9 +72,9 @@ function DeleteBox({ onDeleted }: { onDeleted: () => void }) {
       ) : (
         <ConfirmInline question="Delete your account and everything in it?"
           detail="Your files, chats and audio. It can't be undone." confirm="Delete everything" keep="Keep my account"
-          canConfirm={!!password} busy={remove.busy} onConfirm={() => void remove.run()}
-          onKeep={() => { setOpen(false); setPassword(""); remove.clear(); }}
-          field={<Field id="delete-password" label="Your password" error={remove.error}>
+          busy={remove.busy} onConfirm={(e) => { if (e) form.submit(e, () => { if (!noPassword(password)) void remove.run(); }); }}
+          onKeep={() => { setOpen(false); setPassword(""); remove.clear(); form.reset(); }}
+          field={<Field id="delete-password" label="Your password" error={form.check(noPassword, password) ?? remove.error}>
             <input className="input" type="password" autoComplete="current-password" value={password}
               onChange={(e) => setPassword(e.target.value)} />
           </Field>} />
@@ -136,18 +142,17 @@ function PasswordBox({ username }: { username: string }) {
   );
 }
 
-export function Account({ username, onSignOut, onDeleted, clerkLinked = false, open = false }: {
+/** Mounted by Settings the first time its tab shows (lib/sections.ts), so the linked computers load only then. */
+export function Account({ username, onSignOut, onDeleted, clerkLinked = false }: {
   username: string; onSignOut: () => void; onDeleted: () => void;
   /** This account signs in through Clerk. */
   clerkLinked?: boolean;
-  /** The tab is showing: only then are the linked computers loaded (most visits to Settings never need them). */
-  open?: boolean;
 }) {
   const { clerk } = useSite();
   return (
     <Section id="cx-account" title="Account">
       <p className="cx-s">Signed in as <strong>{username}</strong>{clerk && clerkLinked ? ", through your sign-in provider" : ""}</p>
-      {open && <ComputersBox />}
+      <ComputersBox />
       <div className="cx-box">
         <h4 className="cx-sub">Another device</h4>
         <p className="cx-s">Shows a code to scan with your phone: it signs you in there,

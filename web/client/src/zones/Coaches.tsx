@@ -6,6 +6,7 @@
 // marks what plays and who is coaching you.
 import { useEffect, useRef, useState, type Ref } from "react";
 import type { StartCoach } from "../lib/api";
+import { useStart } from "../lib/start";
 import { Button } from "../ui/Button";
 import { Empty, Loadable, Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
@@ -17,7 +18,7 @@ function Tile({ c, picked, onPick }: { c: StartCoach; picked: boolean; onPick: (
   const active = c.current && c.ready;
   return (
     <li className={`cg-tile${active ? " cur" : ""}`}>
-      <Button variant="bare" pressed={picked} aria-label={`Hear Coach ${c.first}`} onClick={onPick}>
+      <Button variant="tile" pressed={picked} aria-label={`Hear Coach ${c.first}`} onClick={onPick}>
         <span className="cg-tile-top">
           <b className="head cg-tile-name">{c.first}</b>
           {active ? <span className="cg-mark" title="Your coach">{"\u2713"} Your coach</span>
@@ -101,13 +102,12 @@ function CoachGallery({ coaches, onCoach }: { coaches: StartCoach[]; onCoach?: (
   );
 }
 
-/** The page itself: a heading, a line on what to do, and the audition. */
-export function CoachesPage({ coaches, onCoach, onClose, error = null, loadError = null, onRetry }: {
-  coaches: StartCoach[] | null; onCoach: (slug: string) => void; onClose: () => void;
-  /** Why the coaches couldn't be loaded, and asking again: shown in place of the gallery, never as "no coaches". */
-  loadError?: string | null; onRetry?: () => void;
-  /** Why the last coach chosen didn't hold. */
-  error?: string | null }) {
+/** The page itself: a heading, a line on what to do, and the audition. The coaches, choosing one and why that didn't
+ * hold come from the signed-in page (lib/start.ts), as the first screen's request reads them. */
+export function CoachesPage({ onClose }: { onClose: () => void }) {
+  const { info, onCoach, coachError: error, loadError, onRetry } = useStart();
+  // a list only once it came without an error, so a failed load is never shown as "no coaches"
+  const coaches = info && !loadError ? info.coaches : null;
   return (
     <section className="page wide" aria-labelledby="coaches-title">
       <PageHeader id="coaches-title" title="Coaches" onClose={onClose}>

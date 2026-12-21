@@ -12,7 +12,9 @@ export type ErrorCode = "no_minutes";
 /** A refusal, in the server's words; `field` names the form's box it's about, and `code` what the page can offer for
  * it, when the server says. */
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public field?: string, public code?: ErrorCode) {
+  /** `written`: the route wrote `message` for the listener (a string detail), not a schema's list of problems. */
+  constructor(public status: number, message: string, public field?: string, public code?: ErrorCode,
+    public written = false) {
     super(message);
   }
 }
@@ -167,15 +169,16 @@ async function checked(r: Response): Promise<Response> {
     let detail = r.statusText;
     let field: string | undefined;
     let code: ErrorCode | undefined;
+    let written = false;
     try {
       const j = await r.json();
-      if (typeof j?.detail === "string") detail = j.detail;
+      if (typeof j?.detail === "string") { detail = j.detail; written = true; }
       if (typeof j?.field === "string") field = j.field;
       if (typeof j?.code === "string") code = j.code as ErrorCode;
     } catch {
       /* no JSON body */
     }
-    throw new ApiError(r.status, detail, field, code);
+    throw new ApiError(r.status, detail, field, code, written);
   }
   return r;
 }
@@ -272,7 +275,8 @@ export const api = {
 
 /** A message for a person, from a failed call: the server's words, or `fallback` when it never answered. */
 export function plainError(e: unknown, fallback = SAID.unreachable): string {
-  if (e instanceof ApiError && e.status === 422) return "Check what you typed and try again.";
+  // a 422 a route wrote for the listener ("Pick a time in the next 24 hours.") is said; a schema's is not
+  if (e instanceof ApiError && e.status === 422) return e.written && e.message ? e.message : "Check what you typed and try again.";
   if (e instanceof ApiError) return e.message || fallback;
   return fallback;
 }

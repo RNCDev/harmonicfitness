@@ -2,6 +2,28 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.110.0] - 2026-12-21
+
+The web client after a front-end audit: one look for a chosen or pressed control, forms that say what's wrong where it's wrong, text that follows the browser's font size, and outlines that stay in high contrast mode.
+
+### For forks
+- Type sizes and the large headline clamps in `tokens.css` are now `rem`, and line widths use the new measure tokens (`--measure-note`, `--measure-line`, `--measure`, `--measure-wide`, `--task`, `--pitch`). A fork's own CSS uses those tokens; `theme.test.ts` refuses a width over 20 em or rem written out.
+- A chosen or pressed control is drawn in `primitives.css` alone, from the new roles `--on` (a pressed `.outlined` tile) and `--chosen` (a checked `role="radio"`); `theme.test.ts` refuses a pressed or checked `box-shadow` anywhere else. The Settings background picker is a radio group now, and coach tiles and demo chips are `variant="tile"`.
+- `useChecked(refused?)` returns `{ tried, check, submit, reset }`: `submit(event, send)` runs `send` and, when a field is invalid, moves focus to the first one. A form checks its rules before it calls its action, and its submit button stays enabled. `Field`'s error is no longer `role="alert"`; it describes the field.
+- `ApiError` takes a fifth argument, `written`; a 422 shows the server's own sentence only when it wrote one.
+- `useResource` returns `pending`, and `Loadable` takes it: old content stays, faded (`.stale`), while it reloads. Write no `Loading` line of your own outside `App.tsx` (`layers.test.ts`).
+- Settings mounts each section the first time it's opened (`lib/sections.ts`); `Account` no longer takes `open`. `CoachesPage` takes only `onClose` and reads the coaches from the start context. The admin page moved to `zones/admin/` in five files.
+
+### Changed
+- The pressed and chosen rings, once written five ways across five style sheets, are one rule each. Focus rings no longer round their corners.
+- Every form says what's missing beside the field, and focus goes there: sign-in, the password form, naming a computer's key, feedback and deleting the account.
+- The admin page fades what it shows while it reloads, shows "…" in its headline figures until their rows arrive, and its health box can be tried again after an error.
+- In forced-colors (high contrast) mode, buttons, tiles, fields and switches keep an outline, and the pressed, checked and current tab are marked with the system highlight.
+- `lib/cx.ts` joins class names for the shared pieces; the starter's picks are one reducer.
+
+### Not done
+- A `color-scheme` per theme and repainting the Sky background when the theme changes: there is still only one theme.
+
 ## [0.109.0] - 2026-12-20
 
 The movement catalog grows from 299 to 346, filling the gaps a literature review found, and a session can now be a balance session.

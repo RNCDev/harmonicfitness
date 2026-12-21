@@ -3,7 +3,7 @@
 html, body { margin: 0; height: 100% }
 body { color: var(--text); background: var(--surface); font: var(--fs-body)/var(--lh-body) var(--font); -webkit-font-smoothing: antialiased; overflow-x: hidden }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer }
-:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset); border-radius: var(--radius-sheet) }
+:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset) }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 a { color: var(--text) }
 a:hover { color: var(--text-strong) }

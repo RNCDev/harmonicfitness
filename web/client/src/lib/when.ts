@@ -39,3 +39,7 @@ export function slots(now: Date = new Date()): Date[] {
   for (let t = first.getTime(); t <= now.getTime() + 24 * 3600000; t += 30 * 60000) out.push(new Date(t));
   return out;
 }
+
+/** A picked time nearer than this is a workout now: writing one takes about this long, so a time that close (or one
+ * that passed while the page sat open) can't be planned for later. */
+export const LATER_THAN_MS = 20 * 60_000;

@@ -17,8 +17,6 @@ export function PasswordForm({ username, needsCurrent, onDone }: {
 }) {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const form = useChecked();
-  const short = form.check(tooShort, next);
   const save = useAction(async () => {
     if (tooShort(next)) throw new Quiet();
     await api.setPassword(needsCurrent ? current : null, next);
@@ -27,7 +25,8 @@ export function PasswordForm({ username, needsCurrent, onDone }: {
     form.reset();
     onDone();
   });
-
+  const form = useChecked(save.error);
+  const short = form.check(tooShort, next);
 
   return (
     <form className="auth" onSubmit={(e) => form.submit(e, () => void save.run())} noValidate>
