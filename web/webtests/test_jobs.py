@@ -12,7 +12,7 @@ import psycopg
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from webapp import config, db, folder, hosted, jobs, minutes, prefs, store, worker  # noqa: E402
+from webapp import config, db, folder, heartbeat, hosted, jobs, minutes, prefs, store, upkeep, worker  # noqa: E402
 from webtests import dbcase  # noqa: E402
 from webtests.dbcase import MASTER, DBCase, enqueue  # noqa: E402
 
@@ -250,7 +250,7 @@ class Worker(JobsCase):
             return {}
 
         with mock.patch.dict(worker.HANDLERS, {"slow": slow}), \
-                mock.patch.object(worker, "HEARTBEAT_EVERY", 0.1):
+                mock.patch.object(heartbeat, "HEARTBEAT_EVERY", 0.1):
             job = enqueue(self.conn, uk, "slow", {})
             self.run_one()
         self.assertEqual(seen, [True])
@@ -372,8 +372,8 @@ class LostJobs(JobsCase):
                     patches = (mock.patch.object(worker.engine, "run", side_effect=slow_run),)
                     connect = broken
                 with contextlib.ExitStack() as stack:
-                    for p in patches + (mock.patch.object(worker, "HEARTBEAT_EVERY", 0.05),
-                                        mock.patch.object(worker, "HEARTBEAT_RETRY_WAIT", 0.05),
+                    for p in patches + (mock.patch.object(heartbeat, "HEARTBEAT_EVERY", 0.05),
+                                        mock.patch.object(heartbeat, "HEARTBEAT_RETRY_WAIT", 0.05),
                                         mock.patch("sys.stderr")):
                         stack.enter_context(p)
                     job = enqueue(self.conn, uk, "brief", self.brief_args())
@@ -395,8 +395,8 @@ class LostJobs(JobsCase):
             if len(tries) == 1:
                 raise psycopg.OperationalError("a moment's outage")
             return real()
-        with mock.patch("sys.stderr"), mock.patch.object(worker, "HEARTBEAT_RETRY_WAIT", 0.05), \
-                mock.patch.object(worker, "HEARTBEAT_EVERY", 0.1):
+        with mock.patch("sys.stderr"), mock.patch.object(heartbeat, "HEARTBEAT_RETRY_WAIT", 0.05), \
+                mock.patch.object(heartbeat, "HEARTBEAT_EVERY", 0.1):
             job = enqueue(self.conn, uk, "brief", self.brief_args())
             self.assertTrue(worker.run_one(self.conn, self.settings, connect=flaky))
         self.assertEqual(self.state(job), ("done", None))
@@ -418,8 +418,8 @@ class LostJobs(JobsCase):
             return mock.MagicMock()   # the halt is set by then: it closes and ends quietly
 
         with mock.patch.dict(worker.HANDLERS, {"noop": lambda ctx: {}}), \
-                mock.patch.object(worker, "CONNECT_TIMEOUT", 0), \
-                mock.patch.object(worker, "JOIN_SLACK", 0.2), mock.patch("sys.stderr"):
+                mock.patch.object(heartbeat, "CONNECT_TIMEOUT", 0), \
+                mock.patch.object(heartbeat, "JOIN_SLACK", 0.2), mock.patch("sys.stderr"):
             job = enqueue(self.conn, uk, "noop", {})
             t = time.monotonic()
             self.assertTrue(worker.run_one(self.conn, self.settings, connect=hung))
@@ -726,7 +726,7 @@ class Turn(JobsCase):
         job = self.enqueue_turn(uk, cid, self.turn_args(cid, "go"))
         jobs.request_stop(self.conn, uk, job)
         self.conn.commit()
-        with mock.patch.object(worker, "STOP_POLL", 0.05), \
+        with mock.patch.object(heartbeat, "STOP_POLL", 0.05), \
                 mock.patch.object(worker.engine, "run", side_effect=engine_run), \
                 mock.patch.object(providers, "model_for", return_value=FunctionModel(script)), \
                 mock.patch.object(agentmod, "prefetch", return_value=None):
@@ -902,7 +902,7 @@ class Turn(JobsCase):
         def slow(messages, info):
             time.sleep(0.3)
             return ModelResponse(parts=[TextPart("Hello.")])
-        with mock.patch.object(worker, "HEARTBEAT_EVERY", 0.05), \
+        with mock.patch.object(heartbeat, "HEARTBEAT_EVERY", 0.05), \
                 mock.patch.object(jobs, "heartbeat", return_value=False), mock.patch("sys.stderr"):
             job, conv = self.run_turn(uk, slow, cid, line="hi")
         self.assertEqual(self.state(job), ("failed", "interrupted"))
@@ -1168,7 +1168,7 @@ class Slots(JobsCase):
 
     def test_only_the_upkeep_lane_reaps_and_sweeps(self):
         from unittest import mock
-        with mock.patch.object(jobs, "reap") as reap, mock.patch.object(worker, "_sweep_due", return_value=False):
+        with mock.patch.object(jobs, "reap") as reap, mock.patch.object(upkeep, "due", return_value=False):
             worker.run_one(self.conn, self.settings, connect=self.connect, upkeep=False)
             reap.assert_not_called()
             worker.run_one(self.conn, self.settings, connect=self.connect, lane="quick", upkeep=True)
@@ -1228,8 +1228,8 @@ class Resilience(JobsCase):
         stopping = threading.Event()
         stopping.set()   # SIGTERM came in while it ran
         job = enqueue(self.conn, uk, "brief", self.brief_args())
-        with mock.patch("sys.stderr"), mock.patch.object(worker, "DRAIN_SECONDS", 0.2), \
-                mock.patch.object(worker, "STOP_POLL", 0.05):
+        with mock.patch("sys.stderr"), mock.patch.object(heartbeat, "DRAIN_SECONDS", 0.2), \
+                mock.patch.object(heartbeat, "STOP_POLL", 0.05):
             began = time.monotonic()
             self.assertTrue(worker.run_one(self.conn, self.settings, connect=self.connect, stopping=stopping))
         self.assertLess(time.monotonic() - began, 5)

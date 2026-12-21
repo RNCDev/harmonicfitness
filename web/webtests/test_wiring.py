@@ -7,12 +7,16 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 
+# the worker's modules, none of which the web process imports
+WORKER = ("worker.", "jobrun.", "heartbeat.", "upkeep.", "jobctx.", "handlers.")
+
+
 class Wiring(unittest.TestCase):
     def test_the_web_process_never_imports_the_worker(self):
         web = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
         out = subprocess.run([sys.executable, "-c",
                               "import webapp.api, webapp.start, sys; "
-                              "print(any(m in sys.modules for m in ('webapp.worker', 'webapp.jobctx', 'webapp.handlers')))"],
+                              f"print(any(m in sys.modules for m in {tuple('webapp.' + m[:-1] for m in WORKER)}))"],
                              cwd=web, capture_output=True, text=True, encoding="utf-8", check=True)
         self.assertEqual(out.stdout.strip(), "False")
 
@@ -47,8 +51,8 @@ class Wiring(unittest.TestCase):
                             found.add(f"{module}.{enclosing}")
                         visit(child, inner)
                 visit(tree, "<module>")
-        # the worker loop and its jobs' handlers own their jobs' transactions (split out of worker.py in 0.111.0)
-        found = {f for f in found if not f.startswith(("worker.", "jobctx.", "handlers."))}
+        # the worker (its loop, job run, heartbeat and upkeep) and its jobs' handlers own their transactions
+        found = {f for f in found if not f.startswith(WORKER)}
         self.assertEqual(found - allowed, set())
 
 

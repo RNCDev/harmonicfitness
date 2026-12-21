@@ -2,6 +2,20 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.111.2] - 2026-12-21
+
+The worker's loop, heartbeat and upkeep each have a module of their own.
+
+### For forks
+- `webapp/worker.py` is now only the loop: the lanes, their connections and the shutdown, with `python -m webapp.worker` starting it as before.
+  - One job's run (`run_one`, `HANDLERS`) is `webapp/jobrun.py`. `worker` still re-exports `run_one` and `HANDLERS`.
+  - The heartbeat is `webapp/heartbeat.py`: the `Heartbeat` class (was `_Heartbeat`), with `HEARTBEAT_EVERY`, `HEARTBEAT_TRIES`, `HEARTBEAT_RETRY_WAIT`, `DRAIN_SECONDS`, `STOP_POLL`, `CONNECT_TIMEOUT` and `JOIN_SLACK`.
+  - The sweeps are `webapp/upkeep.py`: `upkeep.run`, and `upkeep.due`, which was `worker._sweep_due`.
+- A fork's test that patches one of those settings on `worker` patches it on its new module instead. The code itself moved unchanged.
+
+### Not done
+- The throttles still live in the web process's memory, which only works with the one web machine `fly.toml` runs.
+
 ## [0.111.1] - 2026-12-21
 
 Three things 0.111.0 left for later: the conversation's history in its own column, the old second copies of MP3s cleared, and the turn's long function split in three.
