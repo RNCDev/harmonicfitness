@@ -4,7 +4,8 @@ in the chat) for 24 hours. None of these commit, except sweep: the caller does.
 
 Since 0.77.0 an MP3 is kept in chunks of CHUNK bytes (media_chunks), each sealed bound to its place, so a byte range
 opens only the chunks it covers. A row kept before then holds the whole MP3 in media.body (chunk_bytes null); both
-are read. Since 0.111.0 a chunked row's media.body is null: 0.77.0 to 0.110.0 also wrote it whole, read by nothing."""
+are read. Since 0.111.0 a chunked row's media.body is null: 0.77.0 to 0.110.0 also wrote it whole, read by nothing, and
+migration 033 (0.111.1) cleared those copies."""
 import datetime
 import uuid
 

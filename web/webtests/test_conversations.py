@@ -30,7 +30,8 @@ class Conversations(DBCase):
         cid = conversations.create(self.conn, uk, "a 25 minute workout")
         c = conversations.load(self.conn, uk, cid)
         c.history = '[{"said": "the model\'s side"}]'
-        self.assertTrue(conversations.save(self.conn, uk, c, c.version))
+        with mock.patch.object(conversations, "HISTORY_APART", False):   # a row saved before 0.111.1
+            self.assertTrue(conversations.save(self.conn, uk, c, c.version))
         self.conn.commit()
         with self.subTest("as 0.110.0 wrote it: inside the body, read with or without asking"):
             for asked in (True, False):
@@ -51,7 +52,8 @@ class Conversations(DBCase):
                 self.assertTrue(conversations.save(self.conn, uk, shown, shown.version))
                 self.conn.commit()
                 self.assertEqual(conversations.load(self.conn, uk, cid).history, c.history)
-        with self.subTest("switched off again (a rollback): still read, and written inside the body"):
+        with self.subTest("switched off again (a rollback): still read, and written inside the body"), \
+                mock.patch.object(conversations, "HISTORY_APART", False):
             shown = conversations.load(self.conn, uk, cid, with_history=False)
             self.assertTrue(conversations.save(self.conn, uk, shown, shown.version))
             self.conn.commit()

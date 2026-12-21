@@ -14,10 +14,10 @@ from .refusals import NotFound
 from .store import UserKey
 
 _STARTABLE = ("waiting", "idle", "failed")
-# The model's history sealed in a column of its own (migration 032) rather than inside `body`. Off in 0.111.0, which
-# reads both forms, so a worker still on 0.110.0 during the deploy never meets a body without its history; the next
-# release turns it on. A row in either form is read either way.
-HISTORY_APART = False
+# The model's history sealed in a column of its own (migration 032) rather than inside `body`, so the chat's own reads
+# never open it. On since 0.111.1 (0.111.0 read both forms first, for the workers on 0.110.0 its deploy drained); a row
+# still in the old form is read as it is and moves over the next time it's saved.
+HISTORY_APART = True
 INTERRUPTED = "That didn't work: interrupted"
 
 

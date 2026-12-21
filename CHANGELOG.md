@@ -2,6 +2,23 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.111.1] - 2026-12-21
+
+Three things 0.111.0 left for later: the conversation's history in its own column, the old second copies of MP3s cleared, and the turn's long function split in three.
+
+### For forks
+- Migration 033 runs at start. It clears `media.body` wherever the MP3 is kept in chunks. A row from before 0.77.0, kept whole, keeps its body, since that's its only copy.
+- `conversations.HISTORY_APART` is on: a save writes the model's history to `conversations.history` and leaves it out of the body. A row still in the old form is read as it is and moves over the next time it's saved. A fork that reads the sealed body directly for the history reads the column too, as `conversations._open` does.
+- `handlers/turn.py`'s `_turn` is now `_prepare` (returns `TurnInputs`), `_run` (the model's turn) and `_persist` (what the turn leaves). Each piece moved as it was.
+
+### Changed
+- Opening the chat no longer decrypts the model's history, once a conversation has been saved since this release.
+- The database no longer holds a second copy of each MP3 saved between 0.77.0 and 0.110.0. Autovacuum hands the space back for reuse.
+
+### Not done
+- The throttles still live in the web process's memory, which only works with the one web machine `fly.toml` runs.
+- The worker's loop, heartbeat and upkeep are still one module, with no shared unit-of-work helper.
+
 ## [0.111.0] - 2026-12-21
 
 The web server after a back-end audit: one refusal shape with a code on every refusal, the rules a route held moved into services, the worker split by job kind, an MP3 stored once, and log lines that follow one recording from the request to the voice.

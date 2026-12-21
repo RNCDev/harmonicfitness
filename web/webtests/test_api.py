@@ -940,6 +940,29 @@ class Media(ApiCase):
                                                "where m.user_id = %s", (uk.user_id,)).fetchone()[0], media.WORKOUTS)
             self.conn.rollback()
 
+    def test_the_reclaim_clears_only_a_second_copy_and_every_mp3_still_reads(self):
+        """033, run over rows as 0.111.0 left them: one kept in chunks with its old whole copy beside it, and one from
+        before 0.77.0 kept whole, whose body is its only copy."""
+        import pathlib
+        from webapp import crypto, media
+        _, uk = self.signed_in()
+        chunked, whole = self.kept(uk), self.kept(uk)
+        sealed = lambda mid: crypto.seal(uk.key, self.MP3, media._aad(uk, mid))   # noqa: E731
+        self.conn.execute("update media set body = %s where id = %s", (sealed(chunked["id"]), chunked["id"]))
+        self.conn.execute("delete from media_chunks where media_id = %s", (whole["id"],))
+        self.conn.execute("update media set body = %s, chunk_bytes = null where id = %s",
+                          (sealed(whole["id"]), whole["id"]))
+        sql = pathlib.Path(media.__file__).with_name("migrations").joinpath("033_media_body_reclaimed.sql")
+        self.conn.execute("\n".join(ln for ln in sql.read_text(encoding="utf-8").splitlines()
+                                     if not ln.startswith("--")))
+        self.conn.commit()
+        bodies = dict(self.conn.execute("select id::text, body is not null from media where id in (%s, %s)",
+                                        (chunked["id"], whole["id"])).fetchall())
+        self.assertEqual(bodies, {chunked["id"]: False, whole["id"]: True})
+        for audio in (chunked, whole):
+            self.assertEqual(media.get(self.conn, uk, audio["id"])[1], self.MP3)
+        self.conn.rollback()
+
     def kept(self, uk, body=None):
         from webapp import media
         audio = media.put(self.conn, uk, "Workout 2026-10-28 Mobility 5 min", body or self.MP3)

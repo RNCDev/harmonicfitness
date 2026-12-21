@@ -6,6 +6,7 @@ import os
 import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 from .. import clipcache, codes, conversations, costs, folder, hosted, jobs, log, media, minutes, photos, prefs, \
     spend, store, turns
@@ -259,8 +260,36 @@ def turn(ctx: Ctx) -> dict:
     return done
 
 
+@dataclasses.dataclass
+class TurnInputs:
+    """What a turn starts from, read and set up before the model is asked anything: the listener's request, the
+    folder written out (`written` and `base`, which the recording's checkpoints move on as they save), the agent's
+    deps with the recording's reserve and checkpoint on them, and the clips a recording reuses."""
+    line: str | None
+    answer: Any
+    today: str
+    kit: Any
+    model: Any
+    deps: Any          # agent.Deps
+    written: dict
+    base: dict
+    clips: dict | None
+    record: bool
+
+
 def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = None) -> dict:
-    from pydantic_ai.exceptions import UsageLimitExceeded   # pydantic-ai only in the jobs that use it
+    """A turn in three steps: what it starts from, the model's turn, and what it leaves (0.111.1, one function
+    before). `kept` collects the audio kept on the way, so a turn that fails after its recording still shows it."""
+    kept = [] if kept is None else kept
+    kept_paths: set[str] = set()
+    inputs = _prepare(ctx, conv, kept, kept_paths)
+    outcome = _run(ctx, conv, inputs)
+    return _persist(ctx, conv, inputs, outcome, kept, kept_paths)
+
+
+def _prepare(ctx: Ctx, conv: conversations.Conversation, kept: list[dict], kept_paths: set[str]) -> TurnInputs:
+    """The listener's request and settings read, their folder written out, and the agent's deps set up, with the
+    recording's reserve (the allowance and minutes, both or neither) and checkpoint (what it made, kept at once)."""
     from .. import agent   # imported here: pydantic-ai only in the jobs that use it
     line, answer, today, now = _turn_request(ctx.args)
     # the kit photos the line carried, deleted as they're read: from here they live only in this turn's memory
@@ -340,8 +369,6 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
     if clips is None:   # a writing turn still plans by the coach's measured pace
         clipcache.load_pace(ctx.conn, ctx.uk, ctx.home)
     ctx.conn.commit()
-    kept = [] if kept is None else kept
-    kept_paths: set[str] = set()
 
     def checkpoint() -> None:
         """What the recording made, kept now (the files written back, the clips, the MP3), so a turn
@@ -378,6 +405,18 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
         with ctx.db_lock:
             kept.extend(ctx.retrying(lambda: _keep_audio(ctx, written, kept_paths)))
     deps.checkpoint = checkpoint
+    return TurnInputs(line=line, answer=answer, today=today, kit=kit, model=model, deps=deps, written=written,
+                      base=base, clips=clips, record=record)
+
+
+def _run(ctx: Ctx, conv: conversations.Conversation, inputs: TurnInputs):
+    """The model's turn (agent.run_turn), with research started beside it and what step 1 reads handed over; a
+    turn that stops keeps the clips it paid for and ends in _Stop with the words for why."""
+    from pydantic_ai.exceptions import UsageLimitExceeded   # pydantic-ai only in the jobs that use it
+    from .. import agent
+    deps, clips, line, today, kit = inputs.deps, inputs.clips, inputs.line, inputs.today, inputs.kit
+    model, answer = inputs.model, inputs.answer
+    record = inputs.record
 
     def keep_clips() -> None:
         """A recording that stopped or failed partway still paid for each clip it made: kept, so the next
@@ -439,7 +478,15 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
         raise _writer_stop(ctx, e) from None
     finally:
         background.shutdown(wait=True)   # feeds writes into the folder: done before it's harvested or removed
+    return outcome
 
+
+def _persist(ctx: Ctx, conv: conversations.Conversation, inputs: TurnInputs, outcome, kept: list[dict],
+             kept_paths: set[str]) -> dict:
+    """What the turn leaves: its clips and audio kept, the conversation as it now stands saved when the job is marked
+    done (ctx.on_done), and the folder's changes handed back to be written in that same transaction."""
+    from .. import agent
+    deps, clips, written = inputs.deps, inputs.clips, inputs.written
     if clips is not None:
         ctx.retrying(lambda: _save_clips(ctx, clips))
     lines = conv.lines if outcome.reply is None else _agent_line(conv, outcome.reply)
@@ -462,5 +509,5 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
 
     ctx.on_done = save_turn
     ctx.on_lost = lambda error: _fail_conversation(ctx, conv, error, kept)
-    ctx.save(folder.harvest(ctx.home, written, never=NEVER_WRITE_BACK), base)
+    ctx.save(folder.harvest(ctx.home, written, never=NEVER_WRITE_BACK), inputs.base)
     return {"conversation_id": conv.id, "state": done.state}
