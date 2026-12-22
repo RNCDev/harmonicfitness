@@ -654,6 +654,38 @@ class Instructions(AgentCase):
         self.assertIn("A new listener", agent.preamble("three", agent.wants(self.deps, "Set me up", None)))
         self.assertIn("A new listener", agent.preamble("three"))   # with nothing named, every passage
 
+    def test_every_request_of_a_turn_is_marked_for_the_cache(self):
+        # money: with one instruction made by a function pydantic-ai drops the mark, and each request pays in full
+        import httpx
+        from openai import AsyncOpenAI
+        from pydantic_ai.models.openrouter import OpenRouterModel
+        from pydantic_ai.providers.openrouter import OpenRouterProvider
+        sent = []
+
+        def answer(request):
+            sent.append(json.loads(request.content))
+            say = ({"content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {
+                "name": "read_file", "arguments": json.dumps({"path": "me/log.md"})}}]}
+                if len(sent) == 1 else {"content": "ok"})
+            return httpx.Response(200, json={
+                "id": "x", "object": "chat.completion", "created": 1, "model": "google/gemini-3.8-flash",
+                "provider": "Google", "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                "choices": [{"index": 0, "finish_reason": "stop", "native_finish_reason": "stop",
+                             "message": {"role": "assistant", **say}}]})
+        client = AsyncOpenAI(api_key="none", base_url="https://openrouter.ai/api/v1",
+                             http_client=httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+        model = OpenRouterModel("google/gemini-3.8-flash", provider=OpenRouterProvider(openai_client=client))
+        agent.run_turn(model, self.deps, None, "30 minutes, strength")
+        self.assertEqual(len(sent), 2)
+        system = [[m["content"] for m in body["messages"] if m["role"] == "system"] for body in sent]
+        self.assertEqual(system[0], system[1])
+        self.assertEqual(len(system[0]), 1)
+        text = system[0][0]
+        self.assertTrue(text[-1].get("cache_control"))
+        self.assertTrue(text[-1]["text"].endswith(agent.HOSTED_NOTE))   # said last, so it wins
+        self.assertNotIn(self.deps.now, text[-1]["text"])   # the clock would change the cached text every minute
+        self.assertIn(self.deps.now, json.dumps([m for m in sent[0]["messages"] if m["role"] == "user"]))
+
 
 class Lean(DraftCase):
     """The lean harness (writers.LEAN): the agent plans, code lays out the skeleton, and the room's result is a line,
@@ -736,6 +768,15 @@ class Lean(DraftCase):
         topics = got["./harmonicfitness content plan --minutes 30"].output
         self.assertIn("Formula 1; Jazz", topics)
         self.assertNotIn("quiz", topics)
+
+    def test_the_agent_is_told_how_many_timed_sets_its_plan_is_held_to(self):
+        # from the engine's own plan: without the count the agent planned blind and paid to plan again
+        import datetime
+        from webapp import enginelib
+        content, context = enginelib.modules(ROOT, "content", "context")
+        plan = "\n".join(content.plan(30, datetime.date(2026, 10, 28), profile=context.Profile({}, ""), items=[], pieces=[]))
+        wanted = content.band(content.recipe(), 30).in_work
+        self.assertIn(f"at least {wanted} working sets as timed ones", agent.topics_due(plan))
 
     def test_the_room_off_lean_reads_no_fill(self):
         from webapp.agent import writers

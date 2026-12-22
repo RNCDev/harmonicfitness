@@ -888,8 +888,9 @@ def cache_settings(model) -> dict:
     prefix up to it. Marked on the instructions (with the tools), each request of a turn reads them from cache, and
     even a first one is billed at the cache's price (0.37 cents against 2.34 for 31k tokens, the key's spend
     agreeing, 2026-12-17). A mark on the conversation's last message, as the agent sent, moved every request, so
-    nothing was ever read back, and counted the prompt twice. Another model keeps both marks; any other provider
-    gets none."""
+    nothing was ever read back, and counted the prompt twice. The mark is placed only on instructions given to the
+    run as a fixed string: pydantic-ai drops it when a function made any of them (agent.instructions). Another model
+    keeps both marks; any other provider gets none."""
     base = base_model(model)
     if type(base).__name__ != "OpenRouterModel":
         return {}

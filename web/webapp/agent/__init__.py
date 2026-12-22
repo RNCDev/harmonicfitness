@@ -305,12 +305,7 @@ def audition_open(home: str) -> bool:
         return False
 
 
-AGENT = Agent(deps_type=Deps, output_type=str, retries=1)
-
-
-@AGENT.instructions
-def _preamble(ctx: RunContext[Deps]) -> str:
-    return preamble(ctx.deps.writers, ctx.deps.wants, ctx.deps.lean)
+AGENT = Agent(deps_type=Deps, output_type=str, retries=1)   # its instructions come with each run (instructions)
 
 
 def needs_writing(deps) -> bool:
@@ -331,17 +326,6 @@ def with_writing(deps, result: ToolResult) -> ToolResult:
     return result.model_copy(update={"output": result.output + "\n\nThe rules a fix is written by:\n\n" + rules})
 
 
-@AGENT.instructions
-def _skill(ctx: RunContext[Deps]) -> str:
-    return skill_text(ctx.deps.engine_root, ctx.deps.setup, ctx.deps.coach, ctx.deps.writers, ctx.deps.topics,
-                      "photos" in ctx.deps.wants, needs_writing(ctx.deps))
-
-
-@AGENT.instructions
-def _now(ctx: RunContext[Deps]) -> str:
-    return f"Now: {ctx.deps.now} (today is {ctx.deps.today})."
-
-
 # The site runs on minutes (webapp.hosted): said last, so it wins over what the instructions and the skills say about
 # keys and prices, which are written for HarmonicFitness on a listener's own computer, on their own keys.
 HOSTED_NOTE = (
@@ -359,9 +343,21 @@ HOSTED_NOTE = (
 )
 
 
-@AGENT.instructions
-def _hosted(ctx: RunContext[Deps]) -> str:
-    return HOSTED_NOTE
+def instructions(deps) -> str:
+    """A turn's instructions, whole and fixed as it begins. Given to the run as one string, never as functions on
+    AGENT: pydantic-ai leaves the cache mark off a Gemini request with any instruction a function made, so for as
+    long as these were functions the agent's prefix was billed in full on every request (found 2026-12-22). The
+    clock goes with the listener's line instead (clock), so the text is the same from one minute to the next."""
+    parts = (preamble(deps.writers, deps.wants, deps.lean),
+             skill_text(deps.engine_root, deps.setup, deps.coach, deps.writers, deps.topics, "photos" in deps.wants,
+                        needs_writing(deps)),
+             HOSTED_NOTE)
+    return "\n\n".join(p for p in parts if p)
+
+
+def clock(deps) -> str:
+    """The listener's date and time, said at the top of each turn's message (instructions says why not there)."""
+    return f"Now: {deps.now} (today is {deps.today})."
 
 
 # What the listener sees while a tool runs: what it means for them, never a command or a file's name.
@@ -1256,7 +1252,9 @@ def lean_step1(results: list) -> list:
 
 
 def topics_due(plan: str) -> str:
-    """The content plan's opening line and its topics due, the rest left to the researcher."""
+    """The content plan's opening line, how many timed sets its stories need, and its topics due, the rest left to
+    the researcher. The count is what the skeleton's check holds the plan to (repeats.story_balance): left out of
+    here, the agent planned without it and was sent back to plan again (1.5 cents, 2026-12-22)."""
     lines = plan.split("\n")
     head = next((x for x in lines if x.startswith("The session touches")), "").split(". Pick ")[0]
     due, keep = [], False
@@ -1265,7 +1263,10 @@ def topics_due(plan: str) -> str:
             keep = x.startswith("## Topics due")
         elif keep and x.startswith("- "):
             due.append(x[2:].split(":")[0].split(" (")[0].strip())
-    return ((head + ". " if head else "") + "Topics due: " + "; ".join(due)
+    pieces = re.search(r"^In the work: about (\d+) pieces", plan, re.MULTILINE)
+    sets = (f"Plan at least {pieces.group(1)} working sets as timed ones (`seconds`, forty or more), each with a story "
+            "told during it: a plan with fewer, the rest counted, is sent back to plan again. " if pieces else "")
+    return ((head + ". " if head else "") + sets + "Topics due: " + "; ".join(due)
             + ". (The writers read the rest of the content plan themselves.)")
 
 
@@ -1602,6 +1603,7 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
                        for m in history or () for part in getattr(m, "parts", ()))
     if context:
         prompt = f"{context}\n\n---\n\nThe listener says:\n\n{prompt}"
+    prompt = f"{clock(deps)}\n\n{prompt}"
     token = CancellationToken()
     deadline = [time.monotonic() + TURN_SECONDS]
     expired = threading.Event()
@@ -1636,7 +1638,7 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
                 return (history or []) + ending, reply, RunUsage(), ending
             history_now, said = (history or []) + asked, None   # the model explains what went wrong, from here
         async with AGENT.iter(with_photos(said, kit) if said is not None else None, model=Narrated(model, deps),
-                              deps=deps, message_history=history_now,
+                              deps=deps, message_history=history_now, instructions=instructions(deps),
                               usage_limits=LIMITS, cancellation_token=token,
                               capabilities=([] if deps.topics else [NativeTool(t) for t in native_tools(model)])
                               + ([ProcessHistory(stub_brief)] if deps.lean else [])) as run:

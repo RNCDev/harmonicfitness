@@ -2,6 +2,20 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.112.0] - 2026-12-22
+
+A workout's script costs the web app less to write: the agent's instructions are marked for the cache, and it plans once.
+
+### Changed
+- On the web app, the agent is told how many timed sets its plan needs for the stories (six for a thirty-minute session, from `knowledge/content.toml`). The skeleton's check already held the plan to that number, but the agent never saw it, so a plan with too few was sent back and paid for twice.
+
+### Fixed
+- The web agent's instructions are sent with their cache mark. They were made by functions, and pydantic-ai leaves the mark off a Gemini request with any instruction made that way, so every request paid full price for them. They now go to each run as one fixed string (`agent.instructions`), and the date and time open the listener's message instead (`agent.clock`).
+
+### For forks
+- Nothing to migrate: drafts, coaches, commands, exit codes and `me/` are as they were.
+- `agent.AGENT` no longer carries its own instructions. Code that runs it directly passes `instructions=agent.instructions(deps)`, and opens the message with `agent.clock(deps)`, as `agent.run_turn` does.
+
 ## [0.111.3] - 2026-12-22
 
 A recording that stops on one line is mended there, not written again from the start.
