@@ -54,6 +54,12 @@ RECORDED_NOTE = ("Recorded: the MP3 is saved and shows in the chat by itself. Th
 AFTER_RECORDING = ("this workout is already recorded and final for this turn: don't lint, rewrite or build it "
                    "again. Log the session, then end your turn; a new recording needs a new price and the "
                    "listener's Record, next turn.")
+# After a recording stopped on its script (a line that lost its cue word in every take, say), the rest is kept: a
+# reworded line records in seconds, where a new plan and script took eight minutes and $0.14 (2026-12-22).
+ONLY_REWORD = ("the recording stopped partway and everything it didn't name is kept, so this turn only fixes that: "
+               "reword what it named with edit_segments (with build_name and coach), which checks the script and goes "
+               "on to the recording. No new brief, plan or script. If it can't be fixed, end your turn and say so in "
+               "a line.")
 SLOW = {("coaches", "make"), ("coaches", "audition"), ("coaches", "keep")}   # a service designs or saves a voice
 
 
@@ -92,6 +98,11 @@ class Deps:
     phase: str = ""                  # what the turn last did (THINK in agent): names what the model is thinking about
     picked: tuple[str, str] | None = None   # the coach chosen on the page (Settings or the sentence): (slug, day)
     recorded: str | None = None      # the draft recorded this turn: the approval is spent, and that workout is final
+    # the draft whose recording stopped partway this turn (RENDER_STOPPED), until it's recorded: from then on the turn
+    # only rewords it (ONLY_REWORD), and only `fixable`, the segments the recording and the checks since have named
+    # (None: any, when one named none, or the total is off and the words to cut may be anywhere)
+    stopped: str | None = None
+    fixable: set[int] | None = field(default_factory=set)
     # what the recording ended on, for the line a turn closed in code ends with (agent.recorded_reply): the build's
     # exit, the coach, and the plan's table where no Record card showed it (recorded without asking, or on time)
     record_code: int | None = None
@@ -159,7 +170,7 @@ class Deps:
     log: Callable[[str], None] | None = field(default=None, repr=False)
     # the writers' room started by a clean skeleton (agent._chain): its future, cancelled when the turn ends
     room_job: object = field(default=None, repr=False)
-    voice_warmed: bool = False   # `coaches warm` sent this turn (agent._warm_voice)
+    voice_warmed: bool = False   # `coaches warm` sent this turn (agent._warm_voice), or since a recording stopped
     places: int | None = None    # the skeleton's places for a piece, once the writers know them (writers.write)
     ended: threading.Event = field(default_factory=threading.Event, repr=False)   # set as the turn's run ends
     # a job event other than a step, for the chat (the skeleton's plan while the writers' room fills it): (stage,
@@ -182,6 +193,8 @@ class ToolResult(BaseModel):
     # the site refused the call itself (a command or path it won't run): the model's to fix, not the
     # listener's to see as a failed step. Never sent to the model.
     refused: bool = Field(default=False, exclude=True)
+    # a recording that stopped partway (RENDER_STOPPED): a line to reword (agent._reword). Never sent to the model.
+    stopped: bool = Field(default=False, exclude=True)
     # a draft just written is built right after, unless its seconds don't add up to the request (the write says
     # what to fix first). Never sent to the model.
     build: bool = Field(default=True, exclude=True)
@@ -310,6 +323,8 @@ def run(deps: Deps, args: list[str]) -> ToolResult:
             args = args + ["--coach", coach]
     if command == "build" and deps.recorded:
         return _refuse(AFTER_RECORDING)
+    if command == "brief" and deps.stopped:
+        return _refuse(ONLY_REWORD)
     if command == "build" and any(a in ("--follow", "--clips-only", "--verbose") for a in args):
         return _refuse("--follow, --clips-only and --verbose aren't for the web client: run the build itself")
     if (command, sub) == ("coaches", "audition"):
@@ -441,6 +456,8 @@ def write_file(deps: Deps, path: str, content: str) -> ToolResult:
         return _refuse(f"too long: at most {WRITE_LIMIT} characters")
     if deps.recorded and rel.endswith(".draft.txt"):
         return _refuse(AFTER_RECORDING)
+    if deps.stopped and rel.endswith(".draft.txt"):
+        return _refuse(ONLY_REWORD)
     if rel == "health.md":
         refused = _health_write(deps, full, content)
         if refused:
@@ -577,6 +594,8 @@ def plan_skeleton(deps: Deps, path: str, parts: list[dict]) -> ToolResult:
         return _refuse("give the draft's path, as the brief's --save named it: me/workouts/<stem>/<stem>.draft.txt")
     if deps.recorded:
         return _refuse(AFTER_RECORDING)
+    if deps.stopped:
+        return _refuse(ONLY_REWORD)
     with tempfile.TemporaryDirectory(prefix="hf-plan-") as tmp:
         plan = os.path.join(tmp, "plan.json")
         with open(plan, "w", encoding="utf-8") as f:
@@ -646,6 +665,8 @@ def edit_segments(deps: Deps, path: str, edits: list) -> ToolResult:
         return _refuse(rel)
     if deps.recorded:
         return _refuse(AFTER_RECORDING)
+    if deps.stopped and path != deps.stopped:
+        return _refuse(ONLY_REWORD)
     try:
         with open(full, encoding="utf-8") as f:
             old = f.read().split("\n")
@@ -662,6 +683,9 @@ def edit_segments(deps: Deps, path: str, edits: list) -> ToolResult:
             return _refuse(f"the draft has {len(starts)} segments: number must be 1 to {len(starts)} (not {number})")
         if number in wanted:
             return _refuse(f"segment {number} is edited twice: one edit a segment")
+        if deps.stopped and deps.fixable and number not in deps.fixable:
+            return _refuse(f"segment {number} wasn't named: edit only {', '.join(map(str, sorted(deps.fixable)))}, "
+                           "so the rest of the recording is kept as it is")
         lines = text.strip("\n").split("\n")
         if not SEGMENT.match(lines[0]) or any(SEGMENT.match(x) for x in lines[1:]):
             return _refuse(f"edit {number}: text must be exactly one segment, its own @@ <seconds> | <label> line "
@@ -761,6 +785,7 @@ VOICE_DOWN_NOTE = (f"Not recorded: the voice service didn't answer. Tell the lis
                    "Their minutes are handed back; don't build again this turn.")
 
 
+RENDER_STOPPED = "RenderStopped"   # the kind of a build that stopped once it was recording (errors.RenderStopped)
 VOICE_SERVICE_DOWN = "the voice service isn't answering"   # how every voice service failure starts (errors.VoiceServiceError)
 
 
@@ -806,17 +831,25 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
         if not _one_recording(deps.cancel, extend):
             return _result(engine.STOPPED, "", "stopped\n")
         try:
-            r = engine.run(deps.engine_root, deps.home, argv, extra_env=deps.keys, timeout=timeout, cancel=deps.cancel)
+            r = engine.run(deps.engine_root, deps.home, argv, extra_env={**deps.keys, **engine.KINDS}, timeout=timeout,
+                           cancel=deps.cancel)
         finally:
             RECORDING.release()
+        said, kind = engine.split_kind(r.stderr)
+        r = r._replace(stderr=said)
         if r.code in MADE_MP3:
             deps.recorded = draft   # the agent's run tool saves it (deps.checkpoint) once its steps are said
+            deps.stopped = None
+        elif kind == RENDER_STOPPED:   # a line of the script, and only that, is to fix (agent._reword says which);
+            deps.stopped = draft       # any other stop (a menu from another day, say) may well need a new brief
         out, err = (_mine_text(deps, t) for t in (r.stdout, r.stderr))
         if r.code in MADE_MP3:
             out += "\n" + RECORDED_NOTE
         elif _voice_down(r):
             err = (err.rstrip("\n") + "\n" if err.strip() else "") + VOICE_DOWN_NOTE
-        return _result(r.code, out, err)
+        done = _result(r.code, out, err)
+        done.stopped = kind == RENDER_STOPPED
+        return done
     seen = deps.linted
     if seen and seen[3] is not None and seen[:3] == (draft, coach, _digest(argv[1])):
         chars = seen[3]   # linted clean just now, as it stands: no second lint

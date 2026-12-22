@@ -192,6 +192,16 @@ def spoken_clips(segments, voice=None):
     return out
 
 
+def line_places(segments, voice=None):
+    """{line: ["#7 Squats", ...]}: the segments each spoken line is in, numbered from 1 as the lint numbers them, so
+    a take check that stops the build says where its line is (the site lets a fix touch only the segments named)."""
+    out = {}
+    for n, seg in enumerate(segments, 1):
+        for text in dict.fromkeys(spoken_clips([seg], voice)):
+            out.setdefault(text, []).append(f"#{n} {seg['label']}")
+    return out
+
+
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
 
 
@@ -343,7 +353,7 @@ def best_take(voice, text, seed, pcm, words, say, hear, predicted, cues=None):
     return best, best_pcm, takes, say
 
 
-def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None):
+def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None, places=None):
     """Hear every local clip not checked yet with the speech recognizer and score it against its line
     (tools/verify.py). A take that misses a cue word, sounds broken or gets too many words wrong is
     rendered again with the next seeds, up to CHECK_TAKES takes, and the best one is cached under the
@@ -352,7 +362,7 @@ def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None)
     voice the render just used, still loaded, so a retake doesn't load the model a second time; the caller
     releases it. `heard` holds the first takes a Hearing heard while the render ran ({text: (pcm, words)}):
     those aren't heard again, and the recognizer loads only when something is left to hear. `cues` is clip_cues:
-    a story's words are never a cue."""
+    a story's words are never a cue. `places` is line_places, for naming a lost line's segment."""
     cues = cues or {}
     lines = list(dict.fromkeys(clips))
     verdicts = {t: clipcache.verdict(check_path(cache_path, t)) for t in lines}
@@ -380,13 +390,14 @@ def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None)
             engines.release()
         print(f"checked {len(todo)} take(s) in {(time.time() - started) / 60:.1f} min, {retried} rendered again",
               flush=True)
-    return take_summary(verdicts, len(todo), retried, cues)
+    return take_summary(verdicts, len(todo), retried, cues, places)
 
 
-def take_summary(verdicts, checked_now, retried, cues=None):
+def take_summary(verdicts, checked_now, retried, cues=None, places=None):
     """The take check's summary for the build record, from each line's verdict ({text: verdict}, every line of
     the build), saying which lines came out unclear; stops the build (exit 1) when a line's best take still
-    misses a cue word, naming the line to reword. The local check and the voice service's share it. `cues` is
+    misses a cue word, naming the line to reword and (`places`, line_places) each segment it's in. The local check
+    and the voice service's share it. `cues` is
     clip_cues: a verdict cached before the coaching was told apart (or from an older voice service) is read again
     with a story's words left out, so a story's number never stops a build."""
     cues = cues or {}
@@ -405,8 +416,10 @@ def take_summary(verdicts, checked_now, retried, cues=None):
         lines = [f"{len(missed)} line(s) lost a cue word in every take ({CHECK_TAKES} each):"]
         for t, v in missed:
             lines.append(f"  \"{t}\"\n    heard: \"{v['heard']}\" (missing: {', '.join(v['missed_cues'])})")
-        lines.append("Reword each one (the cue in its own sentence, commas in a countdown, or a longer line) and "
-                     "rerun; the other clips are cached and checked.")
+            lines += [f"    {place}" for place in (places or {}).get(t, ())]
+        # only what the lint takes: it refuses a cue alone between markers and a countdown written in words
+        lines.append("Reword each one (the cue in a fuller sentence, or after one in the same paragraph; a countdown "
+                     "stays its [count] marker) and rerun; the other clips are cached and checked.")
         raise errors.RenderStopped("\n".join(lines))
     return summary
 
@@ -603,7 +616,7 @@ def _render_remote(voice, todo, seed, cache_path, check=True, spent=None, max_ch
     return got
 
 
-def remote_check(clips, cache_path, checked_now, retried, cues=None):
+def remote_check(clips, cache_path, checked_now, retried, cues=None, places=None):
     """The take check's summary for a build the voice service checked: every line's verdict is in the cache by now
     (one that isn't means the service and this engine disagree, never a local re-hear: nothing hears here)."""
     verdicts = {t: clipcache.verdict(check_path(cache_path, t)) for t in dict.fromkeys(clips)}
@@ -611,7 +624,7 @@ def remote_check(clips, cache_path, checked_now, retried, cues=None):
     if lost:
         raise errors.VoiceServiceError(f"it left {len(lost)} line(s) without a take check this engine reads "
                                        f"(\"{_short(lost[0])}\"): deploy it at this engine's version and rerun.")
-    return take_summary(verdicts, checked_now, retried, cues)
+    return take_summary(verdicts, checked_now, retried, cues, places)
 
 
 def preflight(out):
@@ -662,6 +675,7 @@ def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chi
     engine = voice["engine"]
     clips = spoken_clips(segments, voice)
     cues = clip_cues(segments, voice)   # each line's coaching, where it carries a story: a story's words are no cue
+    places = line_places(segments, voice)
     remote = voice.get("backend") == "remote"   # a stock local coach, spoken by the voice service
     with render_lock(paths.CACHE):
         # Counted after the lock, so clips a render that ran first cached aren't redone. On the voice service, a
@@ -701,9 +715,10 @@ def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chi
             elif not check:
                 checked = {"checked": False, "reason": "--no-check"}
             elif remote:
-                checked = remote_check(clips, cache_path, len(todo), remotely["retakes"], cues)
+                checked = remote_check(clips, cache_path, len(todo), remotely["retakes"], cues, places)
             else:
-                checked = check_takes(voice, clips, seed, cache_path, say=say, heard=heard, cues=cues)
+                checked = check_takes(voice, clips, seed, cache_path, say=say, heard=heard, cues=cues,
+                                      places=places)
                 heard = None
         finally:
             if say is not None:

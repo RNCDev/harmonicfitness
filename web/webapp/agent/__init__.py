@@ -580,6 +580,49 @@ def log_after(deps: Deps, ok: dict, draft: str, result: ToolResult) -> ToolResul
     if not notes:
         return result
     return result.model_copy(update={"output": result.output + "\n\n" + "\n".join(notes)})
+
+
+def _draft_text(deps: Deps, path: str) -> str:
+    full, _ = tools._mine(deps, path)
+    try:
+        with open(full, encoding="utf-8") as f:
+            return f.read()
+    except (OSError, TypeError):
+        return ""
+
+
+def _fixable(deps: Deps, report: str) -> list[int]:
+    """Adds the segments `report` names to the ones a fix may touch (deps.fixable); any of them once a report names
+    none, or says the length is off, whose words may be anywhere. Returns the ones this report named."""
+    named = writers.named_segments(report, _draft_text(deps, deps.stopped))
+    if not named or "<-- too " in report:
+        deps.fixable = None
+    elif deps.fixable is not None:
+        deps.fixable |= set(named)
+    writers.logline(deps, "recording stopped: a fix may edit " + (
+        "any segment" if deps.fixable is None else "segment(s) " + ", ".join(map(str, sorted(deps.fixable)))))
+    return named
+
+
+def _reword(deps: Deps, ok: dict, result: ToolResult) -> ToolResult:
+    """A recording that stopped partway, as the agent reads it: what stopped it, the segments named as written,
+    and that only they are its to fix (tools.ONLY_REWORD, which the other tools hold it to). The offer's log and
+    stories stay for the recording that follows: a Record press's turn has them nowhere else."""
+    draft = deps.stopped
+    deps.phase, deps.lint_failed = "lint_failed", True   # the next request fixes a script; it isn't wrapping up
+    deps.voice_warmed = False   # its machine may stop while the line is reworded (_warm_voice, from edit_segments)
+    if deps.pending_log is None and ok.get("log"):
+        deps.pending_log = list(ok["log"])
+    if deps.told is None and ok.get("told"):
+        deps.told = {"draft": draft, "items": list(ok["told"])}
+    # from its error alone: its output holds the lint's warnings too, which name segments nothing is wrong with
+    named = _fixable(deps, result.error)
+    shown = writers.only_segments(_draft_text(deps, draft), named) if named else ""
+    return result.model_copy(update={"output": writers.without_table(result.output) + "\n\nNot recorded: "
+                                     + tools.ONLY_REWORD
+                                     + ("\n\n### the segments it names, as written\n" + shown if shown else "")})
+
+
 OFF_PLAN = 2   # the build's exit when the MP3's total ran more than five percent off plan: an MP3 was still made
 OFF_PLAN_NOTE = f"{RECORDING} (a little off its planned length)"
 PROGRESS = re.compile(r"^\s*\[(\d+)/(\d+)\]", re.MULTILINE)   # render_cloud's "  [18/40] 4.2s audio"
@@ -693,6 +736,8 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
                 result = log_after(deps, ok, deps.recorded, result)
             if deps.recorded and deps.checkpoint is not None:
                 deps.checkpoint()   # the coach, the MP3 and the clips, kept now: a later stop can't lose them
+            if result.stopped:
+                result = _reword(deps, ok, result)
             return result
         text = "Checking and pricing the script"   # an unapproved build checks the script, then prices it
     if first == "build" and "--lint-only" in args:
@@ -729,6 +774,8 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
         deps.lint_failed = False
     elif first == "build":
         deps.lint_failed = result.code != 0
+        if deps.stopped and result.code != 0:   # a fix the check refused: what it names may be fixed too
+            _fixable(deps, result.output + "\n" + result.error)
         deps.phase = "lint_failed" if result.code != 0 else ("linted" if "--lint-only" in args else "priced")
         offer = deps.offer
         asked = (deps.phase == "priced" and deps.auto_record and offer and offer.get("draft") == rest[1]
@@ -858,6 +905,8 @@ def edit_segments(ctx: RunContext[Deps], path: str, edits: list[tools.SegmentEdi
                    lambda: tools.edit_segments(ctx.deps, path, list(edits)))
     result = _keep_log(ctx, path, result, coach, log)
     ctx.deps.phase = "draft"
+    if ctx.deps.stopped and result.code == 0:   # ready again by the time the fix is checked
+        _warm_voice(ctx.deps, coach or ctx.deps.record_coach)
     return _chain(ctx, path, _then_build(ctx, path, result, build_name, coach), build_name, coach)
 
 
@@ -906,6 +955,8 @@ async def write_script(ctx: RunContext[Deps], path: str, build_name: str | None 
     deps = ctx.deps
     if deps.writers != "three":
         return tools._refuse("write the script's words yourself, with edit_segments, as the instructions say")
+    if deps.stopped:
+        return tools._refuse(tools.ONLY_REWORD)
     return await _fill(ctx, path, build_name, coach)
 
 
@@ -958,8 +1009,9 @@ def _chain(ctx: RunContext[Deps], path: object, result: ToolResult, name: str | 
 
 def _warm_voice(deps: Deps, coach: str | None) -> None:
     """The voice service loads the coach while the writers write (`coaches warm`), so the recording's first batch
-    doesn't wait about 38 s for it (2026-11-30). In the background, and only once a turn: a failure costs nothing,
-    since the recording loads it anyway."""
+    doesn't wait about 38 s for it (2026-11-30). In the background, and only once a turn, with once more for the fix
+    after a recording that stopped (Fly had stopped the machine by then, 2026-12-22): a failure costs nothing, since the
+    recording loads it anyway."""
     if not coach or deps.voice_warmed:
         return
     deps.voice_warmed = True
@@ -997,6 +1049,8 @@ async def _fill(ctx: RunContext[Deps], path: str, build_name: str | None, coach:
             text = f.read()
     except (OSError, TypeError):
         text = draft
+    if built.stopped:   # recorded without asking, and it stopped: _reword has said what's left, and shown it
+        return built.model_copy(update={"output": note + "\n\n" + built.output})
     if deps.lean:   # a line, not the draft: the agent sees only what's left to fix, and those segments
         return built.model_copy(update={"output": lean_result(note, built, text)})
     return built.model_copy(update={"output": note + "\n\n### the draft, as written\n" + text + "\n\n" + built.output})
@@ -1410,6 +1464,8 @@ def native_tools(model) -> list:
 
 
 CLOSING = "Your script is written and checked. Press Record when you're ready."
+CLOSING_AGAIN = ("The recording stopped partway, so I've fixed the script where it did. Press Record again to finish "
+                 "it.")
 CLOSING_ALLOWANCE = ("Your script is written and checked, but today's allowance is used up, so it waits for your "
                      "Record.")
 CLOSING_OVER = ("Your script is written and checked, but it came out longer than planned, so it waits for your "
@@ -1492,7 +1548,9 @@ def closing_reply(deps: Deps) -> str:
         return CLOSING_OVER
     if deps.minutes_refused:
         return CLOSING_MINUTES
-    return CLOSING_ALLOWANCE if deps.allowance_refused else CLOSING
+    if deps.allowance_refused:
+        return CLOSING_ALLOWANCE
+    return CLOSING_AGAIN if deps.stopped else CLOSING
 
 
 def carry_log(deps: Deps, offer: dict | None, record: bool) -> None:

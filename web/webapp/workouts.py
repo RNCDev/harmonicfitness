@@ -76,8 +76,6 @@ def forget(user_id) -> None:
 
 
 SAID = (1, 64)   # the engine's exits whose last line is its reason for a person; any other is a fault of its own
-KINDS = {"HARMONICFITNESS_KINDS": "1"}   # the engine names a refusal's kind after its reason (tools/cli.py)
-KIND_LINE = "kind: "
 DIDNT_WORK = "That didn't work. Try again in a minute."
 
 
@@ -87,7 +85,7 @@ def _run(engine_root: str, files: dict[str, bytes], argv: list[str]):
         home = os.path.join(tmp, "me")
         os.mkdir(home)
         written = folder.materialize(hosted.engine_files({**folder.seed(engine_root), **files}), home)
-        result = engine.run(engine_root, home, argv, extra_env=KINDS, timeout=TIMEOUT)
+        result = engine.run(engine_root, home, argv, extra_env=engine.KINDS, timeout=TIMEOUT)
         changed = folder.harvest(home, written)
     # the starter files the listener never had stay unwritten unless the command changed them
     changed = {p: b for p, b in changed.items() if not (b is None and p not in files)}
@@ -100,8 +98,8 @@ def _ok(result) -> str:
     if result.code != 0:
         if result.code not in SAID:
             raise Refused(DIDNT_WORK, "failed")
-        lines = [x for x in (result.stderr or result.stdout or "").strip().splitlines() if x.strip()]
-        kind = lines.pop()[len(KIND_LINE):] if lines and lines[-1].startswith(KIND_LINE) else None
+        said, kind = engine.split_kind(result.stderr or result.stdout or "")
+        lines = [x for x in said.strip().splitlines() if x.strip()]
         reason = lines[-1] if lines else DIDNT_WORK
         # the kind the engine named, never its words (0.111.0): a missing workout or script is the page's 404
         raise Refused(reason, "not_found" if kind == "NotFound" else "invalid")

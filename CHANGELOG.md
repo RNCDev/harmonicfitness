@@ -2,6 +2,23 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.111.3] - 2026-12-22
+
+A recording that stops on one line is mended there, not written again from the start.
+
+### Changed
+- On the web app, when a recording stops partway (a line lost its cue word in every take), the agent may only edit the segments the stop names, or that the checks after it name. A new brief, plan or script is refused for the rest of that turn. The clips already made are kept, so only the reworded line is spoken again. Before, the agent could plan and write the whole workout a second time: one 30-minute workout took eight minutes and $0.14 more for it.
+- A build stopped by the take check names each line's segment (`#7 Goblet squat`), on the web app and on a computer.
+- The site asks the voice service to load the coach again while a stopped recording's line is reworded, in case its machine has stopped since.
+- The worker's log says which segments a fix may edit, never their words.
+
+### Fixed
+- The take check's advice for a lost cue suggested a cue alone in its own sentence and a countdown written out in words, which the lint can refuse. It now suggests a fuller sentence, and leaves a countdown as its `[count]` marker.
+- After a Record press whose recording stopped, the mended script's new offer keeps the session's log and the stories told, so both are still logged once it's recorded.
+
+### For forks
+- `workouts.KINDS` and `workouts.KIND_LINE` moved to `webapp/engine.py`, beside the new `engine.split_kind`.
+
 ## [0.111.2] - 2026-12-21
 
 The worker's loop, heartbeat and upkeep each have a module of their own.

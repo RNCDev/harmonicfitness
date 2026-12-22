@@ -756,6 +756,7 @@ class HostedAgent(unittest.TestCase):
         from webapp import enginelib
         errors, records = enginelib.modules(test_api.ROOT, "errors", "records")
         self.assertEqual(hosted.VOICE_ROUTE, records.REMOTE_ROUTE)
+        self.assertEqual(tools.RENDER_STOPPED, errors.RenderStopped.__name__)   # the kind a stopped recording names
         self.assertIn(tools.VOICE_SERVICE_DOWN, str(errors.VoiceServiceError("it didn't answer twice")).casefold())
 
     def test_a_recording_the_voice_service_drops_tells_the_listener_it_isnt_answering(self):

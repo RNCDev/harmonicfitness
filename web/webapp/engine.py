@@ -42,6 +42,20 @@ class Result(NamedTuple):
     stderr: str
 
 
+KINDS = {"HARMONICFITNESS_KINDS": "1"}   # in extra_env: a failure's kind follows its reason (tools/cli.py)
+KIND_LINE = "kind: "
+
+
+def split_kind(stderr: str) -> tuple[str, str | None]:
+    """(what a failed command said, the kind of failure it named on its last line: "NotFound", "RenderStopped", or
+    None), for a command run with KINDS."""
+    lines = stderr.rstrip().split("\n")
+    if not lines[-1].startswith(KIND_LINE):
+        return stderr, None
+    kind = lines.pop()[len(KIND_LINE):].strip()
+    return "".join(x + "\n" for x in lines), kind
+
+
 def scrub(text: str, secrets: Iterable[str]) -> str:
     """`text` with each secret (longest first, as is and stripped, when at least 8 characters) as <key>."""
     for value in sorted(secrets, key=len, reverse=True):

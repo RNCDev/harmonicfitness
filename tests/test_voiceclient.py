@@ -524,6 +524,7 @@ class RemoteRender(unittest.TestCase):
         code, out, _ = self.run_on(self.serve(ok=False, missed=["rest"], takes=4))
         self.assertEqual(code, cli.ISSUES, out)
         self.assertNotIn("Traceback", out)
+        self.assertRegex(out, r"(?m)^\s+#1 \S")   # the line's segment, as the site finds it (writers.SEGMENT_ISSUE)
 
 
 class CheckerPrecision(unittest.TestCase):

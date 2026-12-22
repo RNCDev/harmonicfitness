@@ -1,9 +1,11 @@
+import asyncio
 import json
 import os
 import shutil
 import sys
 import tempfile
 import threading
+import types
 import unittest
 from unittest import mock
 
@@ -302,9 +304,11 @@ class DraftCase(AgentCase):
         with open(os.path.join(self.home, "workouts", "a", "a.draft.txt"), encoding="utf-8") as f:
             return f.read()
 
-    def fake(self, sends=True):
+    def fake(self, sends=True, stops=()):
+        """The engine faked: clean lints and prices, and a recording that ends on each of `stops` (its stderr) in
+        turn, then makes its MP3."""
         from unittest import mock
-        calls = []
+        calls, stops = [], list(stops)
 
         def run(root, home, argv, extra_env={}, timeout=120, cancel=None):
             calls.append(argv)
@@ -315,6 +319,8 @@ class DraftCase(AgentCase):
                 return tools.engine.Result(1, "  the script speaks 3,000 characters; this build may send at most 1", "")
             if "--lint-only" in argv:
                 return tools.engine.Result(0, "lint ok\nSends 3,000 characters to the voice service" if sends else "lint ok", "")
+            if argv[0] == "build" and stops:   # its output's warnings name segments nothing is wrong with
+                return tools.engine.Result(1, "  warning: #3 Close: a little long", stops.pop(0))
             return tools.engine.Result(0, "recorded", "")
         return mock.patch.object(tools.engine, "run", side_effect=run), calls
 
@@ -459,6 +465,74 @@ class Faster(DraftCase):
         self.assertIsNone(self.deps.recorded)
         self.assertEqual(self.deps.offer["chars"], 3000)   # the Record button, which says why
         self.assertFalse(any(a[0] == "build" and "--lint-only" not in a for a in calls))
+
+
+class StoppedRecording(DraftCase):
+    """A recording that stops on a line of the script is mended there: the clips already paid for are kept, and no
+    second brief, plan or script is written for it (2026-12-22: eight minutes and $0.14)."""
+    COACH = "Coach Ruby"
+    BUILD = ["build", DraftCase.DRAFT, "Workout A", "--coach", COACH]
+    LOST = ('1 line(s) lost a cue word in every take (4 each):\n  "Squat now."\n    heard: "Squat." (missing: now)\n'
+            "    #2 Squats\nReword each one and rerun.\nkind: RenderStopped\n")
+
+    def setUp(self):
+        super().setUp()
+        self.draft()
+        self.ctx = types.SimpleNamespace(deps=self.deps)
+
+    def edit(self, number, text):
+        return agent.edit_segments(self.ctx, self.DRAFT, [{"number": number, "text": text}], "Workout A", self.COACH)
+
+    def test_only_the_line_it_named_is_reworded_and_it_records(self):
+        self.deps.auto_record, self.deps.reserve = True, lambda chars: True
+        self.deps.voice_warmed = True   # as the writers started
+        patch, calls = self.fake(stops=[self.LOST])
+        with patch, mock.patch.object(agent, "_warm_voice") as warm:
+            stopped = agent.run(self.ctx, list(self.BUILD))
+            self.assertEqual((stopped.code, self.deps.recorded, self.deps.fixable), (1, None, {2}))
+            self.assertIn("Squat now.", stopped.output)   # the segment to fix, with no file to read for it
+            self.assertNotIn("kind:", stopped.error)
+            sent = len(calls)
+            for refused in (tools.run(self.deps, ["brief", "--goal", "strength", "--minutes", "20"]),
+                            tools.plan_skeleton(self.deps, self.DRAFT, []),
+                            tools.write_file(self.deps, self.DRAFT, self.TEXT),
+                            asyncio.run(agent.write_script(self.ctx, self.DRAFT)),
+                            self.edit(1, "@@ 30 | Welcome\nA new welcome.")):
+                self.assertTrue(refused.refused, refused)
+            self.assertEqual(len(calls), sent)   # nothing ran for any of them
+            self.assertFalse(self.deps.voice_warmed)   # so the fix warms the voice again
+            warm.assert_not_called()
+            fixed = self.edit(2, "@@ 60 | Squats\nNow squat, slow and steady.\n[hold]")
+            warm.assert_called_once()
+        self.assertEqual((fixed.code, self.deps.recorded, self.deps.stopped), (0, self.DRAFT, None))
+        self.assertIn("Hello there.", self.draft_text())
+
+    def test_a_segment_the_check_names_after_it_may_be_fixed_too(self):
+        self.deps.stopped, self.deps.fixable = self.DRAFT, {2}
+        agent._fixable(self.deps, "  #3 Close: 12s of silence")
+        self.assertEqual(self.deps.fixable, {2, 3})
+        agent._fixable(self.deps, "12:40 of 14:00  <-- too short: add words")   # the words may go anywhere
+        self.assertIsNone(self.deps.fixable)
+
+    def test_after_a_record_press_the_new_offer_keeps_the_log_and_the_stories(self):
+        log = ["log-session", "--draft", self.DRAFT, "--coach", self.COACH]
+        self.deps.approved = {"draft": self.DRAFT, "name": "Workout A", "coach": self.COACH, "chars": 3000,
+                              "log": log, "told": ["a story"]}
+        patch, calls = self.fake(stops=[self.LOST])
+        with patch, mock.patch.object(agent, "_warm_voice"):
+            agent.run(self.ctx, list(self.BUILD))
+            self.edit(2, "@@ 60 | Squats\nNow squat, slow and steady.\n[hold]")
+        self.assertIsNone(self.deps.recorded)   # one approval, one recording: this one waits for its own
+        self.assertEqual((self.deps.offer["log"], self.deps.offer["told"]), (log, ["a story"]))
+
+    def test_a_stop_that_isnt_the_scripts_leaves_the_brief_open(self):
+        # a menu from another day needs a new brief: only a recording under way (RENDER_STOPPED) holds the turn to a fix
+        self.deps.approved = {"draft": self.DRAFT, "name": "Workout A", "coach": self.COACH, "chars": 3000}
+        patch, calls = self.fake(stops=["1 menu issue(s). Fix and rerun. Nothing exported.\n"])
+        with patch:
+            r = agent.run(self.ctx, list(self.BUILD))
+            self.assertEqual((r.code, self.deps.stopped), (1, None))
+            self.assertEqual(tools.run(self.deps, ["brief", "--goal", "strength", "--minutes", "20"]).code, 0)
 
 
 class Closes(DraftCase):
