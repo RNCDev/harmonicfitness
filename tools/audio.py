@@ -141,7 +141,8 @@ def add_pulse(pcm):
     return pcm
 
 
-def assemble(segments, clip, lead=b"", bell=None, tail=b"", mark=None, quiet=None, max_silence=MAX_SILENCE):
+def assemble(segments, clip, lead=b"", bell=None, tail=b"", mark=None, quiet=None, max_silence=MAX_SILENCE,
+             starts=None):
     """Lay the clips out on the plan's clock, as draft.layout predicts.
 
     clip(text) returns a clip's PCM. `lead` (the chime) opens every segment after
@@ -153,7 +154,7 @@ def assemble(segments, clip, lead=b"", bell=None, tail=b"", mark=None, quiet=Non
     Returns (pcm, rows, drift): rows as (n, planned, spoken, label, flag), drift as
     the whole workout's fraction over (+) or under (-) plan, not counting the tail. With a `quiet` list, each
     silence over `max_silence` as laid out from the real clips (the lint checks predicted ones) is added to it
-    as (segment, label, seconds, the words before it)."""
+    as (segment, label, seconds, the words before it), and with a `starts` list, {"at": seconds, "label"} for each segment."""
     bell = chime() if bell is None else bell
     built = []
     for i, seg in enumerate(segments, 1):
@@ -203,6 +204,8 @@ def assemble(segments, clip, lead=b"", bell=None, tail=b"", mark=None, quiet=Non
         seg_pcm += silence(length - len(seg_pcm) / 2 / SR)
         flag = fill_flag(spoken, seg["seconds"], held=held)
         rows.append((i, seg["seconds"], spoken, seg["label"], f"  <-- {flag}" if flag else ""))
+        if starts is not None:
+            starts.append({"at": round(len(pcm_all) / 2 / SR, 1), "label": seg["label"]})
         pcm_all += seg_pcm
         del head, paras, seg_pcm
     planned = sum(seg["seconds"] for seg in segments)

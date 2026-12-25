@@ -439,6 +439,17 @@ def key(cat: Optional[Catalog], name: str) -> str:
     return found.id if found else name.strip().lower()
 
 
+def shown_names(cat: Catalog, words: List[str]) -> List[tuple]:
+    """[(display name, [names it goes by])] for movements as declared or logged, each once, in order: what
+    draft.summary and the Logs page's timeline find in a segment's label."""
+    out = {}
+    for word in words:
+        m = cat.movements.get(word) or resolve(cat, word)
+        shown = (m.name if m else word).strip()
+        out.setdefault(shown[:1].upper() + shown[1:], []).extend([word] + ([m.name, m.id] + list(m.aliases) if m else []))
+    return list(out.items())
+
+
 def _names_index(cat: Catalog) -> Dict[str, tuple]:
     """{plain name, id or alias: (catalog position, movement)}, the first holder of each kept; built once per
     catalog (and again if its movements change)."""

@@ -852,13 +852,7 @@ def plan_summary(path):
         raise errors.UsageError(f"No draft at {paths.show(path)}.")
     with open(path, encoding="utf-8") as f:
         text = f.read()
-    cat = catalog.load()
-    names = []
-    for word in draft.declared(text):
-        m = cat.movements.get(word) or catalog.resolve(cat, word)
-        shown = (m.name if m else word).strip()
-        names.append((shown[:1].upper() + shown[1:], [word] + ([m.name, m.id] + list(m.aliases) if m else [])))
-    return draft.summary(text, names)
+    return draft.summary(text, catalog.shown_names(catalog.load(), draft.declared(text)))
 
 
 def _get(args, p):

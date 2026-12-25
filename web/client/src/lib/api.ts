@@ -144,11 +144,16 @@ export type StartInfo = { coaches: StartCoach[]; kits: StartKit[]; minutes: numb
 
 /** A logged workout (GET /api/workouts), newest first. `ref` it by its build id, else its number. */
 export type Rating = "positive" | "neutral" | "negative";
+/** `exact`: as the render laid it out; else estimated from the script's planned seconds. `what` names a movement. */
+export type Timeline = { exact: boolean; seconds: number; steps: { at: number; kind: "movement" | "rest" | "talk";
+  part: "warm-up" | "work" | "cool-down"; what?: string }[] };
 export type Workout = { n: number; date: string; minutes: number; kit: string; coach: string; format: string | null;
   movements: string[]; topics: string; build_id: string | null; feedback: string[]; rating: Rating | null;
   has_script: boolean;
   /** Where it was made: "web" for this site, else the computer's name; absent for an older one made on a computer. */
   built_on?: string | null;
+  /** When each exercise comes in its MP3; absent or null when its files don't say. */
+  timeline?: Timeline | null;
   /** Its MP3, while the site keeps it (the five newest workouts'). */
   audio?: Audio };
 export const workoutRef = (w: Workout) => w.build_id ?? String(w.n);

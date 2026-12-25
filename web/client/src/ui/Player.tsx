@@ -1,13 +1,13 @@
 // The app's one audio player, for a workout's MP3 (the chat and Logs), a coach's sample (Coaches) and a demo's clip
 // (the sign-in page): a round button, a line to seek along (a real slider, so it works from the keyboard), and the
 // time. One clip plays at a time across the page: starting one pauses any other.
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
 import { mss } from "../lib/format";
 import { Icon } from "./icons";
 import { Notice } from "./Notice";
 import { cx } from "../lib/cx";
 
-function PlayButton({ playing, onClick, label, large = false }: {
+export function PlayButton({ playing, onClick, label, large = false }: {
   playing: boolean; onClick: () => void; label: string; large?: boolean;
 }) {
   return (
@@ -44,8 +44,13 @@ let now: HTMLAudioElement | null = null;
 /** Play from `at` seconds (from where it is, without one). */
 export type AudioHandle = { play: (at?: number) => void };
 
+/** What a layout of its own draws from: where the clip is, and what moves it. `length` is 0 until it's known. */
+export type PlayerState = { playing: boolean; at: number; length: number; toggle: () => void; seek: (t: number) => void };
+
 type Props = {
   src: string;
+  /** A layout of its own (a workout in Logs), in place of the button, the line and the time. */
+  children?: (p: PlayerState) => ReactNode;
   /** What's playing, as a screen reader hears it: "Play <label>", "<label>, position". */
   label: string;
   preload?: "none" | "metadata";
@@ -63,7 +68,7 @@ type Props = {
 };
 
 export const AudioPlayer = forwardRef<AudioHandle, Props>(function AudioPlayer({ src, label, preload = "metadata",
-  lazy = false, large = false, ticks, idle, className, onPlaying, onTouch }, ref) {
+  lazy = false, large = false, ticks, idle, className, onPlaying, onTouch, children }, ref) {
   const audio = useRef<HTMLAudioElement>(null);
   const [on, setOn] = useState(false);
   const [at, setAt] = useState(0);
@@ -82,6 +87,7 @@ export const AudioPlayer = forwardRef<AudioHandle, Props>(function AudioPlayer({
     if (!a) return;
     if (!a.paused) a.pause();
     if (lazy) a.removeAttribute("src");
+    pending.current = null;
     setOn(false); setAt(0); setLength(0); setRefused(false);
   }, [src, lazy]);
   useEffect(() => {
@@ -114,21 +120,38 @@ export const AudioPlayer = forwardRef<AudioHandle, Props>(function AudioPlayer({
     play: (t?: number) => {
       said.current.onTouch?.();
       const a = load();
+      pending.current = null;
       const go = () => { if (t !== undefined) a.currentTime = t; start(a); };
       if (t === undefined || a.readyState >= 1) go(); else a.addEventListener("loadedmetadata", go, { once: true });
     },
   }));
+  /** Where to start once the clip's length is known: a seek made before it was. */
+  const pending = useRef<number | null>(null);
+  const seek = (t: number) => {
+    said.current.onTouch?.();
+    const a = audio.current;
+    if (!a) return;
+    setAt(t);
+    if (a.readyState >= 1 || length) { a.currentTime = t; return; }
+    if (pending.current === null) { load().preload = "metadata"; a.load(); }
+    pending.current = t;
+  };
+  const loaded = (a: HTMLAudioElement) => {
+    if (pending.current !== null) { a.currentTime = pending.current; pending.current = null; }
+    sync(a);
+  };
   const sync = (a: HTMLAudioElement) => { setAt(a.currentTime); setLength(Number.isFinite(a.duration) ? a.duration : 0); };
 
   return (
     <div className={cx("player", on && "on", className)}>
       <audio ref={audio} preload={lazy ? "none" : preload} src={lazy ? undefined : src} aria-label={label}
         onPlay={() => setOn(true)} onPause={() => setOn(false)} onEnded={() => { setOn(false); setAt(0); }}
-        onTimeUpdate={(e) => sync(e.currentTarget)} onLoadedMetadata={(e) => sync(e.currentTarget)} />
-      <PlayButton playing={on} onClick={toggle} label={label} large={large} />
-      <Seek at={at} length={length} label={`${label}, position`} ticks={ticks}
-        onSeek={(t) => { said.current.onTouch?.(); const a = audio.current; if (a && length) { a.currentTime = t; setAt(t); } }} />
-      <PlayTime at={at} length={length} playing={on} idle={idle} />
+        onTimeUpdate={(e) => sync(e.currentTarget)} onLoadedMetadata={(e) => loaded(e.currentTarget)} />
+      {children ? children({ playing: on, at, length, toggle, seek }) : <>
+        <PlayButton playing={on} onClick={toggle} label={label} large={large} />
+        <Seek at={at} length={length} label={`${label}, position`} ticks={ticks} onSeek={seek} />
+        <PlayTime at={at} length={length} playing={on} idle={idle} />
+      </>}
       <Notice tone="error" className="player-refused">{refused ? "This didn't play. Try again in a moment." : null}</Notice>
     </div>
   );

@@ -740,12 +740,12 @@ def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chi
                 leveled[text] = level(pcm)
             return leveled[text]
 
-        long_quiet = []
+        long_quiet, starts = [], []
         pcm_all, rows, drift = assemble(segments, clip,
                                         lead=b"" if no_chime else chime(), bell=chime(),
                                         tail=b"" if no_chime else end_tone(),
                                         mark=lambda text: mark_audio(text, voice, clip),
-                                        quiet=long_quiet, max_silence=draft.max_silence(bed))
+                                        quiet=long_quiet, max_silence=draft.max_silence(bed), starts=starts)
         leveled.clear()
         if bed:
             add_pulse(pcm_all)
@@ -775,6 +775,7 @@ def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chi
         record["build_id"] = build_id
     record["check"] = checked
     record["timings"] = timings
+    record["timeline"] = starts
     record["bed"] = "pulse" if bed else "off"
     if long_quiet:
         record["long_silences"] = [{"segment": n, "label": label, "seconds": secs} for n, label, secs, _ in long_quiet]

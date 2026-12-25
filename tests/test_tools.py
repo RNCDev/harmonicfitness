@@ -275,12 +275,14 @@ class Assemble(unittest.TestCase):
         clip = self.fake_clip
 
         def short_widens_then_ends_early():
-            pcm, rows, drift = assemble(parse("@@ 20 | A\none two three\n\nfour five\n@@ 15 | B\nsix\n"), clip)
+            starts = []
+            pcm, rows, drift = assemble(parse("@@ 20 | A\none two three\n\nfour five\n@@ 15 | B\nsix\n"), clip, starts=starts)
             self.assertAlmostEqual(rows[0][2], 5 + PARAGRAPH_GAP, places=3)
             # A: speech, one break widened by the cap, a short tail. B: speech and a tail.
             a = 5 + PARAGRAPH_GAP + draft.MAX_EXTRA_GAP + draft.END_TAIL
             b = 1 + draft.END_TAIL
             self.assertAlmostEqual(secs(pcm), a + b, places=3)
+            self.assertEqual(starts, [{"at": 0.0, "label": "A"}, {"at": round(a, 1), "label": "B"}])
             self.assertAlmostEqual(drift, (a + b) / 35 - 1, places=3)
             self.assertEqual(rows[0][4], "  <-- short")
 

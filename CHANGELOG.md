@@ -2,6 +2,25 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.115.0] - 2026-12-25
+
+On the web app's Logs page, a workout opens laid out by exercise, along the scrubber.
+
+### Added
+- **The scrubber shows the workout.** Its shape rises for each set and drops for each rest, with the exercise playing now named above it. Point anywhere along it to see what's there. The shape is drawn from the workout's plan, not from its sound.
+- **The exercises are listed by part** (warm-up, main work, cool-down) in place of the pills, each with a mark for every set that fills as it plays, and the time it starts. Pick one to play from there. A workout whose recording is no longer kept shows the list without the player.
+- A build records when each segment starts in the MP3 (`timeline` in `<name>.build.json`), and `./harmonicfitness workouts --json` gives each workout a `timeline`.
+
+### Changed
+- The feedback box is always open in a workout's card, under "How was it?", instead of behind a link.
+- The script and MP3 downloads sit together at the foot of the card.
+
+### Not done
+- A workout made before this release has its times estimated from its script's planned seconds, so a jump can land a little early or late. One whose script was changed after it was built, or isn't kept, shows the plain player and its movements' names.
+
+### For forks
+- Nothing to migrate: drafts, coaches, commands, exit codes and `me/` are as they were. `audio.assemble` takes an optional `starts` list, and `AudioPlayer` an optional layout of its own (`children`).
+
 ## [0.114.0] - 2026-12-25
 
 On the web app, the agent that plans a workout no longer carries web search, so its instructions can be read from the cache.

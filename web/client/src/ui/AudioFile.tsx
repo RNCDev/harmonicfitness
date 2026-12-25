@@ -7,11 +7,13 @@ import { keptUntil } from "../lib/format";
 import { Meter } from "./Mark";
 import { AudioPlayer } from "./Player";
 
-export function AudioFile({ audio, titled = false, preload = "metadata" }: {
+export function AudioFile({ audio, titled = false, preload = "metadata", download = true }: {
   audio: Audio;
   /** With its name above it, as the chat shows a new recording; without, beside a card that names it (Logs). */
   titled?: boolean;
   preload?: "metadata" | "none";
+  /** Its download under it; off where the page has one of its own. */
+  download?: boolean;
 }) {
   const [playing, setPlaying] = useState(false);
   const src = `/api/media/${encodeURIComponent(audio.id)}`;
@@ -29,10 +31,10 @@ export function AudioFile({ audio, titled = false, preload = "metadata" }: {
       ) : (
         <>
           {titled ? player : <div className="audio-row"><Meter className="audio-meter" height={22} live={playing} />{player}</div>}
-          <p className="cx-s">
+          {download && <p className="cx-s">
             <a href={`${src}?download=1`} download={`${audio.name}.mp3`}>Download the MP3</a>
             {until && ` · kept until ${until}`}
-          </p>
+          </p>}
         </>
       )}
     </div>

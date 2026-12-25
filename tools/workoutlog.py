@@ -36,6 +36,7 @@ import locks  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
 import sessionlog  # noqa: E402
+import timeline  # noqa: E402
 import workouts  # noqa: E402
 from frontmatter import heading, heading_index  # noqa: E402
 from store import write  # noqa: E402
@@ -323,6 +324,26 @@ def built_on(build_id):
     return "web" if rec.get("reason") == workouts.WEB_CLIENT_KEPT else None
 
 
+def timeline_of(session):
+    """When each exercise comes in its MP3 (timeline.of), or None when its files don't say."""
+    path = _build_json(session.build_id)
+    if not path:
+        return None
+    try:
+        rec = fileio.read_json(path, dict)
+    except errors.PROBLEMS:
+        return None
+    text = None
+    drafts = glob.glob(os.path.join(glob.escape(os.path.dirname(path)), "*.draft.txt"))
+    if len(drafts) == 1:
+        try:
+            with open(drafts[0], encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError):
+            pass
+    return timeline.of(rec, text, session.movements)
+
+
 def as_json(sessions) -> dict:
     """Every logged workout, newest first, for the web's Logs page."""
     fb = sessionlog_feedback()
@@ -332,7 +353,7 @@ def as_json(sessions) -> dict:
         out.append({"n": n, "date": s.date, "minutes": s.minutes, "kit": s.kit, "coach": s.voice,
                     "format": s.format, "movements": s.movements, "topics": s.topics, "build_id": s.build_id,
                     "feedback": texts, "rating": rating, "has_script": script_of(s) is not None,
-                    "built_on": built_on(s.build_id)})
+                    "built_on": built_on(s.build_id), "timeline": timeline_of(s)})
     return {"workouts": out}
 
 
@@ -371,7 +392,7 @@ def main(argv=None):
     de.add_argument("--files", action="store_true",
                     help="also delete the workout's folder and the MP3 copies it delivered")
     ap.add_argument("--json", action="store_true", help="the list as JSON: {workouts: [{n, date, minutes, kit, "
-                    "coach, format, movements, topics, build_id, feedback, rating, has_script}]}")
+                    "coach, format, movements, topics, build_id, feedback, rating, has_script, built_on, timeline}]}")
     args = ap.parse_args(argv)
     sessions = logged()
     if args.cmd == "show":

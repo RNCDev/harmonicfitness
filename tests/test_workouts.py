@@ -47,6 +47,34 @@ class Workouts(unittest.TestCase):
                                 "build": "bbb222"}) + "\n")
             f.write(json.dumps({"event": "close", "id": "t1", "date": "2026-10-30", "build": "ccc333"}) + "\n")
 
+    def test_a_timeline_is_the_render_s_or_an_estimate_from_the_draft_built_and_never_another_draft_s(self):
+        import hashlib
+        folder = os.path.join(paths.WORKOUTS, "2026-10-30-strength-15")
+        os.makedirs(folder)
+        text = ("movements: goblet squat, dead bug\n@@ 60 | Welcome\nhi\n@@ 60 | Warm-up: Dead bug, 8 reps\nhi\n"
+                "@@ 50 | Goblet squat set 1, 10 reps\nhi\n@@ 30 | Rest\nhi\n@@ 100 | Cool-down: Dead bug\nhi\n")
+        with open(os.path.join(folder, "2026-10-30-strength-15.draft.txt"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        rec = {"build_id": "ccc333", "actual_s": 330.0, "draft_sha256": hashlib.sha256(text.encode()).hexdigest()}
+
+        def got(**more):
+            with open(os.path.join(folder, "W.build.json"), "w", encoding="utf-8") as f:
+                json.dump({**rec, **more}, f)
+            rows = {w["build_id"]: w["timeline"] for w in self.w.as_json(self.w.logged())["workouts"]}
+            self.assertIsNone(rows["aaa111"])   # no record of it
+            return rows["ccc333"]
+        t = got()
+        self.assertEqual((t["exact"], t["seconds"]), (False, 330.0))
+        self.assertEqual([(s["at"], s["kind"], s["part"], s.get("what")) for s in t["steps"]], [
+            (0.0, "talk", "work", None), (66.0, "movement", "warm-up", "Dead bug"),
+            (132.0, "movement", "work", "Goblet squat"), (187.0, "rest", "work", None),
+            (220.0, "movement", "cool-down", "Dead bug")])
+        t = got(timeline=[{"at": 0.0, "label": "Welcome"}, {"at": 41.5, "label": "Goblet squat set 1"}])
+        self.assertEqual((t["exact"], t["steps"][1]["at"]), (True, 41.5))
+        self.assertIsNone(got(draft_sha256="another"))   # edited since it was built
+        for bad in ([{"at": "x", "label": "Welcome"}], [{"at": 999.0, "label": "Dead bug"}], "no"):
+            self.assertFalse(got(timeline=bad)["exact"])   # a damaged one falls back, never stops the list
+
     def titles(self):
         return [r["title"] for r in __import__("content").told()]
 

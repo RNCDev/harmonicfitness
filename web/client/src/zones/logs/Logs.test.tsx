@@ -32,6 +32,34 @@ const cards = () => screen.getAllByRole("listitem").filter((li) => li.classList.
 const open = (card: HTMLElement) => fireEvent.click(card.querySelector(".logs-toggle")!);
 
 describe("the Logs page", () => {
+  it("lays a recording out by exercise: says what's on, and a scrub before it has loaded lands there once it has", async () => {
+    const steps = [{ at: 0, kind: "talk", part: "work" }, { at: 60, kind: "movement", part: "warm-up", what: "Inchworm" },
+      { at: 120, kind: "movement", part: "work", what: "Split squat" }, { at: 170, kind: "rest", part: "work" },
+      { at: 200, kind: "movement", part: "work", what: "Split squat" }] as const;
+    const timeline = { exact: true, seconds: 300, steps: [...steps] };
+    const load = vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
+    m.workouts.mockResolvedValue([W({ timeline, audio: { id: "m-1", name: "Workout", expires_at: null } }),
+      W({ n: 2, build_id: "bbb222", timeline })]);
+    render(<Logs onClose={() => {}} />);
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    cards().forEach(open);
+    const [kept, gone] = cards();
+    const slider = within(kept).getByRole("slider", { name: "Workout, position" });
+    fireEvent.change(slider, { target: { value: "210" } });
+    expect(slider).toHaveAttribute("aria-valuetext", "3:30 of 5:00, Split squat");
+    expect(within(kept).getByText("Main work, set 2 of 2")).toBeInTheDocument();
+    const audio = kept.querySelector("audio")!;
+    expect(load).toHaveBeenCalledTimes(1);
+    fireEvent(audio, new Event("loadedmetadata"));
+    expect(audio.currentTime).toBe(210);
+    expect(within(kept).getByRole("button", { name: "Split squat, 2 sets, play from 2:00" })).toHaveAttribute("aria-current", "true");
+    // no recording kept: the exercises, and nothing to play
+    expect(gone).toHaveTextContent("Inchworm");
+    expect(within(gone).queryByRole("slider")).toBeNull();
+    expect(within(gone).queryByRole("button", { name: /play from/ })).toBeNull();
+    load.mockRestore();
+  });
+
   it("lists the workouts newest first, arranges and filters them, and offers an MP3 only while it's kept", async () => {
     // arrange: by words, rating, format and kit, and sorted
     expect(arrange(LIST, "goblet", "all", "all", "all", "newest").map((w) => w.n)).toEqual([2]);
@@ -95,7 +123,6 @@ describe("the Logs page", () => {
     expect(await within(first).findByText(/Fifteen minutes on the bike/)).toBeInTheDocument();
     expect(within(cards()[2]).queryByRole("button", { name: "Show the script" })).toBeNull();   // none was kept
 
-    fireEvent.click(within(first).getByRole("button", { name: "Add feedback" }));
     fireEvent.change(within(first).getByLabelText("Feedback on this workout"), { target: { value: "too long" } });
     fireEvent.click(within(first).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(m.workoutFeedback).toHaveBeenCalledWith("aaa111", "too long"));
