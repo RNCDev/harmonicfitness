@@ -2,6 +2,16 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.113.1] - 2026-12-25
+
+The site's log says why a workout's plan was refused.
+
+### Changed
+- On the web app, a plan the engine won't lay out is logged with its reason: `plan refused: OffMenu`, `TooManySets`, `TooShort` or `TooLong`. A refused plan is planned again and paid for twice, and the log only said that it had failed. The message itself is never logged, since a movement off the menu can hint at a listener's injuries. The planner still reads it in full.
+
+### For forks
+- Nothing to migrate. `skeleton.Refused` has a subclass for each of those reasons, so code that catches `Refused` works as before.
+
 ## [0.113.0] - 2026-12-25
 
 More variety from workout to workout. The planner had the rule deep in the brief, but nothing where it chooses the movements, and it kept coming back to the same well-known ones.
