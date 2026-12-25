@@ -585,7 +585,8 @@ class PlanPart(BaseModel):
 
 def plan_skeleton(deps: Deps, path: str, parts: list[dict]) -> ToolResult:
     """The skeleton the engine lays out from a plan (`skeleton`), for the draft at `path`; its refusal as it says it
-    (a movement off the menu, a plan too far from the request's length)."""
+    (a movement off the menu, a plan too far from the request's length). The worker's log gets the refusal's kind,
+    never its words: a movement off the menu can say what a listener's body won't do."""
     import tempfile
     full, rel = _mine(deps, path) if isinstance(path, str) else (None, "give the draft's path: me/workouts/...")
     if full is None:
@@ -600,7 +601,13 @@ def plan_skeleton(deps: Deps, path: str, parts: list[dict]) -> ToolResult:
         plan = os.path.join(tmp, "plan.json")
         with open(plan, "w", encoding="utf-8") as f:
             json.dump({"parts": parts}, f)
-        return _plain_run(deps, ["skeleton", full, "--plan", plan])
+        argv = ["skeleton", full, "--plan", plan]
+        r = engine.run(deps.engine_root, deps.home, argv, extra_env={**_keys(deps, argv), **engine.KINDS},
+                       timeout=TIMEOUT, cancel=deps.cancel)
+    said, kind = engine.split_kind(r.stderr)
+    if r.code != 0 and deps.log is not None:
+        deps.log(f"plan refused: {kind}" if kind else f"plan failed: exit {r.code}")
+    return _result(r.code, _mine_text(deps, r.stdout), _mine_text(deps, said))
 
 
 class LogFields(BaseModel):

@@ -716,6 +716,17 @@ class Lean(DraftCase):
         self.assertNotIn("plan_workout", self.offered(False))
         self.assertIn("plan_workout", self.offered(True))
 
+    def test_a_refused_plan_logs_its_kind_and_never_its_words(self):
+        # privacy: a movement off the menu can say what a listener's body won't do
+        lines = []
+        self.deps.log = lines.append
+        said = "not on today's menu: marmalade-squat.\nkind: OffMenu\n"
+        with mock.patch.object(tools.engine, "run", return_value=tools.engine.Result(1, "", said)):
+            result = tools.plan_skeleton(self.deps, self.DRAFT, [])
+        self.assertEqual(lines, ["plan refused: OffMenu"])
+        self.assertIn("marmalade-squat", result.error)   # the planner still reads what to change
+        self.assertNotIn("kind:", result.error)
+
     def filled(self, lean, lint=0):
         """_fill's result over a room faked to hand back a draft with words no instruction holds."""
         import asyncio

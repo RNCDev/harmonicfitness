@@ -47,7 +47,24 @@ MOST_SETS = 3   # the listener's max_sets may lower it: the brief saves it in th
 
 
 class Refused(errors.HarmonicFitnessError):
-    """A plan code won't lay out: a movement off the menu, or seconds too far from the request."""
+    """A plan code won't lay out. Its class is the reason the site logs (cli's `kind:` line), so each reason the
+    planner can cause has its own; the message, which may name movements, is for the planner alone."""
+
+
+class OffMenu(Refused):
+    """A movement that isn't on today's menu."""
+
+
+class TooManySets(Refused):
+    """A movement in more working sets than today's most."""
+
+
+class TooShort(Refused):
+    """The plan's seconds fall short of the request by more than settling can add."""
+
+
+class TooLong(Refused):
+    """The plan's seconds run over the request by more than settling can take away."""
 
 
 def _menu_ids(menu):
@@ -119,7 +136,7 @@ def _segments(plan, menu, cat, pace, in_work=0):
     off = [str(i.get("movement")) for p in parts for i in (p.get("items") or [])
            if _movement(cat, menu, i.get("movement", "")) is None]
     if off:
-        raise Refused("not on today's menu: " + ", ".join(dict.fromkeys(off))
+        raise OffMenu("not on today's menu: " + ", ".join(dict.fromkeys(off))
                       + ". Pick each movement from the brief's menu, by its id.")
     counted = {}
     for p in parts:
@@ -130,8 +147,8 @@ def _segments(plan, menu, cat, pace, in_work=0):
     most = most_sets(menu)
     many = [f"{cat.movements[mid].name} ({n} sets)" for mid, n in counted.items() if n > most]
     if many:
-        raise Refused((f"no movement in more than {most} working set{'s' if most > 1 else ''} (the listener's choice): "
-                       if most < MOST_SETS else f"no movement in more than {most} working sets: ") + ", ".join(many)
+        raise TooManySets((f"no movement in more than {most} working set{'s' if most > 1 else ''} (the listener's choice): "
+                           if most < MOST_SETS else f"no movement in more than {most} working sets: ") + ", ".join(many)
                       + ". Give the other sets to other movements from the menu, for variety.")
     rows = [["talk", OPENING, "Welcome", None]]
     for p in parts:
@@ -226,10 +243,12 @@ def _settle(segs, want):
         diff -= sign * moved
     if diff:
         planned = sum(seg[1] for seg in segs)
-        raise Refused(f"the plan comes to {planned} seconds, {abs(want - planned)} "
-                      f"{'short of' if want > planned else 'over'} the request's {want}: "
-                      f"{'add' if diff > 0 else 'take away'} between {abs(diff)} and {abs(want - planned)} seconds of "
-                      "work (code settles the rest) and plan again.")
+        short = want > planned
+        raise (TooShort if short else TooLong)(
+            f"the plan comes to {planned} seconds, {abs(want - planned)} "
+            f"{'short of' if short else 'over'} the request's {want}: "
+            f"{'add' if diff > 0 else 'take away'} between {abs(diff)} and {abs(want - planned)} seconds of "
+            "work (code settles the rest) and plan again.")
     return [(k, s, label, body) for (k, _, label, body, _), s in zip(segs, secs)]
 
 
