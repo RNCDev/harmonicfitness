@@ -2,6 +2,21 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.113.0] - 2026-12-25
+
+More variety from workout to workout. The planner had the rule deep in the brief, but nothing where it chooses the movements, and it kept coming back to the same well-known ones.
+
+### Changed
+- **The workout skill's design step opens with the rule, for the web app and a computer alike:** use the full depth of the menu, and leave out the movements of the last four logged sessions, warm-up and cool-down included. A movement comes back only when the listener asked for it (today or in feedback), when it's one of at most two main lifts kept from the last two sessions to progress, or when the menu has no other suitable choice. A positive rating isn't a request for the same movements.
+- The web app's planning instructions point to that rule where the plan is made. `knowledge/programming.md` (Variety) and the brief's variety line say the same.
+
+### Measured
+- Chains of three workouts planned on the site's model, each logged before the next, two chains a side (before 0.112.0's changes were merged in): 5 of 71 movements repeated from the last four sessions, against 12 of 80 before; five of the six workouts repeated none, against one of six. On this release as it stands, three chains of two: none of 73. A small sample, one kit and thirty minutes.
+
+### Not done
+- It's an instruction, not a check: one of the first six workouts still reused five warm-up and cool-down movements.
+- A deleted workout still leaves the log, so its movements count as unused.
+
 ## [0.112.0] - 2026-12-22
 
 A workout's script costs the web app less to write: the agent's instructions are marked for the cache, and it plans once.

@@ -82,7 +82,7 @@ How much to keep is house policy: one or two main movements stay from session to
 
 Within a session the same holds: the weekly volume above is per muscle, not per movement, so a longer session reaches it with more movements (another loop), never by repeating one loop past three rounds (Rest and pairing).
 
-Rule: keep at most two of the main movements from the last two sessions, and build the rest of the session, warm-up and cool-down included, from movements the last four sessions didn't use (the brief lists them first in each group). Say in the audio what's new today.
+Rule: use the full depth of the menu, not just the best-known exercises. Keep at most two of the main movements from the last two sessions, to progress them, and build the rest of the session, warm-up and cool-down included, from movements the last four sessions didn't use (the brief lists them first in each group). Repeat another only when the listener asked for it, today or in feedback (a positive rating isn't asking), or the menu has no other suitable choice. Say in the audio what's new today.
 
 ## Readiness and adjusting on the day
 

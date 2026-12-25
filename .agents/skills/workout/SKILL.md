@@ -77,6 +77,13 @@ Each workout has its own folder, named for the draft's stem, `<YYYY-MM-DD>-<goal
 
 ## 4. Design, and post the plan
 
+**Make each workout different from the last ones.** Use the full depth of the menu, not just the best-known exercises. Before choosing, note the movements of the last four logged sessions (the menu tags them "in the last session" or "in 2 of the last 4 sessions"). Leave them out of today's workout, warm-up and cool-down included, and choose untagged ones that train the same thing. Repeat one only if:
+- the listener asked for it, in today's request or in feedback on a past workout;
+- it's one of at most two main lifts kept from the last two sessions so they can progress; or
+- the menu has no other suitable choice.
+
+A positive rating means they liked the workout, not that they want the same exercises again.
+
 Design the session from the brief: a format (one it lists, or a mix that keeps to the doses), the movements, their order, the doses (within the guide's ranges, progressing from the last loads, with only the weights on hand) and the segments with their seconds, adding up to exactly the request. Fit the listener: their level, likes, the week so far, the latest feedback, and how often they'd have to get up and down. A limit on one area doesn't lower the level for the rest of the body. Apply today's readiness from the check-in, and plan each main movement's harder and easier option for the script's self-check (`knowledge/script.md`, Getting the workout done). Post a short plan table (block, movements, dose, seconds), the format's name, the equipment, and one line on any major muscle group left out and why. Then run `./harmonicfitness movements --about <the chosen ids, comma separated>` for their coaching notes, and write; don't wait for approval.
 
 ## 5. Write
