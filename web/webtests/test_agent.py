@@ -12,7 +12,7 @@ from unittest import mock
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart  # noqa: E402
+from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart, ToolCallPart, ToolReturnPart, UserPromptPart  # noqa: E402
 from pydantic_ai.models.function import FunctionModel  # noqa: E402
 
 from webapp import folder, hosted  # noqa: E402
@@ -654,6 +654,24 @@ class Instructions(AgentCase):
         self.assertIn("A new listener", agent.preamble("three", agent.wants(self.deps, "Set me up", None)))
         self.assertIn("A new listener", agent.preamble("three"))   # with nothing named, every passage
 
+    def test_a_workout_turn_carries_no_web_search_and_one_that_looks_things_up_does(self):
+        # money: OpenRouter ignores the cache mark on a Gemini request that carries web search
+        self.deps.lean = True
+        ask, answer = "30 minutes, strength", "dumbbells, nothing hurts"
+        # a first message as it's saved: the clock and step 1's files, whose words aren't the listener's
+        saved = [ModelRequest(parts=[UserPromptPart(content=f"{agent.clock(self.deps)}\n\nadd new topics\n\n---\n\n"
+                                                            f"{agent.LISTENER_SAYS}{ask}")])]
+        with mock.patch.object(agent, "native_tools", return_value=["search"]):
+            def search(line, history=None):
+                return agent.planner_search(self.deps, None, agent.listener_lines(line, history))
+            self.assertEqual(search(ask), [])
+            self.assertEqual(search(answer, saved), [])
+            for line in ("Lately I enjoyed a show at the Bell House", "add a topic: F1", "what's on tonight?"):
+                self.assertEqual(search(line), ["search"], line)
+            self.assertEqual(search("add a topic: F1", saved), ["search"])
+            self.deps.setup = True
+            self.assertEqual(search(ask), ["search"])
+
     def test_every_request_of_a_turn_is_marked_for_the_cache(self):
         # money: with one instruction made by a function pydantic-ai drops the mark, and each request pays in full
         import httpx
@@ -679,6 +697,7 @@ class Instructions(AgentCase):
         self.assertEqual(len(sent), 2)
         system = [[m["content"] for m in body["messages"] if m["role"] == "system"] for body in sent]
         self.assertEqual(system[0], system[1])
+        self.assertEqual({t["type"] for body in sent for t in body["tools"]}, {"function"})   # no web search
         self.assertEqual(len(system[0]), 1)
         text = system[0][0]
         self.assertTrue(text[-1].get("cache_control"))

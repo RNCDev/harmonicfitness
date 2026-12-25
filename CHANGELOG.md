@@ -2,6 +2,27 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [0.114.0] - 2026-12-25
+
+On the web app, the agent that plans a workout no longer carries web search, so its instructions can be read from the cache.
+
+### Changed
+- A workout conversation's agent has no web search of its own. It was already told to leave searching to the researcher, which keeps its search, so the stories are found as before. A conversation that sets a listener up, touches their topics or tells what they enjoyed keeps it, as does one that never asks for a workout.
+
+### Fixed
+- The agent's instructions are now cached in a workout conversation. 0.112.0 sent the cache mark, but OpenRouter ignores it on a Gemini request that carries web search, so the planner's first requests still paid full price.
+
+### Measured
+- The agent's own request (about 8,500 tokens, an invented listener) sent twice on OpenRouter, two runs each way. With web search: nothing cached on the first send, $0.0065, then $0.0019. Without it: nearly all cached on both, $0.0010, then $0.0006. That should save about a cent a workout.
+
+### Not done
+- Not yet measured on a real workout on the site.
+- Asked in a workout conversation to look something up (a workout from an article, say), the agent can't.
+
+### For forks
+- Nothing to migrate: drafts, coaches, commands, exit codes and `me/` are as they were.
+- `agent.planner_search` decides whether a turn's agent carries web search. A fork whose planner relies on it in a workout returns `native_tools(model)` there.
+
 ## [0.113.1] - 2026-12-25
 
 The site's log says why a workout's plan was refused.

@@ -1455,6 +1455,9 @@ def with_photos(prompt: str, kit) -> str | list:
     return [prompt + lead] + [BinaryContent(data=body, media_type="image/jpeg") for body in kit]
 
 
+LISTENER_SAYS = "The listener says:\n\n"   # before their line, where files were read for them first
+
+
 def native_tools(model) -> list:
     """The writer's web search, where its model supports it; none for a model that doesn't (a test's own)."""
     try:
@@ -1462,6 +1465,29 @@ def native_tools(model) -> list:
     except (AttributeError, NotImplementedError):
         return []
     return [SEARCH] if WebSearchTool in supported else []
+
+
+def listener_lines(prompt: str | None, history=None) -> list[str]:
+    """What the listener typed, this turn's line last: a saved message less the clock and the files run_turn put
+    before it, whose words would read as theirs."""
+    said = [part.content for m in history or () for part in getattr(m, "parts", ())
+            if type(part).__name__ == "UserPromptPart" and isinstance(part.content, str)]
+    said = [re.sub(r"\ANow: [^\n]*\n\n", "", text).rsplit(LISTENER_SAYS, 1)[-1] for text in said]
+    return [*said, prompt or ""]
+
+
+def planner_search(deps: Deps, model, lines: list[str]) -> list:
+    """The agent's own web search for a turn. None in a lean workout turn: the researcher searches for its stories,
+    and OpenRouter ignores the cache mark on a Gemini request that carries web search, so each request paid full
+    price for the instructions (measured 2026-12-25). Setup, topics and "Lately I enjoyed..." look things up, so a
+    conversation with any of them keeps it, as does one that never asked for a workout."""
+    if deps.topics:
+        return []
+    looks_up = deps.setup or any(TOPIC_WORDS.search(t) or ENJOYED.search(t) for t in lines)
+    workout = deps.drafted or deps.scheduled_run or any(t.strip() and intent(t) == "workout" for t in lines)
+    if deps.lean and workout and not looks_up:
+        return []
+    return native_tools(model)
 
 
 CLOSING = "Your script is written and checked. Press Record when you're ready."
@@ -1601,8 +1627,9 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
     deps.wants = wants(deps, prompt, history)
     deps.drafted = any(type(part).__name__ == "ToolCallPart" and part.tool_name in DRAFTING
                        for m in history or () for part in getattr(m, "parts", ()))
+    search = planner_search(deps, model, listener_lines(prompt, history))
     if context:
-        prompt = f"{context}\n\n---\n\nThe listener says:\n\n{prompt}"
+        prompt = f"{context}\n\n---\n\n{LISTENER_SAYS}{prompt}"
     prompt = f"{clock(deps)}\n\n{prompt}"
     token = CancellationToken()
     deadline = [time.monotonic() + TURN_SECONDS]
@@ -1640,7 +1667,7 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
         async with AGENT.iter(with_photos(said, kit) if said is not None else None, model=Narrated(model, deps),
                               deps=deps, message_history=history_now, instructions=instructions(deps),
                               usage_limits=LIMITS, cancellation_token=token,
-                              capabilities=([] if deps.topics else [NativeTool(t) for t in native_tools(model)])
+                              capabilities=[NativeTool(t) for t in search]
                               + ([ProcessHistory(stub_brief)] if deps.lean else [])) as run:
             node = run.next_node
             while not Agent.is_end_node(node):   # the run's end: the model's reply is in
