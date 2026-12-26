@@ -152,6 +152,26 @@ rest_ratio = 4      # source: programming.md, Rest between intervals: all-out ef
 # brief multiplies it by `rep_pace` before the writer sees it, so a set's work is planned at the speed
 # listeners actually move.
 
+# The least seconds from "rest" to "go" in a block draft, by the listener's level and the movement's set: the less they
+# know a movement the more they're told, its first set most (tools/skeleton.py's setup_seconds). `first` is a range:
+# a simple movement takes the low end, one the catalog has much to say about the high end. Later sets than the third
+# take the third's figure. The plan's own rest wins when it's longer.
+# house default: the maintainer's rule (2026-12-26, docs/script-clock-design.md, Lengths)
+[setup_seconds.novice]
+first = [25, 35]
+second = 20
+third = 15
+
+[setup_seconds.experienced]
+first = [15, 25]
+second = 12
+third = 10
+
+[setup_seconds.advanced]
+first = [10, 15]
+second = 8
+third = 8
+
 [timing]
 rep_pace = 0.75   # house default: listener feedback, 2026-11-01: ten reps finished well before the audio's estimate, often at twice the speed; a quarter quicker keeps a controlled tempo while matching how fast people really move
 

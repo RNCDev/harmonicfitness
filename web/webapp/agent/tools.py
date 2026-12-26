@@ -16,6 +16,7 @@ from concurrent.futures import Future
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from webapp import engine, folder, hosted, minutes
 
@@ -584,6 +585,9 @@ class PlanPart(BaseModel):
     rest_after: int = Field(default=0, ge=0, description="the rest after each round but the last, in seconds, in place "
                                                    "of the last item's own")
     transition: int = Field(default=0, ge=0, description="seconds before the part to change kit or place (0 for none)")
+    # offered only where a plan is laid out as blocks (tools/skeleton.py): elsewhere the planner's tool is unchanged
+    fixed: (bool if os.environ.get("HARMONICFITNESS_BLOCKS") == "1" else SkipJsonSchema[bool]) = Field(
+        default=False, description="true when this part's rests are the method's own dose, kept exactly as planned")
     items: list[PlanItem]
 
 

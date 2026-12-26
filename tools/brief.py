@@ -39,6 +39,7 @@ import playbook  # noqa: E402
 import repeats  # noqa: E402
 import screen  # noqa: E402
 import sessions  # noqa: E402
+import skeleton  # noqa: E402
 import syncrules  # noqa: E402
 import voices  # noqa: E402
 
@@ -113,8 +114,15 @@ def rep_seconds(m: catalog.Movement, pace: float = 1.0) -> float:
     return max(round(m.seconds_per_rep * pace * 4) / 4, 1.0)
 
 
-def _timing(m: catalog.Movement, pace: float = 1.0) -> str:
+def _blocks_on() -> bool:
+    """Whether a plan is laid out as blocks today (tools/skeleton.py's lay_out_blocks)."""
+    return os.environ.get("HARMONICFITNESS_BLOCKS") == "1"
+
+
+def _timing(m: catalog.Movement, pace: float = 1.0, first: Optional[int] = None) -> str:
     each = (f"{rep_seconds(m, pace):g} s a rep" if m.measure == "reps" else f"timed, {m.hold_seconds} s a hold")
+    if first is not None:
+        return f"{each}, {first} s before its first set's go"
     return f"{each}, {m.transition_seconds} s to set up"
 
 
@@ -171,7 +179,10 @@ def menu_lines(cat: catalog.Catalog, scr, sides: Dict[str, str], likes, last_ids
 
     def entry(m, side=None):
         where = f"{side} side only" if side else ("one side at a time" if m.sided else "")
-        facts = [m.position + (f", {where}" if where else ""), _needs(m), _timing(m, pace),
+        first = None
+        if _blocks_on():   # what the skeleton lays out before this movement's first go, at least
+            first = skeleton.setup_seconds(m, scr.level, 1, skeleton.limited(m, {x.area for x in scr.limits}, side))
+        facts = [m.position + (f", {where}" if where else ""), _needs(m), _timing(m, pace, first),
                  f"{_kind(m)}, {m.level}", ", ".join(m.muscles)]
         if m.flags:
             facts.append("flags: " + ", ".join(m.flags))
@@ -458,6 +469,14 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
             "minutes, about a minute and a quarter when paired (the switch between the halves, the rest after the "
             "pair). Plan from the lint's "
             "spoken column, not from the word guess."]
+    if _blocks_on():
+        later = sess.setup_seconds[scr.level]
+        out += ["", "Blocks: code lays each rest, set and side as its own block of fixed length and never moves a set's "
+                "work, so count the setups in the plan. Each movement's first set has at least the seconds the menu "
+                f"gives before its go, its second {later['second']} s, a third or later {later['third']} s; a longer "
+                "rest you plan is kept. Where a part's rests are the method's dose (a Tabata, a sprint's ratio, a "
+                "circuit's switch), give the part `\"fixed\": true`: they are kept as planned, and code teaches the "
+                "movements before the loop when they are too short for it."]
     out += ["", "What a good session looks like (the rules in knowledge/programming.md that bear on today):"]
     wanted = RULES_FOR.get(goal, RULES_FOR["strength"]) | ({"One-sided training"} if scr.sel.healthy_side_only else set())
     for heading, body in _sections(_read(PROGRAMMING)).items():

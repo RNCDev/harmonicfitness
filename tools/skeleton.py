@@ -6,13 +6,20 @@ up, a movement off the menu, a rest folded into a set). It prints the skeleton: 
 for the opening, each set (its go, its reps or its story's place, the other side for a one-sided movement, its rest
 cue), each rest on its own (where the stories go), and the close, its seconds settled to the request.
 
+With HARMONICFITNESS_BLOCKS=1 the skeleton is a block draft instead (lay_out_blocks, docs/script-clock-design.md):
+the welcome, each rest (which leads into a set, and is at least as long as that set's setup takes this listener), each
+set's work, the change between its sides, and the close, every block a fixed length. Settling then moves talk and
+lengthens rests, never work. A part with `"fixed": true` has rests that are its method's dose, kept as planned.
+
 The plan, as JSON: {"parts": [{"name": "Circuit", "rounds": 3, "rest_after": 60, "transition": 0, "items":
 [{"movement": "<id>", "seconds": 45 | null, "reps": 12 | null, "load": "light band", "rest": 15}]}]}. A timed item
 gives `seconds` (a side, for a one-sided movement), a counted one `reps` (a side).
 """
+import functools
 import json
 import math
 import os
+import statistics
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +46,11 @@ REST_SEGMENT = 20
 STRETCH = (("talk", 0.5), ("easy", 0.25), ("rest", 0.2), ("work", 0.15))
 LEAST_REST = 10
 STEP = 5
+# a block draft (lay_out_blocks)
+BLOCK_STRETCH = (("talk", 0.5), ("rest", 0.5))   # work, a change and a method's own rest ("dose") are in neither
+CHANGE = 5          # seconds from "switch" to "go", unless the item's `change` asks for more
+BLOCK_STORY = 30    # timed work this long can carry a story
+REST_STORY = 20     # and so can a rest with this much beyond its setup
 # no movement in more than this many working sets (a warm-up's or cool-down's rehearsal of it aside): listeners
 # want variety more than a fourth round of the same squat (the maintainer, 2026-12-16), and three, as sessions.toml's
 # loop_rounds and the strength doses allow, is the planner's to use (2026-12-17: two refused a plain three-round
@@ -126,10 +138,8 @@ def most_sets(menu) -> int:
     return min(v, MOST_SETS) if type(v) is int and v >= 1 else MOST_SETS
 
 
-def _segments(plan, menu, cat, pace, in_work=0):
-    """[(kind, seconds, label, body, work seconds)] as planned, before settling: kind is talk, easy (a warm-up's or
-    cool-down's item), work or rest. A steady timed work set of STORY_LEAST seconds or more gets a story's place;
-    under `in_work` places (the content plan's In the work), the longest of the shorter timed sets get one too."""
+def _checked(plan, menu, cat):
+    """The plan's parts, refused when there are none, a movement is off today's menu or one has too many sets."""
     parts = plan.get("parts") if isinstance(plan, dict) else None
     if not isinstance(parts, list) or not parts:
         raise Refused("the plan has no parts: give at least one, each with its items")
@@ -150,12 +160,50 @@ def _segments(plan, menu, cat, pace, in_work=0):
         raise TooManySets((f"no movement in more than {most} working set{'s' if most > 1 else ''} (the listener's choice): "
                            if most < MOST_SETS else f"no movement in more than {most} working sets: ") + ", ".join(many)
                       + ". Give the other sets to other movements from the menu, for variety.")
+    return parts
+
+
+def _easy(name):
+    return any(w in name.lower() for w in ("warm", "cool"))
+
+
+def _label(part, one, k, rounds, load):
+    """A set's label: its movement first, its round or its warm-up's name, its dose and its load."""
+    title = one.m.name[:1].upper() + one.m.name[1:]
+    load = str(load or "").strip()
+    if _easy(part):
+        return f"{part}: {title}, {one.label_dose()}"
+    return (f"{title} set {k}, " if rounds > 1 else f"{title}, ") + one.label_dose() \
+        + (f", {load}" if load and load.lower() != "bodyweight" else "")
+
+
+def _places(timed, seconds, nth, least, in_work):
+    """Which of the `timed` sets carry a story: half of those `least` seconds or longer, a movement's later sets
+    before its first (`nth`, the lesson), and at least `in_work` where sets of STORY_FLOOR or longer allow."""
+    steady = [i for i in timed if seconds[i] >= least]
+    ranked = []
+    for n in sorted({nth[i] for i in steady}, reverse=True):
+        same = [i for i in steady if nth[i] == n]
+        ranked += same[::2] + same[1::2]   # spread within a round: every other set first
+    places = set(ranked[:-(-len(steady) // 2)])
+    for i in ranked[len(places):] + sorted(set(timed) - set(steady), key=lambda i: -seconds[i]):
+        if len(places) >= in_work or seconds[i] < STORY_FLOOR:
+            break
+        places.add(i)
+    return places
+
+
+def _segments(plan, menu, cat, pace, in_work=0):
+    """[(kind, seconds, label, body, work seconds)] as planned, before settling: kind is talk, easy (a warm-up's or
+    cool-down's item), work or rest. A steady timed work set of STORY_LEAST seconds or more gets a story's place;
+    under `in_work` places (the content plan's In the work), the longest of the shorter timed sets get one too."""
+    parts = _checked(plan, menu, cat)
     rows = [["talk", OPENING, "Welcome", None]]
     for p in parts:
         name = str(p.get("name") or "Work").strip()
         # a warm-up's or cool-down's items are easy; a part named for mobility or stretching is the session's work,
         # whose holds carry its stories (a stretch laid out as easy had none in its holds, 2026-12-16)
-        easy = any(w in name.lower() for w in ("warm", "cool"))
+        easy = _easy(name)
         rounds = max(int(p.get("rounds") or 1), 1)
         items = p.get("items") or []
         if p.get("transition"):
@@ -164,13 +212,7 @@ def _segments(plan, menu, cat, pace, in_work=0):
             for j, item in enumerate(items):
                 m = _movement(cat, menu, item["movement"])
                 one = Set(m, item, _menu_side(menu, m.id), pace)
-                title = m.name[:1].upper() + m.name[1:]
-                load = str(item.get("load") or "").strip()
-                if easy:
-                    label = f"{name}: {title}, {one.label_dose()}"
-                else:
-                    label = (f"{title} set {k}, " if rounds > 1 else f"{title}, ") + one.label_dose() \
-                        + (f", {load}" if load and load.lower() != "bodyweight" else "")
+                label = _label(name, one, k, rounds, item.get("load"))
                 rows.append(["easy" if easy else "work", one.work_seconds(), label, one])
                 rest = int(item.get("rest") or 0)
                 if j == len(items) - 1 and k < rounds and p.get("rest_after"):
@@ -186,20 +228,11 @@ def _segments(plan, menu, cat, pace, in_work=0):
     # the first is the lesson, which a story squeezed, and a later set left without one was filled by teaching it
     # again (2026-12-19: goblet squat set 1 had one line before its go; bench press set 3 its whole lesson again)
     timed = [i for i, r in enumerate(rows) if r[0] == "work" and r[3].story_seconds()]
-    steady = [i for i in timed if rows[i][3].story_seconds() >= STORY_LEAST]
     done, nth = {}, {}
     for i, r in enumerate(rows):
         if r[0] == "work":
             done[r[3].m.id] = nth[i] = done.get(r[3].m.id, 0) + 1
-    ranked = []
-    for n in sorted({nth[i] for i in steady}, reverse=True):
-        same = [i for i in steady if nth[i] == n]
-        ranked += same[::2] + same[1::2]   # spread within a round: every other set first
-    places = set(ranked[:-(-len(steady) // 2)])
-    for i in ranked[len(places):] + sorted(set(timed) - set(steady), key=lambda i: -rows[i][3].story_seconds()):
-        if len(places) >= in_work or rows[i][3].story_seconds() < STORY_FLOOR:
-            break
-        places.add(i)
+    places = _places(timed, {i: rows[i][3].story_seconds() for i in timed}, nth, STORY_LEAST, in_work)
     return [(k, s, label, one.body(i in places) if one else "", one.dose if one else 0)
             for i, (k, s, label, one) in enumerate(rows)]
 
@@ -213,26 +246,26 @@ def _least(seg):
     return LEAST_REST if kind == "rest" else work + CUES
 
 
-def _settle(segs, want):
+def _settle(segs, want, stretch=STRETCH, least=_least, step=STEP):
     """The segments' seconds moved to add up to `want`: talk first, then a warm-up's or cool-down's items, then the
-    rests, then a set's set-up time, each by its share at most, in steps of five. Refused past what they can take,
-    but for a few seconds over (draft.over_ok)."""
+    rests, then a set's set-up time, each by its share at most, in steps of five (a block draft's `stretch`, floors
+    and step are its own). Refused past what they can take, but for a few seconds over (draft.over_ok)."""
     secs = [seg[1] for seg in segs]
     diff = want - sum(secs)
-    for kind, share in STRETCH:
+    for kind, share in stretch:
         if not diff:
             break
         idx = [i for i, seg in enumerate(segs) if seg[0] == kind]
-        room = [math.floor(secs[i] * share / STEP) * STEP for i in idx]
+        room = [math.floor(secs[i] * share / step) * step for i in idx]
         if diff < 0:   # never a rest the plan set: a sprint's ratio and a method's fixed rest are the dose
-            room = [0 if kind == "rest" else max(min(r, secs[i] - _least(segs[i])), 0) for i, r in zip(idx, room)]
+            room = [0 if kind == "rest" else max(min(r, secs[i] - least(segs[i])), 0) for i, r in zip(idx, room)]
         total = sum(room)
         if not total:
             continue
         take, moved, sign = min(abs(diff), total), 0, 1 if diff > 0 else -1
         given = {}
         for i, r in zip(idx, room):
-            given[i] = min(r, round(take * r / total / STEP) * STEP, take - moved)
+            given[i] = min(r, round(take * r / total / step) * step, take - moved)
             moved += given[i]
         for i, r in zip(idx, room):   # what rounding left, where there's room
             more = min(take - moved, r - given[i])
@@ -268,6 +301,150 @@ def lay_out(plan, menu, cat, seconds, in_work=0):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+@functools.lru_cache(maxsize=None)
+def _setup_rules():
+    """([setup_seconds], the 10th and 90th percentiles of the catalog's words of setup and rep)."""
+    words = [len(f"{m.setup} {m.rep}".split()) for m in catalog.default().movements.values() if not m.draft]
+    cuts = statistics.quantiles(words, n=10, method="inclusive")
+    return sessions.load().setup_seconds, cuts[0], cuts[-1]
+
+
+def setup_seconds(m: catalog.Movement, level: str, nth: int, limited: bool) -> int:
+    """The least seconds from "rest" to "go" that set up `m`'s set number `nth` for a listener at `level`. A first
+    set sits in its range by how much the catalog has to say about the movement, and a `limited` one gets time for
+    its one reminder."""
+    table, few, many = _setup_rules()
+    if nth > 1:
+        return table[level]["second" if nth == 2 else "third"]
+    least, most = table[level]["first"]
+    words = len(f"{m.setup} {m.rep}".split())
+    place = min(max((words - few) / max(many - few, 1), 0), 1)
+    return round(least + place * (most - least)) + (5 if limited else 0)
+
+
+def limited(m: catalog.Movement, areas, side) -> bool:
+    """Whether today's limits touch `m` for this listener: the menu allows it on one `side` only, or it loads (or,
+    resting on the other side, leans on) one of the limited `areas`."""
+    return bool(side) or any(m.loads.get(a, 0) or (m.sided and m.support.get(a, 0)) for a in areas)
+
+
+def _sets(part, menu, cat, pace, level, areas, done):
+    """A part's sets in order, each with its movement's running set number (`done`), the seconds its setup takes and
+    the rest the plan puts after it."""
+    rounds = max(int(part.get("rounds") or 1), 1)
+    items = part.get("items") or []
+    out = []
+    for k in range(1, rounds + 1):
+        for j, item in enumerate(items):
+            m = _movement(cat, menu, item["movement"])
+            side = _menu_side(menu, m.id)
+            nth = done[m.id] = done.get(m.id, 0) + 1
+            touched = limited(m, areas, side)
+            rest = int(item.get("rest") or 0)
+            if j == len(items) - 1 and k < rounds and part.get("rest_after"):
+                rest = int(part["rest_after"])
+            out.append({"one": Set(m, item, side, pace), "k": k, "rounds": rounds, "nth": nth, "item": item,
+                        "setup": setup_seconds(m, level, nth, touched),
+                        "lesson": setup_seconds(m, level, 1, touched), "rest": rest})
+    return out
+
+
+def _block(kind, secs, label, spec="", least=None, **facts):
+    """A block as _settle reads it: (kind, seconds, label, its facts, the fewest seconds it may be left)."""
+    return (kind, secs, label, dict(facts, spec=spec), secs if least is None else least)
+
+
+def _talk(label, secs, least):
+    return _block("talk", secs, label, "talk", max(least, secs - secs // 2))
+
+
+def _rest(secs, s=None, dose=False):
+    """A rest leading into set `s` (or into the close): its method's dose, or one settling may lengthen."""
+    spec = f"rest {s['one'].m.id} {s['nth']}" if s else "rest"
+    return _block("dose" if dose else "rest", secs, "Rest", spec, setup=s["setup"] if s else 0)
+
+
+def _work(part, s):
+    """A set's blocks: its work, or for two sides equal work each with the change between."""
+    one, nth = s["one"], s["nth"]
+    per = math.ceil(one.dose / one.sides)
+    label = _label(part, one, s["k"], s["rounds"], s["item"].get("load"))
+    reps = f" reps={one.reps}" if one.reps else ""
+    facts = {"nth": nth, "timed": not one.reps}
+
+    def work(side, said="", first=True):
+        spec = f"work {one.m.id} {nth}" + (f" {side}" if side else "") + reps
+        return _block("work", per, label + said, spec, first=first, **facts)
+
+    if one.sides == 1:
+        return [work(one.side if one.side in ("left", "right") else "")]
+    change = max(int(s["item"].get("change") or 0), CHANGE)
+    return [work("first", ", first side"), _block("change", change, "Switch sides", f"change {one.m.id} {nth}"),
+            work("second", ", second side", first=False)]
+
+
+def _blocks(plan, menu, cat, level, pace):
+    """The plan's blocks before settling. A rest leads into the set after it, so it lasts the longer of the rest the
+    plan put after the set before and that set's setup. A fixed part's own rests are its method's dose, kept as
+    planned; where one is too short to set its next movement up, the whole loop is taught before it starts."""
+    parts = _checked(plan, menu, cat)
+    areas = {str(v).partition("=")[0] for v in (menu.get("request") or {}).get("limits") or []}
+    out = [_talk("Welcome", OPENING, OPENING_LEAST)]
+    done, owed, owed_dose = {}, 0, False   # the rest planned after the last set, and whether it's a method's
+    for p in parts:
+        sets = _sets(p, menu, cat, pace, level, areas, done)
+        if not sets:
+            continue
+        name = str(p.get("name") or "Work").strip()
+        fixed, transition = bool(p.get("fixed")), int(p.get("transition") or 0)
+        lesson = fixed and any(a["rest"] < b["setup"] for a, b in zip(sets, sets[1:]))
+        if lesson:
+            teach = transition + sum({s["one"].m.id: s["lesson"] for s in sets}.values())
+            secs = max(teach, owed)
+            out.append(_talk("Learn the moves", secs, secs))
+        elif transition:
+            out.append(_talk("Transition", transition, 0))
+        for i, s in enumerate(sets):
+            if fixed and i:
+                if owed:
+                    out.append(_rest(owed, s, dose=True))
+            elif not lesson:
+                out.append(_rest(max(owed, s["setup"]), s))
+            out += _work(name, s)
+            owed, owed_dose = s["rest"], fixed
+    if owed:
+        out.append(_rest(owed, dose=owed_dose))
+    out.append(_talk("Close", CLOSE, CLOSE_LEAST))
+    return out
+
+
+def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, in_work: int = 0) -> str:
+    """The block draft for `plan`: every block's length fixed, work never moved, `seconds` long in all."""
+    level = (menu.get("request") or {}).get("level") or "novice"
+    rows = _blocks(plan, menu, cat, level, sessions.load().rep_pace)
+    settled = _settle(rows, int(seconds), BLOCK_STRETCH, lambda row: row[4], 1)
+    # one side of a two-sided set carries its story: the first
+    timed = [i for i, r in enumerate(settled) if r[0] == "work" and r[3]["timed"] and r[3]["first"]]
+    length = {i: settled[i][1] for i in timed}
+    places = _places(timed, length, {i: settled[i][3]["nth"] for i in timed}, BLOCK_STORY, int(in_work or 0))
+    places |= {i for i, r in enumerate(settled) if r[0] in ("rest", "dose") and r[1] - r[3]["setup"] >= REST_STORY}
+    ids = dict.fromkeys(_movement(cat, menu, i["movement"]).id for p in plan["parts"] for i in p.get("items") or [])
+    lines = ["movements: " + ", ".join(ids), "clock: blocks", ""]
+    for i, (_, secs, label, facts) in enumerate(settled):
+        lines.append(f"@@ {secs} | {facts['spec']} | {label}")
+        if i in places:
+            lines.append("[story] [/story]")
+        lines.append("")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def _listed(segs):
+    """A block draft's segments as --json gives them."""
+    return [{"n": n, "kind": s["kind"], "movement": s["movement"], "set": s["set"], "side": s["side"],
+             "seconds": s["seconds"], "story": any("[story]" in line for _, line in s["lines"])}
+            for n, s in enumerate(segs, 1)]
+
+
 def main(argv=None):
     ap = cli.ArgumentParser(prog="harmonicfitness skeleton", allow_abbrev=False,
                             description="Lay out a plan (JSON) as a skeleton draft, from today's menu.")
@@ -294,13 +471,17 @@ def main(argv=None):
         import content
         recipe = content.recipe()
         in_work = content.band(recipe, max(round(seconds / 60), 1)).in_work
-    text = lay_out(plan, menu, catalog.default(), seconds, in_work)
+    clocked = os.environ.get("HARMONICFITNESS_BLOCKS") == "1"
+    text = (lay_out_blocks if clocked else lay_out)(plan, menu, catalog.default(), seconds, in_work)
     if args.write:
         fileio.atomic_write(args.draft, text)
     if args.json:
         segs = draft.parse(text)
-        print(json.dumps({"draft": text, "segments": len(segs), "seconds": sum(x["seconds"] for x in segs),
-                          "story_places": text.count("[story] [/story]"), "written": bool(args.write)}))
+        said = {"draft": text, "segments": len(segs), "seconds": sum(x["seconds"] for x in segs),
+                "story_places": text.count("[story] [/story]"), "written": bool(args.write)}
+        if clocked:
+            said["blocks"] = _listed(segs)
+        print(json.dumps(said))
     else:
         print(text, end="")
     return 0

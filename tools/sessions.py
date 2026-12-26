@@ -55,6 +55,7 @@ class Sessions:
     dose: Dict[str, Dict[str, dict]]
     all_out: Dict[str, int] = field(default_factory=dict)   # most_seconds, rest_ratio: how sprints rest
     rep_pace: float = 1.0   # [timing]: what the brief multiplies each catalog seconds_per_rep by
+    setup_seconds: Dict[str, dict] = field(default_factory=dict)   # by level: first [least, most], second, third
 
 
 def _method(name: str, raw: dict) -> Method:
@@ -83,7 +84,8 @@ def load(path: Optional[str] = None) -> Sessions:
         methods={name: _method(name, raw) for name, raw in data.get("methods", {}).items()},
         dose={k: {lv: dict(t) for lv, t in v.items()} for k, v in data.get("dose", {}).items()},
         all_out=dict(data.get("all_out", {})),
-        rep_pace=data.get("timing", {}).get("rep_pace", 1.0))
+        rep_pace=data.get("timing", {}).get("rep_pace", 1.0),
+        setup_seconds={lv: dict(t) for lv, t in data.get("setup_seconds", {}).items()})
 
 
 def _range_fault(value) -> Optional[str]:
@@ -154,6 +156,15 @@ def problems(s: Sessions, cat: catalog.Catalog) -> List[str]:
         value = s.all_out.get(key)
         if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
             out.append(f"The all_out {key} is {value}; it needs a whole number above zero.")
+    for lv in catalog.LEVELS:
+        table = s.setup_seconds.get(lv, {})
+        fault = _range_fault(table.get("first"))
+        if fault:
+            out.append(f"The setup_seconds for {lv} first {fault}: {table.get('first')}.")
+        for key in ("second", "third"):
+            value = table.get(key)
+            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+                out.append(f"The setup_seconds for {lv} {key} is {value}; it needs a whole number above zero.")
     for intensity, keys in DOSE_KEYS.items():
         table = s.dose.get(intensity, {})
         for lv in catalog.LEVELS:
