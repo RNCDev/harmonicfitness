@@ -4,7 +4,9 @@ can't be read is refused, and an old draft is read as before."""
 import contextlib
 import io
 import json
+import math
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -13,16 +15,25 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import audio  # noqa: E402
 import blocks  # noqa: E402
+import build  # noqa: E402
 import catalog  # noqa: E402
 import cli  # noqa: E402
+import cloud  # noqa: E402
+import counts  # noqa: E402
 import draft  # noqa: E402
+import engines  # noqa: E402
 import errors  # noqa: E402
 import helpers  # noqa: E402
+import paths  # noqa: E402
+import records  # noqa: E402
+import render  # noqa: E402
 import routes  # noqa: E402
 import sessions  # noqa: E402
 import skeleton  # noqa: E402
 import voices  # noqa: E402
+from engines import SR  # noqa: E402
 
 HEAD = "movements: cat-cow, single-arm-row\nclock: blocks\n\n"
 SAMPLE = HEAD + """@@ 60 | talk | Welcome
@@ -539,6 +550,233 @@ class Placed(unittest.TestCase):
         quiet = place(block(60, WORK, say(20), tag("extra", say(40)), tag("extra", say(20))))
         self.assertEqual(times(quiet), [50.0])
         self.assertTrue(quiet.added)
+
+
+def tones(*words):
+    """PCM: each number that many seconds of a tone, a break of 0.3 s between them."""
+    def tone(seconds):
+        return b"".join(struct.pack("<h", int(6000 * math.sin(math.pi * i / 60))) for i in range(round(seconds * SR)))
+    return bytes(2 * round(0.3 * SR)).join(tone(w) for w in words)
+
+
+WORDS = {word: tones(0.4) for word in counts.WORDS}
+SESSION = HEAD + "\n\n".join((
+    "@@ 20 | talk | Welcome\n" + say(30, "welcome"),
+    "@@ 20 | rest cat-cow 1 | Rest\n" + tag("setup", say(30, "hands")),
+    "@@ 40 | work cat-cow 1 | Cat-cow\n" + say(50, "slow") + "\n\n" + tag("extra", say(14, "spare")),
+    "@@ 20 | rest | Rest\n" + say(20, "easy"),
+    "@@ 15 | talk | Close\n" + say(20, "done"))) + "\n"
+
+
+class LaidOut(unittest.TestCase):
+    """A whole session on real clips, and every silence in it, those across the seam between two blocks too."""
+
+    def test_blocks_add_up(self):
+        segs = draft.parse(SESSION)
+        pcm, rows = audio.assemble_blocks(segs, lambda text: tones(length(text)), WORDS, 8)
+        self.assertLessEqual(abs(len(pcm) / 2 - 115 * SR), len(segs))
+        self.assertEqual([(r["n"], r["kind"], r["label"], r["movement"]) for r in rows],
+                         [(n, s["kind"], s["label"], s["movement"]) for n, s in enumerate(segs, 1)])
+        for row, seg in zip(rows, segs):
+            self.assertEqual(row["planned"], seg["seconds"])
+            self.assertAlmostEqual(row["actual"], seg["seconds"], delta=0.001)
+        first = 2 * round(rows[2]["at"] * SR)   # "go" opens the work, and "three" is heard three seconds before it
+        self.assertEqual(pcm[first:first + len(WORDS["go"])], WORDS["go"])
+        three = first - 2 * 3 * SR
+        self.assertEqual(pcm[three:three + len(WORDS["three"])], WORDS["three"])
+
+    def test_overlapping_talk_is_never_mixed(self):
+        segs = draft.parse(HEAD + "@@ 10 | talk | Welcome\n" + say(40) + "\n")
+        with self.assertRaisesRegex(errors.RenderStopped, "#1 Welcome"):
+            audio.assemble_blocks(segs, lambda text: tones(length(text)), WORDS, 8)
+
+    def seam(self, *more):
+        """A welcome that ends in quiet, into a rest that opens on it: no cue is heard between them."""
+        segs = draft.parse(HEAD + "@@ 20 | talk | Welcome\n" + say(35) + "\n\n@@ 20 | rest cat-cow 1 | Rest\n"
+                           + "\n\n".join([*more, tag("setup", say(26, "hands"))]) + "\n\n@@ 20 | work cat-cow 1 | Go\n"
+                           + say(40) + "\n")
+        return segs, blocks.place_all(segs, length, 8)
+
+    def test_a_silence_across_a_seam_is_found_and_filled(self):
+        segs, placed = self.seam()
+        self.assertTrue(all(p.quiet <= 8 for p in placed))   # each block passes on its own
+        found = blocks.long_silences(segs, placed, 8)
+        self.assertEqual([(q.first, q.last) for q in found], [(0, 1)])
+        self.assertAlmostEqual(found[0].seconds, 6 + 6.25, places=6)
+        self.assertEqual(blocks.long_silences(segs, placed, 20), [])
+        segs, placed = self.seam(tag("extra", say(6, "one")), tag("extra", say(6, "two")))
+        self.assertEqual(blocks.long_silences(segs, placed, 8), [])
+        self.assertEqual([x.text.split()[0] for x in placed[1].added], ["one"])   # and no more than it takes
+
+    def test_time_checks_differ_from_one_set_to_the_next(self):
+        work = "@@ {} | work cat-cow 1 | Go\n" + say(20) + "\n\n@@ 20 | rest cat-cow 1 | Rest\n" + say(20) + "\n\n"
+        segs = draft.parse(HEAD + work.format(30) + work.format(20) + work.format(30))
+        said = [i.text for p in blocks.place_all(segs, length, 8) for i in of(p, "time")]
+        self.assertEqual((len(said), len(set(said))), (2, 2))
+
+
+class Recorded(unittest.TestCase):
+    """render.run with a block draft and a stand-in web voice, billed by the character: what is spoken, what is paid for
+    and what is written down. The encode is stood in for, so no ffmpeg."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        self.home = stack.enter_context(helpers.home(tmp.name))
+        self.slower, self.asked, self.run_together, self.pcm = 1.0, [], 0, None
+        self.slow = ()   # lines opening on one of these words run a tenth long, whatever the rest do
+        for name, value in (("preflight", "ffmpeg"), ("encode", None), ("clip_seconds", None)):
+            stack.enter_context(mock.patch.object(render, name, return_value=value))
+        render.encode.side_effect = lambda pcm, out, title: setattr(self, "pcm", bytes(pcm))
+        render.clip_seconds.side_effect = lambda text, voice, rate=None: length(text)
+        stack.enter_context(mock.patch.object(engines, "speaker", return_value=self.speak))
+        stack.enter_context(mock.patch.object(engines, "can_listen", return_value=False))
+        self.voice = {"name": "Coach Test", "key": "k", "engine": "fish", "backend": "cloud", "service": "fish",
+                      "route": "fish", "model": "s2.1-pro", "revision": None, "concurrency": 1, "max_chars": 0,
+                      "pace_file": os.path.join(self.home, "pace.json")}
+
+    def speak(self, text, seed, **context):
+        self.asked.append(text)
+        if text in counts.TAKES.values():
+            if self.asked.count(text) <= self.run_together:
+                return tones(1.5)
+            return tones(0.4, 0.4, 0.4, 0.4)
+        return tones(length(text) * (1.1 if text.split()[0] in self.slow else self.slower))
+
+    def render(self, text, **options):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            render.run(draft.parse(text), self.voice, os.path.join(self.home, "x.mp3"), "x.draft.txt", "sha", **options)
+        with open(os.path.join(self.home, "x.build.json"), encoding="utf-8") as f:
+            return json.load(f), out.getvalue()
+
+    def builds(self):
+        return list(records.build_records())
+
+    def words(self):
+        return [t.split()[0] for t in self.asked if t.split()[0] in ("spare", "more", "last")]
+
+    def test_a_slow_voice_never_moves_a_set(self):
+        self.slower = 1.1
+        segs = draft.parse(SESSION)
+        rec, _ = self.render(SESSION)
+        self.assertEqual([r["at"] for r in rec["blocks"]],
+                         [sum(s["seconds"] for s in segs[:n]) for n in range(len(segs))])
+        self.assertEqual([r["at"] for r in rec["timeline"]], [r["at"] for r in rec["blocks"]])
+        self.assertAlmostEqual(rec["drift"], 0, places=3)
+        go = 2 * round(rec["blocks"][2]["at"] * SR)
+        self.assertEqual(self.pcm[go - 200:go], bytes(200))
+        self.assertGreater(audio.speech_level(self.pcm[go:go + SR // 2]), -40)
+
+    QUIET = HEAD + "\n\n".join((
+        "@@ 20 | talk | Welcome\n" + say(35),
+        "@@ 29 | work cat-cow 1 | Cat-cow\n" + "\n\n".join(
+            [say(27, "slow"), *(tag("extra", say(9, word)) for word in ("spare", "more", "last"))]),
+        "@@ 15 | talk | Close\n" + say(24, "done"))) + "\n"
+
+    def test_talk_that_cannot_fit_stops(self):
+        text = self.QUIET.replace(say(35), say(42, "welcome")).replace(say(24, "done"), say(34, "done"))
+        self.slower, self.slow = 0.8, ("welcome", "done")   # both fit as predicted, neither as spoken
+        with self.assertRaises(errors.RenderStopped) as got:
+            self.render(text)
+        said = str(got.exception)
+        self.assertRegex(said, r"(?m)^\s+#1 Welcome: .*1\.7 seconds")
+        self.assertRegex(said, r"(?m)^\s+#3 Close: .*1\.3 seconds")   # every one of them at once
+        self.assertNotIn("#2", said)
+        self.assertIsNone(self.pcm)
+        self.assertEqual(self.words(), [])   # the work wants an extra, but none is paid for in a build that stops
+        failed = self.builds()
+        self.assertEqual([r["kind"] for r in failed], ["failed"])   # it was paid for, so it's on record, once
+        self.assertEqual(failed[0]["chars_sent"], sum(map(len, self.asked)))
+
+    def test_an_extra_is_recorded_only_when_needed(self):
+        self.render(self.QUIET)
+        self.assertEqual(self.words(), [])
+        self.asked.clear()
+        self.voice["key"] = "quicker"
+        self.slower = 0.8   # the work comes out too quiet
+        rec, _ = self.render(self.QUIET)
+        self.assertEqual(self.words(), ["spare"])
+        self.assertEqual(self.asked[-1].split()[0], "spare")   # after everything else had been heard
+        self.assertNotIn("long_silences", rec)
+        self.assertEqual(rec["chars_sent"], sum(map(len, self.asked)))   # both rounds are in the cost
+        self.assertAlmostEqual(rec["usd_estimate"], cloud.estimate("fish", "s2.1-pro", self.asked)[1], places=4)
+        self.asked.clear()
+        rec, _ = self.render(self.QUIET)
+        self.assertEqual((self.asked, rec["chars_sent"]), ([], 0))   # built again: nothing is paid for twice
+
+    def test_the_allowance_covers_every_round(self):
+        self.slower = 0.8
+        self.render(self.QUIET)
+        chars = sum(map(len, self.asked))
+        self.asked.clear()
+        self.voice["key"] = "another"
+        with self.assertRaises(errors.RenderStopped):
+            self.render(self.QUIET, max_chars=chars - 1)
+        self.assertEqual(self.words(), [])   # the extra was the clip over it, and was never sent
+        self.assertEqual(self.builds()[-1]["chars_sent"], sum(map(len, self.asked)))
+        self.asked.clear()
+        self.voice["key"] = "one more"
+        with self.assertRaises(errors.RenderStopped):
+            self.render(self.QUIET, max_chars=100)
+        self.assertEqual(self.asked, [])
+
+    def test_a_count_take_that_wont_split_is_paid_for_and_kept(self):
+        self.run_together = 1
+        rec, _ = self.render(self.QUIET)
+        takes = [t for t in self.asked if t in counts.TAKES.values()]
+        self.assertEqual(len(takes), 2 * len(counts.TAKES))
+        self.assertEqual(rec["chars_sent"], sum(map(len, self.asked)))
+        self.asked.clear()
+        self.render(self.QUIET)
+        self.assertEqual(self.asked, [])
+        self.voice["key"], self.run_together = "hopeless", 99
+        with self.assertRaisesRegex(errors.CoachError, "Coach Test"):
+            self.render(self.QUIET)
+        self.assertEqual(self.builds()[-1]["chars_sent"], sum(map(len, self.asked)))
+
+    def test_a_silence_no_extra_can_fill_is_warned_of(self):
+        quiet = []
+        self.slower = 0.6
+        text = self.QUIET.replace("extra]", "setup]").replace(say(35), say(12))
+        rec, _ = self.render(text, quiet=quiet)
+        self.assertEqual(quiet[0][:2], (1, "Welcome"))
+        self.assertGreater(quiet[0][2], 8)
+        self.assertEqual(rec["long_silences"][0]["segment"], 1)
+
+    def test_the_codes_own_words_are_never_the_writers_to_reword(self):
+        """The take check hears a count and a time check like any line, but losing one never stops the build: a count
+        has other takes tried, and a time check keeps its best."""
+        heard = {}
+        self.voice.update(backend=None, engine="phonon", route="local")
+        speak = self.speak
+
+        def say_it(text, seed):
+            pcm = speak(text, seed) + bytes(2 * len(self.asked))   # each take its own length, to know it by
+            lost = text == counts.TAKES["go"] and self.asked.count(text) <= render.CHECK_TAKES
+            heard[pcm] = text.replace("go", "") if lost else "" if text in blocks.TIME_LEFT else text
+            return pcm
+        with mock.patch.object(engines, "speaker", return_value=say_it), \
+                mock.patch.object(engines, "listener", return_value=lambda pcm: heard[pcm]):
+            rec, _ = self.render(SESSION)
+        self.assertEqual(self.asked.count(counts.TAKES["go"]), render.CHECK_TAKES + 1)
+        self.assertEqual(self.asked.count(blocks.TIME_LEFT[0]), render.CHECK_TAKES)
+        self.assertIn(blocks.TIME_LEFT[0], rec["check"]["unclear"])
+        self.assertEqual(rec["check"]["lines"], len(set(self.asked)) + 1)   # both rounds: the count's second take too
+
+    def test_speaking_ahead_is_refused(self):
+        """Which lines are spoken is known only once the clips are, so nothing can be spoken ahead."""
+        path = os.path.join(self.home, "x.draft.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(SESSION)
+        with open(paths.PROFILE, "w", encoding="utf-8") as f:
+            f.write("+++\nschema = 6\n+++\n")
+        for flag in ("--follow", "--clips-only"):
+            with self.subTest(flag=flag), contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(cli.run(lambda: build.main([path, "x", flag])), cli.USAGE)
+                self.assertIn(flag, err.getvalue())
+        self.assertEqual(self.asked, [])
 
 
 class WordLimits(unittest.TestCase):

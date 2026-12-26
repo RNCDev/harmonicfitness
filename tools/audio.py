@@ -1,5 +1,6 @@
 """Workout audio as 16-bit mono PCM at SR: silence, each clip leveled to one speech level, the segment chime and
-end tone, and assemble(), which lays the clips on the plan's clock. Pure sound, no files, no ffmpeg."""
+end tone, and assemble() and assemble_blocks(), which lay the clips on the plan's clock. Pure sound, no files, no
+ffmpeg."""
 from array import array
 import math
 import os
@@ -7,6 +8,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blocks  # noqa: E402
 import errors  # noqa: E402
 from draft import (CHIME, CHIME_SECONDS, HOLD, MAX_SILENCE, PARAGRAPH_GAP, fill_flag, held_quiet, hold_mode, is_held,  # noqa: E402
                    is_mark, layout, plan, silences)
@@ -212,3 +214,39 @@ def assemble(segments, clip, lead=b"", bell=None, tail=b"", mark=None, quiet=Non
     drift = len(pcm_all) / 2 / SR / planned - 1 if planned else 0.0
     pcm_all += tail
     return pcm_all, rows, drift
+
+
+def fit_or_stop(segments, placed):
+    """Stop the build when any block's talk is longer than its time, naming every one and the seconds to cut: a block
+    never runs over, and nothing is mixed over anything else."""
+    long = [f"  #{n} {seg['label']}: cut about {math.ceil(one.over * 10) / 10:.1f} seconds of talk"
+            for n, (seg, one) in enumerate(zip(segments, placed), 1) if one.over]
+    if long:
+        raise errors.RenderStopped(f"{len(long)} block(s) take this coach longer to say than they last:\n"
+                                   + "\n".join(long) + "\nShorten each one and rerun; the other clips are cached.")
+
+
+def assemble_blocks(segments, clip, words, limit, placed=None, bell=None):
+    """A block draft's audio, each block exactly its planned length: (pcm, rows), a row for each block as {"n", "kind",
+    "label", "movement", "at", "planned", "actual"}, in seconds, `at` and `actual` read off the audio laid out.
+
+    clip(text) returns a line's PCM, `words` holds the count's and the cues' (counts.words_pcm), and `limit` is the
+    longest silence allowed. `placed` is where everything goes (blocks.place_all), worked out from the clips when not
+    given; `bell` is the chime. Talk that doesn't fit stops the build (fit_or_stop). No end tone: the caller adds it."""
+    bell = chime() if bell is None else bell
+    if placed is None:
+        placed = blocks.place_all(segments, lambda text: len(words.get(text) or clip(text)) / 2 / SR, limit)
+    fit_or_stop(segments, placed)
+    out, rows = bytearray(), []
+    for n, (seg, one) in enumerate(zip(segments, placed), 1):
+        pcm = bytearray(2 * round(seg["seconds"] * SR))
+        for item in one.items:
+            sound = (bell if item.kind == "chime" else words[item.text] if item.kind in ("cue", "count")
+                     else clip(item.text))
+            start = 2 * round(item.at * SR)
+            pcm[start:start + len(sound)] = sound   # never over anything: place() leaves no overlap
+        rows.append({"n": n, "kind": seg["kind"], "label": seg["label"], "movement": seg["movement"],
+                     "at": round(len(out) / 2 / SR, 3), "planned": seg["seconds"],
+                     "actual": round(len(pcm) / 2 / SR, 3)})
+        out += pcm
+    return out, rows

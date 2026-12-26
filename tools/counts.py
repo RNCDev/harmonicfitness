@@ -218,16 +218,21 @@ def _spoken_words(say, name, hear):
     return {word: out[word] for word in WORDS}
 
 
+def source_of(voice):
+    """Where this voice's count and cue words come from (voices.COUNT_SOURCE): "recorded" or "spoken", which a voice
+    with no cues/ always is."""
+    return voices.COUNT_SOURCE.get(voice.get("engine"), "spoken") if voice.get("cues") else "spoken"
+
+
 def words_pcm(voice, say, source=None, hear=None):
     """{word: PCM} for each of WORDS, each trimmed and under a beat: the coach's recorded clips, or cut from spoken
-    takes, as voices.COUNT_SOURCE says for the voice's engine (a voice with no cues/ is spoken); `source` overrides it.
-    say(text, seed) is the engine's (engines.speaker), asked only for spoken words. hear(pcm) -> words is the take
+    takes, as source_of says; `source` overrides it. say(text, seed) is the engine's (engines.speaker), asked only for
+    spoken words; one that raises errors.CoachError has another take tried. hear(pcm) -> words is the take
     checker's (engines.listener): with it, a spoken take's pieces must be heard as their words (verify.cut_heard), or
     another take is tried. Without it only the shape of the cut is checked (split_spoken), so a take cut in the wrong
     place can pass: two words run into one clip and another word split in two. Recorded words are never heard here:
     they were picked by ear. No cache: the caller keeps them. Raises errors.CoachError, naming the coach, when a word
     is missing or no take gives it under a beat."""
     name = voice.get("name", "This coach")
-    if source is None:
-        source = voices.COUNT_SOURCE.get(voice.get("engine"), "spoken") if voice.get("cues") else "spoken"
-    return _recorded_words(voice, name) if source == "recorded" else _spoken_words(say, name, hear)
+    recorded = (source or source_of(voice)) == "recorded"
+    return _recorded_words(voice, name) if recorded else _spoken_words(say, name, hear)

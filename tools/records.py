@@ -113,10 +113,10 @@ def parse(obj) -> Optional[Record]:
 
 def save_build_record(record, out, log=None):
     """Write <out>.build.json beside the MP3 and append the record to builds.jsonl, as kind "mp3" (all but
-    its timeline, which only that workout's own page reads)."""
+    its timeline and blocks, which only that workout's own page reads)."""
     log = log or paths.BUILDS
     fileio.atomic_write(os.path.splitext(out)[0] + ".build.json", json.dumps(record, indent=1) + "\n")
-    fileio.append_jsonl(log, {"kind": "mp3", **{k: v for k, v in record.items() if k != "timeline"}})
+    fileio.append_jsonl(log, {"kind": "mp3", **{k: v for k, v in record.items() if k not in ("timeline", "blocks")}})
 
 
 def save_failed_record(voice, out, draft_path, draft_sha256, sent, started, error, build_id=None):

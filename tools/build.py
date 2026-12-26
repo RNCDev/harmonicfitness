@@ -593,6 +593,10 @@ def _run(b, text):
     os.makedirs(out_dir, exist_ok=True)
 
     if opts.clips_only or opts.follow:
+        if draft.is_blocks(text):
+            b.fail(f"{'--follow' if opts.follow else '--clips-only'} is off for a block draft: which of its lines are "
+                   "spoken is known only once the clips are. Run the full build once the lint passes.")
+            return BuildResult(cli.USAGE, None, b.lines)
         if route != "local":
             b.fail(f"Rendering ahead is off for a cloud voice ({route}): every re-render would be billed. Run the "
                   "full build once the lint passes.")

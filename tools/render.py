@@ -30,6 +30,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import errors  # noqa: E402
+import blocks  # noqa: E402
 import clipcache  # noqa: E402
 import engines  # noqa: E402
 import ffmpeg as ffmpeg_tool  # noqa: E402
@@ -44,7 +45,7 @@ import verify  # noqa: E402
 import wav  # noqa: E402
 from voices import (EDGE, VOICE_USD_PER_SECOND, check_pace_file, clip_seconds, pace, record_beat, record_rate,  # noqa: E402
                     weight)
-from audio import add_pulse, assemble, chime, end_tone, level  # noqa: E402
+from audio import add_pulse, assemble, assemble_blocks, chime, end_tone, fit_or_stop, level  # noqa: E402
 # tools/coachmaker still reaches these two through this module
 from audio import SPEECH_LEVEL, speech_level  # noqa: E402,F401
 from clipcache import cached, check_path, clip_cache, render_clip  # noqa: E402
@@ -353,7 +354,7 @@ def best_take(voice, text, seed, pcm, words, say, hear, predicted, cues=None):
     return best, best_pcm, takes, say
 
 
-def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None, places=None):
+def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None, places=None, excused=()):
     """Hear every local clip not checked yet with the speech recognizer and score it against its line
     (tools/verify.py). A take that misses a cue word, sounds broken or gets too many words wrong is
     rendered again with the next seeds, up to CHECK_TAKES takes, and the best one is cached under the
@@ -362,7 +363,9 @@ def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None,
     voice the render just used, still loaded, so a retake doesn't load the model a second time; the caller
     releases it. `heard` holds the first takes a Hearing heard while the render ran ({text: (pcm, words)}):
     those aren't heard again, and the recognizer loads only when something is left to hear. `cues` is clip_cues:
-    a story's words are never a cue. `places` is line_places, for naming a lost line's segment."""
+    a story's words are never a cue. `places` is line_places, for naming a lost line's segment. A line in `excused` is
+    heard like any other but never stops the build: a block draft's counts and time checks, whose words are the code's,
+    so no writer can reword one."""
     cues = cues or {}
     lines = list(dict.fromkeys(clips))
     verdicts = {t: clipcache.verdict(check_path(cache_path, t)) for t in lines}
@@ -390,7 +393,7 @@ def check_takes(voice, clips, seed, cache_path, say=None, heard=None, cues=None,
             engines.release()
         print(f"checked {len(todo)} take(s) in {(time.time() - started) / 60:.1f} min, {retried} rendered again",
               flush=True)
-    return take_summary(verdicts, len(todo), retried, cues, places)
+    return take_summary(verdicts, len(todo), retried, dict(cues, **dict.fromkeys(excused, "")), places)
 
 
 def take_summary(verdicts, checked_now, retried, cues=None, places=None):
@@ -424,10 +427,16 @@ def take_summary(verdicts, checked_now, retried, cues=None, places=None):
     return summary
 
 
-def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None):
+def _nothing_sent(before):
+    """How a stop before sending says so, once `before` characters of the same build have gone out already."""
+    return f"nothing more was sent (after {before:,} characters)" if before else "nothing was sent"
+
+
+def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, before=0):
     """Send the clips not cached yet to the voice's service, a few at a time, after saying what it will cost
-    and stopping if it's over the profile's ceiling (or the build's own `max_chars`, if lower). Each clip is cached as it lands, so a rerun after a
-    failure sends only what's left."""
+    and stopping if it's over the profile's ceiling (or the build's own `max_chars`, if lower), with the `before`
+    characters this build has sent already. Each clip is cached as it lands, so a rerun after a failure sends only
+    what's left."""
     import cloud
     import context
     service = cloud.services()[voice["service"]]
@@ -437,20 +446,21 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None):
         ceiling = max(ceiling, max_chars + 1)
     print(f"Sending {chars:,} characters to {service['name']} ({voice['model']}): about ${usd:.2f} "
           f"(approximate; rates checked {service.get('rates_checked')})", flush=True)
+    nothing = _nothing_sent(before)
     if max_chars and max_chars < ceiling:
-        if chars > max_chars:
+        if before + chars > max_chars:
             raise errors.RenderStopped(f"That's over this build's allowance of {max_chars:,} characters "
-                                       "(--max-chars), so nothing was sent. Shorten the script, or raise the "
+                                       f"(--max-chars), so {nothing}. Shorten the script, or raise the "
                                        "allowance and rerun.")
-    elif chars > ceiling:
+    elif before + chars > ceiling:
         raise errors.RenderStopped(f"That's over this profile's ceiling of {ceiling:,} characters a build "
-                                   "(cloud_max_chars in me/this-computer.toml), so nothing was sent. Shorten the script, "
+                                   f"(cloud_max_chars in me/this-computer.toml), so {nothing}. Shorten the script, "
                                    "or raise the ceiling and rerun.")
     long = [t for t in todo if voice.get("max_chars") and len(t) > voice["max_chars"]]
     if long:
         raise errors.RenderStopped(f"A paragraph runs {len(long[0])} characters, over {service['name']}'s "
                                    f"{voice['max_chars']} a request: split \"{' '.join(long[0].split()[:6])}...\" and "
-                                   "rerun. Nothing was sent.")
+                                   f"rerun; {nothing}.")
     order = list(dict.fromkeys(clips))   # each paragraph's real neighbors, for services that join them
     at = {t: i for i, t in enumerate(order)}
     started = time.time()
@@ -543,7 +553,7 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None):
     finally:
         cloud.stop_on(None)
     pool.shutdown()
-    sent["usd"] = cloud.estimate(voice["service"], voice["model"], todo)[1]
+    sent["usd"] += cloud.estimate(voice["service"], voice["model"], todo)[1]
     took = time.time() - started
     record_rate(voice, measured_weight, audio_secs - EDGE * len(todo), render_seconds=took)
     print(f"rendered {audio_secs / 60:.1f} min of speech in {took / 60:.1f} min", flush=True)
@@ -593,17 +603,18 @@ def _render_local(voice, todo, seed, cache_path, keep=False, on_clip=None):
     return say
 
 
-def _render_remote(voice, todo, seed, cache_path, check=True, spent=None, max_chars=None, cues=None):
+def _render_remote(voice, todo, seed, cache_path, check=True, spent=None, max_chars=None, cues=None, before=0):
     """Voice `todo` on the voice service (tools/voiceclient.py), with the take check there when `check`, and fold
     the measurements into the pace file as the local render does. Within the build's own `max_chars` (the
-    allowance approved on the site), or nothing is sent. `spent["busy_s"]` grows as each batch is answered, so a
-    render that stops partway still says what machine time it took. Returns voiceclient.render's figures."""
+    allowance approved on the site), the `before` characters it has sent already counted, or nothing is sent.
+    `spent["busy_s"]` grows as each batch is answered, so a render that stops partway still says what machine time it
+    took. Returns voiceclient.render's figures."""
     import voiceclient
     chars = sum(len(t) for t in todo)
-    if max_chars and chars > max_chars:
-        raise errors.RenderStopped(f"That's {chars:,} characters, over this build's allowance of {max_chars:,} "
-                                   "(--max-chars), so nothing was sent. Shorten the script, or raise the allowance "
-                                   "and rerun.")
+    if max_chars and before + chars > max_chars:
+        raise errors.RenderStopped(f"That's {before + chars:,} characters, over this build's allowance of "
+                                   f"{max_chars:,} (--max-chars), so {_nothing_sent(before)}. Shorten the script, or "
+                                   "raise the allowance and rerun.")
     print(f"sending {len(todo)} clip(s), {chars:,} characters, to the voice service", flush=True)
     got = voiceclient.render(voice, [(t, seed) for t in todo], cache_path, check=check, tally=spent, cues=cues)
     for text in todo:
@@ -616,7 +627,7 @@ def _render_remote(voice, todo, seed, cache_path, check=True, spent=None, max_ch
     return got
 
 
-def remote_check(clips, cache_path, checked_now, retried, cues=None, places=None):
+def remote_check(clips, cache_path, checked_now, retried, cues=None, places=None, excused=()):
     """The take check's summary for a build the voice service checked: every line's verdict is in the cache by now
     (one that isn't means the service and this engine disagree, never a local re-hear: nothing hears here)."""
     verdicts = {t: clipcache.verdict(check_path(cache_path, t)) for t in dict.fromkeys(clips)}
@@ -624,7 +635,7 @@ def remote_check(clips, cache_path, checked_now, retried, cues=None, places=None
     if lost:
         raise errors.VoiceServiceError(f"it left {len(lost)} line(s) without a take check this engine reads "
                                        f"(\"{_short(lost[0])}\"): deploy it at this engine's version and rerun.")
-    return take_summary(verdicts, checked_now, retried, cues, places)
+    return take_summary(verdicts, checked_now, retried, dict(cues or {}, **dict.fromkeys(excused, "")), places)
 
 
 def preflight(out):
@@ -646,58 +657,57 @@ def drift_message(drift, tolerance):
 
 def run(segments, voice, out, draft_path, draft_sha256, seed=42, tolerance=TOTAL_TOLERANCE, no_chime=False,
         check=True, build_id=None, max_chars=None, bed=False, quiet=None):
-    """_run, below; and when the voice service spent machine time on a build that then made no MP3 (a batch it
-    dropped twice, a lost cue, a failed encode), one "failed" line in builds.jsonl says what that time cost."""
+    """_run, below; and when a build that spent something then made no MP3 (a request that failed, a lost cue, talk
+    that doesn't fit, a failed encode), one "failed" line in builds.jsonl says what: the characters a web voice was
+    sent, or the voice service's machine time."""
     started = time.time()
-    spent = {"busy_s": 0.0, "recorded": False, "voice": voice}
+    spent = {"chars": 0, "started": 0, "usd": 0.0, "busy_s": 0.0, "recorded": False, "voice": voice}
     try:
         return _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chime, check, build_id,
                     max_chars, bed, quiet, spent)
     except BaseException as e:
-        if spent["busy_s"] and not spent["recorded"]:
+        if (spent["busy_s"] or spent["started"]) and not spent["recorded"]:
             save_failed_record(spent["voice"], out, draft_path, draft_sha256, spent, started, e, build_id)
         raise
 
 
-def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chime, check, build_id, max_chars, bed,
-         quiet, spent):
-    """Render parsed `segments` with `voice` to `out` (.mp3, .m4a or .wav): the clips not cached yet (on the
-    voice's service, or the local engine, under the render lock), the layout on the plan's clock, the pulse bed
-    when `bed` (settings.toml), the loudness pass, the encode, and the build record. Each silence the laid-out
-    audio holds over the limit (the lint checked predicted ones) goes into the `quiet` list, when given, and the
-    record's `long_silences`. Returns the drift, the fraction the whole ran over (+) or under (-)
-    plan; the caller decides what a drift past `tolerance` means (./harmonicfitness build exits 2). The caller has
-    checked the draft against its menu: this renders what it's given."""
-    preflight(out)
-    started = time.time()
-    voice, cache_path = prepare_voice(voice, seed)
-    spent["voice"] = voice
-    engine = voice["engine"]
-    segments = counts.inlined(segments, voice)   # a count said in words, in the breath of the line before it
-    clips = spoken_clips(segments, voice)
-    cues = clip_cues(segments, voice)   # each line's coaching, where it carries a story: a story's words are no cue
-    places = line_places(segments, voice)
-    remote = voice.get("backend") == "remote"   # a stock local coach, spoken by the voice service
-    with render_lock(paths.CACHE):
-        # Counted after the lock, so clips a render that ran first cached aren't redone. On the voice service, a
+class Voicing:
+    """One build's clips, spoken as they're asked for: a block draft learns what it needs only from the clips it has.
+    Every round goes through the same cache, route, take check, allowance (`max_chars`, over all of them) and cost
+    (`spent`, run's), and is counted here for the build record. The caller holds the render lock."""
+
+    def __init__(self, voice, seed, check, max_chars, spent):
+        self.voice, self.cache_path = prepare_voice(voice, seed)
+        spent["voice"] = self.voice
+        self.seed, self.check, self.max_chars, self.spent = seed, check, max_chars, spent
+        self.total = self.rendered = self.chars = 0   # clips asked for, clips spoken for this build, their characters
+        self.checked = None                           # the take check's summary, every round together
+        self.timings = {"render_s": 0.0, "check_s": 0.0}
+        self._leveled = {}   # each line read and leveled once a build, however often it's said ("Rest.")
+
+    def speak(self, clips, cues=None, places=None, seed=None, excused=()):
+        """Have `clips` cached and checked: the ones not cached yet are spoken by the voice's route. `cues`, `places`
+        and `excused` are check_takes'; `seed` asks for another take than the build's own."""
+        voice, check = self.voice, self.check
+        seed = self.seed if seed is None else seed
+        cache_path = clip_cache(voice, seed)
+        remote = voice.get("backend") == "remote"   # a stock local coach, spoken by the voice service
+        # Counted under the lock, so clips a render that ran first cached aren't redone. On the voice service, a
         # clip cached with no take check this engine reads is sent again: nothing here can hear it.
         todo = list(dict.fromkeys(t for t in clips if not cached(cache_path(t)) or (
             remote and check and clipcache.verdict(check_path(cache_path, t)) is None)))
         print(f"{len(clips)} clips, {len(todo)} to render ({len(clips) - len(todo)} cached), "
-              f"voice {voice['name']} on {engine}", flush=True)
-        sent = {"chars": 0, "started": 0, "usd": 0.0}
-        timings, lap = {}, time.time()   # seconds per stage, for the build record
+              f"voice {voice['name']} on {voice['engine']}", flush=True)
+        before, lap = self.chars, time.time()
+        self.total += len(clips)
+        self.rendered += len(todo)
+        self.chars += sum(map(len, todo))
         if todo and voice.get("backend") == "cloud":
-            try:
-                render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=max_chars)
-            except BaseException as e:
-                if sent["started"]:   # characters went out (and may be billed): builds.jsonl keeps a line for them
-                    save_failed_record(voice, out, draft_path, draft_sha256, sent, started, e, build_id)
-                raise
-        remotely = {"busy_s": 0.0, "retakes": 0}
+            render_cloud(voice, todo, clips, seed, cache_path, self.spent, max_chars=self.max_chars, before=before)
+        retakes = 0
         if todo and remote:
-            remotely = _render_remote(voice, todo, seed, cache_path, check=check, spent=spent, max_chars=max_chars,
-                                      cues=cues)
+            retakes = _render_remote(voice, todo, seed, cache_path, check=check, spent=self.spent,
+                                     max_chars=self.max_chars, cues=cues, before=before)["retakes"]
         say = None   # the local model, kept loaded from the render into the take check, then released once
         hearing, heard = None, {}
         try:
@@ -710,81 +720,191 @@ def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chi
                 finally:
                     if hearing is not None:
                         heard = hearing.finish()
-            timings["render_s"], lap = round(time.time() - lap, 1), time.time()
+            self.timings["render_s"], lap = self.timings["render_s"] + time.time() - lap, time.time()
             if voice.get("backend") == "cloud":
                 checked = {"checked": False, "reason": "a web voice (each take is billed)"}
             elif not check:
                 checked = {"checked": False, "reason": "--no-check"}
             elif remote:
-                checked = remote_check(clips, cache_path, len(todo), remotely["retakes"], cues, places)
+                checked = remote_check(clips, cache_path, len(todo), retakes, cues, places, excused)
             else:
                 checked = check_takes(voice, clips, seed, cache_path, say=say, heard=heard, cues=cues,
-                                      places=places)
+                                      places=places, excused=excused)
                 heard = None
         finally:
             if say is not None:
                 say = None
                 engines.release()
-        timings["check_s"], lap = round(time.time() - lap, 1), time.time()
-        measure_beat(segments, voice, cache_path)
+        self.timings["check_s"] += time.time() - lap
+        if self.checked and checked["checked"]:   # another round: its numbers and its lists join the ones before
+            checked = {k: v if k == "checked" else self.checked[k] + v for k, v in checked.items()}
+        self.checked = checked
 
-        leveled = {}   # each line read and leveled once a build, however often it's said ("Rest.")
+    def seconds(self, text):
+        """How long a line's clip runs, or None while it isn't cached."""
+        path = self.cache_path(text)
+        return os.path.getsize(path) / 2 / SR if cached(path) else None
 
-        def clip(text):
-            if text not in leveled:
-                path = cache_path(text)
-                with open(path, "rb") as f:
-                    pcm = f.read()
-                if len(pcm) < clipcache.MIN_BYTES:
-                    raise empty_clip(text, path)
-                os.utime(path)   # marks the clip as recently used, for tools/cache.py prune
-                leveled[text] = level(pcm)
-            return leveled[text]
+    def read(self, text, seed=None):
+        """A cached clip as it was spoken."""
+        path = (self.cache_path if seed is None else clip_cache(self.voice, seed))(text)
+        with open(path, "rb") as f:
+            pcm = f.read()
+        if len(pcm) < clipcache.MIN_BYTES:
+            raise empty_clip(text, path)
+        os.utime(path)   # marks the clip as recently used, for tools/cache.py prune
+        return pcm
 
-        long_quiet, starts = [], []
-        pcm_all, rows, drift = assemble(segments, clip,
-                                        lead=b"" if no_chime else chime(), bell=chime(),
-                                        tail=b"" if no_chime else end_tone(),
-                                        mark=lambda text: mark_audio(text, voice, clip),
-                                        quiet=long_quiet, max_silence=draft.max_silence(bed), starts=starts)
-        leveled.clear()
+    def clip(self, text):
+        """A cached clip, leveled for the mix."""
+        if text not in self._leveled:
+            self._leveled[text] = level(self.read(text))
+        return self._leveled[text]
+
+
+def _lay_segments(segments, voicing, limit, no_chime):
+    """An ordinary draft on the plan's clock (audio.assemble): (pcm, the log's table, the fraction over or under plan,
+    the record's own rows, the silences over `limit`)."""
+    voice = voicing.voice
+    segments = counts.inlined(segments, voice)   # a count said in words, in the breath of the line before it
+    # each line's coaching, where it carries a story: a story's words are no cue
+    voicing.speak(spoken_clips(segments, voice), clip_cues(segments, voice), line_places(segments, voice))
+    measure_beat(segments, voice, voicing.cache_path)
+    long_quiet, starts = [], []
+    pcm, rows, drift = assemble(segments, voicing.clip, lead=b"" if no_chime else chime(), bell=chime(),
+                                tail=b"" if no_chime else end_tone(),
+                                mark=lambda text: mark_audio(text, voice, voicing.clip),
+                                quiet=long_quiet, max_silence=limit, starts=starts)
+    table = [f"{'#':>3} {'plan':>5} {'spoken':>6} {'fill':>5}  label"]
+    table += [f"{i:>3} {planned:>5} {spoken:>6.1f} {spoken / planned:>5.0%}  {label}{flag}"
+              for i, planned, spoken, label, flag in rows]
+    return pcm, table, drift, {"timeline": starts}, long_quiet
+
+
+def _count_words(voicing):
+    """A block draft's count and cue words (counts.words_pcm), cut afresh each build from takes that are ordinary
+    clips: cached, checked and paid for like any line. They're heard as cut where the take checker is installed;
+    elsewhere (the site) only the shape of the cut is checked."""
+    first = counts.SEEDS[0]
+    ears = Ears() if voicing.check and engines.can_listen() else None
+
+    def say(text, seed):
+        seed += voicing.seed - first   # the build's own seed, then the next ones
+        if seed != voicing.seed:       # the first takes were spoken with the lines
+            voicing.speak([text], seed=seed, excused=[text])
+        verdict = clipcache.verdict(check_path(clip_cache(voicing.voice, seed), text))
+        if voicing.check and verdict and verdict["missed_cues"]:
+            raise errors.CoachError(f"\"{text}\" lost a word in every take.")
+        return voicing.read(text, seed)
+    try:
+        return counts.words_pcm(voicing.voice, say, hear=ears)
+    finally:
+        if ears:
+            ears.close()
+            engines.release()
+
+
+def _speak_blocks(segments, voicing, limit):
+    """(where everything in a block draft goes, its count and cue words), every clip it needs spoken. Predicted lengths
+    choose the first lines; the real ones may then want an extra, or leave room for a cue, so what is newly needed is
+    spoken and the session is placed again. It ends: each round speaks a line that wasn't spoken, and there are only so
+    many. Talk that can't fit stops the build before any extra is paid for."""
+    voice, rate = voicing.voice, pace(voicing.voice)[0]
+    takes = list(counts.TAKES.values()) if counts.source_of(voice) == "spoken" else []
+    told, coaching = set(), set()
+    for line in (line for seg in segments for line in blocks.lines(seg)):
+        (told if line.role == "story" else coaching).update(text for text, _ in draft.spans(line.text) if text)
+    cues = dict.fromkeys(told - coaching, "")   # a story's words are heard for clarity, never as a cue
+    words, spoken = {}, set()
+
+    def length(text):
+        if text in words:
+            return len(words[text]) / 2 / SR
+        return voicing.seconds(text) or clip_seconds(text, voice, rate)
+
+    while True:
+        placed = blocks.place_all(segments, length, limit)
+        if words:
+            fit_or_stop(segments, placed)
+        places, times = {}, [item.text for one in placed for item in one.items if item.kind == "time"]
+        for n, (seg, one) in enumerate(zip(segments, placed), 1):
+            for text in dict.fromkeys(item.text for item in one.items if item.kind in ("line", "time")):
+                places.setdefault(text, []).append(f"#{n} {seg['label']}")
+        new = [text for text in places if text not in spoken]
+        if words and not new:
+            return placed, words
+        voicing.speak(new if words else new + takes, cues, places, excused=takes + times)
+        spoken.update(new)
+        words = words or _count_words(voicing)
+
+
+def _lay_blocks(segments, voicing, limit, no_chime):
+    """A block draft, each block exactly its planned length (audio.assemble_blocks): what _lay_segments returns."""
+    placed, words = _speak_blocks(segments, voicing, limit)
+    bell = chime()
+    pcm, rows = assemble_blocks(segments, voicing.clip, words, limit, placed=placed,
+                                bell=bytes(len(bell)) if no_chime else bell)
+    long_quiet = [(q.first + 1, segments[q.first]["label"], round(q.seconds, 1), q.said)
+                  for q in blocks.long_silences(segments, placed, limit)]
+    table = [f"{'#':>3} {'at':>7} {'plan':>5} {'actual':>7}  label"]
+    for row, one in zip(rows, placed):
+        used = [f"{len(x)} {what}" for x, what in ((one.added, "extra(s) used"), (one.dropped, "cue(s) left out")) if x]
+        table.append(f"{row['n']:>3} {row['at']:>7.1f} {row['planned']:>5} {row['actual']:>7.1f}  {row['label']}"
+                     + (f"  ({', '.join(used)})" if used else ""))
+    drift = len(pcm) / 2 / SR / sum(seg["seconds"] for seg in segments) - 1
+    return pcm + (b"" if no_chime else end_tone()), table, drift, {
+        "timeline": [{"at": round(row["at"], 1), "label": row["label"]} for row in rows], "blocks": rows}, long_quiet
+
+
+def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chime, check, build_id, max_chars, bed,
+         quiet, spent):
+    """Render parsed `segments` with `voice` to `out` (.mp3, .m4a or .wav): the clips not cached yet (on the
+    voice's service, or the local engine, under the render lock), the layout on the plan's clock (a block draft's by
+    _lay_blocks), the pulse bed when `bed` (settings.toml), the loudness pass, the encode, and the build record. Each
+    silence the laid-out audio holds over the limit (the lint checked predicted ones) goes into the `quiet` list, when
+    given, and the record's `long_silences`. Returns the drift, the fraction the whole ran over (+) or under (-)
+    plan; the caller decides what a drift past `tolerance` means (./harmonicfitness build exits 2). The caller has
+    checked the draft against its menu: this renders what it's given."""
+    preflight(out)
+    started = time.time()
+    voicing = Voicing(voice, seed, check, max_chars, spent)
+    voice = voicing.voice
+    lay = _lay_blocks if "kind" in segments[0] else _lay_segments   # draft.parse: a block draft's say their kind
+    with render_lock(paths.CACHE):
+        lap = time.time()
+        pcm_all, table, drift, extra, long_quiet = lay(segments, voicing, draft.max_silence(bed), no_chime)
         if bed:
             add_pulse(pcm_all)
         if quiet is not None:
             quiet += long_quiet
-        timings["assemble_s"], lap = round(time.time() - lap, 1), time.time()
+        timings = {k: round(secs, 1) for k, secs in voicing.timings.items()}   # seconds per stage, for the build record
+        timings["assemble_s"] = round(time.time() - lap - sum(voicing.timings.values()), 1)
 
-    print(f"\n{'#':>3} {'plan':>5} {'spoken':>6} {'fill':>5}  label")
-    for i, planned, spoken, label, flag in rows:
-        print(f"{i:>3} {planned:>5} {spoken:>6.1f} {spoken / planned:>5.0%}  {label}{flag}")
+    print("\n" + "\n".join(table))
 
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
-    try:
-        encode(pcm_all, out, os.path.splitext(os.path.basename(out))[0])
-    except BaseException as e:
-        if sent["started"]:   # the clips are paid for and cached, but no MP3 (and no record) came of them
-            save_failed_record(voice, out, draft_path, draft_sha256, sent, started, e, build_id)
-        raise
+    lap = time.time()
+    encode(pcm_all, out, os.path.splitext(os.path.basename(out))[0])
     timings["encode_s"] = round(time.time() - lap, 1)
 
     total = len(pcm_all) / 2 / SR
     planned_total = sum(seg["seconds"] for seg in segments)
-    record = build_record(draft_path, draft_sha256, out, voice, seed, len(clips), len(todo), planned_total,
+    record = build_record(draft_path, draft_sha256, out, voice, seed, voicing.total, voicing.rendered, planned_total,
                           planned_total * (1 + drift), drift, time.time() - started, started)
     record["route"] = record_route(voice)
     if build_id:
         record["build_id"] = build_id
-    record["check"] = checked
+    record["check"] = voicing.checked
     record["timings"] = timings
-    record["timeline"] = starts
+    record.update(extra)
     record["bed"] = "pulse" if bed else "off"
     if long_quiet:
         record["long_silences"] = [{"segment": n, "label": label, "seconds": secs} for n, label, secs, _ in long_quiet]
     if voice.get("backend") == "cloud":
-        record.update(chars_sent=sent["chars"], usd_estimate=round(sent["usd"], 4))
-    if remote:   # the voice service's machine time, at its list price: an estimate, as a web voice's is
-        record.update(busy_s=round(remotely["busy_s"], 1),
-                      usd_estimate=round(remotely["busy_s"] * VOICE_USD_PER_SECOND, 6))
+        record.update(chars_sent=spent["chars"], usd_estimate=round(spent["usd"], 4))
+    if voice.get("backend") == "remote":   # the voice service's machine time, at its list price: an estimate, as a
+        record.update(busy_s=round(spent["busy_s"], 1),   # web voice's is
+                      usd_estimate=round(spent["busy_s"] * VOICE_USD_PER_SECOND, 6))
     save_build_record(record, out)
     spent["recorded"] = True   # its cost is in the MP3's record now
     print(f"\nWrote {out}: {total / 60:.1f} min audio, {drift:+.1%} of plan, "

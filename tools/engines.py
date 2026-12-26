@@ -163,6 +163,11 @@ def load_error(what, where, e, fix):
                               f"damaged, ./harmonicfitness setup fetches them again; {fix}.")
 
 
+def can_listen():
+    """Whether the take checker is installed here, so listener() loads it without a download."""
+    return _version("onnx-asr") is not None and voices.checker_present()
+
+
 def listener(threads=None):
     """Load the speech recognizer that checks local takes (voices.CHECK_MODEL, Parakeet through ONNX, on the
     processor, int8) and return hear(pcm) -> the words it heard in 16-bit mono PCM at SR. `threads`, when given, is

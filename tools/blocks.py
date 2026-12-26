@@ -1,8 +1,9 @@
 """A block draft's blocks: fixed lengths, each paragraph with a role, for code to place on the clock. Pure: no audio
 and no files. The draft's format and its refusals are tools/draft.py's, which can't import this module.
 
-place() decides when everything in one block is heard. It is only told how long each phrase takes to say, so the lint
-(predicted lengths) and the render (the real clips) lay a block out alike:
+place() decides when everything in one block is heard, and place_all() does it for a whole session. They are only
+told how long each phrase takes to say, so the lint (predicted lengths) and the render (the real clips) lay a block out
+alike:
 
     the marks    the cue word that opens the block, its chime, the time checks and the count: never moved
     the spans    the stretches between the marks, where the written lines go, whole and in order
@@ -236,11 +237,13 @@ def _lay(seg, marks, units, limit):
     return best[1]
 
 
-def place(seg, before, after, length, limit, nth_time=0):
+def place(seg, before, after, length, limit, nth_time=0, extras=0):
     """Everything heard in block `seg` and when, as a Placement. `before` and `after` are the segments beside it, or
     None; `length(text)` gives the seconds a phrase takes to say (each count word under a beat); `limit` is the
     longest silence allowed (draft.max_silence); `nth_time` picks the time check's words, so a session can rotate
-    them. A cue or a count is never moved, and of the written lines only cues are ever left out."""
+    them. A cue or a count is never moved, and of the written lines only cues are ever left out. An extra is used only
+    against a silence over the limit, or to make up `extras` of them, for a silence that runs on into a block beside it
+    (place_all)."""
     written = lines(seg)
     said = functools.cache(lambda i: _said(written[i].text, length))   # an extra is timed only if it's needed
     turn = {"after": 0, "setup": 2} if seg["kind"] == "rest" else {}   # a rest looks back first and sets up last
@@ -263,14 +266,73 @@ def place(seg, before, after, length, limit, nth_time=0):
         kept.remove(dropped[-1])
         laid = lay(kept)
     for i in (i for i, line in enumerate(written) if line.role == "extra"):
-        if not laid.excess:
+        wanted = len(added) < extras
+        if not laid.excess and not wanted:
             break
         fuller = lay([*kept, i])
-        if not fuller.over and fuller.excess < laid.excess:   # one that can't fit, or doesn't help, stays out
+        helps = fuller.excess <= laid.excess if wanted else fuller.excess < laid.excess
+        if not fuller.over and helps:   # one that can't fit, or doesn't help, stays out
             laid = fuller
             kept.append(i)
             added.append(i)
     return Placement(laid.items, [written[i] for i in added], [written[i] for i in dropped], laid.over, laid.quiet)
+
+
+@dataclass(frozen=True)
+class Silence:
+    """A stretch with nothing said, in block `first` up to block `last` (counted from 0), after the words `said`."""
+    seconds: float
+    first: int
+    last: int
+    said: str
+
+
+def long_silences(segs, placed, limit):
+    """Every silence over `limit` seconds in a session, as the listener hears it: `placed` holds each block's Placement,
+    and a silence that ends one block runs on into the next when no cue opens that one."""
+    heard, start = [], 0.0
+    for n, (seg, one) in enumerate(zip(segs, placed)):
+        heard += [(start + item.at, item, n) for item in one.items]
+        start += seg["seconds"]
+    out, end, first, said = [], 0.0, 0, ""
+    for at, item, n in [*heard, (start, None, len(segs) - 1)]:
+        if round(at - end - limit, 6) > 0:
+            out.append(Silence(at - end, first, n, said))
+        if item:
+            end, first = max(end, at + item.seconds), n
+            said = item.text if item.kind in ("line", "time") else said
+    return out
+
+
+def place_all(segs, length, limit):
+    """[Placement] for a whole session, each block placed by place(). Where a silence is over the limit only because it
+    runs across the seam between two blocks, the blocks it runs over are asked for more extras, the fewest that shorten
+    it. What still misses is each Placement's `over`, and long_silences()."""
+    turns, timed = [], 0
+    for seg in segs:
+        turns.append(timed)
+        timed += seg["kind"] == "work" and not seg["reps"] and seg["seconds"] >= TIME_LEFT_LEAST
+
+    def lay(i, extras=0):
+        after = segs[i + 1] if i + 1 < len(segs) else None
+        return place(segs[i], segs[i - 1] if i else None, after, length, limit, turns[i], extras)
+
+    def past(every):
+        return sum(quiet.seconds - limit for quiet in long_silences(segs, every, limit))
+
+    def fuller():
+        for quiet in long_silences(segs, placed, limit):
+            for i in range(quiet.first, quiet.last + 1):
+                for extras in range(len(placed[i].added) + 1, sum(x.role == "extra" for x in lines(segs[i])) + 1):
+                    every = [*placed[:i], lay(i, extras), *placed[i + 1:]]
+                    if past(every) < past(placed) - 1e-6:
+                        return every
+        return None
+
+    placed = [lay(i) for i in range(len(segs))]
+    while more := fuller():   # it ends: the silence past the limit only ever shrinks, an extra at a time
+        placed = more
+    return placed
 
 
 def word_limit(seg, before, after, words_per_second, length):
