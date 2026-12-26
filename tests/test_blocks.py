@@ -220,6 +220,38 @@ class LaidOutAsBlocks(unittest.TestCase):
         between = [s for s in kinds(segs, "rest") if s["movement"] == "air-squat"]
         self.assertEqual([s["seconds"] for s in between], [80])
 
+    def test_no_two_work_blocks_are_ever_adjacent(self):
+        """Every set has a "rest" to "go" or a change before it, whatever rests the plan leaves out: a layout that
+        can't give one is refused."""
+        pair = (timed("glute-bridge", 20), timed("air-squat", 20))
+        for name, parts, want in (
+                ("ordinary", [part(*pair, rounds=2), part(timed("side-plank", 20))], 365),
+                ("fixed", [part(*pair, fixed=True, rest_after=60)], 260),
+                ("fixed, then another", [part(*pair, fixed=True), part(*pair, fixed=True)], 320)):
+            with self.subTest(name):
+                try:
+                    segs = lay(parts, want)
+                except skeleton.Refused as e:
+                    self.assertNotIsInstance(e, (skeleton.TooShort, skeleton.TooLong))
+                    continue
+                made = [s["kind"] for s in segs]
+                self.assertNotIn(("work", "work"), list(zip(made, made[1:])))
+
+    def test_a_fixed_part_without_its_rests_is_refused(self):
+        """A fixed rest is never raised in silence, and with none there'd be no "rest" and no next movement."""
+        items = (timed("glute-bridge", 20), timed("air-squat", 20))
+        rested = (timed("glute-bridge", 20, 10), timed("air-squat", 20, 10))
+        for name, fixed in (("between items", part(*items, name="Tabata", fixed=True, rest_after=60)),
+                            ("too short", part(timed("glute-bridge", 20, 4), timed("air-squat", 20), name="Tabata",
+                                               fixed=True)),
+                            ("between rounds", part(timed("glute-bridge", 20), name="Tabata", rounds=2, fixed=True)),
+                            ("rest_after too short", part(*rested, name="Tabata", rounds=2, rest_after=3,
+                                                          fixed=True))):
+            with self.subTest(name), self.assertRaisesRegex(skeleton.ShortRest, "Tabata"):
+                lay([fixed], 600)
+        last = [part(timed("glute-bridge", 20, 5), timed("air-squat", 20), name="Tabata", fixed=True)]
+        lay(last, natural(last))   # the rest after the part's last set isn't the method's to need
+
     def test_two_sides_are_equal(self):
         parts = [part({"movement": "reverse-lunge", "reps": 8, "rest": 30}, timed("side-plank", 25, 30))]
         segs = lay(parts, natural(parts))

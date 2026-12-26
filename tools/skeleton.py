@@ -9,7 +9,8 @@ cue), each rest on its own (where the stories go), and the close, its seconds se
 With HARMONICFITNESS_BLOCKS=1 the skeleton is a block draft instead (lay_out_blocks, docs/script-clock-design.md):
 the welcome, each rest (which leads into a set, and is at least as long as that set's setup takes this listener), each
 set's work, the change between its sides, and the close, every block a fixed length. Settling then moves talk and
-lengthens rests, never work. A part with `"fixed": true` has rests that are its method's dose, kept as planned.
+lengthens rests, never work. A part with `"fixed": true` has rests that are its method's dose, kept as planned, so
+each of them between two of its sets has to be written, CHANGE seconds or more.
 
 The plan, as JSON: {"parts": [{"name": "Circuit", "rounds": 3, "rest_after": 60, "transition": 0, "items":
 [{"movement": "<id>", "seconds": 45 | null, "reps": 12 | null, "load": "light band", "rest": 15}]}]}. A timed item
@@ -48,7 +49,7 @@ LEAST_REST = 10
 STEP = 5
 # a block draft (lay_out_blocks)
 BLOCK_STRETCH = (("talk", 0.5), ("rest", 0.5))   # work, a change and a method's own rest ("dose") are in neither
-CHANGE = 5          # seconds from "switch" to "go", unless the item's `change` asks for more
+CHANGE = 5          # seconds from "switch" to "go", unless the item's `change` asks for more; a method's least rest
 BLOCK_STORY = 30    # timed work this long can carry a story
 REST_STORY = 20     # and so can a rest with this much beyond its setup
 # no movement in more than this many working sets (a warm-up's or cool-down's rehearsal of it aside): listeners
@@ -69,6 +70,11 @@ class OffMenu(Refused):
 
 class TooManySets(Refused):
     """A movement in more working sets than today's most."""
+
+
+class ShortRest(Refused):
+    """A method's own rest too short to name the next movement in, between two sets of a fixed part of a block
+    draft."""
 
 
 class TooShort(Refused):
@@ -397,6 +403,11 @@ def _blocks(plan, menu, cat, level, pace):
             continue
         name = str(p.get("name") or "Work").strip()
         fixed, transition = bool(p.get("fixed")), int(p.get("transition") or 0)
+        short = next((s for s in sets[:-1] if fixed and s["rest"] < CHANGE), None)
+        if short:   # raising it would change the dose, and without it one set's work runs straight into the next
+            raise ShortRest(f"{name} is fixed, so each rest between its sets is kept as written, and the one after "
+                            f"{short['one'].m.name} is {short['rest']} seconds. Give every item its `rest` (and "
+                            f"`rest_after` where it ends a round), {CHANGE} seconds or more, or take `fixed` off.")
         lesson = fixed and any(a["rest"] < b["setup"] for a, b in zip(sets, sets[1:]))
         if lesson:
             teach = transition + sum({s["one"].m.id: s["lesson"] for s in sets}.values())
@@ -406,8 +417,7 @@ def _blocks(plan, menu, cat, level, pace):
             out.append(_talk("Transition", transition, 0))
         for i, s in enumerate(sets):
             if fixed and i:
-                if owed:
-                    out.append(_rest(owed, s, dose=True))
+                out.append(_rest(owed, s, dose=True))
             elif not lesson:
                 out.append(_rest(max(owed, s["setup"]), s))
             out += _work(name, s)

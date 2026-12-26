@@ -587,7 +587,8 @@ class PlanPart(BaseModel):
     transition: int = Field(default=0, ge=0, description="seconds before the part to change kit or place (0 for none)")
     # offered only where a plan is laid out as blocks (tools/skeleton.py): elsewhere the planner's tool is unchanged
     fixed: (bool if os.environ.get("HARMONICFITNESS_BLOCKS") == "1" else SkipJsonSchema[bool]) = Field(
-        default=False, description="true when this part's rests are the method's own dose, kept exactly as planned")
+        default=False, description="true when this part's rests are the method's own dose, kept exactly as planned; "
+                                   "each item then needs its rest written, 5 seconds or more")
     items: list[PlanItem]
 
 
