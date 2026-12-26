@@ -370,7 +370,7 @@ def _work(part, s):
     per = math.ceil(one.dose / one.sides)
     label = _label(part, one, s["k"], s["rounds"], s["item"].get("load"))
     reps = f" reps={one.reps}" if one.reps else ""
-    facts = {"nth": nth, "timed": not one.reps}
+    facts = {"nth": nth, "story": not one.reps and not _easy(part)}   # a warm-up or cool-down carries none, as now
 
     def work(side, said="", first=True):
         spec = f"work {one.m.id} {nth}" + (f" {side}" if side else "") + reps
@@ -424,7 +424,7 @@ def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, i
     rows = _blocks(plan, menu, cat, level, sessions.load().rep_pace)
     settled = _settle(rows, int(seconds), BLOCK_STRETCH, lambda row: row[4], 1)
     # one side of a two-sided set carries its story: the first
-    timed = [i for i, r in enumerate(settled) if r[0] == "work" and r[3]["timed"] and r[3]["first"]]
+    timed = [i for i, r in enumerate(settled) if r[0] == "work" and r[3]["story"] and r[3]["first"]]
     length = {i: settled[i][1] for i in timed}
     places = _places(timed, length, {i: settled[i][3]["nth"] for i in timed}, BLOCK_STORY, int(in_work or 0))
     places |= {i for i, r in enumerate(settled) if r[0] in ("rest", "dose") and r[1] - r[3]["setup"] >= REST_STORY}

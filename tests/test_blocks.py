@@ -5,7 +5,6 @@ import contextlib
 import io
 import json
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -18,6 +17,7 @@ import blocks  # noqa: E402
 import catalog  # noqa: E402
 import draft  # noqa: E402
 import errors  # noqa: E402
+import sessions  # noqa: E402
 import skeleton  # noqa: E402
 
 HEAD = "movements: cat-cow, single-arm-row\nclock: blocks\n\n"
@@ -132,12 +132,8 @@ def lay(parts, seconds, level="novice", in_work=0):
 
 
 def natural(parts, level="novice"):
-    """What a plan comes to before settling, as its refusal for a request of one second says it."""
-    try:
-        lay(parts, 1, level)
-    except skeleton.TooLong as e:
-        return int(re.search(r"comes to (\d+) seconds", str(e)).group(1))
-    raise AssertionError("a one-second request was laid out")
+    """What a plan comes to before settling."""
+    return sum(row[1] for row in skeleton._blocks({"parts": parts}, menu(level), CAT, level, sessions.load().rep_pace))
 
 
 def kinds(segs, kind):
@@ -244,10 +240,14 @@ class LaidOutAsBlocks(unittest.TestCase):
 
     def test_story_places(self):
         parts = [part(timed("side-plank", 40, 60), timed("air-squat", 45, 60), timed("glute-bridge", 25, 60),
-                      {"movement": "reverse-lunge", "reps": 20, "rest": 60}, rounds=2)]
+                      {"movement": "reverse-lunge", "reps": 20, "rest": 60}, rounds=2),
+                 part(timed("cat-cow", 45), name="Cool-down")]
         segs = lay(parts, natural(parts), in_work=4)
         work = [s for s in kinds(segs, "work") if has_story(s)]
         self.assertEqual(len(work), 4)
+        self.assertNotIn("cat-cow", [s["movement"] for s in work])   # a warm-up or cool-down carries none
+        stretch = [part(timed("cat-cow", 45), name="Stretch")]   # but a stretch session's holds are its work
+        self.assertTrue(has_story(kinds(lay(stretch, natural(stretch)), "work")[0]))
         self.assertFalse([s for s in work if s["reps"] or s["seconds"] < 30 or s["side"] == "second"])
         for seg in kinds(segs, "rest"):
             setup = skeleton.setup_seconds(CAT.movements[seg["movement"]], "novice", seg["set"], False) \
