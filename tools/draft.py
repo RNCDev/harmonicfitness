@@ -21,6 +21,13 @@ header lines that are never spoken:
 `./harmonicfitness build` checks them against the menu `./harmonicfitness brief --save` wrote beside
 the draft (`menu_path`).
 
+A block draft has the header line `clock: blocks`: each segment is then a block of fixed length, marked
+    @@ <seconds> | <kind> [movement id] [set number] [left|right|first|second] [reps=N] | <label>
+the kind one of talk, rest, work or change; a rest or change names the movement it leads into, and work must name
+one. Code places every count, cue and quiet (tools/blocks.py), so the only marker is [pause]. A paragraph is a cue
+unless wrapped in what else it is, [safety], [setup], [after] (about the set just done), [story] or [extra], each
+closed in the same block, none inside another.
+
 This is the one source of truth for the draft: the lint (tts_build.py) predicts
 from it and the render (render.py) lays clips out with it, so they agree.
 """
@@ -30,6 +37,11 @@ import errors
 
 MARKER = re.compile(r"^@@\s*(\d+)\s*\|\s*(.*)$")
 HEADER = re.compile(r"^movements\s*:\s*(.*)$", re.IGNORECASE)   # the declaration, before the first marker
+CLOCK = re.compile(r"^clock\s*:\s*(.*)$", re.IGNORECASE)         # "clock: blocks", beside it: a block draft
+# a block's second field; no word or number of the rest of it can be taken for the movement
+BLOCK_SPEC = re.compile(r"(?P<kind>talk|rest|work|change)"
+                        r"(?: (?!(?:left|right|first|second)(?: |$))(?P<movement>(?=[^ =]*[a-z])[^ =]+))?"
+                        r"(?: (?P<set>[1-9]\d*))?(?: (?P<side>left|right|first|second))?(?: reps=(?P<reps>[1-9]\d*))?")
 DRAFT_SUFFIX = ".draft.txt"
 PAUSE_RE = re.compile(r"\[\s*pause(?:\s+(\d+(?:\.\d+)?)\s*(ms|s)?)?\s*\]", re.IGNORECASE)
 CHIME_RE = re.compile(r"\[\s*chime\s*\]", re.IGNORECASE)
@@ -54,6 +66,9 @@ MARK_RE = re.compile("|".join(r.pattern for r in (PAUSE_RE, CHIME_RE, HOLD_RE, F
 # eight, liftoff") without coaching it; so a story may hold no timing marker ([hold], [count], [cue], [chime]),
 # and stays inside one segment (story_problems).
 STORY_TAG_RE = re.compile(r"\[\s*/?\s*story\s*\]", re.IGNORECASE)
+# what a paragraph of a block draft is, in tags never spoken; unwrapped, it's a cue. Stripped wherever story tags are,
+# but only STORY_TAG_RE marks a story: the checks read past a story's words, never another role's.
+ROLE_TAG_RE = re.compile(r"\[\s*(/?)\s*(safety|setup|after|story|extra)\s*\]", re.IGNORECASE)
 CHIME = "[chime]"   # a span whose text is this rings the bell instead of speaking
 HOLD = "[hold]"     # a span whose text is this takes a share of the segment's spare time as silence
 FILL = "[fill]"     # written by build --fill only; laid out as a bare HOLD that pays back lateness (hold_mode)
@@ -94,8 +109,77 @@ def over_ok(total, want):
     return 0 <= total - want <= min(OVER, want * OVER_SHARE)
 
 
+def is_blocks(text):
+    """Whether the draft's header says `clock: blocks`. Known by that line alone, never by an environment variable."""
+    for line in text.splitlines():
+        if MARKER.match(line.strip()):
+            break
+        m = CLOCK.match(line.strip())
+        if m and m.group(1).strip().lower() == "blocks":
+            return True
+    return False
+
+
+def _block(seg):
+    """A block segment's fields, from its marker's `<spec> | <label>`; refused when they can't be read."""
+    spec, bar, label = seg["label"].partition("|")
+    m = BLOCK_SPEC.fullmatch(" ".join(spec.split()))
+    if not bar or not m:
+        raise errors.DraftError(f"Line {seg['start']}: write a block as \"@@ <seconds> | <kind> [movement id] "
+                                "[set number] [left|right|first|second] [reps=N] | <label>\", the kind talk, rest, "
+                                "work or change.")
+    if m["kind"] == "work" and not m["movement"]:
+        raise errors.DraftError(f"Line {seg['start']}: a work block names its movement.")
+    return {"label": label.strip(), "kind": m["kind"], "movement": m["movement"] or "", "set": int(m["set"] or 0),
+            "side": m["side"] or "", "reps": int(m["reps"]) if m["reps"] else None}
+
+
+def role_lines(seg):
+    """[(role, text)] for a block's paragraphs, in order. A blank line ends one, and so does a role tag, so a
+    wrapped sentence is its own even with no blank line by it; an empty wrapper (a story still to be written) is
+    none. Refuses a tag left open, closed unopened or inside another, and any other marker but [pause]: a misread
+    role could drop a safety line, and code places the timing."""
+    out, buf, opened = [], [], None   # opened: (role, its line)
+
+    def end():
+        if buf:
+            out.append((opened[0] if opened else "cue", " ".join(buf)))
+            buf.clear()
+
+    for lineno, line in seg["lines"]:
+        if not line.strip():
+            end()
+            continue
+        parts = ROLE_TAG_RE.split(line)   # text, then (slash, role, text) for each tag
+        for k in range(0, len(parts), 3):
+            left = PAUSE_RE.sub("", parts[k])
+            if "[" in left or "]" in left:
+                raise errors.DraftError(f"Line {lineno}: in a block draft the only brackets are [pause] and the roles "
+                                        "[safety], [setup], [after], [story] and [extra]; code places the counts, "
+                                        "cues, holds and chimes.")
+            if parts[k].strip():
+                buf.append(parts[k].strip())
+            if k + 1 == len(parts):
+                break
+            end()
+            closing, role = parts[k + 1], parts[k + 2].lower()
+            if not closing and not opened:
+                opened = (role, lineno)
+            elif closing and opened and opened[0] == role:
+                opened = None
+            else:
+                why = f"with [{opened[0]}] still open" if opened else "with nothing open"
+                raise errors.DraftError(f"Line {lineno}: [{closing}{role}] {why}; close each role before the next.")
+    end()
+    if opened:
+        raise errors.DraftError(f"Line {opened[1]}: [{opened[0]}] is never closed; end it with [/{opened[0]}] in the "
+                                "same block.")
+    return out
+
+
 def parse(text):
-    segments, current = [], None
+    """The draft's segments: {"seconds", "label", "lines", "start"}, a block draft's with _block's fields too."""
+    segments, current, clocked = [], None, is_blocks(text)
     for lineno, line in enumerate(text.splitlines(), 1):
         m = MARKER.match(line.strip())
         if m:
@@ -106,13 +190,20 @@ def parse(text):
                        "lines": [], "start": lineno}
             segments.append(current)
         elif current is None:
-            if line.strip() and not HEADER.match(line.strip()):
+            clock = CLOCK.match(line.strip())
+            if clock and clock.group(1).strip().lower() != "blocks":
+                raise errors.DraftError(f"Line {lineno}: the only clock is \"clock: blocks\".")
+            if line.strip() and not clock and not HEADER.match(line.strip()):
                 raise errors.DraftError(f"Line {lineno}: text before the first @@ marker "
-                                 "(only a movements: line may come first).")
+                                 "(only a movements: or clock: line may come first).")
         else:
             current["lines"].append((lineno, line))
     if not segments:
         raise errors.DraftError("No @@ segment markers found.")
+    if clocked:
+        for seg in segments:
+            seg.update(_block(seg))
+            role_lines(seg)   # refused here, so every reader of a block draft gets one that reads
     return segments
 
 
@@ -216,8 +307,8 @@ def brief_path(path):
 
 
 def unstory(text):
-    """`text` with its [story] and [/story] tags taken out (they're never spoken)."""
-    return " ".join(STORY_TAG_RE.sub(" ", text).split()) if STORY_TAG_RE.search(text) else text
+    """`text` with its [story] tags and a block draft's other role tags taken out (they're never spoken)."""
+    return " ".join(ROLE_TAG_RE.sub(" ", text).split()) if ROLE_TAG_RE.search(text) else text
 
 
 def story_split(seg):
@@ -252,7 +343,7 @@ def story_split(seg):
 
 
 def unstory_lines(text):
-    """`text` with its story tags taken out, line by line (so sentences keep their breaks)."""
+    """`text` with its role tags taken out, line by line (so sentences keep their breaks)."""
     return "\n".join(unstory(line) for line in text.split("\n"))
 
 
@@ -260,7 +351,7 @@ def paragraphs(lines):
     out, buf = [], []
     for _, line in lines + [(0, "")]:
         if line.strip() and not unstory(line).strip():
-            continue   # a line of only [story] or [/story] is no paragraph break
+            continue   # a line of only a role tag ([story], [/setup]) is no paragraph break
         line = unstory(line)
         if line.strip():
             buf.append(line.strip())
