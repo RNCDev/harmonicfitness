@@ -448,11 +448,35 @@ def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, i
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def _listed(segs):
-    """A block draft's segments as --json gives them."""
-    return [{"n": n, "kind": s["kind"], "movement": s["movement"], "set": s["set"], "side": s["side"],
+def _listed(segs, words=None):
+    """A block draft's segments as --json gives them, each with its word limit when `words` holds them."""
+    rows = [{"n": n, "kind": s["kind"], "movement": s["movement"], "set": s["set"], "side": s["side"],
              "seconds": s["seconds"], "story": any("[story]" in line for _, line in s["lines"])}
             for n, s in enumerate(segs, 1)]
+    return rows if words is None else [dict(row, words=n) for row, n in zip(rows, words)]
+
+
+def _word_limits(segs, name):
+    """Each block's word limit at coach `name`'s own pace. A made web coach's estimate, from its sample, counts as its
+    pace, as in a build; any other coach not measured yet is refused (exit 3), since a limit from the other coaches'
+    pace would be a guess."""
+    import blocks
+    import coachpick
+    import context
+    import personas
+    import tts_build
+    import voices
+    coach = personas.lookup(name)
+    voice = personas.voice_for(coach, coachpick.pick(context.render_preferences(), coach, need_key=False),
+                               pending=True)
+    rate, measured = voices.pace(voice)
+    if not measured and (coach.pending or not coach.is_web):
+        raise errors.CoachError(f"{coach.name}'s speaking rate hasn't been measured yet, so how many words fit each "
+                                "block would be a guess. Build the smoke test with them first, or leave --coach out.",
+                                exit_code=errors.UNMEASURED)
+    a_second = tts_build.sample_wpm(voice, rate) / 60
+    return [blocks.word_limit(seg, before, after, a_second, lambda text: voices.clip_seconds(text, voice, rate))
+            for before, seg, after in zip([None, *segs], segs, [*segs[1:], None])]
 
 
 def main(argv=None):
@@ -465,6 +489,8 @@ def main(argv=None):
                          "for the request's length)")
     ap.add_argument("--write", action="store_true", help="write the skeleton to the draft, as well as print it")
     ap.add_argument("--json", action="store_true", help="print the same facts as one object")
+    ap.add_argument("--coach", help="with --json, give each block of a block draft its `words`: the most to write for "
+                                    "it at this coach's pace")
     args = ap.parse_args(argv)
     try:
         menu = fileio.read_json(draft.menu_path(args.draft), dict)
@@ -483,14 +509,15 @@ def main(argv=None):
         in_work = content.band(recipe, max(round(seconds / 60), 1)).in_work
     clocked = os.environ.get("HARMONICFITNESS_BLOCKS") == "1"
     text = (lay_out_blocks if clocked else lay_out)(plan, menu, catalog.default(), seconds, in_work)
+    segs = draft.parse(text) if args.json else []
+    words = _word_limits(segs, args.coach) if clocked and segs and args.coach is not None else None
     if args.write:
         fileio.atomic_write(args.draft, text)
     if args.json:
-        segs = draft.parse(text)
         said = {"draft": text, "segments": len(segs), "seconds": sum(x["seconds"] for x in segs),
                 "story_places": text.count("[story] [/story]"), "written": bool(args.write)}
         if clocked:
-            said["blocks"] = _listed(segs)
+            said["blocks"] = _listed(segs, words)
         print(json.dumps(said))
     else:
         print(text, end="")

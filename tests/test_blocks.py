@@ -15,10 +15,14 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import blocks  # noqa: E402
 import catalog  # noqa: E402
+import cli  # noqa: E402
 import draft  # noqa: E402
 import errors  # noqa: E402
+import helpers  # noqa: E402
+import routes  # noqa: E402
 import sessions  # noqa: E402
 import skeleton  # noqa: E402
+import voices  # noqa: E402
 
 HEAD = "movements: cat-cow, single-arm-row\nclock: blocks\n\n"
 SAMPLE = HEAD + """@@ 60 | talk | Welcome
@@ -315,6 +319,212 @@ class LaidOutAsBlocks(unittest.TestCase):
                                           for n, s in enumerate(draft.parse(said["draft"]), 1)])
                     else:
                         self.assertNotIn("blocks", said)
+
+
+def length(text):
+    """A fake voice: 0.4 seconds a word, and only words."""
+    assert text.strip() and "[" not in text, text
+    return 0.4 * len(text.split())
+
+
+def say(n, word="steady"):
+    return " ".join([word] * n) + "."
+
+
+def tag(role, *paragraphs):
+    return f"[{role}]\n" + "\n\n".join(paragraphs) + f"\n[/{role}]"
+
+
+def block(seconds, spec, *paragraphs):
+    return draft.parse(f"{HEAD}@@ {seconds} | {spec} | A block\n" + "\n\n".join(paragraphs) + "\n")[0]
+
+
+WORK, REST, CHANGE = "work cat-cow 1", "rest cat-cow 1", "change cat-cow 1"
+A_WORK, A_REST, A_TALK = block(40, WORK), block(30, REST), block(60, "talk")
+
+
+def place(seg, before=A_REST, after=A_REST, limit=8, nth=0):
+    return blocks.place(seg, before, after, length, limit, nth)
+
+
+def of(placed, kind):
+    return [i for i in placed.items if i.kind == kind]
+
+
+def gaps(placed):
+    """(seconds, the item before, the item after) between what is heard."""
+    return [(b.at - (a.at + a.seconds), a, b) for a, b in zip(placed.items, placed.items[1:])]
+
+
+class Placed(unittest.TestCase):
+    def test_cues_are_on_the_beat(self):
+        for talk in ([], [say(5)], [say(30), say(25)], [say(20)] * 6, [tag("story", say(90))]):
+            with self.subTest(talk=talk):
+                placed = place(block(40, WORK, *talk))
+                self.assertEqual([(i.at, i.text) for i in of(placed, "count")],
+                                 [(37.0, "three"), (38.0, "two"), (39.0, "one")])
+                self.assertEqual([i.at for i in of(placed, "time")], [30.0])
+                self.assertEqual([(i.at, i.text) for i in of(placed, "cue")], [(0.0, "go")])
+
+    def test_what_opens_a_block_and_what_counts_it_out(self):
+        counted = block(40, WORK + " reps=10", say(5))
+        for name, seg, before, after, opens, counts in (
+                ("a rest after work", A_REST, A_WORK, A_WORK, ["rest", draft.CHIME], True),
+                ("talk after work", A_TALK, A_WORK, A_REST, ["rest", draft.CHIME], False),
+                ("a rest after talk", A_REST, A_TALK, A_WORK, [], True),
+                ("the first block", A_TALK, None, A_REST, [], False),
+                ("a change", block(5, CHANGE), A_WORK, A_WORK, ["switch"], True),
+                ("counted work", counted, A_REST, A_REST, ["go"], False),
+                ("the last block", A_REST, A_WORK, None, ["rest", draft.CHIME], False)):
+            with self.subTest(name):
+                placed = place(seg, before, after)
+                self.assertEqual([i.text for i in placed.items if i.kind in ("cue", "chime")], opens)
+                self.assertEqual(len(of(placed, "count")), 3 if counts else 0)
+        self.assertEqual(place(block(5, CHANGE), A_WORK, A_WORK).over, 0)
+        self.assertEqual(of(place(counted), "time"), [])   # nobody knows when a counted set has ten seconds left
+
+    def test_time_is_said_only_in_longer_timed_work(self):
+        def times(seg):
+            return [i.at for i in of(place(seg), "time")]
+        self.assertEqual(times(block(29, WORK, say(20))), [])
+        self.assertEqual(times(block(30, WORK, say(20))), [20.0])
+        self.assertEqual(times(block(59, WORK, say(20))), [49.0])
+        self.assertEqual(times(block(60, WORK, say(20))), [30.0, 50.0])
+        self.assertEqual(times(block(60, WORK, tag("story", say(20)))), [50.0])
+        self.assertEqual(times(block(60, REST, say(20))), [])
+        for pool in (blocks.TIME_LEFT, blocks.HALFWAY):
+            self.assertGreaterEqual(len(set(pool)), 3)
+            self.assertTrue(all(len(said.split()) >= 2 for said in pool))
+        first, second = (of(place(block(40, WORK), nth=n), "time")[0].text for n in (0, 1))
+        self.assertNotEqual(first, second)
+
+    def test_nothing_overlaps(self):
+        for seconds in (8, 10, 15, 30, 40, 60):
+            for spec, before, after in ((WORK, A_REST, A_REST), (REST, A_WORK, A_WORK), (REST, A_TALK, A_WORK),
+                                        (WORK + " reps=8", A_REST, A_REST), ("talk", None, A_REST)):
+                for fill in (0, 0.5, 0.9, 1.3):
+                    words = round(seconds * fill / 0.4)
+                    for parts in (1, 3):
+                        with self.subTest(seconds=seconds, spec=spec, fill=fill, parts=parts):
+                            placed = place(block(seconds, spec, *([say(words // parts)] * parts if words else [])),
+                                           before, after)
+                            if fill == 1.3 and parts == 1:
+                                self.assertGreater(placed.over, 0)
+                            if not placed.over:
+                                self.assertGreaterEqual(min([g for g, _, _ in gaps(placed)], default=0), 0)
+                                last = placed.items[-1] if placed.items else None
+                                self.assertTrue(not last or last.at + last.seconds <= seconds)
+
+    def test_short_rest_fits_a_name(self):
+        placed = place(block(8, REST, tag("setup", "Goblet squats, last set.")), A_WORK, A_WORK)
+        self.assertEqual(placed.over, 0)
+        self.assertEqual(len(of(placed, "line")), 1)
+
+    def test_quiet_is_not_spread_evenly(self):
+        placed = place(block(45, WORK, *[say(14)] * 4))   # 22.4 s of talk
+        beside_talk = [g for g, a, b in gaps(placed) if "line" in (a.kind, b.kind)]
+        self.assertLessEqual(len([g for g in beside_talk if g > blocks.GAP + 1e-6]), 2)
+        self.assertLessEqual(placed.quiet, 8)
+
+    def test_quiet_goes_before_the_time_check_first(self):
+        placed = place(block(40, WORK, say(28), say(28)))
+        wide = [(a.kind, b.kind) for g, a, b in gaps(placed) if g > blocks.GAP + 1e-6 and b.kind != "count"]
+        self.assertEqual(wide, [("line", "time")])
+
+    def test_setup_is_unbroken_and_last(self):
+        setup = tag("setup", say(8, "hands"), say(6, "knees"))
+        for seconds in (20, 30, 40):
+            for talk in ([setup], [setup, tag("story", say(20))], [say(5), setup, tag("after", say(6, "done"))]):
+                with self.subTest(seconds=seconds, talk=talk):
+                    placed = place(block(seconds, REST, *talk), A_WORK, A_WORK)
+                    self.assertEqual(placed.over, 0)
+                    said = of(placed, "line")
+                    self.assertEqual([i.text.split()[0].strip(".") for i in said[-2:]], ["hands", "knees"])
+                    if "[after]" in talk[-1]:
+                        self.assertTrue(said[0].text.startswith("done"))
+                    tail = [g for g, a, b in gaps(placed) if a in said[-2:]]
+                    self.assertLessEqual(max(tail), blocks.GAP + 1e-6)
+
+    def test_what_gives_way(self):
+        story, safety = tag("story", say(25, "lighthouse")), tag("safety", say(5, "sharp"))
+        seg = block(40, WORK, say(8, "first"), safety, story, say(14, "second"), say(22, "third"),
+                    say(12, "fourth"))
+        placed = place(seg)
+        self.assertEqual(placed.over, 0)
+        spoken = [i.text.split()[0].strip(".") for i in of(placed, "line")]
+        self.assertEqual([x.text.split()[0] for x in placed.dropped], ["fourth", "third"])   # and no more than it takes
+        self.assertEqual(spoken, ["first", "sharp", "lighthouse", "second"])
+        worse = place(block(40, WORK, say(8, "first"), safety, tag("story", say(80, "lighthouse"))))
+        self.assertGreater(worse.over, 0)
+        self.assertEqual(worse.dropped, [])
+        self.assertEqual(len(of(worse, "line")), 3)
+
+    def test_same_words_twice_drop_only_one(self):
+        placed = place(block(20, WORK, say(23), say(23)))
+        self.assertEqual((placed.over, len(placed.dropped), len(of(placed, "line"))), (0, 1, 1))
+
+    def test_a_story_is_whole_and_before_the_time_check(self):
+        placed = place(block(40, WORK, say(6, "first"), tag("story", say(20, "story"), say(20, "story")),
+                             say(8, "last")))
+        self.assertEqual(placed.over, 0)
+        check = of(placed, "time")[0].at
+        story = [i for i in placed.items if i.text.startswith("story")]
+        self.assertLessEqual(story[-1].at + story[-1].seconds, check)
+        self.assertLessEqual(story[1].at - (story[0].at + story[0].seconds), blocks.GAP + 1e-6)
+
+    def test_extras_fill_a_long_quiet(self):
+        seg = block(29, WORK, say(10), tag("extra", say(16, "one")), tag("extra", say(16, "two")))
+        self.assertEqual(place(seg, limit=20).added, [])
+        placed = place(seg)
+        self.assertEqual([x.text.split()[0] for x in placed.added], ["one"])
+        self.assertLessEqual(placed.quiet, 8)
+        self.assertGreater(place(block(29, WORK, say(10))).quiet, 8)
+
+    def test_a_pause_is_kept_and_counts_as_quiet(self):
+        placed = place(block(29, WORK, f"{say(4, 'in')} [pause 5s] {say(4, 'out')}", say(30)))
+        breath = of(placed, "line")[:2]
+        self.assertAlmostEqual(breath[1].at - (breath[0].at + breath[0].seconds), 5.0)
+        self.assertGreater(place(block(29, WORK, f"{say(4)} [pause 9s] {say(30)}")).quiet, 8.9)
+
+    def test_talk_written_to_its_limit_fits(self):
+        for seconds, spec, before, after in ((8, REST, A_WORK, A_WORK), (30, REST, A_WORK, A_WORK),
+                                             (45, WORK, A_REST, A_REST), (60, "talk", None, A_REST)):
+            with self.subTest(seconds=seconds, spec=spec):
+                n = blocks.word_limit(block(seconds, spec), before, after, 2.5, length)
+                self.assertGreater(n, 0)
+                self.assertEqual(place(block(seconds, spec, say(n)), before, after).over, 0)
+        self.assertEqual(blocks.word_limit(block(5, CHANGE), A_WORK, A_WORK, 2.5, length), 0)
+
+
+class WordLimits(unittest.TestCase):
+    """skeleton --coach: how many words each block holds at that coach's pace, never at a guess."""
+
+    def run_it(self, coach, measured):
+        with tempfile.TemporaryDirectory() as tmp, helpers.home(tmp):
+            path = os.path.join(tmp, "x.draft.txt")
+            with open(draft.menu_path(path), "w", encoding="utf-8") as f:
+                json.dump(dict(MENU, seconds=200), f)
+            with open(os.path.join(tmp, "plan.json"), "w", encoding="utf-8") as f:
+                json.dump({"parts": [part(timed("air-squat", 45))]}, f)
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, {"HARMONICFITNESS_BLOCKS": "1"}), \
+                    mock.patch.object(routes, "usable", lambda *a, **k: (True, "")), \
+                    mock.patch.object(voices, "pace", lambda *a, **k: (14.0, measured)), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = cli.run(skeleton.main, [path, "--plan", os.path.join(tmp, "plan.json"), "--json", "--write",
+                                               "--in-work", "0", "--coach", coach])
+            return code, out.getvalue(), os.path.exists(path)
+
+    def test_each_block_gets_its_words(self):
+        code, out, _ = self.run_it("coach-mike-local", True)
+        self.assertEqual(code, 0)
+        rows = json.loads(out)["blocks"]
+        self.assertTrue(all(row["words"] > 0 for row in rows))
+        self.assertGreater(rows[0]["words"], min(row["words"] for row in rows))
+
+    def test_no_pace_no_words(self):
+        self.assertEqual(self.run_it("coach-mike-local", False), (cli.UNMEASURED, "", False))
+        self.assertEqual(self.run_it("Coach Nobody", True), (cli.USAGE, "", False))
 
 
 if __name__ == "__main__":
