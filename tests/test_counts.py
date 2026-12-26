@@ -1,4 +1,5 @@
 """Counts and cues: [count N cue] and [cue x] in a draft play a coach's recorded clips on a one-second beat."""
+import math
 import os
 import struct
 import sys
@@ -9,9 +10,12 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 
+import audio  # noqa: E402
 import counts  # noqa: E402
 import draft  # noqa: E402
+import errors  # noqa: E402
 import tts_build  # noqa: E402
+import voices  # noqa: E402
 from draft import parse, spans, spoken  # noqa: E402
 from render import SR  # noqa: E402
 
@@ -121,6 +125,128 @@ class Lint(Base):
         segs = parse("@@ 30 | A\nKeep the elbows soft. [count 3 go] Drive up. [count 5 rest]\n")
         self.assertIn("Three, two, one, go.", render.spoken_clips(segs, self.voice))
         self.assertNotIn("Five, four, three, two, one, rest.", render.spoken_clips(segs, self.voice))
+
+
+def tone(seconds, amplitude=8000):
+    return struct.pack(f"<{round(seconds * SR)}h", *(int(amplitude * math.sin(2 * math.pi * 300 * i / SR))
+                                                    for i in range(round(seconds * SR))))
+
+
+def quiet(seconds):
+    return bytes(2 * round(seconds * SR))
+
+
+def take(*words, gap=0.08):
+    """A spoken take: the words (PCM each) with `gap` seconds of quiet between them."""
+    return quiet(0.1) + quiet(gap).join(words) + quiet(0.1)
+
+
+def secs(pcm):
+    return len(pcm) / 2 / SR
+
+
+class SplitSpoken(unittest.TestCase):
+    def test_words_apart_are_cut_apart(self):
+        got = counts.split_spoken(take(*[tone(0.3)] * 4), 4)
+        self.assertEqual(len(got), 4)
+        for piece in got:
+            self.assertTrue(0.3 <= secs(piece) <= 0.4, secs(piece))
+
+    def test_words_run_together_are_refused(self):
+        with self.assertRaises(errors.CoachError):
+            counts.split_spoken(take(tone(1.2)), 4)
+        with self.assertRaises(errors.CoachError):   # a word short: never a cut inside a word to make up the number
+            counts.split_spoken(take(tone(0.3), tone(0.3) + quiet(0.06) + tone(0.2), tone(0.3), gap=0.4), 4)
+
+    def test_a_stop_inside_a_word_is_no_word_break(self):
+        switch = tone(0.3) + quiet(0.06) + tone(0.2)
+        got = counts.split_spoken(take(tone(0.3), tone(0.3), tone(0.3), switch, gap=0.4), 4)
+        self.assertGreaterEqual(secs(got[3]), 0.56)
+
+    def test_a_soft_start_and_ending_are_kept(self):
+        soft = tone(0.06, 120)   # about -52 dBFS: under the silence line, part of the word
+        got = counts.split_spoken(take(soft + tone(0.3) + soft, tone(0.3), gap=0.4), 2)
+        self.assertGreaterEqual(secs(got[0]), 0.42)
+
+    def test_the_last_word_runs_to_the_takes_own_end(self):
+        pcm = tone(0.3) + quiet(0.4) + tone(0.31)   # ends partway through a 20 ms frame, with no quiet after
+        self.assertEqual(len(counts.split_spoken(pcm, 2)[1]), len(tone(0.31)) + len(quiet(counts.MARGIN)))
+
+    def test_a_click_is_no_word(self):
+        with self.assertRaises(errors.CoachError):
+            counts.split_spoken(take(tone(0.3), tone(0.04), gap=0.4), 2)
+
+
+WORDS = ["three", "two", "one", "go", "rest", "switch"]
+
+
+class WordsPcm(Base):
+    def spoken(self, bad_takes=0):
+        """A stand-in engine: each word a tone at its own level; the first `bad_takes` takes of a line run together."""
+        asked = []
+
+        def say(text, seed):
+            asked.append((text, seed))
+            if sum(t == text for t, _ in asked) <= bad_takes:
+                return take(tone(1.5))
+            long = 0.1 if text.endswith("rest,") else 0
+            return take(*[tone(0.3 + long, a) for a in (8000, 2000, 8000, 4000)], gap=0.3)
+        return say, asked
+
+    def never(self, text, seed):
+        self.fail("recorded counts are never spoken")
+
+    def test_recorded_words_are_the_coachs_own_clips_equally_loud(self):
+        for i, word in enumerate(WORDS):
+            with wave.open(os.path.join(self.cues, word + ".wav"), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(SR)
+                w.writeframes(tone(0.3 + i / 100, 2000 + 1500 * i))
+        got = counts.words_pcm(self.voice, self.never, source="recorded")
+        self.assertEqual(list(got), WORDS)
+        self.assertEqual([round(secs(pcm), 2) for pcm in got.values()], [0.3, 0.31, 0.32, 0.33, 0.34, 0.35])
+        levels = [audio.speech_level(pcm) for pcm in got.values()]
+        self.assertLess(max(levels) - min(levels), 1.0)
+
+    def test_a_missing_or_long_word_stops_and_names_the_coach(self):
+        for name, fault in (("go", os.remove), ("rest", lambda p: write_wav(p, 1.0, 5))):
+            with self.subTest(word=name):
+                folder = make_cues(os.path.join(self.tmp.name, name, "cues"))
+                fault(os.path.join(folder, name + ".wav"))
+                with self.assertRaises(errors.CoachError) as e:
+                    counts.words_pcm(dict(self.voice, cues=folder), self.never, source="recorded")
+                self.assertIn("Coach Test", str(e.exception))
+                self.assertIn(name, str(e.exception))
+
+    def test_spoken_words_come_from_their_endings_takes_and_sound_equally_loud(self):
+        say, asked = self.spoken()
+        got = counts.words_pcm(self.voice, say, source="spoken")
+        self.assertEqual(list(got), WORDS)
+        self.assertEqual([t for t, _ in asked],
+                         ["Three, two, one, go.", "Three, two, one, rest,", "Three, two, one, switch."])
+        self.assertGreater(secs(got["rest"]), secs(got["go"]))   # the last word of its own take
+        levels = [audio.speech_level(pcm) for pcm in got.values()]
+        self.assertLess(max(levels) - min(levels), 1.0)
+
+    def test_a_take_that_wont_split_is_spoken_again_then_refused(self):
+        say, asked = self.spoken(bad_takes=1)
+        counts.words_pcm(self.voice, say, source="spoken")
+        self.assertEqual(len(asked), 6)
+        self.assertNotEqual(asked[0][1], asked[1][1])   # another seed, never the same take again
+        say, asked = self.spoken(bad_takes=99)
+        with self.assertRaises(errors.CoachError) as e:
+            counts.words_pcm(self.voice, say, source="spoken")
+        self.assertIn("Coach Test", str(e.exception))
+        self.assertEqual(len(asked), len(counts.SEEDS))
+
+    def test_the_setting_picks_the_source_and_a_voice_without_recorded_counts_speaks_them(self):
+        for setting, cues, spoken_ in (("recorded", self.cues, False), ("recorded", None, True),
+                                       ("spoken", self.cues, True)):
+            with self.subTest(setting=setting, cues=bool(cues)), mock.patch.dict(voices.COUNT_SOURCE, phonon=setting):
+                say, asked = self.spoken()
+                counts.words_pcm(dict(self.voice, cues=cues), say)
+                self.assertEqual(bool(asked), spoken_)
 
 
 class CoachMaker(unittest.TestCase):

@@ -9,18 +9,37 @@ short count into a cue ("Three, two, one, go.", SPOKEN_MAX): said in the coach's
 from the line before it, where the recorded numbers, a second apart at another pace, sounded pasted in (three
 blind listening tests, three coaches, 2026-12-05). Such a line is rendered and heard by the take check like any
 other; a longer countdown and a cue alone stay recorded, on the beat.
+
+A block draft (tools/blocks.py) counts into each cue a second a word, so it needs each word as a clip of its own
+(words_pcm): the coach's recorded ones, or one spoken take cut into its words (split_spoken), by voices.COUNT_SOURCE.
 """
 import functools
+import math
 import os
 import re
 import tomllib
 import wave
 
+import audio
 import draft
 import errors
 import paths
+import verify
+import voices
 
 FILE = "cues.toml"
+
+# The words a block's count and cues are made of, and the lines a spoken set of them is taken from: all six from one
+# source, so they match. "Rest," ends on a comma, as the recorded cue does (tools/coachmaker/cues.py).
+WORDS = ("three", "two", "one", "go", "rest", "switch")
+TAKES = {"go": "Three, two, one, go.", "rest": "Three, two, one, rest,", "switch": "Three, two, one, switch."}
+SEEDS = (42, 43, 44, 45)   # takes tried for each line; on a web voice every one is billed
+WORD_GAP = 0.08    # seconds: a shorter quiet is a stop inside a word ("switch"), never the break between two
+GAP_CLEAR = 1.3    # each break between words is at least this many times any other quiet in the take
+SOFT_DB = -55.0    # a word's soft start and ending ("three", "rest") are still the word down to here
+SOFT_REACH = 0.08  # seconds a word reaches into them
+MARGIN = 0.03      # seconds kept around each word
+MIN_WORD = 0.15    # seconds: anything shorter is a click, not a word
 
 
 def folder(coach_folder):
@@ -117,3 +136,82 @@ def pcm(text, voice):
         if beat:
             out += bytes(max(int(round(beat * 24000)) * 2 - len(clip), 0))
     return bytes(out)
+
+
+def split_spoken(pcm, n):
+    """The `n` words of one spoken take, each trimmed, cut at its n - 1 longest quiets. Raises errors.CoachError
+    unless those stand clearly apart from every other quiet in it and each piece is long enough to be a word."""
+    wrong = errors.CoachError(f"Couldn't find {n} separate words in a spoken take.")
+    db = verify.frame_db(pcm)
+    frame = verify.FRAME / verify.SR
+    loud = [k for k, level in enumerate(db) if level > verify.QUIET_DB]
+    # every quiet inside the take, as (frames, the loud frame before, the loud frame after), longest first
+    quiets = sorted(((b - a - 1, a, b) for a, b in zip(loud, loud[1:]) if b - a > 1), reverse=True)
+    breaks, inside = quiets[:n - 1], quiets[n - 1:]
+    shortest = breaks[-1][0] if breaks else math.inf
+    unclear = inside and shortest < GAP_CLEAR * inside[0][0]
+    if not loud or len(breaks) < n - 1 or shortest * frame < WORD_GAP or unclear:
+        raise wrong
+    breaks.sort(key=lambda q: q[1])
+    starts = [loud[0]] + [b for _, _, b in breaks]
+    ends = [a + 1 for _, a, _ in breaks] + [loud[-1] + 1]
+    middles = [0] + [(a + 1 + b) // 2 for _, a, b in breaks] + [len(db)]   # no word reaches past half a break
+    reach, margin, out = round(SOFT_REACH / frame), round(MARGIN * verify.SR), []
+    for start, end, low, high in zip(starts, ends, middles, middles[1:]):
+        if (end - start) * frame < MIN_WORD:
+            raise wrong
+        first, last = start, end
+        while first > low and start - first < reach and db[first - 1] > SOFT_DB:
+            first -= 1
+        while last < high and last - end < reach and db[last] > SOFT_DB:
+            last += 1
+        lo = max(first * verify.FRAME - margin, low * verify.FRAME)
+        bound = high * verify.FRAME if high < len(db) else len(pcm) // 2   # the last word: the take's own end
+        out.append(pcm[2 * lo: 2 * min(last * verify.FRAME + margin, bound)])   # 2 bytes a sample
+    return out
+
+
+def _fits(clip):
+    """Whether a word ends before the next one's beat."""
+    return len(clip) / 2 / verify.SR < draft.BEAT
+
+
+def _recorded_words(voice, name):
+    got = table(voice["cues"]) if voice.get("cues") else {}
+    out = {}
+    for word in WORDS:
+        if word not in got:
+            raise errors.CoachError(f'{name} has no recorded "{word}".')
+        out[word] = audio.level(_pcm(got[word][0]))   # leveled when made, but a peaky one came out 2.5 dB low
+        if not _fits(out[word]):
+            raise errors.CoachError(f'{name}\'s recorded "{word}" runs {got[word][1]:.2f}s, past its one-second beat.')
+    return out
+
+
+def _spoken_words(say, name):
+    out = {}
+    for ending, text in TAKES.items():
+        for seed in SEEDS:
+            try:
+                pieces = split_spoken(say(text, seed), len(text.split()))
+            except errors.CoachError:
+                continue
+            if all(map(_fits, pieces)):
+                break
+        else:
+            raise errors.CoachError(f'{name} didn\'t say "{text}" as separate words under a second each, in '
+                                    f'{len(SEEDS)} takes.')
+        for word, piece in zip(("three", "two", "one", ending), pieces):
+            out.setdefault(word, audio.level(piece))   # three, two and one from the first line
+    return {word: out[word] for word in WORDS}
+
+
+def words_pcm(voice, say, source=None):
+    """{word: PCM} for each of WORDS, each trimmed and under a beat: the coach's recorded clips, or cut from spoken
+    takes, as voices.COUNT_SOURCE says for the voice's engine (a voice with no cues/ is spoken); `source` overrides it.
+    say(text, seed) is the engine's (engines.speaker), asked only for spoken words. No cache: the caller keeps them.
+    Raises errors.CoachError, naming the coach, when a word is missing or won't fit its beat."""
+    name = voice.get("name", "This coach")
+    if source is None:
+        source = voices.COUNT_SOURCE.get(voice.get("engine"), "spoken") if voice.get("cues") else "spoken"
+    return _recorded_words(voice, name) if source == "recorded" else _spoken_words(say, name)
