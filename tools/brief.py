@@ -474,9 +474,9 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
         out += ["", "Blocks: code lays each rest, set and side as its own block of fixed length and never moves a "
                 "set's work, so count the setups in the plan. Each movement's first set has at least the seconds the "
                 f"menu gives before its go, its second {later['second']} s, a third or later {later['third']} s; a "
-                "longer rest you plan is kept. Where a part's rests are the method's dose (a Tabata, a sprint's ratio, a "
-                "circuit's switch), give the part `\"fixed\": true`: they are kept as planned, and code teaches the "
-                "movements before the loop when they are too short for it."]
+                "longer rest you plan is kept. Where a part's rests are the method's dose (a Tabata, a sprint's "
+                "ratio, a circuit's switch), give the part `\"fixed\": true`: they are kept as planned, and code "
+                "teaches the movements before the loop when they are too short for it."]
     out += ["", "What a good session looks like (the rules in knowledge/programming.md that bear on today):"]
     wanted = RULES_FOR.get(goal, RULES_FOR["strength"]) | ({"One-sided training"} if scr.sel.healthy_side_only else set())
     for heading, body in _sections(_read(PROGRAMMING)).items():
