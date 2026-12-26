@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 
 import cloud  # noqa: E402
 import cost  # noqa: E402
+import counts  # noqa: E402
+import draft  # noqa: E402
 import errors  # noqa: E402
 import helpers  # noqa: E402,F401  (paths into a temporary home)
 import paths  # noqa: E402
@@ -75,6 +77,18 @@ class SiteVoice(unittest.TestCase):
 
     def test_qwen_is_never_offered_to_a_listener_designing_a_coach(self):
         self.assertFalse([v for v in openrouter.match("a calm British man", 6) if v in openrouter.VOICES["qwen"]])
+
+    def test_a_count_is_said_with_the_line_before_it_and_nothing_else_moves(self):
+        segs = draft.parse("@@ 30 | Set\nHands on the chair. [count 3 go] [reps 8]\nLower slowly. [hold 4s]\n\n[count 3 rest]\n\n"
+                           "Up you get.\n\nWalk it off. [count 3 go]\nEasy now.\n")
+        said = lambda v: [[t for t, _ in p] for s in counts.inlined(segs, v) for p in draft.plan(s)]   # noqa: E731
+        as_written = [[t for t, _ in p] for s in segs for p in draft.plan(s)]
+        qwen = personas.voice_for(coach("mike"), "local")
+        self.assertEqual(said(qwen), [["Hands on the chair. Three, two, one, go.", "Lower slowly.", draft.HOLD],
+                                      ["[count 3 rest]"], ["Up you get."], ["Walk it off. Three, two, one, go.", "Easy now."]])
+        with mock.patch.object(paths, "SITE_QWEN", False):
+            for v in (qwen, personas.voice_for(coach("mike"), "local")):   # another web voice, and one on this computer
+                self.assertEqual(said(v), as_written)
 
     def test_an_outage_is_not_a_line_to_reword(self):
         voice = personas.voice_for(coach("mike"), "local")

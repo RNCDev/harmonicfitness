@@ -46,10 +46,18 @@ The five ready-made workouts' own lines, at two requests a second through OpenRo
 - **Cues:** none lost. The checker flagged four lines, all of them its own spelling ("ninety-ninety" heard as "9090",
   "two" as "too"). 121 word differences in 31,578 words, and no clip that sounded broken.
 - **Rate limits:** no refusal for speed. With a second job running beside it, about four requests a second, OpenRouter
-  asked for a two-minute wait. So two recordings must never run at once on this pace.
+  asked for a two-minute wait. So two recordings must never run at once on this pace. On 2026-12-26, 866 lines at two
+  a second met 18 requests to slow down, each cleared by a wait of 5 to 10 seconds.
 - **Credit:** 25 requests refused with a 402, "would exceed your available credits given your current in-flight
   requests", 9 of them after the top-up. Each went through on a retry five seconds later or so. The engine now waits
   5 seconds, not whatever the refusal asks.
+
+## How a countdown is sent (2026-12-26)
+
+Each request starts its intonation from nothing, and Qwen takes no text from before or after it. "Three, two, one, go."
+was a request of its own, and the maintainer heard it as another recording. Now it goes with the words before it in its
+line (`counts.inlined`). Tried by ear the same day and not kept: longer requests and a gentle delivery instruction (no
+difference heard), and a script of long, flowing sentences spread evenly over each block (flat, with awkward pauses).
 
 ## The eight coaches
 

@@ -673,6 +673,7 @@ def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chi
     voice, cache_path = prepare_voice(voice, seed)
     spent["voice"] = voice
     engine = voice["engine"]
+    segments = counts.inlined(segments, voice)   # a count said in words, in the breath of the line before it
     clips = spoken_clips(segments, voice)
     cues = clip_cues(segments, voice)   # each line's coaching, where it carries a story: a story's words are no cue
     places = line_places(segments, voice)

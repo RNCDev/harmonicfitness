@@ -4,6 +4,17 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.117.2] - 2026-12-26
+
+The countdown into a set sounds like part of what the coach was saying.
+
+### Changed
+- With the web app's Qwen voice, "Three, two, one, go." is spoken in the same breath as the words before it. It was sent to the voice on its own, and sounded like another recording. The script, its pauses and every other line are sent as before, and a coach on a listener's own computer sounds the same.
+- Coaches give effort as "an eight out of ten", never "an eight" alone, which Coach Mike's web voice said as "innate".
+
+### For forks
+- Nothing to migrate.
+
 ## [0.117.1] - 2026-12-26
 
 New games are told as news again, and a plan a few seconds long is no longer planned twice.

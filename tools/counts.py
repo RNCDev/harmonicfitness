@@ -12,11 +12,13 @@ other; a longer countdown and a cue alone stay recorded, on the beat.
 """
 import functools
 import os
+import re
 import tomllib
 import wave
 
 import draft
 import errors
+import paths
 
 FILE = "cues.toml"
 
@@ -63,6 +65,24 @@ def in_words(text, voice):
     if voice and voice.get("cues") and not spoken_count(text):
         return None
     return draft.mark_words(text)
+
+
+# a count with words before it in its line; the words stop at any marker
+AFTER_WORDS = re.compile(r"(?P<words>[^\s\[\]][^\[\]]*?)\s*(?P<count>" + draft.COUNT_RE.pattern + ")", re.IGNORECASE)
+
+
+def inlined(segments, voice):
+    """`segments` as the site's Qwen voice speaks them (paths.SITE_QWEN): a count said in words goes in one request with
+    the words before it in its line, since a request starts its intonation from nothing and "Three, two, one, go." sent
+    alone sounded like another recording (by ear, 2026-12-26). What follows the count stays its own clip, as written.
+    The draft and the lint keep the marker; any other voice's segments come back as they are."""
+    if not (paths.SITE_QWEN and voice and voice.get("backend") == "cloud"):
+        return segments
+
+    def said(m):
+        words = in_words("[" + " ".join(m["count"].strip()[1:-1].lower().split()) + "]", voice)
+        return f"{m['words']} {words} [pause 0s]" if words else m.group(0)
+    return [dict(seg, lines=[(n, AFTER_WORDS.sub(said, line)) for n, line in seg["lines"]]) for seg in segments]
 
 
 def missing(text, voice):
