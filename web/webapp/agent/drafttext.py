@@ -15,18 +15,34 @@ MARK = re.compile(r"\[[^\]]*\]")
 WORD = re.compile(r"[A-Za-z0-9']+")
 
 
+BODIES = re.compile(r"^@@[^\n]*$", re.MULTILINE)
+# A block draft, known by its header as tools/draft.py reads it: its [extra] may never be heard, and a change needs
+# no words.
+CLOCKED = re.compile(r"^\s*clock\s*:\s*blocks\s*$", re.MULTILINE | re.IGNORECASE)
+EXTRA = re.compile(r"\[\s*extra\s*\].*?\[\s*/\s*extra\s*\]", re.DOTALL | re.IGNORECASE)
+CHANGE = re.compile(r"@@\s*\d+\s*\|\s*change\b")
+
+
+def _is_blocks(text: str) -> bool:
+    return bool(CLOCKED.search(BODIES.split(text, 1)[0]))
+
+
 def _words(text: str) -> int:
-    """A draft's spoken words: every line but the header and the @@ lines, markers taken out."""
+    """A draft's spoken words: every line but the header and the @@ lines, markers taken out. A block draft's extras
+    aren't counted."""
+    if _is_blocks(text):
+        text = EXTRA.sub(" ", text[len(BODIES.split(text, 1)[0]):])
     spoken = [MARK.sub(" ", ln) for ln in text.split("\n") if not ln.startswith(("@@", "movements:"))]
     return sum(len(WORD.findall(ln)) for ln in spoken)
 
 
-BODIES = re.compile(r"^@@[^\n]*$", re.MULTILINE)
-
-
 def empty_segments(text: str) -> tuple[int, int]:
-    """(segments, those with no spoken words yet) in a draft."""
+    """(segments, those with no spoken words yet) in a draft. A block draft's change with no words isn't counted:
+    code says all it needs."""
     bodies = BODIES.split(text)[1:]
+    if _is_blocks(text):
+        bodies = [EXTRA.sub(" ", body) for body in bodies]
+        bodies = [b for marker, b in zip(BODIES.findall(text), bodies) if _words(b) or not CHANGE.match(marker)]
     return len(bodies), sum(_words(b) == 0 for b in bodies)
 
 
@@ -42,8 +58,10 @@ NOT_BUILT = " Not built:"
 
 
 def segments_of(text: str) -> list:
-    """A draft's segments as (seconds, label)."""
-    return [(int(m.group(1)), m.group(2)) for m in LABEL.finditer(text)]
+    """A draft's segments as (seconds, label): a block draft's label without what its block is."""
+    blocks = _is_blocks(text)
+    return [(int(m.group(1)), m.group(2).split("|", 1)[-1].strip() if blocks else m.group(2))
+            for m in LABEL.finditer(text)]
 
 
 def _request_seconds(full: str) -> int | None:

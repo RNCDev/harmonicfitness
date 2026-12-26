@@ -49,6 +49,31 @@ class AgentCase(unittest.TestCase):
                           now=f"{TODAY} Wednesday 08:00", writers="three", hosted_rows=[])
 
 
+class BlockDraftText(unittest.TestCase):
+    """The agent's own reading of a block draft's text (agent/drafttext.py), known by its header."""
+
+    DRAFT = ("movements: cat-cow\nclock: blocks\n\n@@ 30 | rest cat-cow 1 | Rest\nDown you go.\n"
+             "[extra] No hurry. [/extra]\n\n@@ 6 | change cat-cow 1 right | Change sides\n\n"
+             "@@ 40 | work cat-cow 1 right | Cat-cow\n")
+
+    def test_a_segment_is_its_seconds_and_label(self):
+        self.assertEqual([x[1] for x in tools.segments_of(self.DRAFT)], ["Rest", "Change sides", "Cat-cow"])
+        old = "@@ 30 | rest | one more\nGo.\n"
+        self.assertEqual(tools.segments_of(old), [(30, "rest | one more")])
+
+    def test_words_and_unwritten_blocks(self):
+        """Neither the header nor an extra is counted, and a change needs no words to be finished."""
+        self.assertEqual(tools._words(self.DRAFT), 3)
+        self.assertEqual(tools.empty_segments(self.DRAFT), (2, 1))
+        done = self.DRAFT + "Breathe in.\n"
+        self.assertEqual(tools.empty_segments(done), (2, 0))
+
+    def test_the_clock_held_keeps_each_blocks_header(self):
+        text, _ = tools.hold_clock(self.DRAFT.replace("@@ 30", "@@ 20"), [(30, "Rest"), (6, "Change sides"),
+                                                                          (40, "Cat-cow")], 76)
+        self.assertIn("@@ 30 | rest cat-cow 1 | Rest", text)
+
+
 class Run(AgentCase):
     def test_a_command_that_fetches_pages_gets_no_key(self):
         self.deps.keys = {"FISH_AUDIO_API_KEY": "k" * 20, "TZ": "LCL-5"}

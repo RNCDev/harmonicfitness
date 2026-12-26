@@ -265,16 +265,38 @@ def belongs(label, known):
     return (min(hits)[2], "movement") if hits else (TALK, "talk")
 
 
+def second_sides(blocks):
+    """Which of a block draft's blocks are a set's second side, by index: work right after a change, all three for one
+    movement. Takes parsed segments or a build record's `blocks` rows, which carry no set or side."""
+    return {i for i in range(2, len(blocks))
+            if [b["kind"] for b in blocks[i - 2:i + 1]] == ["work", "change", "work"]
+            and len({b["movement"] for b in blocks[i - 2:i + 1]}) == 1}
+
+
+def shown(movement, names):
+    """A block's movement id as `names` (forms' input) shows it."""
+    return next((name for name, known in names if movement in known), movement.replace("-", " ").capitalize())
+
+
 def summary(text, names):
     """The plan a draft holds, from its own segments, so its times always add up: one row per movement in the
     order it first comes, then its rests, then the talk between (welcome, setups, changeovers). `names` is [(display name, [names it goes by])] for the declared movements; a segment belongs to the
-    movement its label names first, a label starting "Rest" to the rests, any other to the talk. Returns
+    movement its label names first, a label starting "Rest" to the rests, any other to the talk. A block draft's go by
+    kind instead: work to its movement, a set's two sides counted as one set; a change's time to the rests. Returns
     {"rows": [{"what", "kind" ("movement", "rest" or "talk"), "segments", "seconds"}], "seconds": total}."""
     known, rows = forms(names), {}
-    for seg in parse(text):
-        what, kind = belongs(seg["label"], known)
+    segments = parse(text)
+    second = second_sides(segments) if is_blocks(text) else set()
+    for i, seg in enumerate(segments):
+        block = seg.get("kind")
+        if not block:
+            what, kind = belongs(seg["label"], known)
+        elif block == "work":
+            what, kind = shown(seg["movement"], names), "movement"
+        else:
+            what, kind = (TALK, "talk") if block == "talk" else ("Rests", "rest")
         row = rows.setdefault(what, {"what": what, "kind": kind, "segments": 0, "seconds": 0})
-        row["segments"] += 1
+        row["segments"] += 0 if block == "change" or i in second else 1
         row["seconds"] += seg["seconds"]
     order = {"movement": 0, "rest": 1, "talk": 2}
     out = sorted(rows.values(), key=lambda r: order[r["kind"]])   # stable: movements keep the order they come in

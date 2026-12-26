@@ -31,9 +31,11 @@ import paths  # noqa: E402
 import records  # noqa: E402
 import rejoin  # noqa: E402
 import render  # noqa: E402
+import repeats  # noqa: E402
 import routes  # noqa: E402
 import sessions  # noqa: E402
 import skeleton  # noqa: E402
+import timeline  # noqa: E402
 import voices  # noqa: E402
 from engines import SR  # noqa: E402
 
@@ -993,6 +995,92 @@ class WordLimits(unittest.TestCase):
     def test_no_pace_no_words(self):
         self.assertEqual(self.run_it("coach-mike-local", False), (cli.UNMEASURED, "", False))
         self.assertEqual(self.run_it("Coach Nobody", True), (cli.USAGE, "", False))
+
+
+# a session with a two-sided set, a counted one and an extra
+READ = ("movements: single-arm row, cat-cow\nclock: blocks\n\n"
+        "@@ 25 | talk | Welcome\n[safety]\nSharp pain means stop.\n[/safety]\n\n"
+        "@@ 18 | rest single-arm-row 1 | Set up the row\n[setup]\nRight hand on the bench.\n[/setup]\n\n"
+        "@@ 30 | work single-arm-row 1 left | Single-arm row, left\nElbow close.\n\n"
+        "@@ 6 | change single-arm-row 1 right | Change to the right\n\n"
+        "@@ 30 | work single-arm-row 1 right | Single-arm row, right\nSame row.\n\n"
+        "@@ 30 | rest cat-cow 1 | Rest\n\n"
+        "@@ 40 | work cat-cow 1 | Warm-up: Cat-cow, 40 seconds\nBreathe in.\n\n"
+        "@@ 18 | rest cat-cow 2 | Rest\n\n"
+        "@@ 40 | work cat-cow 2 | Cat-cow set 2, 40 seconds\nBreathe out.\n\n"
+        "@@ 20 | talk | Close\nThat's the session.\n")
+
+
+def recorded(text):
+    """The build record's blocks and length for a draft whose blocks ran to plan."""
+    rows, at = [], 0
+    for n, s in enumerate(draft.parse(text), 1):
+        rows.append({"n": n, "kind": s["kind"], "label": s["label"], "movement": s["movement"], "at": at,
+                     "planned": s["seconds"], "actual": s["seconds"]})
+        at += s["seconds"]
+    return {"blocks": rows, "timeline": [{"at": r["at"], "label": r["label"]} for r in rows], "actual_s": at}
+
+
+class ReadElsewhere(unittest.TestCase):
+    """The Record card, the Logs page and the build's warnings read a block draft by its kinds and roles."""
+
+    def test_the_summary_counts_a_set_once_however_many_sides(self):
+        plan = draft.summary(READ, catalog.shown_names(catalog.load(), draft.declared(READ)))
+        rows = {r["what"]: (r["kind"], r["segments"], r["seconds"]) for r in plan["rows"]}
+        self.assertEqual([r["kind"] for r in plan["rows"]], ["movement", "movement", "rest", "talk"])
+        self.assertEqual(rows["Single-arm row"], ("movement", 1, 60))
+        self.assertEqual(rows["Cat-cow"], ("movement", 2, 80))
+        self.assertEqual(rows["Rests"], ("rest", 3, 72))   # the change's seconds too, but it's no rest
+        self.assertEqual(rows[draft.TALK], ("talk", 2, 45))
+        self.assertEqual(plan["seconds"], sum(s["seconds"] for s in draft.parse(READ)))
+
+    def test_the_timeline_has_a_step_for_each_set(self):
+        got = timeline.of(recorded(READ), READ, [])
+        self.assertTrue(got["exact"])
+        self.assertEqual([(s["at"], s["kind"], s.get("what")) for s in got["steps"]],
+                         [(0, "talk", None), (25, "rest", None), (43, "movement", "Single-arm row"),
+                          (109, "rest", None), (139, "movement", "Cat-cow"), (179, "rest", None),
+                          (197, "movement", "Cat-cow"), (237, "talk", None)])
+        self.assertEqual(got["steps"][4]["part"], "warm-up")
+        # the movements come from the record's blocks, so a log without its draft still has them
+        self.assertEqual(timeline.of(recorded(READ), None, [])["steps"][2]["what"], "Single-arm row")
+
+    def test_an_old_draft_is_still_read_by_its_labels(self):
+        old = "movements: cat-cow\n\n@@ 30 | Cat-cow\nGo.\n\n@@ 20 | Rest\nRest.\n\n@@ 30 | Cat-cow again\nGo.\n"
+        plan = draft.summary(old, catalog.shown_names(catalog.load(), ["cat-cow"]))
+        self.assertEqual([(r["what"], r["segments"], r["seconds"]) for r in plan["rows"]],
+                         [("Cat-cow", 2, 60), ("Rests", 1, 20)])
+        rec = {"timeline": [{"at": 0, "label": "Cat-cow"}, {"at": 30, "label": "Rest"}], "actual_s": 80}
+        self.assertEqual([s["kind"] for s in timeline.of(rec, old, [])["steps"]], ["movement", "rest"])
+
+    def test_role_tags_are_never_words_and_an_extra_may_never_be_heard(self):
+        text = HEAD + "@@ 40 | rest cat-cow 1 | Rest\n[setup] Hands down. [/setup]\n[story] A lighthouse stood. [/story]\n"
+        self.assertEqual(repeats.story_share(text), (3, 5))
+        self.assertEqual(repeats.story_share(text + "[extra] Slow is good here. [/extra]\n"), (3, 5))
+        self.assertEqual(repeats.sentences(text), ["Hands down.", "A lighthouse stood."])
+
+    def test_an_extra_is_still_checked_for_repeats_and_claims(self):
+        text = HEAD + "@@ 40 | work cat-cow 1 | Cat-cow\nBreathe\n[extra] That set looked smoother. [/extra]\n"
+        self.assertEqual(repeats.sentences(text), ["Breathe", "That set looked smoother."])
+        self.assertEqual(len(repeats.seen_claims(text)), 1)
+
+    def test_a_story_is_counted_by_its_wrapper_and_not_in_work(self):
+        long = "[story]\nOne.\n\nTwo.\n\nThree.\n[/story]\n"
+        self.assertEqual(repeats.stacked_stories(HEAD + "@@ 40 | rest cat-cow 1 | Rest\n" + long), [])
+        three = "[story] One. [/story]\n[story] Two. [/story]\n[story] Three. [/story]\n"
+        self.assertEqual(len(repeats.stacked_stories(HEAD + "@@ 40 | rest cat-cow 1 | Rest\n" + three)), 1)
+        self.assertEqual(repeats.stacked_stories(HEAD + "@@ 40 | work cat-cow 1 | Cat-cow\n" + three), [])
+        figures = "[story] Ten million, two billion, five percent, a hundred, a thousand. [/story]\n"
+        self.assertEqual(len(repeats.crowded_figures(HEAD + "@@ 40 | rest cat-cow 1 | Rest\n" + figures)), 1)
+
+    def test_a_block_skeleton_of_counted_sets_is_named(self):
+        """Its sets say reps in the header, not [reps], and a rest's story place isn't a piece in the work."""
+        story = "[story] [/story]\n"
+        sets = "".join(f"@@ 30 | rest cat-cow {n} | Rest\n{story}\n@@ 30 | work cat-cow {n} reps=10 | Cat-cow\n\n"
+                       for n in (1, 2, 3))
+        self.assertEqual(len(repeats.story_balance(HEAD + sets, 0.5, 2)), 1)
+        timed = sets.replace(" reps=10 | Cat-cow\n", f" | Cat-cow\n{story}")
+        self.assertEqual(repeats.story_balance(HEAD + timed, 0.5, 2), [])
 
 
 if __name__ == "__main__":

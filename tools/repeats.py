@@ -11,6 +11,7 @@ import sys
 from typing import List
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import blocks
 import catalog
 import draft  # noqa: E402
 import errors  # noqa: E402
@@ -28,12 +29,29 @@ def _norm(sentence: str) -> str:
     return " ".join(re.findall(r"[a-z']+", sentence.lower()))
 
 
+def _paragraphs(seg, leave_out=()) -> List[str]:
+    """A segment's paragraphs: a block draft's by its roles (blocks.lines), so no role tag is read as a word and a
+    role in `leave_out` isn't read at all."""
+    if "kind" in seg:
+        return [line.text for line in blocks.lines(seg) if line.role not in leave_out]
+    return draft.paragraphs(seg["lines"])
+
+
+def _said(seg) -> tuple:
+    """(the coaching, [the stories]) a segment is sure to say: a block draft's [extra] may never be heard."""
+    if "kind" not in seg:
+        return draft.story_split(seg)[:2]
+    lines = blocks.lines(seg)
+    return (" ".join(line.text for line in lines if line.role not in ("story", "extra")),
+            [line.text for line in lines if line.role == "story"])
+
+
 def sentences(text: str) -> List[str]:
     """The spoken sentences of a draft's text: markers and story tags out, split at sentence ends."""
     segs = draft.parse(text)
     out = []
     for seg in segs:
-        for para in draft.paragraphs(seg["lines"]):
+        for para in _paragraphs(seg):
             spoken = " ".join(draft.MARK_RE.sub(" ", para).split())
             out += [s for s in SENTENCE.split(spoken) if s.strip()]
     return out
@@ -123,7 +141,7 @@ def stacked_stories(text: str) -> List[str]:
     one story, broken by its time checks (script.md's own example), is left alone (0.59.0)."""
     out = []
     for seg in draft.parse(text):
-        if WORK.search("\n".join(line for _, line in seg["lines"])):
+        if seg.get("kind") == "work" or WORK.search("\n".join(line for _, line in seg["lines"])):
             continue
         stories = draft.story_split(seg)[1]
         if len(stories) >= STACKED:
@@ -147,7 +165,7 @@ def story_share(text: str) -> tuple:
     """(the words told inside [story] tags, all the words spoken) across a draft; (0, 0) for a skeleton."""
     told = spoken = 0
     for seg in draft.parse(text):
-        coaching, stories, _ = draft.story_split(seg)
+        coaching, stories = _said(seg)
         n = sum(_spoken_words(s) for s in stories)
         told, spoken = told + n, spoken + n + _spoken_words(coaching)
     return told, spoken
@@ -161,9 +179,15 @@ def story_balance(text: str, share: float, in_work: int) -> List[str]:
     counted sets, three marked, 29 percent stories against the half they asked for)."""
     told, spoken = story_share(text)
     if not spoken:
-        segs = [("\n".join(line for _, line in seg["lines"])) for seg in draft.parse(text)]
-        marked = sum(1 for body in segs if EMPTY_STORY.search(body))
-        counted = sum(1 for body in segs if draft.REPS_RE.search(body))
+        segs = draft.parse(text)
+        bodies = ["\n".join(line for _, line in seg["lines"]) for seg in segs]
+        if draft.is_blocks(text):   # a rest's story place is no piece in the work, and reps are in the block's header
+            marked = sum(1 for seg, body in zip(segs, bodies) if seg["kind"] == "work" and EMPTY_STORY.search(body))
+            second = draft.second_sides(segs)
+            counted = sum(1 for i, seg in enumerate(segs) if seg["kind"] == "work" and seg["reps"] and i not in second)
+        else:
+            marked = sum(1 for body in bodies if EMPTY_STORY.search(body))
+            counted = sum(1 for body in bodies if draft.REPS_RE.search(body))
         if in_work and marked < in_work and counted > marked:
             return [f"this skeleton marks {marked} timed set(s) for a piece and has {counted} counted set(s), and the "
                     f"content plan tells about {in_work} pieces in the work: a counted set carries cues only, so make "
@@ -265,8 +289,9 @@ def seen_claims(text: str) -> List[str]:
     """Warnings for coaching sentences that claim to have seen the listener (SEEN), outside [story] tags."""
     out = []
     for seg in draft.parse(text):
-        coaching = draft.story_split(seg)[0]
-        for para in draft.paragraphs([(0, line) for line in coaching.split("\n")]):
+        paras = _paragraphs(seg, ("story",)) if "kind" in seg else \
+            draft.paragraphs([(0, line) for line in draft.story_split(seg)[0].split("\n")])
+        for para in paras:
             spoken = " ".join(draft.MARK_RE.sub(" ", para).split())
             for sentence in SENTENCE.split(spoken):
                 m = SEEN.search(sentence)
