@@ -846,7 +846,7 @@ def check(cat: catalog.Catalog, menu: Optional[dict], text: str, segments) -> Tu
     warnings += [w for w in warns + load_problems(cat, menu, segments) if w not in warnings]
     want = menu.get("seconds")
     total = sum(seg["seconds"] for seg in segments)
-    if want and total != want:
+    if want and not draft.over_ok(total, want):
         issues.append(f"the segments add up to {total} s, but the request is {want} s "
                       f"({want // 60} minutes): {'take' if total > want else 'add'} {abs(total - want)} s")
     return issues, warnings

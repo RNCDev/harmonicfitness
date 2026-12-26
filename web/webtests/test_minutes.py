@@ -313,6 +313,23 @@ class Ledger(DBCase):
         self.conn.rollback()
 
 
+class Length(unittest.TestCase):
+    """What a recording's length costs."""
+
+    def test_a_few_seconds_over_never_costs_a_minute(self):
+        for seconds, asked, cost in ((1800, 1800, 30), (1815, 1800, 30), (1816, 1800, 31), (1795, 1800, 30),
+                                     (610, 600, 11), (1815, None, 31), (1150, None, 20)):
+            with self.subTest(seconds=seconds, asked=asked):
+                self.assertEqual(minutes.needed(seconds, asked), cost)
+
+    def test_the_sites_rule_for_a_few_seconds_over_is_the_engines(self):
+        import os
+        from webapp import clock, enginelib
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        draft, = enginelib.modules(root, "draft")
+        self.assertEqual((clock.OVER, clock.OVER_SHARE), (draft.OVER, draft.OVER_SHARE))
+
+
 class Token(unittest.TestCase):
     def setUp(self):
         self.fake = FakeClerk()
@@ -743,6 +760,12 @@ class HostedAgent(unittest.TestCase):
             self.assertEqual((r.code, deps.offer["minutes"], deps.offer["coach"]), (0, 20, "Coach Mike"))
             self.assertEqual(deps.offer["service"], hosted.VOICE_ROUTE)
             self.assertNotIn("$", r.output)
+        with self.subTest("a plan a few seconds over the request costs the request's minutes"):
+            deps = self.deps()
+            patch, _ = self.engine(seconds=1210)
+            with patch, mock.patch.object(tools, "_request_seconds", return_value=1200):
+                tools.run(deps, [*self.BUILD, "Coach Mike"])
+            self.assertEqual(deps.offer["minutes"], 20)
         with self.subTest("with no coach named, the site's default"):
             deps = self.deps()
             patch, _ = self.engine()

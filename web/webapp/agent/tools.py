@@ -587,10 +587,21 @@ class PlanPart(BaseModel):
     items: list[PlanItem]
 
 
+# a plan's length refusal (tools/skeleton.py's _settle): the seconds it's off, and what's left once settled
+OFF_BY = re.compile(r"\bthe plan comes to \d+ seconds, (\d+) (over|short of) the request's \d+: "
+                    r"(?:add|take away) between (\d+) and ")
+
+
+def _off_by(kind: str, said: str) -> str:
+    """How far off a plan refused for its length was, for the log: numbers alone, never the refusal's words."""
+    m = OFF_BY.search(said) if kind in ("TooLong", "TooShort") else None
+    return f", {m.group(1)} s {'over' if m.group(2) == 'over' else 'short'}, {m.group(3)} s once settled" if m else ""
+
+
 def plan_skeleton(deps: Deps, path: str, parts: list[dict]) -> ToolResult:
     """The skeleton the engine lays out from a plan (`skeleton`), for the draft at `path`; its refusal as it says it
     (a movement off the menu, a plan too far from the request's length). The worker's log gets the refusal's kind,
-    never its words: a movement off the menu can say what a listener's body won't do."""
+    and for its length the seconds (_off_by), never its words: a movement off the menu can say what a listener's body won't do."""
     import tempfile
     full, rel = _mine(deps, path) if isinstance(path, str) else (None, "give the draft's path: me/workouts/...")
     if full is None:
@@ -610,7 +621,7 @@ def plan_skeleton(deps: Deps, path: str, parts: list[dict]) -> ToolResult:
                        timeout=TIMEOUT, cancel=deps.cancel)
     said, kind = engine.split_kind(r.stderr)
     if r.code != 0 and deps.log is not None:
-        deps.log(f"plan refused: {kind}" if kind else f"plan failed: exit {r.code}")
+        deps.log(f"plan refused: {kind}{_off_by(kind, said)}" if kind else f"plan failed: exit {r.code}")
     return _result(r.code, _mine_text(deps, r.stdout), _mine_text(deps, said))
 
 
@@ -904,7 +915,7 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
         deps.offer["told"] = list(deps.told["items"])
     # what Record takes: the workout's planned length (by its characters when no plan was read)
     seconds = (deps.offer.get("plan") or {}).get("seconds")
-    need = minutes.needed(seconds) if seconds else max(1, -(-chars // hosted.CHARS_A_MINUTE))
+    need = minutes.needed(seconds, _request_seconds(argv[1])) if seconds else max(1, -(-chars // hosted.CHARS_A_MINUTE))
     deps.offer["minutes"] = need
     if deps.ceiling is not None and chars > deps.ceiling:
         deps.auto_record = False

@@ -5,6 +5,8 @@ worker, a model or a folder."""
 import json
 import re
 
+from ..clock import over_ok
+
 SECONDS = re.compile(r"^@@\s*(\d+)\s*\|", re.MULTILINE)
 EDIT_MAX = 40   # segments one edit may carry
 
@@ -74,7 +76,7 @@ def settle_clock(text: str, want: int | None) -> tuple[str, str]:
     ten seconds or change by more than half its length, it's left to the writer."""
     segs = segments_of(text)
     total = sum(s for s, _ in segs)
-    if not want or total == want or abs(total - want) > SETTLE * want:
+    if not want or over_ok(total, want) or abs(total - want) > SETTLE * want:
         return text, ""
     diff = want - total
     idx = [i for i, (_, label) in enumerate(segs) if REST_LABEL.search(label)] or list(range(len(segs)))
@@ -106,7 +108,7 @@ def hold_clock(text: str, skeleton: list | None, want: int | None) -> tuple[str,
     rewrote the whole draft two or three times (0.50.0's loops)."""
     segs = segments_of(text)
     total = sum(s for s, _ in segs)
-    if not want or total == want:
+    if not want or over_ok(total, want):
         return text, ""
     if skeleton and len(skeleton) == len(segs):
         fixed = iter(skeleton)

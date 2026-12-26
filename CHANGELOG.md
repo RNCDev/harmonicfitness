@@ -4,6 +4,10 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+### Changed
+- A plan that still runs up to 15 seconds over the request once code has settled it (at most one percent of the request) is laid out and built as it is, where it was refused and planned again. On the web app those seconds never come out of the rests, and never cost a minute more.
+- On the web app, the worker's log says how many seconds over or short a plan refused for its length was, before and after settling.
+
 ### Fixed
 - On the web app, news of a new game is no longer dropped as a repeat of the last one. The repeat check matched any news told in the last three days by its words alone, so the Sixers' Christmas win counted as an older loss to Houston, and the researcher was paid to write another piece. The researcher now gives the day a news event happened, and an event later than the day an older story was told is a new story unless the two share nearly all their facts. The same article or the same title is still a repeat, and news with no day given is matched by its words as before.
 

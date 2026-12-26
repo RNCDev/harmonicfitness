@@ -215,7 +215,8 @@ def _least(seg):
 
 def _settle(segs, want):
     """The segments' seconds moved to add up to `want`: talk first, then a warm-up's or cool-down's items, then the
-    rests, then a set's set-up time, each by its share at most, in steps of five. Refused past what they can take."""
+    rests, then a set's set-up time, each by its share at most, in steps of five. Refused past what they can take,
+    but for a few seconds over (draft.over_ok)."""
     secs = [seg[1] for seg in segs]
     diff = want - sum(secs)
     for kind, share in STRETCH:
@@ -241,7 +242,7 @@ def _settle(segs, want):
         for i, g in given.items():
             secs[i] += sign * g
         diff -= sign * moved
-    if diff:
+    if not draft.over_ok(want - diff, want):
         planned = sum(seg[1] for seg in segs)
         short = want > planned
         raise (TooShort if short else TooLong)(

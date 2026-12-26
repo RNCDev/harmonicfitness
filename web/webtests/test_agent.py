@@ -791,6 +791,29 @@ class Lean(DraftCase):
         self.assertIn("marmalade-squat", result.error)   # the planner still reads what to change
         self.assertNotIn("kind:", result.error)
 
+    def test_a_plan_refused_for_its_length_logs_the_seconds(self):
+        """Read from the engine's own words, so a change to them there fails here."""
+        import sys
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import skeleton
+        for want, logged in ((1700, "plan refused: TooLong, 100 s over, 100 s once settled"),
+                             (3000, "plan refused: TooShort, 1200 s short, 930 s once settled")):
+            lines = []
+            self.deps.log = lines.append
+            with self.assertRaises(skeleton.Refused) as caught:
+                skeleton._settle([("work", 1800, "Set", "", 1800)], want)
+            said = f"{caught.exception}\nkind: {type(caught.exception).__name__}\n"
+            with mock.patch.object(tools.engine, "run", return_value=tools.engine.Result(1, "", said)):
+                tools.plan_skeleton(self.deps, self.DRAFT, [])
+            self.assertEqual(lines, [logged])
+
+    def test_a_few_seconds_over_never_come_out_of_the_rests(self):
+        from webapp.agent import drafttext
+        text = "@@ 1755 | Set\n\n@@ 60 | Rest\n"
+        self.assertEqual(drafttext.settle_clock(text, 1800), (text, ""))
+        self.assertEqual(drafttext.hold_clock(text, None, 1800), (text, ""))
+        self.assertIn("Not built", drafttext.hold_clock(text, None, 1790)[1])
+
     def filled(self, lean, lint=0):
         """_fill's result over a room faked to hand back a draft with words no instruction holds."""
         import asyncio

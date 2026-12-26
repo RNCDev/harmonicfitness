@@ -17,6 +17,8 @@ import hmac
 import math
 from dataclasses import dataclass
 
+from .clock import over_ok
+
 WELCOME = 20            # minutes a new account starts with, once
 FREE_AGAIN = 1          # recordings of an already-paid script that cost nothing
 STALE_MINUTES = 10      # a hold younger than this is never swept: its turn may be about to start
@@ -46,9 +48,12 @@ def pack(pack_id: str) -> Pack | None:
     return next((p for p in PACKS if p.id == pack_id), None)
 
 
-def needed(seconds) -> int:
-    """The minutes a recording of `seconds` costs: its length rounded up, never less than one."""
+def needed(seconds, asked: int | None = None) -> int:
+    """The minutes a recording of `seconds` costs: its length rounded up, never less than one. With
+    `asked`, the request's seconds, the few a plan may run over them (clock.over_ok) are never a minute more."""
     try:
+        if asked and over_ok(float(seconds), asked):
+            seconds = asked
         return max(1, math.ceil(float(seconds) / 60))
     except (TypeError, ValueError, OverflowError):
         return 1

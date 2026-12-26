@@ -80,7 +80,18 @@ MAX_EXTRA_GAP = 1.5     # most spare time added to any one paragraph break
 MAX_SILENCE = 8.0       # the longest silence a listener hears before it sounds like a dropped earbud
 BED_MAX_SILENCE = 20.0  # with the pulse bed on (settings.toml `bed = "pulse"`), a quiet stretch ticks, so it may run longer
 TOTAL_TOLERANCE = 0.05  # the whole workout may run this fraction over or under plan
+# a plan over the request by this much is the length asked for: a listener doesn't mind (the maintainer, 2026-12-26),
+# and planning again costs about 2 cents. At most this share of the request, so a short workout keeps most of
+# TOTAL_TOLERANCE. The site's copy is web/webapp/clock.py.
+OVER = 15
+OVER_SHARE = 0.01
 MIN_FILL, MAX_FILL = 0.80, 1.10   # a segment outside these (speech over planned seconds) is flagged
+
+
+def over_ok(total, want):
+    """Whether a plan of `total` seconds is the `want` asked for, or over it by no more than a listener would mind
+    (OVER); never short."""
+    return 0 <= total - want <= min(OVER, want * OVER_SHARE)
 
 
 def parse(text):

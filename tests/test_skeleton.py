@@ -146,6 +146,17 @@ class LaidOut(unittest.TestCase):
             lay(seconds=3600)
         self.assertIn("seconds", str(caught.exception))
 
+    def test_a_few_seconds_over_is_laid_out_and_more_is_refused(self):
+        segs = [("work", 1800, "Set", "", 1800)]   # nothing to settle
+        for want, ok in ((1800, True), (1785, True), (1780, False)):
+            with self.subTest(want=want):
+                if ok:
+                    self.assertEqual(skeleton._settle(segs, want)[0][1], 1800)
+                else:
+                    self.assertRaises(skeleton.Refused, skeleton._settle, segs, want)
+        self.assertRaises(skeleton.TooLong, skeleton._settle, [("work", 615, "Set", "", 615)], 600)   # 1% of ten minutes
+        self.assertFalse(draft.over_ok(1795, 1800))   # never short
+
     def test_in_the_work_is_a_floor(self):
         plan = {"parts": [{"name": "Work", "rounds": 2, "items": [
             {"movement": "glute-bridge", "seconds": 30, "rest": 20}, {"movement": "air-squat", "seconds": 30, "rest": 20},
