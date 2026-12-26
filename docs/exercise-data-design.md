@@ -1,6 +1,6 @@
 # The exercise data carries the safety answer
 
-Status: a proposal (2026-12-26), not approved, nothing built. Points marked **[asked]** are what the maintainer asked for; **[call]** marks a choice made here for them to correct. Built after the script clock's first listening gate, as its own project.
+Status: approved (2026-12-26), not built yet. Points marked **[asked]** are what the maintainer asked for; **[call]** marks a choice made here for them to correct. Built after the script clock's first listening gate, as its own project.
 
 ## What we want
 
@@ -33,7 +33,7 @@ The numbers, counted on 2026-12-26 with all equipment and the advanced level, ov
 ## Ways to do it
 
 - **A. Keep the scores, move the special cases into the data.** The smallest change. The answer still has to be worked out, so it still can't be read.
-- **B. Store the answer with each exercise, and keep the scores as its evidence. Recommended [call].** Choosing is a lookup. The scores stop deciding and become a check on the answer.
+- **B. Store the answer with each exercise, and keep the scores as its evidence. Chosen [asked].** Choosing is a lookup. The scores stop deciding and become a check on the answer.
 - **C. Tag each exercise with who it suits ("knee-friendly").** Easy to read, but tags are loose: they don't say which side or how sore, and a missing tag looks the same as an unsafe exercise.
 
 ## What an exercise would hold
@@ -104,7 +104,7 @@ The catalog's format goes from 3 to 4. Workouts already made keep their saved me
 - **An AI drafting swaps and lines can sound right and be wrong.** Nothing drafted is used until it has been reviewed. The trainer judge from the script work can read drafts first, but doesn't approve them.
 - **The file grows,** by roughly 8 to 12 lines an exercise. That's an estimate. The answers stay beside the exercise they're about, which is the point.
 
-## For the maintainer to decide
+## Decided
 
-1. Is option B right: store the answer, keep the scores as evidence?
-2. Who reviews the swaps and adapted lines: you, or a trainer or physio you know, with the AI judge only as a first pass?
+1. **[asked]** The answers are stored, and the scores stay as their evidence (option B).
+2. **[asked]** The maintainer reviews the swaps. The adapted lines go to them in the same batches **[call]**. The AI trainer judge reads the drafts first and approves nothing.
