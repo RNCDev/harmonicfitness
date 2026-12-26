@@ -197,30 +197,37 @@ def _recorded_words(voice, name):
     return out
 
 
-def _spoken_words(say, name):
+def _spoken_words(say, name, hear):
     out = {}
     for ending, text in TAKES.items():
+        said = ("three", "two", "one", ending)
         for seed in SEEDS:
             try:
-                pieces = split_spoken(say(text, seed), len(text.split()))
+                pieces = split_spoken(say(text, seed), len(said))
             except errors.CoachError:
                 continue
-            if all(map(_fits, pieces)):
+            fits = all(map(_fits, pieces))
+            pieces = [audio.level(piece) for piece in pieces]
+            if fits and (hear is None or verify.cut_heard(pieces, said, hear)):
                 break
         else:
             raise errors.CoachError(f'{name} didn\'t say "{text}" as separate words under a second each, in '
                                     f'{len(SEEDS)} takes.')
-        for word, piece in zip(("three", "two", "one", ending), pieces):
-            out.setdefault(word, audio.level(piece))   # three, two and one from the first line
+        for word, piece in zip(said, pieces):
+            out.setdefault(word, piece)   # three, two and one from the first line
     return {word: out[word] for word in WORDS}
 
 
-def words_pcm(voice, say, source=None):
+def words_pcm(voice, say, source=None, hear=None):
     """{word: PCM} for each of WORDS, each trimmed and under a beat: the coach's recorded clips, or cut from spoken
     takes, as voices.COUNT_SOURCE says for the voice's engine (a voice with no cues/ is spoken); `source` overrides it.
-    say(text, seed) is the engine's (engines.speaker), asked only for spoken words. No cache: the caller keeps them.
-    Raises errors.CoachError, naming the coach, when a word is missing or won't fit its beat."""
+    say(text, seed) is the engine's (engines.speaker), asked only for spoken words. hear(pcm) -> words is the take
+    checker's (engines.listener): with it, a spoken take's pieces must be heard as their words (verify.cut_heard), or
+    another take is tried. Without it only the shape of the cut is checked (split_spoken), so a take cut in the wrong
+    place can pass: two words run into one clip and another word split in two. Recorded words are never heard here:
+    they were picked by ear. No cache: the caller keeps them. Raises errors.CoachError, naming the coach, when a word
+    is missing or no take gives it under a beat."""
     name = voice.get("name", "This coach")
     if source is None:
         source = voices.COUNT_SOURCE.get(voice.get("engine"), "spoken") if voice.get("cues") else "spoken"
-    return _recorded_words(voice, name) if source == "recorded" else _spoken_words(say, name)
+    return _recorded_words(voice, name) if source == "recorded" else _spoken_words(say, name, hear)

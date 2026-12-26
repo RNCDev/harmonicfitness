@@ -173,6 +173,21 @@ def score(line, heard, cues=None):
     return {"words": len(ref), "errors": errors, "missed_cues": missed_cues(missed, cues)}
 
 
+# The order cut words are played back in to be heard (cut_heard): no piece is followed by the one that followed it in
+# its take, so the recognizer can't join two halves of a word back up or fill a phrase in from its context.
+MIXED = (1, 3, 2, 0)
+
+
+def cut_heard(pieces, expected, hear):
+    """Whether four words cut from one take (PCM each) are each the word `expected` names: played in MIXED order,
+    about a second apart, `hear` must give those words in that order and no others. In their own order it gave the
+    right words for 21 of 26 wrong cuts, and alone it missed a right "one" or "two" too often (2026-12-26)."""
+    played = bytes(SR)   # half a second of quiet, two bytes a sample
+    for i in MIXED:
+        played += pieces[i] + bytes(2 * max(SR // 2, SR - len(pieces[i]) // 2))
+    return words(hear(played)) == words(" ".join(expected[i] for i in MIXED))
+
+
 def frame_db(pcm):
     """The level of each 20 ms frame of 16-bit mono PCM, in dBFS."""
     import math

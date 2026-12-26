@@ -1,6 +1,7 @@
 """Counts and cues: [count N cue] and [cue x] in a draft play a coach's recorded clips on a one-second beat."""
 import math
 import os
+import re
 import struct
 import sys
 import tempfile
@@ -253,6 +254,68 @@ class WordsPcm(Base):
                 say, asked = self.spoken()
                 counts.words_pcm(dict(self.voice, cues=cues), say)
                 self.assertEqual(bool(asked), spoken_)
+
+
+PITCH = {"three": 200, "two": 300, "one": 400, "go": 500, "rest": 600, "switch": 700}
+
+
+def voiced(word, seconds=0.3):
+    """A stand-in for `word` said: a tone at the word's own pitch, so a stand-in recognizer can tell which it hears."""
+    return struct.pack(f"<{round(seconds * SR)}h", *(int(8000 * math.sin(2 * math.pi * PITCH[word] * i / SR))
+                                                    for i in range(round(seconds * SR))))
+
+
+def hear_tones(pcm):
+    """The stand-in recognizer: the words whose pitches sound in `pcm`, in order, one for each unbroken stretch of a
+    pitch. A stretch under 0.25 s is a fragment, heard as nothing."""
+    heard, step = [], SR // 20
+    for chunk in re.split(rb"(?:\x00\x00){240,}", pcm):
+        samples = struct.unpack(f"<{len(chunk) // 2}h", chunk[: len(chunk) // 2 * 2])
+        if len(samples) < SR // 4:
+            continue
+        last = None
+        for i in range(0, len(samples) - step + 1, step):
+            part = samples[i:i + step]
+            hz = sum(a < 0 <= b for a, b in zip(part, part[1:])) * SR / step
+            word = min(PITCH, key=lambda w: abs(PITCH[w] - hz))
+            if word != last:
+                heard.append(word)
+            last = word
+    return " ".join(heard)
+
+
+class HeardCut(Base):
+    """A spoken take cut evenly but wrongly, "three two" run together and "switch" cut at its stop: only hearing each
+    piece catches it."""
+
+    def say(self, wrong_takes):
+        asked = []
+
+        def say(text, seed):
+            asked.append(text)
+            end = text.rstrip(".,").split()[-1]
+            if end == "switch" and asked.count(text) <= wrong_takes:
+                return take(voiced("three", 0.4) + voiced("two"), voiced("one"),
+                            voiced("switch") + quiet(0.1) + voiced("switch"), gap=0.16)
+            return take(*[voiced(w) for w in ("three", "two", "one", end)], gap=0.3)
+        return say, asked
+
+    def test_the_ratios_alone_accept_the_wrong_cut(self):
+        say, _ = self.say(wrong_takes=1)
+        self.assertEqual(len(counts.split_spoken(say("Three, two, one, switch.", 42), 4)), 4)
+
+    def test_a_wrong_cut_is_refused_and_a_right_take_passes(self):
+        say, asked = self.say(wrong_takes=1)
+        got = counts.words_pcm(self.voice, say, source="spoken", hear=hear_tones)
+        self.assertEqual(len(asked), 4)   # the switch line said again
+        self.assertEqual({word: hear_tones(pcm) for word, pcm in got.items()}, {word: word for word in WORDS})
+
+    def test_the_coach_is_named_when_no_take_is_heard_right(self):
+        say, asked = self.say(wrong_takes=99)
+        with self.assertRaises(errors.CoachError) as e:
+            counts.words_pcm(self.voice, say, source="spoken", hear=hear_tones)
+        self.assertIn("Coach Test", str(e.exception))
+        self.assertEqual(asked.count("Three, two, one, switch."), len(counts.SEEDS))
 
 
 class CoachMaker(unittest.TestCase):

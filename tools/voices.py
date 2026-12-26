@@ -42,10 +42,9 @@ VOICE_BUSY_SHARE = 0.21
 SLOW = 0.4      # the default [local] slow: how much slower than its natural pace a coach speaks
 # Where each voice family's countdown words come from (counts.words_pcm): "recorded", the coach's own cues/ clips, or
 # "spoken", one take of "Three, two, one, go." split into its words. By a voice dict's engine; a family not listed, and
-# a voice with no cues/, is spoken. PROVISIONAL, picked by measurement: the maintainer picks by ear.
-# Phonon: recorded, as it needs no engine call or split (all eight coaches have every word) and its words came out more
-# evenly loud; spoken words started a little more evenly. OpenRouter (the site's Qwen voice) has no recorded counts.
-COUNT_SOURCE = {"phonon": "recorded", "openrouter": "spoken"}
+# a voice with no cues/, is spoken. Phonon: spoken, picked by ear (2026-12-26). OpenRouter (the site's Qwen voice,
+# which has no recorded counts): PROVISIONAL, not yet picked by ear.
+COUNT_SOURCE = {"phonon": "spoken", "openrouter": "spoken"}
 # The local model each engine renders with, pinned to the revision tested; part of every pace and clip key.
 LOCAL_MODELS = {"phonon": (PHONON_REPO, PHONON_REVISION)}
 # The model's folder as ptts loads it: these files at the pinned revision, fetched by download() through net with
