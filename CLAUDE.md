@@ -134,4 +134,6 @@ Semantic Versioning in its 0.x form (pre-1.0; the numbering restarted at 0.16.0,
 - **Minor (0.X.0):** breaks how drafts, coaches, commands, exit codes or the `me/` layout work, so something must be migrated; its CHANGELOG section says what to do under "For forks".
 - **Patch (0.x.Y):** everything else: new capabilities, fixes, tuning, doc corrections.
 
+**A push to main is a release.** Pushing main deploys the site, so a change to how anything runs goes out in the same push as its changelog section and version bump, never pushed first and released later: when it's ready, propose the version and ask once for both. An edit that changes nothing that runs (a doc's wording) waits for the next release.
+
 To release: a dated section in `CHANGELOG.md`, the version bumped, commit and push, wait for CI to pass (`gh run watch`), then `git tag -a vX.Y.Z -m "..."`, push the tag, `gh release create vX.Y.Z --notes-file <that section>`. Ask before pushing if it's unclear whether the work is done.
