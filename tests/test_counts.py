@@ -158,6 +158,12 @@ class SplitSpoken(unittest.TestCase):
         with self.assertRaises(errors.CoachError):   # a word short: never a cut inside a word to make up the number
             counts.split_spoken(take(tone(0.3), tone(0.3) + quiet(0.06) + tone(0.2), tone(0.3), gap=0.4), 4)
 
+    def test_a_long_stop_never_stands_in_for_two_words_run_together(self):
+        """"three two" said as one and a stop in "switch" long enough to be a break: four pieces, one of them wrong."""
+        for stop, gap, tail in ((0.1, 0.4, 0.2), (0.12, 0.4, 0.2), (0.12, 0.2, 0.2), (0.1, 0.4, 0.3)):
+            with self.subTest(stop=stop, gap=gap, tail=tail), self.assertRaises(errors.CoachError):
+                counts.split_spoken(take(tone(0.7), tone(0.3), tone(0.3) + quiet(stop) + tone(tail), gap=gap), 4)
+
     def test_a_stop_inside_a_word_is_no_word_break(self):
         switch = tone(0.3) + quiet(0.06) + tone(0.2)
         got = counts.split_spoken(take(tone(0.3), tone(0.3), tone(0.3), switch, gap=0.4), 4)

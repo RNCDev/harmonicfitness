@@ -40,6 +40,11 @@ SOFT_DB = -55.0    # a word's soft start and ending ("three", "rest") are still 
 SOFT_REACH = 0.08  # seconds a word reaches into them
 MARGIN = 0.03      # seconds kept around each word
 MIN_WORD = 0.15    # seconds: anything shorter is a click, not a word
+# Words cut right come out alike, and so do the breaks between them. When two run together, a stop inside another word
+# passes for a break, leaving one long piece beside two fragments. Over 99 takes (Phonon and Qwen, 2026-12-26) right
+# cuts reached 2.07 in pieces and 3.1 in breaks; with a break taken out of them, wrong cuts were 2.9 and up in pieces.
+PIECE_ALIKE = 2.3  # the longest piece is at most this many times the shortest
+BREAK_ALIKE = 3.5  # and the longest break at most this many times the shortest
 
 
 def folder(coach_folder):
@@ -140,7 +145,8 @@ def pcm(text, voice):
 
 def split_spoken(pcm, n):
     """The `n` words of one spoken take, each trimmed, cut at its n - 1 longest quiets. Raises errors.CoachError
-    unless those stand clearly apart from every other quiet in it and each piece is long enough to be a word."""
+    unless those stand clearly apart from every other quiet in it, the breaks and the pieces are each much alike, and
+    each piece is long enough to be a word."""
     wrong = errors.CoachError(f"Couldn't find {n} separate words in a spoken take.")
     db = verify.frame_db(pcm)
     frame = verify.FRAME / verify.SR
@@ -150,7 +156,8 @@ def split_spoken(pcm, n):
     breaks, inside = quiets[:n - 1], quiets[n - 1:]
     shortest = breaks[-1][0] if breaks else math.inf
     unclear = inside and shortest < GAP_CLEAR * inside[0][0]
-    if not loud or len(breaks) < n - 1 or shortest * frame < WORD_GAP or unclear:
+    uneven = breaks and breaks[0][0] > BREAK_ALIKE * shortest
+    if not loud or len(breaks) < n - 1 or shortest * frame < WORD_GAP or unclear or uneven:
         raise wrong
     breaks.sort(key=lambda q: q[1])
     starts = [loud[0]] + [b for _, _, b in breaks]
@@ -168,6 +175,8 @@ def split_spoken(pcm, n):
         lo = max(first * verify.FRAME - margin, low * verify.FRAME)
         bound = high * verify.FRAME if high < len(db) else len(pcm) // 2   # the last word: the take's own end
         out.append(pcm[2 * lo: 2 * min(last * verify.FRAME + margin, bound)])   # 2 bytes a sample
+    if max(map(len, out)) > PIECE_ALIKE * min(map(len, out)):
+        raise wrong
     return out
 
 
