@@ -164,6 +164,23 @@ class Retold(unittest.TestCase):
                          writers.article("https://phillyvoice.com/mummers-route-2027/"))
         self.assertEqual(writers.still_told(index), ["The First Mask on the Ice (Beat 1)"])   # old news is no repeat
 
+    def test_a_game_played_since_the_last_one_was_told_is_new(self):
+        """News of an event later than the day an item was told is a new story (2026-12-26), unless its facts are
+        nearly the same (the day given can be the article's); without such a day the words decide as before, and the
+        same article or title is still a repeat."""
+        link = "https://www.phillyvoice.com/sixers-rockets-recap-122326/"
+        keys = ["sixer", "embiid", "maxey", "points", "rebound", "lead"]
+        told = [{"title": "Sixers Slump Against Houston", "keys": keys, "date": "2026-12-24", "format": "quick_hit",
+                 "news": True, "source": link}]
+        index = writers.ToldIndex(told, "2026-12-26")
+        game = writers.Told(number=6, topic="Sixers", format="quick_hit", title="Sixers Roll on Christmas Day",
+                            source="-", text="Embiid and Maxey led in points and rebounds.", happened="2026-12-25")
+        self.assertIsNone(writers.retold(game, index))
+        for change in ({"happened": ""}, {"happened": "Christmas"}, {"happened": "2026-12-23"},
+                       {"happened": "2026-12-24"}, {"happened": "2027-01-10"}, {"source": link},
+                       {"title": told[0]["title"]}, {"text": "Embiid, Maxey: points, rebounds, lead. Sixers."}):
+            self.assertEqual(writers.retold(game.model_copy(update=change), index), told[0]["title"], change)
+
     def test_a_told_list_that_cant_be_read_is_logged(self):
         """With no told list from content plan --json, the stories are checked against the plan's list alone, and
         the worker's log says so (never silently)."""

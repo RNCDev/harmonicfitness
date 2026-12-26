@@ -4,6 +4,9 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+### Fixed
+- On the web app, news of a new game is no longer dropped as a repeat of the last one. The repeat check matched any news told in the last three days by its words alone, so the Sixers' Christmas win counted as an older loss to Houston, and the researcher was paid to write another piece. The researcher now gives the day a news event happened, and an event later than the day an older story was told is a new story unless the two share nearly all their facts. The same article or the same title is still a repeat, and news with no day given is matched by its words as before.
+
 ## [0.117.0] - 2026-12-25
 
 On the web app, scheduling a workout from the first screen no longer waits for the coach.

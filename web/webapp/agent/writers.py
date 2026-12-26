@@ -169,6 +169,10 @@ class Told(BaseModel):
     lands: str = Field(default="rest", description="steady if it's easy to follow while moving (a story's beat, a "
                                                    "profile, an explainer), rest if it needs a moment (a quiz asked or "
                                                    "answered, a myth checked, a quick hit)")
+    happened: str = Field(default="", description="for news, the day the event itself happened or happens (the game's "
+                                                  "day, not the article's), YYYY-MM-DD, as the source gives it; for "
+                                                  "several events, the latest; empty when it isn't news or the source "
+                                                  "doesn't say")
 
 
 class Stories(BaseModel):
@@ -451,6 +455,9 @@ SAME = 0.25     # how alike two stories' weighted key words must be (the weight 
                 # geometric mean of each one's total weight) to count as the same story: on
                 # the 2026-11-22 sessions it caught 13 of 16 retellings, and of the 20 new stories only a rye debate
                 # after a rye review
+SAME_LATER = 0.33   # the same, for news of an event later than the day the other was told: on the real told log
+                    # (2026-12-26) new games and rosters scored 0.31 at most against the last one told, and
+                    # BepiColombo's arrival, told again three days on with a later day, 0.35 and 0.46
 SHARED = 3      # and the fewest key words they must share
 
 
@@ -551,12 +558,12 @@ class ToldIndex:
     def weight(self, w: str) -> float:
         return math.log((self.n + 1) / (self.df.get(w, 0) + 1)) + 0.1
 
-    def same(self, mine: set, theirs: set) -> bool:
+    def same(self, mine: set, theirs: set, bar: float = SAME) -> bool:
         shared = mine & theirs
         if len(shared) < SHARED:
             return False
         both = math.sqrt(sum(map(self.weight, mine)) * sum(map(self.weight, theirs)))
-        return bool(both) and sum(map(self.weight, shared)) / both >= SAME
+        return bool(both) and sum(map(self.weight, shared)) / both >= bar
 
 
 def retold(story, told) -> str | None:
@@ -565,7 +572,8 @@ def retold(story, told) -> str | None:
     before under "Jacques Plante introduces the goalie face mask", came back a third time as Plante refusing to go
     back on the ice), or, for an item logged with its key words, enough of them that it's the same story reworded.
     The why-it's-theirs lines name the listener's interests, so a told title made of them would match every new
-    story on that topic."""
+    story on that topic. News of an event later than the day an item was told (new_event) is
+    that item only when its facts are closer still (SAME_LATER)."""
     index = told if isinstance(told, ToldIndex) else ToldIndex(told)
     link = article(story.source)
     if link in index.articles:   # the same article told again, whatever its kind
@@ -576,12 +584,29 @@ def retold(story, told) -> str | None:
     for (title, keys), facts in zip(index.items, index.facts):
         if (news or facts.get("news")) and not fresh(facts.get("date"), index.today):
             continue   # news of a new game, show or roster, matched by its team or venue alone: a new story
+        if news and _words(title) != _words(story.title) and new_event(story.happened, facts.get("date"), index.today):
+            # a game played since that one was told (2026-12-26: a Christmas win "retold" an older loss): its title's
+            # words prove nothing, and its facts must be closer, since the day given can be the article's
+            if keys and index.same(mine, keys, SAME_LATER):
+                return title
+            continue
         key = _words(title) - SERIES
         if key and len(key & said) >= max(2, 0.6 * len(key)):
             return title
         if keys and index.same(mine, keys):
             return title
     return None
+
+
+def new_event(happened, told, today) -> bool:
+    """Whether an event came after the day an item was told, and by today: a new event, if the day is right. An event
+    still ahead proves nothing (a concert in January can be told twice in December), nor does a day that's missing
+    or unreadable: the story is then matched by its words."""
+    try:
+        day, then, now = (datetime.date.fromisoformat(str(d)) for d in (happened, told, today))
+    except ValueError:
+        return False
+    return then < day <= now
 
 
 def fresh(date, today) -> bool:
