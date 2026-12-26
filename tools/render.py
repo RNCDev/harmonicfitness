@@ -683,7 +683,7 @@ class Voicing:
         self.total = self.rendered = self.chars = 0   # clips asked for, clips spoken for this build, their characters
         self.checked = None                           # the take check's summary, every round together
         self.timings = {"render_s": 0.0, "check_s": 0.0}
-        self._leveled = {}   # each line read and leveled once a build, however often it's said ("Rest.")
+        self.leveled = {}   # each line read and leveled once a build, however often it's said ("Rest.")
 
     def speak(self, clips, cues=None, places=None, seed=None, excused=()):
         """Have `clips` cached and checked: the ones not cached yet are spoken by the voice's route. `cues`, `places`
@@ -757,9 +757,9 @@ class Voicing:
 
     def clip(self, text):
         """A cached clip, leveled for the mix."""
-        if text not in self._leveled:
-            self._leveled[text] = level(self.read(text))
-        return self._leveled[text]
+        if text not in self.leveled:
+            self.leveled[text] = level(self.read(text))
+        return self.leveled[text]
 
 
 def _lay_segments(segments, voicing, limit, no_chime):
@@ -852,7 +852,8 @@ def _lay_blocks(segments, voicing, limit, no_chime):
         table.append(f"{row['n']:>3} {row['at']:>7.1f} {row['planned']:>5} {row['actual']:>7.1f}  {row['label']}"
                      + (f"  ({', '.join(used)})" if used else ""))
     drift = len(pcm) / 2 / SR / sum(seg["seconds"] for seg in segments) - 1
-    return pcm + (b"" if no_chime else end_tone()), table, drift, {
+    pcm += b"" if no_chime else end_tone()
+    return pcm, table, drift, {
         "timeline": [{"at": round(row["at"], 1), "label": row["label"]} for row in rows], "blocks": rows}, long_quiet
 
 
@@ -873,6 +874,7 @@ def _run(segments, voice, out, draft_path, draft_sha256, seed, tolerance, no_chi
     with render_lock(paths.CACHE):
         lap = time.time()
         pcm_all, table, drift, extra, long_quiet = lay(segments, voicing, draft.max_silence(bed), no_chime)
+        voicing.leveled.clear()   # not held through the encode
         if bed:
             add_pulse(pcm_all)
         if quiet is not None:
