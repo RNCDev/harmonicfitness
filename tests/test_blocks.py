@@ -853,15 +853,31 @@ class Checked(unittest.TestCase):
     def test_the_time_is_the_codes_to_say(self):
         for said in ("Ten seconds left now.", "That's halfway.", "Thirty seconds to go.", "Twenty seconds down, good.",
                      "Halfway through this set.", "One more minute of these.", "Rest in ten seconds.",
-                     "Ten [pause 1s] seconds left.", "Three, two, one, and lift."):
+                     "Ten [pause 1s] seconds left.", "Three, two, one, and lift.",
+                     "Last minute, strong.", "Fifteen left.", "Ten to go.", "Half the time is gone.", "Five seconds."):
             for role in ("cue", "safety", "extra"):
                 with self.subTest(said=said, role=role):
                     line = f"{said} {say(44)}" if role == "cue" else say(44) + "\n\n" + tag(role, said)
                     self.assertTrue(any("code" in i for _, i in self.work(line)))
         for said in ("Three seconds down, one up.", "Lower halfway down, then stand.", "This one lasts forty seconds.",
+                     "Hold it for ten seconds.", "Lower for three seconds.", "Ten left, ten right.", "Two left in the tank.",
                      tag("story", "The rowers had ten seconds left, and were halfway there.")):
             with self.subTest(said=said):
                 self.assertFalse(any("code" in i for _, i in self.work(say(40), said)))
+
+    def test_a_dose_in_a_setup_is_no_time_left(self):
+        dose = "Forty seconds, steady."
+        self.assertEqual(self.work(say(10), tag("setup", f"{dose} {say(21)}"), spec=REST, seconds=20), [])
+        self.assertTrue(self.work(f"{dose} {say(7)}", tag("setup", say(24)), spec=REST, seconds=20))
+
+    def test_the_cues_are_the_codes_to_say(self):
+        for said in ("Ready? Go.", "And rest.", "Squeeze, and rest.", "Switch.", "Now switch sides.", "Up you come. [pause 1s] Go."):
+            with self.subTest(said=said):
+                self.assertTrue(any("cue" in i for _, i in self.work(say(40), said)))
+        for said in ("Rest your hands on your hips.", "Go easy here.", "If anything pinches, stop.", "Hold, and breathe.",
+                     tag("story", "The starter shouted, go, and they ran.")):
+            with self.subTest(said=said):
+                self.assertFalse(any("cue" in i for _, i in self.work(say(40), said)))
 
     def test_every_line_can_be_read_an_unused_extra_too(self):
         for line in ("Do 3 more.", "Ten lbs each.", "Breathe & lift.", "Wait... and lift.", "Breathe.", say(60)):

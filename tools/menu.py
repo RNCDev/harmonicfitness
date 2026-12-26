@@ -31,8 +31,9 @@ the segments after it that name no movement (a rest, "Second side"), where a sid
 turn; and a story's sentences that speak to the listener are read with the coaching (0.99.0's review).
 In a block draft (tools/blocks.py) the movement is the block's own field, never read from its label, and each
 paragraph answers to a movement by its role (_block_parts): in work every line to the block's; in a rest or a change
-a [setup] to the movement it leads into, an [after] to the one before, and any other line to both. The field itself is
-held to the menu and its side, and to the set that follows it (_block_problems).
+a [setup] to the movement it leads into, an [after] to the one before, and any other line to both. A line that sounds
+like the one-sided set beside it, by its name, its pattern's verb or its limb (_refers), answers to that one too. The
+field itself is held to the menu and its side, and to the set that follows it (_block_problems).
 The opening says the session was written by AI (ai_problems) and, under a one-sided limit, names the side with
 its body part (opening_problems); a sentence there that seems to tie the care to the other side, and a heavy
 load beside a movement that loads a limited area (load_problems), are warnings. The listener has heard the
@@ -40,6 +41,7 @@ rules and that it's made by AI; the build stops only what would have them do som
 Library only; the brief and the build call it; the web's show_plan uses side_problems and part_of.
 """
 import datetime
+import functools
 import hashlib
 import os
 import re
@@ -520,7 +522,8 @@ def sided(cat: catalog.Catalog, on_menu: dict, text: str) -> List[str]:
 
 
 def side_issues(cat: catalog.Catalog, on_menu: dict, text: str, also: List[str] = (),
-                carried: bool = False, told: str = "") -> Tuple[List[str], List[str]]:
+                carried: bool = False, told: str = "", clear: Optional[Dict[str, str]] = None
+                ) -> Tuple[List[str], List[str]]:
     """What puts a movement the menu allows on one side only (on_menu: id -> menu entry, its "side" set) on
     another side or both, in one segment's text (or one plan field's), one problem per movement, as (stops,
     warnings). Every sentence of a segment that names one is read (a side word meant for something else in the
@@ -535,7 +538,9 @@ def side_issues(cat: catalog.Catalog, on_menu: dict, text: str, also: List[str] 
     the left."; "Right single-leg glute bridge; the left leg rests" warns.
     `also`: one-sided movements the text's segment names elsewhere (its label) or carries from the segment before
     (check); with `carried`, the segment names none itself, so only a dose or a turn to the other side stops it
-    ("Same again, now on the left, ten"), and a bare side word ("a towel under the left knee") warns."""
+    ("Same again, now on the left, ten"), and a bare side word ("a towel under the left knee") warns.
+    `clear`: given for a block draft, whose issue says which movement the line was taken for and, by movement id, what
+    else clears it."""
     stops, warns, done = [], [], set()
     text = remaining_idioms(text)
     sentences = [x for x in SENTENCE.split(text) if x.strip()]
@@ -548,7 +553,7 @@ def side_issues(cat: catalog.Catalog, on_menu: dict, text: str, also: List[str] 
         name = cat.movements[mid].name
         hard = soft = None
         for sentence, in_story in [(x, False) for x in sentences] + [(x, True) for x in stories]:
-            how, strict = _other_side(cat, sentence, side, carried, in_story)
+            how, strict = _other_side(cat, sentence, side, carried, in_story, clear is not None)
             if how and strict and hard is None:
                 hard = (sentence, how)
             elif how and soft is None and not in_story:
@@ -557,8 +562,14 @@ def side_issues(cat: catalog.Catalog, on_menu: dict, text: str, also: List[str] 
             if found and mid not in done:
                 done.add(mid)
                 sentence, how = found
-                bucket.append(f'"{" ".join(sentence.split())}" puts {name} on {how}, but today\'s menu allows it '
-                              f"on the {_say(side)} only; keep that segment to the {_say(side)}")
+                said = " ".join(sentence.split())
+                if clear is None:
+                    bucket.append(f'"{said}" puts {name} on {how}, but today\'s menu allows it '
+                                  f"on the {_say(side)} only; keep that segment to the {_say(side)}")
+                else:
+                    bucket.append(f'"{said}" was taken for {name}, and says {how}, but today\'s menu allows it on the '
+                                  f"{_say(side)} only: keep it to the {_say(side)}, or say that the other one rests"
+                                  + clear.get(mid, ""))
     return stops, warns
 
 
@@ -567,8 +578,13 @@ HARD = ("each side", "each leg", "each arm", "per side", "per leg", "per arm", "
         "alternate", "alternates", "alternated", "switch", "switches", "switched", "switching", "swap sides",
         "swapping sides", "swapped sides", "repeat on the other", "repeating on the other", "either side",
         "every side", "every leg", "every arm", "two sides", "bilateral")
+
+# the other side said without its "the", which only a block draft is held to (an ordinary one is read as it always was)
+OTHER = ("other hand", "other foot", "other knee")
+
+
 def _other_side(cat: catalog.Catalog, sentence: str, side: str, carried: bool = False,
-                told: bool = False) -> Tuple[Optional[str], bool]:
+                told: bool = False, blocks: bool = False) -> Tuple[Optional[str], bool]:
     """(the words in `sentence` naming another side or both, whether they send the work there), or (None, False).
     A shipped limit cue or stop sign (opposite_side's exception) names the resting side and is fine. `carried`:
     the sentence's segment doesn't name the movement itself, but follows one that did (side_issues)."""
@@ -582,7 +598,7 @@ def _other_side(cat: catalog.Catalog, sentence: str, side: str, carried: bool = 
         return f'"{hard}"', not carried or bool(turned) or bool(COUNT.search(sentence))
     if turned:
         return f'"{turn}"', True
-    other = _phrase(sentence, BOTH_SIDES) or turn or opposite_side(cat, sentence, side)
+    other = _phrase(sentence, BOTH_SIDES + (OTHER if blocks else ())) or turn or opposite_side(cat, sentence, side)
     if not other:
         return None, False
     how = f"the {other} side" if other in SIDES else f'"{other}"'
@@ -768,7 +784,7 @@ def ai_problems(segments) -> List[str]:
         return []
     seg = segments[0]
     text, sure = _opening(segments)
-    if not text or AI_LINE.search(sure):
+    if not text or AI_LINE.search(sure) or "kind" in seg and re.search(r"\bartificial intelligence\b", sure, re.I):
         return []
     if "kind" in seg:
         return [f'segment "{seg["label"]}" (line {seg["start"]}): the opening never says the session was made by AI; '
@@ -845,6 +861,7 @@ class _Part:
     carried: List[str]   # and those it's about without naming them: only a count or a turn to the other side stops it
     fields: Tuple[str, ...] = ()   # the movements its block says it's for, whose short names will do
     problems: List[str] = field(default_factory=list)   # what's wrong with its story tags
+    clear: Optional[Dict[str, str]] = None   # a block's: how else to clear a line taken for each of these (side_issues)
 
 
 def _segment_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
@@ -866,8 +883,6 @@ AHEAD = re.compile(r"\b(?:next|now|then|coming up)\b", re.IGNORECASE)
 # and so does one naming a side, unless it speaks of what's done ("that left side was the harder ten")
 ONE_SIDE = re.compile(r"\b(?:left|right|other)\b", re.IGNORECASE)
 DONE = re.compile(r"\b(?:was|were|did|done|that's|finished)\b", re.IGNORECASE)
-# a [setup] line that goes back to the set before, or puts something ahead of the next one
-BACK = re.compile(r"^\W*(?:first|before)\b|\b(?:same|again|finish|one more|another|back to)\b", re.IGNORECASE)
 # a story handing the listener an arm or a leg ("you take the left arm, ten, as she did")
 LIMB = re.compile(r"\b(?:left|right|other) (?:side|arm|leg|hand|foot|knee)\b", re.IGNORECASE)
 
@@ -887,22 +902,81 @@ def _sentences(text: str, keep) -> str:
     return ". ".join(x.strip() for x in SENTENCE.split(remaining_idioms(text)) if x.strip() and keep(x))
 
 
-def _goes_back(cat: catalog.Catalog, sentence: str, leads: str) -> bool:
-    """True when a [setup] sentence may be about the set before (BACK), not the movement it leads into: "lunges again,
-    left leg first" opens on its own movement."""
-    names = [cat.movements[leads].name, *cat.movements[leads].aliases] if leads in cat.movements else []
-    own = re.match(rf"\W*(?:\w+ ){{0,3}}?(?:{'|'.join(_plural(re.escape(n.split()[-1])) for n in names) or '(?!)'})\b",
-                   sentence, re.IGNORECASE)
-    return bool(BACK.search(sentence)) and not (own and not re.match(r"\W*before\b", sentence, re.IGNORECASE))
+# the plain verb of a pattern, as a coach would say it of any of its movements; the others have none
+VERBS = {"horizontal-pull": ("pull",), "vertical-pull": ("pull",), "horizontal-push": ("press", "push"),
+         "vertical-push": ("press", "push"), "squat": ("squat",), "hinge": ("hinge",), "lunge": ("lunge",),
+         "carry": ("carry",), "rotation": ("rotate", "twist"), "arms": ("curl",), "hips": ("lift",),
+         "balance": ("balance",), "mobility": ("stretch",)}
+ARM_PATTERNS = {"horizontal-pull", "vertical-pull", "horizontal-push", "vertical-push", "arms"}
+LEG_PATTERNS = {"squat", "hinge", "lunge", "hips", "balance"}
+ARM = re.compile(r"\b(?:arms?|hands?)\b", re.IGNORECASE)
+LEG = re.compile(r"\b(?:legs?|foot|feet|knees?)\b", re.IGNORECASE)
+# the words of movement names that tell none apart: where the body is, its parts, how many, what's held
+PLAIN = set("""a an the with from to on of and in at by for across around single one two four half full double left right side
+    sided front back rear forward reverse lateral high low deep short long up down out standing seated sitting lying
+    supine prone kneeling supported unsupported assisted isometric static slow eccentric modified weighted elevated hold
+    arm leg hand foot feet knee knees hip hips heel toe toes ankle calf shoulder chest hamstring quad quadriceps glute
+    inner thigh body thoracic spinal floor wall chair door doorway frame edge box pad foam vest weight machine smith
+    cable band banded ball med medicine landmine dumbbell kettlebell barbell towel strap slider sliding slide mini bench
+    range world greatest exercise drill step stepping stand get straight controlled open cross anti lever
+    palm wrist external offset overhead board drop""".split())
+
+
+def _limbs(m: catalog.Movement) -> Optional[re.Pattern]:
+    """The limb words of an arm movement or a leg one, by its patterns; None for one that's both or neither."""
+    arm, leg = bool(ARM_PATTERNS & set(m.patterns)), bool(LEG_PATTERNS & set(m.patterns))
+    return None if arm == leg else ARM if arm else LEG
+
+
+@functools.lru_cache(maxsize=None)
+def _forms(word: str) -> str:
+    """A pattern for a name's word or a verb however it's said: "row", "rows", "rowing", "rowed"."""
+    word = re.sub(r"(?<=[^s])s$", "", word)
+    if word.endswith("y"):
+        return word[:-1] + "(?:y|ies|ied|ying)"
+    stem = word[:-1] if word.endswith("e") else word
+    return f"(?:{word}(?:e?s)?|{stem}{stem[-1]}?(?:ing|ed))"
+
+
+def _own_words(m: catalog.Movement) -> set:
+    """The words of a movement's names that tell it apart ("row"), a hyphened "step up" whole."""
+    said = " ".join([m.name, *m.aliases]).lower()
+    pairs = {" ".join(x) for x in re.findall(r"\b(step|get|pull|push|chin)[- ](ups?|downs?)\b", said)}
+    return {re.sub(r"(?<=[^s])s$", "", w) for w in re.findall(r"[a-z]{3,}", said)} - PLAIN | pairs
+
+
+def _refers(cat: catalog.Catalog, sentence: str, mid: str, ahead: str) -> Optional[str]:
+    """The word that makes a sentence said ahead of `ahead` sound like `mid`, or None: one of its own names' that
+    `ahead` doesn't share, the plain verb of its pattern where they share none, or an arm where `ahead` is a leg
+    movement, or a leg where it's an arm one (which says nothing when `mid` is `ahead`'s kind)."""
+    m, other = cat.movements[mid], cat.movements.get(ahead)
+    words = _own_words(m) - (_own_words(other) if other else set())
+    theirs = set(other.patterns) if other else set()
+    words |= {verb for p in m.patterns if p not in theirs for verb in VERBS.get(p, ())}
+    forms = "|".join(_forms(w).replace(" ", "[- ]") for w in sorted(words))
+    found = words and re.search(rf"\b(?:{forms})\b", sentence, re.IGNORECASE)
+    if not found and other and _limbs(other) and _limbs(m) is not _limbs(other):
+        found = (ARM if _limbs(other) is LEG else LEG).search(sentence)
+    return found.group(0) if found else None
+
+
+def _names_another(cat: catalog.Catalog, sentence: str, mid: str) -> bool:
+    """Whether a sentence names a movement other than `mid`."""
+    return any(said != mid and not _short_field(cat, words, (mid,)) for said, words, _ in mentions(cat, sentence))
 
 
 def _block_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
     """A block draft's words by the movements they answer to. In work every line answers to the block's movement. In a
-    rest or a change a [setup] answers to the movement it leads into (and to the one before when it goes back to it), an
-    [after] to the one before (and to the next too when it looks ahead), and any other line to both. A talk block is
-    read as an ordinary segment is, since it may teach several movements and names each."""
+    rest or a change a [setup] answers to the movement it leads into, an [after] to the one before (and to the next too
+    when it looks ahead), and any other line to both. A talk block is read as an ordinary segment is, since it may teach
+    several movements and names each; right before a one-sided set it answers to that one too, but for the sentences that
+    name another. A [setup], or a talk about a movement of its own, still answers to the one-sided set before for each
+    sentence that sounds like it (_refers)."""
     def one(mid):
         return [mid] if mid in cat.movements and (on_menu.get(mid) or {}).get("side") else []
+
+    def called(mid):
+        return cat.movements[mid].name if mid in cat.movements else "another movement"
 
     out, carry = [], []
     for i, seg in enumerate(segments):
@@ -912,36 +986,60 @@ def _block_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
         stories = [told] if told else []
         fields = tuple(mid for mid in _block_movements(segments, i) if mid)
 
-        def also(text, mids):   # sentences that may be about another movement than their role's
+        def also(text, mids, clear, strict=False):   # sentences that answer to more than their role's movement
             if text and mids:
-                out.append(_Part(seg, text, [], [], mids, fields))
-        handed = _sentences(addressed(stories), LIMB.search)
+                out.append(_Part(seg, text, [], mids if strict else [], [] if strict else mids, fields,
+                                 clear=dict.fromkeys(mids, clear)))
+
+        def sounds_like(text, mids, ahead):   # each sentence by itself, since each is taken for one by its own words
+            for sentence in dict.fromkeys(SENTENCE.split(text)):
+                for mid in mids:
+                    word = _refers(cat, sentence, mid, ahead) if mid != ahead else None
+                    if word:
+                        also(sentence, [mid], f'; or, if it\'s about {called(ahead)}, say "{word}" in a sentence of its '
+                                              "own, apart from the side", strict=True)
+        handed, handed_clear = _sentences(addressed(stories), LIMB.search), "; or tell it about someone else"
         if seg["kind"] in ("talk", "work"):
             own = list(dict.fromkeys(one(seg["movement"]) + named))
             names_any = bool(fields or mentions(cat, seg["label"]) or mentions(cat, every))
-            out.append(_Part(seg, every, stories, own, [] if names_any else carry, fields))
-            also(handed, own or carry)
+            past = [] if names_any else carry
+            clear = ("; or, if it's about another movement, give that one a block of its own" if own else
+                     "; or, if it's about another movement, name that one here")
+            out.append(_Part(seg, every, stories, own, past, fields, clear=dict.fromkeys(own + past, clear)))
+            after = segments[i + 1] if i + 1 < len(segments) else None
+            ahead = one(after["movement"]) if seg["kind"] == "talk" and after and after["kind"] == "work" else []
+            also(handed, list(dict.fromkeys((own or carry) + ahead)), handed_clear)
+            if seg["kind"] == "talk" and seg["movement"]:   # it has said what it's about
+                sounds_like(every, list(dict.fromkeys(carry + ahead)), seg["movement"])
+            elif ahead:   # the session's opening names the side to be careful of, so there it takes a count or a turn
+                also(_sentences(every, lambda x: not _names_another(cat, x, ahead[0])), ahead,
+                     "; or, if it's about another movement, name that one in the same sentence", strict=i > 0)
             if names_any:
                 carry = own
             continue
         leads, before = _block_movements(segments, i)
+        # where a line belongs that isn't about the movement it was taken for
+        clear = {mid: f"; or, if it's about {called(leads)}, put it in [setup]" for mid in carry + one(before) if leads}
+        clear.update({mid: "; or, if it's about what was just done, put it in [after]" for mid in one(leads)})
 
-        def part(roles, about, more=(), stories=(), past=()):   # past: what was last named, its block's movement or not
+        def part(roles, about, more=(), stories=(), past=(), clear=clear):   # past: what was last named, a field or not
             text = _role_text(seg, roles)
             if text or stories:
                 sides = [mid for a in about for mid in one(a)]
                 out.append(_Part(seg, text, list(stories),
                                  list(dict.fromkeys([m for m in sides if m in named] + list(more))),
-                                 [m for m in dict.fromkeys([*sides, *past]) if m not in named],
-                                 tuple(filter(None, about))))
+                                 [m for m in dict.fromkeys([*sides, *past]) if m not in named and m not in more],
+                                 tuple(filter(None, about)), clear=clear))
         after = _role_text(seg, ("after",))
-        part(("after",), (before, leads) if AHEAD.search(after) or not before else (before,), past=carry)
-        also(_sentences(after, lambda x: ONE_SIDE.search(x) and not DONE.search(x)), one(leads))
-        part(("safety", "cue", "extra") + (() if leads else ("setup",)), (before, leads), named, stories, carry)
+        done = {**clear, **{mid: '; or, if it\'s about what was just done, say so ("that was")' for mid in one(leads)}}
+        part(("after",), (before, leads) if AHEAD.search(after) or not before else (before,), past=carry, clear=done)
+        also(_sentences(after, lambda x: ONE_SIDE.search(x) and not DONE.search(x)), one(leads), done.get(leads, ""))
+        part(("safety", "cue", "extra") + (() if leads else ("setup",)), (before, leads), named + one(leads), stories,
+             carry)
         if leads:
-            part(("setup",), (leads,), one(leads))
-            also(_sentences(_role_text(seg, ("setup",)), lambda x: _goes_back(cat, x, leads)), one(before))
-        also(handed, list(dict.fromkeys(carry + one(before) + one(leads))))
+            part(("setup",), (leads,), one(leads), clear={})
+            sounds_like(_role_text(seg, ("setup",)), list(dict.fromkeys(carry + one(before))), leads)
+        also(handed, list(dict.fromkeys(carry + one(before) + one(leads))), handed_clear)
         carry = list(dict.fromkeys(carry + one(leads) + named))   # until the next set
     return out
 
@@ -967,7 +1065,7 @@ def _block_problems(cat: catalog.Catalog, on_menu: dict, segments) -> List[str]:
                        + (f'write the block as "{seg["kind"]} {mid} {seg["set"] or 1} {side}"' if side != "healthy" else
                           "leave the block's side out"))
         elif side and seg["kind"] == "work":   # never spoken, but the listener reads it in Logs
-            out += [f"{where}: its label, {p}" for p in side_issues(cat, on_menu, seg["label"], [mid])[0]]
+            out += [f"{where}: its label, {p}" for p in side_issues(cat, on_menu, seg["label"], [mid], clear={})[0]]
         if seg["kind"] not in ("rest", "change") or not mid:
             continue
         beside = segments[max(i - 1, 0):i] + segments[i + 1:i + 2]
@@ -1043,9 +1141,9 @@ def check(cat: catalog.Catalog, menu: Optional[dict], text: str, segments) -> Tu
     for part in parts:   # a one-sided movement keeps to its side, part by part, and in what a story tells them
         where = f'segment "{part.seg["label"]}" (line {part.seg["start"]})'
         told = addressed(part.stories)
-        stops, warns = side_issues(cat, on_menu, part.coaching, part.own, told=told)
+        stops, warns = side_issues(cat, on_menu, part.coaching, part.own, told=told, clear=part.clear)
         if part.carried:
-            more = side_issues(cat, on_menu, part.coaching, part.carried, True, told)
+            more = side_issues(cat, on_menu, part.coaching, part.carried, True, told, part.clear)
             stops, warns = stops + more[0], warns + more[1]
         for why in [f"{where}: {p}" for p in part.problems + stops + story_problems(cat, on_menu, part.stories)]:
             if why not in issues:

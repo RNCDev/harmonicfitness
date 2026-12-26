@@ -389,12 +389,18 @@ def unwritten(seg, most):
     return not said or bool(EMPTY_ROLE.search("\n".join(line for _, line in seg["lines"])))
 
 
+# a sentence or a clause that is only one of the words code says as a cue ("Go.", "and rest", "now switch sides")
+HOST_CUE = re.compile(r"(?:^|[.,;:!?]|\[pause[^\]]*\])\s*"
+                      r"((?:(?:and|now|then|ok|okay|so) )*(?:go|rest|switch(?: sides)?)(?: now)?)"
+                      r"\s*(?=$|[.,;:!?]|\[pause)", re.IGNORECASE)
+
+
 def check(segments, voice, bed):
     """[(block number, issue)] for a parsed block draft in `voice`: talk that doesn't fit its block with every cue said,
     silence over the limit wherever it falls once every extra that helps is used (`bed`: the pulse bed is on), a setup
-    for no movement, and any line, an extra included, that a voice can't read or that says the time, which is the code's
-    to say. The silences are read a little fast, as an ordinary draft's are (tts_build.MEASURED_FAST), and only once
-    every block has its words."""
+    for no movement, and any line, an extra included, that a voice can't read or that says the time or a cue, both the
+    code's to say. The silences are read a little fast, as an ordinary draft's are (tts_build.MEASURED_FAST), and only
+    once every block has its words."""
     import tts_build
     length, a_second, rate, exact = _pace(voice)
     limit = draft.max_silence(bed)
@@ -414,9 +420,14 @@ def check(segments, voice, bed):
             if line.role == "story":
                 continue
             plain = " ".join(draft.PAUSE_RE.sub(" ", line.text).split())
-            said = tts_build.host_time(plain)
+            # where "forty seconds." is the dose of a set still to come
+            dose = seg["kind"] == "talk" or seg["kind"] != "work" and line.role in ("setup", "after")
+            said = tts_build.host_time(plain, alone=not dose)
             if said:
                 out.append((n, f"{where}: \"{said}\" says the time, which code says where it's true; take it out"))
+            cue = HOST_CUE.search(line.text)
+            if cue:
+                out.append((n, f"{where}: \"{cue.group(1)}\" is a cue, which code says when it's time; take it out"))
             run = tts_build.written_countdown(plain)
             if run:
                 out.append((n, f"{where}: \"{run}\" counts down, which code does into each cue; take it out"))
