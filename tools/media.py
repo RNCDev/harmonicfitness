@@ -28,7 +28,8 @@ def manifest(path=None):
         data = fileio.read_json(path or manifest_path())
     except FileNotFoundError:
         return {"url": "", "samples": {}}
-    return {"url": str(data.get("url") or ""), "samples": dict(data.get("samples") or {})}
+    return {"url": str(data.get("url") or ""), "samples": dict(data.get("samples") or {}),
+            "site_samples": dict(data.get("site_samples") or {})}
 
 
 def base_url(m=None):
@@ -45,6 +46,16 @@ def sample_key(slug):
 
 def has_sample(slug, m=None):
     return slug in (m or manifest())["samples"]
+
+
+def has_site_sample(slug, m=None):
+    """Whether a local coach's sample in the site's web voice (their persona's [site]) is on the bucket, beside
+    sample.mp3 as sample-qwen.mp3 (samples.json's `site_samples`)."""
+    return slug in (m or manifest()).get("site_samples", {})
+
+
+def site_sample_key(slug):
+    return f"coaches/{slug}/sample-qwen.mp3"
 
 
 def sample_url(slug, m=None):
@@ -85,6 +96,10 @@ def entry(path):
     return {"bytes": os.path.getsize(path), "sha256": _sha256(path)}
 
 
-def write_manifest(url, samples, path=None):
-    fileio.atomic_write(path or manifest_path(),
-                        json.dumps({"url": url, "samples": dict(sorted(samples.items()))}, indent=1) + "\n")
+def write_manifest(url, samples, path=None, site_samples=None):
+    """The list, whole: `site_samples` kept as listed unless given."""
+    site = manifest().get("site_samples", {}) if site_samples is None else site_samples
+    data = {"url": url, "samples": dict(sorted(samples.items()))}
+    if site:
+        data["site_samples"] = dict(sorted(site.items()))
+    fileio.atomic_write(path or manifest_path(), json.dumps(data, indent=1) + "\n")

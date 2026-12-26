@@ -6,11 +6,17 @@ aliases = ["Coach Andy", "Coach Demo"]
 gender = "man"
 description = "Mid-40s, upbeat trainer. Warm, resonant low voice with a buoyant lift, American. Upbeat and warm, light humor."
 
-# One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
+# One of the eight coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
 [local]
 engine = "phonon"
 voice_id = "0zLApsZfVLLNaEGl"
 slow = 0.4
+
+# The same coach on the web app, when it speaks through OpenRouter (paths.SITE_QWEN).
+[site]
+service = "openrouter"
+model = "qwen/qwen-audio-3.1-tts-flash"
+voice_id = "David_v3.1"
 
 [voice]
 who = "Mid-40s, upbeat trainer"

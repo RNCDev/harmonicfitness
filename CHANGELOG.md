@@ -2,6 +2,27 @@
 
 All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The format follows [Keep a Changelog](https://keepachangelog.com), and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+## [0.116.0] - 2026-12-25
+
+The ten stock coaches are now eight, and the web app can speak them with Qwen's voices.
+
+### Added
+- **The web app can speak through Qwen-Audio 3.1 TTS Flash** (Alibaba Cloud, on the site's OpenRouter key) in place of its Phonon voice service: `HARMONICFITNESS_SITE_VOICE=qwen`, off until set. Each coach stays the same person and has a Qwen voice of their own (`[site]` in their persona, `site_voice` in `coaches/roster.toml`; Russell's, Eric, is British). A coach on a listener's own computer is always Phonon.
+- The Coaches page, the first screen and the Record card name the voice that is really speaking and where the script goes, so they say Qwen from the moment the setting does.
+
+### Changed
+- **Coach Jake and Coach Jess are retired,** on computers and on the web app. Eight local coaches remain: Amy, Zoey, Tina and Harper; Danny, Chris, Mike and Russell. The old names still work: Jake (and Theo) finds Coach Danny, and Jess (and Maya) finds Coach Amy. A listener's own coach called Jess or Jake is untouched.
+- On the web app, a listener who had chosen one of them moves to the same match (migration 034, `hosted.RETIRED`).
+
+### Fixed
+- On the web app, a web voice service that's down, out of credit or refusing the key is told as an outage, never handed to the writer as a line to reword.
+- OpenRouter's "in-flight requests" credit refusal is retried after about five seconds, not after the wait it asks for.
+
+### For forks
+- Nothing to do in `me/`: a log or a last coach naming a retired coach finds its match by name or folder name. Migration 034 runs when the site starts.
+
 ## [0.115.0] - 2026-12-25
 
 On the web app's Logs page, a workout opens laid out by exercise, along the scrubber.

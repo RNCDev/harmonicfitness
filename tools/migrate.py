@@ -23,7 +23,7 @@ stopped halfway finishes on the next:
         the one read, so the pantry's copy goes to the backup unless it's the same), and each `pantry` key becomes
         `reserve`.
     Coaches (HarmonicFitness 0.15.0): personas/ becomes coaches/; each local coach of the listener's own moves to
-        coaches/.archive/ (local coaches are now the ten HarmonicFitness ships, and a voice of one's own is a web
+        coaches/.archive/ (local coaches are now the eight HarmonicFitness ships, and a voice of one's own is a web
         coach); and an unmade copy of a stock web coach (still pending design) goes to the backup, since the
         engine ships them now. A made one stays and is used over the stock copy. me/.gitignore's personas/ rules
         become coaches/ rules, and it keeps each web coach's sample.mp3 and leaves out auditions in progress.
@@ -354,7 +354,7 @@ def coaches_due(home):
 
 def coaches_lines(due):
     names = {"rename": "personas/ becomes coaches/ (its new name)",
-             "archive": "coaches/{}: a local coach of your own, archived (local coaches are now the ten HarmonicFitness "
+             "archive": "coaches/{}: a local coach of your own, archived (local coaches are now the eight HarmonicFitness "
                         "ships; a voice of your own is a web coach)",
              "stock": "coaches/{}: a stock web coach not made yet, now shipped with HarmonicFitness (moved to the backup)",
              "unreadable": "coaches/{}: its persona.md can't be read, so it's left as it is (./harmonicfitness check "

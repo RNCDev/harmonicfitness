@@ -32,7 +32,17 @@ def main(argv):
         bucket.put(media.sample_key(slug), body)
         samples[slug] = media.entry(path)
         print(f"{slug}: {len(body):,} bytes")
-    media.write_manifest(url, samples)
+    site = dict(m["site_samples"])   # the samples in the site's web voices (site_voice.py writes sample-qwen.mp3)
+    for slug in sorted(os.listdir(paths.SHIPPED)):
+        path = os.path.join(paths.SHIPPED, slug, "sample-qwen.mp3")
+        if not os.path.isfile(path) or (argv and not any(slug == a or slug.startswith(f"coach-{a}-") for a in argv)):
+            continue
+        with open(path, "rb") as f:
+            body = f.read()
+        bucket.put(media.site_sample_key(slug), body)
+        site[slug] = media.entry(path)
+        print(f"{slug} (the site's voice): {len(body):,} bytes")
+    media.write_manifest(url, samples, site_samples=site)
     print(f"{len(samples)} samples listed in {paths.show(media.manifest_path())}")
     return 0
 

@@ -6,11 +6,17 @@ aliases = ["Coach Callum"]
 gender = "man"
 description = "Late 20s, decisive coach. Resonant voice with real range, dropping low and driving back up, American. Resonant and decisive."
 
-# One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
+# One of the eight coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
 [local]
 engine = "phonon"
 voice_id = "d9XCyhjo4JhkHF1d"
 slow = 0.4
+
+# The same coach on the web app, when it speaks through OpenRouter (paths.SITE_QWEN).
+[site]
+service = "openrouter"
+model = "qwen/qwen-audio-3.1-tts-flash"
+voice_id = "Andy_v3.1"
 
 [voice]
 who = "Late 20s, decisive coach"

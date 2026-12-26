@@ -660,10 +660,13 @@ class Hosted(SiteCase):
 class HostedWorker(unittest.TestCase):
     def test_the_sites_key_is_the_only_one_a_job_gets(self):
         from webapp import worker
-        ctx = types.SimpleNamespace(settings=types.SimpleNamespace(openrouter_key="sk-or-site", voice_url="",
+        ctx = types.SimpleNamespace(settings=types.SimpleNamespace(openrouter_key="sk-or-site", voice="", voice_url="",
                                                                    voice_token=""), conn=None, uk=None)
         self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site"})   # no connection: nothing read
         ctx.settings.voice_url, ctx.settings.voice_token = "http://voice.flycast", "voice-token-0123456789"
+        ctx.settings.voice = "qwen"   # the voice service isn't handed over while Qwen speaks
+        self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site", hosted.SITE_VOICE_VAR: "qwen"})
+        ctx.settings.voice = "phonon"
         self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site",
                                                    hosted.URL_VAR: "http://voice.flycast",
                                                    hosted.TOKEN_VAR: "voice-token-0123456789"})
@@ -707,7 +710,7 @@ class HostedAgent(unittest.TestCase):
             return tools.engine.Result(0, "{}", "")
         return mock.patch.object(tools.engine, "run", side_effect=run), calls
 
-    def deps(self, voiced=True):
+    def deps(self, voiced="phonon"):
         return tools.Deps(engine_root=test_api.ROOT, home=os.path.join(test_api.ROOT, "me.example"), keys={},
                           today="2026-10-28", now="2026-10-28 Wednesday 08:00", writers="three", voiced=voiced)
 
@@ -793,15 +796,18 @@ class HostedAgent(unittest.TestCase):
                 shown = start._coaches(hosted.coaches(self.ROWS), frozenset({hosted.SERVICE}), used, [hosted.SERVICE])
                 self.assertEqual([c["slug"] for c in shown], [hosted.DEFAULT, "coach-amy-local"])
                 self.assertTrue(shown[0]["current"] and all(c["ready"] for c in shown))
-        self.assertEqual(start._coaches(hosted.coaches(self.ROWS, voiced=False), frozenset({hosted.SERVICE}), [],
+        self.assertEqual(start._coaches(hosted.coaches(self.ROWS, voiced=""), frozenset({hosted.SERVICE}), [],
                                         [hosted.SERVICE]), [])
 
-    def test_the_retired_coaches_table_is_migration_028s(self):
+    def test_the_retired_coaches_table_is_the_migrations(self):
         import re
         from pathlib import Path
         from webapp import db
-        sql = (Path(db.MIGRATIONS) / "028_phonon_coaches.sql").read_text(encoding="utf-8")
-        moved = dict(re.findall(r"when '([a-z0-9-]+)'\s+then '([a-z0-9-]+)'", sql))
+        def table(name):
+            sql = (Path(db.MIGRATIONS) / name).read_text(encoding="utf-8")
+            return dict(re.findall(r"when '([a-z0-9-]+)'\s+then '([a-z0-9-]+)'", sql))
+        later = table("034_eight_coaches.sql")   # the two retired since: whoever 028 moved to one is moved again
+        moved = {**{old: later.get(new, new) for old, new in table("028_phonon_coaches.sql").items()}, **later}
         self.assertEqual(moved, hosted.RETIRED)
 
     def test_a_log_naming_a_retired_coach_keeps_its_phonon_match(self):
@@ -826,11 +832,27 @@ class HostedAgent(unittest.TestCase):
         self.assertEqual(start._coaches(rows, keyed, used, services)[0]["slug"], hosted.DEFAULT)
         self.assertIsNone(hosted.find(rows, "Coach Luke"))
 
+    def test_on_qwen_the_pages_name_qwen_and_only_its_price_is_offered(self):
+        rows = [dict(r, site_sample=r["slug"] == hosted.DEFAULT) for r in self.ROWS]
+        listed = hosted.coaches(rows, "qwen")
+        self.assertEqual({(c["service_name"], c["service_url"]) for c in listed},
+                         {("Qwen-Audio 3.1 TTS Flash", "https://openrouter.ai/qwen/qwen-audio-3.1-tts-flash")})
+        self.assertEqual([c["sample"] for c in listed], [True, False])   # never Phonon's sample under Qwen's name
+        qwen = {"service": "openrouter", "model": hosted.VOICES["qwen"].model, "chars": 12000, "usd": 0.019}
+        for cost, voiced, offered in ((qwen, "qwen", True), (self.WEB, "qwen", False), (self.REMOTE, "qwen", False),
+                                      (qwen, "phonon", False)):
+            with self.subTest(cost=cost["model"], voiced=voiced):
+                deps = self.deps(voiced)
+                patch, _ = self.engine(cost=cost)
+                with patch:
+                    tools.run(deps, [*self.BUILD, "Coach Mike"])
+                self.assertEqual(deps.offer is not None, offered)
+
     def test_no_voice_service_means_no_recording_offered(self):
-        self.assertEqual(hosted.coaches(self.ROWS, voiced=False), [])
+        self.assertEqual(hosted.coaches(self.ROWS, voiced=""), [])
         for args in ([*self.BUILD, "Coach Mike"], ["brief", "--goal", "strength", "--minutes", "20"]):
             with self.subTest(args=args[0]):
-                deps = self.deps(voiced=False)
+                deps = self.deps(voiced="")
                 patch, calls = self.engine()
                 with patch:
                     r = tools.run(deps, args)

@@ -30,6 +30,7 @@ __pycache__/
 # The stock coaches' 45-second samples live on the media bucket (coaches/samples.json lists them;
 # tools/coachmaker/upload_samples.py uploads them), never in git.
 coaches/*/sample.mp3
+coaches/*/sample-qwen.mp3
 
 # The demo listeners (docs/demos/listeners/<slug>/): their files, research, briefs, menus and drafts are kept;
 # what the engine makes there (the installed coach, caches, logs, builds) is not. Clips wait in docs/demos/clips/

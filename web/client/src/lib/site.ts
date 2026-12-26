@@ -13,7 +13,7 @@ export const minutesSaid = (n: number) => `${n} ${n === 1 ? "minute" : "minutes"
 
 /** The voice services' names as people say them, for an offer that names only the id. */
 const SERVICE_NAMES: Record<string, string> = {
-  fish: "Fish Audio", elevenlabs: "ElevenLabs", gemini: "Gemini", inworld: "Inworld", openrouter: "OpenRouter",
+  fish: "Fish Audio", elevenlabs: "ElevenLabs", gemini: "Gemini", inworld: "Inworld", openrouter: "Alibaba Cloud's voice model, through OpenRouter",
   "voice-service": "the site's own voice machine",
 };
 

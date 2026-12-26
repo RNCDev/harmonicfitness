@@ -6,11 +6,17 @@ aliases = ["Coach Helen"]
 gender = "woman"
 description = "Late 40s, kind, experienced trainer. Even, settled mid-range voice with crisp consonants, American. Settled, kind and unhurried."
 
-# One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
+# One of the eight coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
 [local]
 engine = "phonon"
 voice_id = "bXwrkHhURL1VFJdG"
 slow = 0.4
+
+# The same coach on the web app, when it speaks through OpenRouter (paths.SITE_QWEN).
+[site]
+service = "openrouter"
+model = "qwen/qwen-audio-3.1-tts-flash"
+voice_id = "Abby_v3.1"
 
 [voice]
 who = "Late 40s, kind, experienced trainer"

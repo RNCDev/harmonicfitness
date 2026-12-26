@@ -1008,7 +1008,7 @@ def _warm_voice(deps: Deps, coach: str | None) -> None:
     doesn't wait about 38 s for it (2026-11-30). In the background, and only once a turn, with once more for the fix
     after a recording that stopped (Fly had stopped the machine by then, 2026-12-22): a failure costs nothing, since the
     recording loads it anyway."""
-    if not coach or deps.voice_warmed:
+    if not coach or deps.voice_warmed or deps.voiced != "phonon":   # only the voice service has anything to load
         return
     deps.voice_warmed = True
     plain = replace(deps, say=None)

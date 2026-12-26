@@ -579,7 +579,7 @@ def _counts_line(voice_name: Optional[str]) -> List[str]:
         return []
     how = ("`[count 5]` (five down to one) or `[count 3 go]` (then the cue; the cues are go, rest, switch, "
            "switch sides, stop and hold), and a cue said alone as `[cue rest]`")
-    if not coach.is_web and coach.has_voice and counts.folder(coach.folder):
+    if not coach.is_web and not paths.SITE_QWEN and coach.has_voice and counts.folder(coach.folder):
         return [f"- Counts: write a countdown as {how}. {coach.name} says a short count into a cue "
                 "(`[count 3 go]`) in its own voice and plays a longer one recorded, a second apart; a countdown in "
                 "words is refused (knowledge/tts-rules.md, Markers)."]
@@ -592,7 +592,7 @@ def _voice_line(voice_name: Optional[str]) -> List[str]:
     coach = _coach(voice_name)
     if coach is None:
         return []
-    if coach.is_web:
+    if coach.is_web or paths.SITE_QWEN:
         return [f"- Voice: {coach.name} is a web voice that reads a whole paragraph at once, so short cues sound "
                 "fine."]
     return [f"- Voice: {coach.name} is a local voice that speaks in short pieces, each started fresh, so a run of "

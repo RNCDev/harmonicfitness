@@ -16,6 +16,7 @@ import store  # noqa: E402
 import fileio  # noqa: E402
 import voices  # noqa: E402
 
+SITE = ("openrouter", "qwen/qwen-audio-3.1-tts-flash")   # what every coach's site_voice is a voice of
 ROSTER = os.path.join(ROOT, "coaches", "roster.toml")
 
 
@@ -30,9 +31,11 @@ def text(c):
     lines = ["+++", f"schema = {store.PERSONA_SCHEMA}", 'kind = "local"', f"name = {q(c['name'])}",
              f"aliases = {q(c.get('aliases', []))}", f"gender = {q(c['gender'])}",
              f"description = {q(description)}", "",
-             "# One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).",
+             "# One of the eight coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).",
              "[local]", 'engine = "phonon"', f"voice_id = {q(c['voice_id'])}",
              f"slow = {float(c.get('slow', voices.SLOW))!r}", "",
+             "# The same coach on the web app, when it speaks through OpenRouter (paths.SITE_QWEN).",
+             "[site]", f"service = {q(SITE[0])}", f"model = {q(SITE[1])}", f"voice_id = {q(c['site_voice'])}", "",
              "[voice]", *(f"{k} = {q(c[k])}" for k in ("who", "sound", "energy")), "",
              "[character]", *(f"{k} = {q(v)}" for k, v in c["character"].items()), "+++", ""]
     return "\n".join(lines)

@@ -200,6 +200,10 @@ def latest_build(sha256, log=None) -> Optional[Mp3Record]:
 
 def web_builds(log=None):
     """How many builds sent a script to a web voice service, failed ones included (the text went out); outcome
-    lines aren't builds."""
+    lines aren't builds. On the site's Qwen voices only builds on Qwen count, so a listener whose scripts went to
+    another voice before is told once where they go now."""
     names = services.names()
+    if paths.SITE_QWEN:
+        return sum(rec["kind"] != "outcome" and str(rec.get("model") or "").startswith("qwen/")
+                   for rec in build_records(log))
     return sum(rec["kind"] != "outcome" and rec.get("route") in names for rec in build_records(log))

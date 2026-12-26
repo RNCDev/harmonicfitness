@@ -52,14 +52,14 @@ def roster():
 
 
 class ShippedCoaches(unittest.TestCase):
-    """The real coaches/ folder: ten local coaches made by tools/coachmaker/, three web coaches to make, and eighteen
+    """The real coaches/ folder: eight local coaches made by tools/coachmaker/, three web coaches to make, and eighteen
     ready-made web coaches on OpenRouter and Gemini."""
 
     def test_every_local_coach_is_complete(self):
-        """Each of the roster's ten: its persona (from the roster, tools/coachmaker/persona.py) on Phonon with the
+        """Each of the roster's eight: its persona (from the roster, tools/coachmaker/persona.py) on Phonon with the
         roster's voice, and that voice's file as the roster's SHA-256 names it."""
         coaches = roster()["coach"]
-        self.assertEqual(len(coaches), 10)
+        self.assertEqual(len(coaches), 8)
         for c in coaches:
             folder = os.path.join(REAL, f"coach-{c['slug']}-local")
             with self.subTest(coach=c["slug"]):
@@ -124,8 +124,8 @@ class ShippedCoaches(unittest.TestCase):
 
 # the stock local coaches before 0.95.0, and the new coach each name now finds (a log or a "last coach" still resolves)
 OLD_NAMES = {"Coach Andy": "Coach Mike", "Coach Demo": "Coach Mike", "Coach Marcus": "Coach Danny",
-             "Coach Theo": "Coach Jake", "Coach Sam": "Coach Russell", "Coach Callum": "Coach Chris",
-             "Coach Maya": "Coach Jess", "Coach Claire": "Coach Tina", "Coach Rosa": "Coach Harper",
+             "Coach Theo": "Coach Danny", "Coach Jake": "Coach Danny", "coach-jake-local": "Coach Danny", "Coach Sam": "Coach Russell", "Coach Callum": "Coach Chris",
+             "Coach Maya": "Coach Amy", "Coach Jess": "Coach Amy", "coach-jess-local": "Coach Amy", "Coach Claire": "Coach Tina", "Coach Rosa": "Coach Harper",
              "Coach Helen": "Coach Zoey", "Coach Kate": "Coach Amy"}
 
 
@@ -163,7 +163,7 @@ class RealStock(unittest.TestCase):
             self.assertEqual(coachpick.pick(["local"], p, need_key=False), p.service)
 
     def test_an_own_coach_keeps_an_old_stock_name(self):
-        """A listener's own coach called Coach Maya is still theirs, though Coach Jess answers to that name too."""
+        """A listener's own coach called Coach Maya is still theirs, though Coach Amy answers to that name too."""
         folder = os.path.join(paths.PERSONAS, "coach-maya-gemini")
         os.makedirs(folder)
         with open(os.path.join(folder, "persona.md"), "w", encoding="utf-8") as f:
@@ -173,29 +173,29 @@ class RealStock(unittest.TestCase):
         self.assertEqual(personas.lookup("Coach Andy").name, "Coach Mike")
 
     def test_an_own_coach_on_a_stock_name_leaves_its_old_names(self):
-        """A listener's own web Coach Jess hides the stock Coach Jess by name, but a log naming Coach Maya (Jess's old
+        """A listener's own web Coach Amy hides the stock Coach Amy by name, but a log naming Coach Maya (Amy's old
         name) stays on the free local coach, never the paid web one; check says so."""
-        folder = os.path.join(paths.PERSONAS, "coach-jess-gemini")
+        folder = os.path.join(paths.PERSONAS, "coach-amy-gemini")
         os.makedirs(folder)
         with open(os.path.join(folder, "persona.md"), "w", encoding="utf-8") as f:
-            f.write(context.persona_text({"name": "Coach Jess", "kind": "web", "service": "gemini",
+            f.write(context.persona_text({"name": "Coach Amy", "kind": "web", "service": "gemini",
                                           "voice_id": "g1"}, ""))
-        self.assertEqual(personas.lookup("Coach Jess").slug, "coach-jess-gemini")
-        self.assertEqual(personas.lookup("Coach Maya").slug, "coach-jess-local")
+        self.assertEqual(personas.lookup("Coach Amy").slug, "coach-amy-gemini")
+        self.assertEqual(personas.lookup("Coach Maya").slug, "coach-amy-local")
         with mock.patch.object(coachpick.sessionlog, "sessions",
                                return_value=[mock.Mock(voice="Coach Maya")]):
-            self.assertEqual(coachpick.default().slug, "coach-jess-local")
+            self.assertEqual(coachpick.default().slug, "coach-amy-local")
         import check
         notes = [i for i in check.check_coaches() if "ships" in i.message]
         self.assertEqual(len(notes), 1, notes)
 
     def test_a_shadowed_stock_coach_survives_the_round_trip(self):
-        """With an own web Coach Jess: the default from a log naming Coach Maya, the handle get coach gives it, and
-        what a build of it records (which log-session logs), each passed back, all land on the free coach-jess-local."""
-        folder = os.path.join(paths.PERSONAS, "coach-jess-gemini")
+        """With an own web Coach Amy: the default from a log naming Coach Maya, the handle get coach gives it, and
+        what a build of it records (which log-session logs), each passed back, all land on the free coach-amy-local."""
+        folder = os.path.join(paths.PERSONAS, "coach-amy-gemini")
         os.makedirs(folder)
         with open(os.path.join(folder, "persona.md"), "w", encoding="utf-8") as f:
-            f.write(context.persona_text({"name": "Coach Jess", "kind": "web", "service": "gemini",
+            f.write(context.persona_text({"name": "Coach Amy", "kind": "web", "service": "gemini",
                                           "voice_id": "g1"}, ""))
         import render
 
@@ -204,12 +204,12 @@ class RealStock(unittest.TestCase):
                 return coachpick.default(), context._get(SimpleNamespace(what="coach"), None)
 
         first, handed = default_after("Coach Maya")
-        self.assertEqual(first.slug, "coach-jess-local")
-        self.assertEqual(personas.lookup(handed).slug, "coach-jess-local")   # --coach "<what get coach printed>"
+        self.assertEqual(first.slug, "coach-amy-local")
+        self.assertEqual(personas.lookup(handed).slug, "coach-amy-local")   # --coach "<what get coach printed>"
         logged = render._logged_name(personas.voice_for(personas.lookup(handed), "local"))
         again, _ = default_after(logged)
-        self.assertEqual(again.slug, "coach-jess-local")
-        self.assertEqual(personas.lookup("Coach Jess").slug, "coach-jess-gemini")   # an own coach keeps its name
+        self.assertEqual(again.slug, "coach-amy-local")
+        self.assertEqual(personas.lookup("Coach Amy").slug, "coach-amy-gemini")   # an own coach keeps its name
         mike = personas.lookup("Coach Mike")
         self.assertEqual(personas.handle(mike.name, mike.folder), "Coach Mike")   # unshadowed: its name
 

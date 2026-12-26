@@ -15,7 +15,7 @@ Rules for the whole run:
 
 ## 1. The three coaches: stock local coaches
 
-Each demo's coach (`coach` in `demos.toml`) is one of the ten stock local coaches in `coaches/`: Tina for the three limits (Jo, Ines, Frank), Chris for strength (Lena, Mo), Zoey for the beginner and the stories (Ben, Ravi). Each speaks with Phonon on this computer, with its own recorded counts and cues and a measured pace, so nothing is installed and nothing is sampled: `./harmonicfitness demos home <slug>` only says so. `./harmonicfitness doctor` shows the local voice ready. To try another coach, play its 45-second sample (`./harmonicfitness coaches sample-file "<coach>"`) and choose by ear, then lint every draft again with it: each voice has its own pace.
+Each demo's coach (`coach` in `demos.toml`) is one of the eight stock local coaches in `coaches/`: Tina for the three limits (Jo, Ines, Frank), Chris for strength (Lena, Mo), Zoey for the beginner and the stories (Ben, Ravi). Each speaks with Phonon on this computer, with its own recorded counts and cues and a measured pace, so nothing is installed and nothing is sampled: `./harmonicfitness demos home <slug>` only says so. `./harmonicfitness doctor` shows the local voice ready. To try another coach, play its 45-second sample (`./harmonicfitness coaches sample-file "<coach>"`) and choose by ear, then lint every draft again with it: each voice has its own pace.
 
 The ready-made workouts (`docs/demos/ready.toml`, `ready-*` slugs) are built the same way but keep ElevenLabs's stock voices, named by voice ID in `docs/demos/coaches/<name>.md`: for those, `demos home <slug>` installs the coach and holds it to `eleven_v4`, never `eleven_v4_turbo`, and their build is billed, so say what it will spend and wait for a yes first.
 

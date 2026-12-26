@@ -5,5 +5,16 @@
   "seconds": 188.718,
   "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
+ },
+ "37e25db0f487|openrouter|qwen/qwen-audio-3.1-tts-flash": {
+  "name": "Coach Harper",
+  "weight": 2183.5,
+  "seconds": 189.831,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 3.136
+  }
  }
 }

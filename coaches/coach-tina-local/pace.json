@@ -5,5 +5,16 @@
   "seconds": 182.9,
   "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
+ },
+ "1466c8e8c8d1|openrouter|qwen/qwen-audio-3.1-tts-flash": {
+  "name": "Coach Tina",
+  "weight": 2181.5,
+  "seconds": 185.152,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.91
+  }
  }
 }

@@ -49,6 +49,7 @@ MAX_REFUSAL = 64 << 10   # and of a refusal's body
 TRIES = 6
 BILLED_RESENDS = 1          # times a billed request is sent again after it may have been acted on (a 5xx, a timeout)
 RATE_WAIT = 120             # seconds: a 429 asking to wait this long or less is retried, whatever its body says
+SETTLE_WAIT = 5.0           # seconds a settling 402 (_settling) waits at most the first time, doubled each time after
 DEADLINE = 300.0            # seconds one request may take in all, its tries and the waits between them
 # The local engines' trim rule (engines.TRIM_DB, engines.TRIM_KEEP), which the clip cache's key names. Copied, not
 # imported (engines imports this module to speak a web voice), and test_cloud holds the copy to engines' values:
@@ -279,6 +280,7 @@ def request(method, url, headers, body, timeout=60, service=None, tries=TRIES, s
         left = deadline - (time.monotonic() - start)
         if left <= 0:
             raise out_of_time()
+        settling = False   # this try was refused only until the account's other requests finish (_settling)
         slowed = False   # this try met a rate limit (a 429), so the wait before the next is said on stderr
         req = urllib.request.Request(url, data=body, headers=headers, method=method)
         req.harmonicfitness_service = service
@@ -337,6 +339,8 @@ def request(method, url, headers, body, timeout=60, service=None, tries=TRIES, s
             raise ServiceError("bad_request", service, f"the request couldn't be built: {scrub(str(e))}") from None
         if attempt < tries - 1 and not stopping(stop):
             seconds = _wait_seconds(attempt, retry_after)
+            if settling:   # the other requests end in seconds, whatever the refusal asks: 5 s was enough for each of 25
+                seconds = min(seconds, SETTLE_WAIT * 2 ** attempt)
             if seconds > deadline - (time.monotonic() - start):
                 raise out_of_time()
             if slowed:   # otherwise a render on its rate limit only looks slow; the service and wait, nothing else
@@ -573,13 +577,30 @@ def voice_for(p, route=None, pending=False):
     if p.voice_id and not VOICE_ID.fullmatch(p.voice_id):
         raise errors.CoachError(f"{p.name}'s voice_id in {p.folder}/persona.md isn't a voice ID a service gives "
                                 "(letters, digits and _ . : - only): copy it again from the service.")
+    model = p.model or voice_model(service, p.voice_id) or services()[service]["default_model"]
+    return _web_voice(p, service, model, p.voice_id, p.style, web_key(p, model))
+
+
+def _web_voice(p, service, model, voice_id, style, key):
     s = services()[service]
-    model = p.model or voice_model(service, p.voice_id) or s["default_model"]
     return voice.WebVoice(
         name=p.name, persona=p.slug, persona_dir=p.folder, engine=service, backend="cloud", route=service,
-        service=service, model=model, voice_id=p.voice_id, style=p.style, revision=None, generate={},
+        service=service, model=model, voice_id=voice_id, style=style, revision=None, generate={},
         pace_file=p.pace_file, concurrency=int(s.get("concurrency") or 1), max_chars=int(s.get("max_chars") or 0),
-        key=web_key(p, model)).as_dict()
+        key=key).as_dict()
+
+
+def site_voice(p):
+    """The voice dict of stock local coach `p` on the site when it speaks through a web service (paths.SITE_QWEN): the
+    voice, model and service its persona's [site] table names. The coach stays the same one everywhere else (the
+    list, the log, their character); a coach with no [site] voice stops, never speaks with another's."""
+    site = p.table("site")
+    service, model, voice_id = site.get("service"), site.get("model"), site.get("voice_id")
+    if service not in services() or not model or not VOICE_ID.fullmatch(str(voice_id or "")):
+        raise errors.CoachError(f"{p.name} has no voice for the site ([site] in {paths.show(p.path)}: service, model "
+                                "and voice_id, from coaches/roster.toml).")
+    key = hashlib.sha256(f"{service}|{voice_id}|{model}".encode()).hexdigest()[:12]
+    return _web_voice(p, service, model, voice_id, "", key)
 
 
 def voice_model(service, voice_id):

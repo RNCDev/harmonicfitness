@@ -59,7 +59,7 @@ def default(folder=None):
     order = lambda p: (not p.is_web, cloud.SERVICES.index(p.service) if p.service in cloud.SERVICES else 99,
                        p.slug != STAND_IN)
     ordered = sorted(found, key=order)
-    if paths.WEB and paths.VOICE_URL:   # the site's stock local coaches speak through its voice service: STAND_IN first
+    if paths.WEB and (paths.VOICE_URL or paths.SITE_QWEN):   # the site speaks its stock local coaches: STAND_IN first
         local = sorted((p for p in found if not p.is_web and _usable_here(p)), key=lambda p: p.slug != STAND_IN)
         if local:
             return local[0]

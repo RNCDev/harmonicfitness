@@ -433,6 +433,8 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None):
     service = cloud.services()[voice["service"]]
     chars, usd = cloud.estimate(voice["service"], voice["model"], todo)
     ceiling = context.cloud_max_chars(context.profile()) if os.path.exists(paths.PROFILE) else context.CLOUD_MAX_CHARS
+    if paths.SITE_QWEN and max_chars:   # the site: what the listener approved is the limit, as on its voice service
+        ceiling = max(ceiling, max_chars + 1)
     print(f"Sending {chars:,} characters to {service['name']} ({voice['model']}): about ${usd:.2f} "
           f"(approximate; rates checked {service.get('rates_checked')})", flush=True)
     if max_chars and max_chars < ceiling:
@@ -523,11 +525,9 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None):
             except (OSError, ValueError):
                 pass
         if isinstance(e, cloud.ServiceError):
-            if e.listener_must_act and paths.WEB:   # the site's own account: nothing for the listener to change
-                raise errors.RenderStopped(
-                    f"{e}\nThat's the site's own {service['name']} account, not the listener's: nothing for them to "
-                    f"change. Try again in a little while. The {done} clip(s) rendered are cached.",
-                    exit_code=errors.SERVICE) from e
+            if paths.WEB and e.kind != "bad_request":   # the site's own account, or its service, is what failed: not a
+                # line to reword (RenderStopped), and nothing for the listener to change
+                raise errors.VoiceServiceError(f"{e} The {done} clip(s) rendered are cached.") from e
             if e.listener_must_act:
                 raise errors.RenderStopped(
                     f"{e}\nCheck the key with ./harmonicfitness keys (it's {service['key_var']} in me/.env), and the "

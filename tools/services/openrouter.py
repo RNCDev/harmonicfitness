@@ -20,6 +20,8 @@ Tried live: a thirty-minute workout on the web app, 2026-11-03.
 """
 import json
 import re
+import threading
+import time
 
 import cloud
 
@@ -29,6 +31,10 @@ SPEECH = "/api/v1/audio/speech"
 ELEVEN = ("elevenlabs/eleven-v4-turbo", "elevenlabs/eleven-v4")   # the first speaks a voice whose coach names no model
 MAI = ("microsoft/mai-voice-2.1",)
 GEMINI = ("google/gemini-3.8-flash-lite-tts",)
+QWEN = ("qwen/qwen-audio-3.1-tts-flash",)   # the site's voices for the stock local coaches (personas' [site]); never offered
+# Seconds between requests' starts, by model, however many are out at once. Alibaba Cloud, the one host of Qwen's
+# speech, takes 180 requests a minute from an account; at two a second 2,000 workout lines met no 429 (2026-12-25).
+PACED = {"qwen/": 0.5}
 PCM_ONLY = ("google/",)   # models whose speech comes only as raw PCM, its rate named in the Content-Type
 
 # name: (gender, accent, age, sound words), from each voice's listing; the audition settles it by ear.
@@ -59,8 +65,12 @@ VOICES = {
         ("Erinome", "f", "middle", "clear"), ("Vindemiatrix", "f", "middle", "gentle"),
         ("Pulcherrima", "m", "middle", "forward"), ("Kore", "f", "middle", "firm"), ("Aoede", "f", "young", "breezy"),
         ("Autonoe", "f", "young", "bright"))},
+    # the eight the site's coaches speak with, by ear and by measured pitch (docs/site-voice-design.md)
+    "qwen": {f"{name}_v3.1": (g, acc, "middle", "") for name, g, acc in (
+        ("Brian", "m", "us"), ("David", "m", "us"), ("Andy", "m", "us"), ("Eric", "m", "gb"),
+        ("Ava", "f", "us"), ("Abby", "f", "us"), ("Annie", "f", "us"), ("Donna", "f", "us"))},
 }
-FAMILY_MODELS = {"elevenlabs": ELEVEN, "mai": MAI, "gemini": GEMINI}
+FAMILY_MODELS = {"elevenlabs": ELEVEN, "mai": MAI, "gemini": GEMINI, "qwen": QWEN}
 
 _WORDS = {
     "f": r"\b(woman|female|she|her|girl|lady)\b", "m": r"\b(man|male|he|his|guy)\b",
@@ -89,7 +99,8 @@ def voice_gender(voice_id):
 
 
 # who makes each model's voices, for the web app's "OpenRouter, powered by ..."
-MAKERS = {"elevenlabs/": "ElevenLabs", "microsoft/": "Microsoft MAI", "google/": "Google Gemini"}
+MAKERS = {"elevenlabs/": "ElevenLabs", "microsoft/": "Microsoft MAI", "google/": "Google Gemini",
+          "qwen/": "Alibaba Qwen"}
 
 
 def powered_by(model):
@@ -153,7 +164,22 @@ def _rate(headers):
     return cloud.SR
 
 
+_turn, _next = threading.Lock(), {}   # when the next request to each paced model may start
+
+
+def _pace(model):
+    """Wait for `model`'s turn (PACED): requests start that far apart, whichever threads send them."""
+    gap = next((s for prefix, s in PACED.items() if str(model).startswith(prefix)), 0)
+    if not gap:
+        return
+    with _turn:
+        at = max(_next.get(model, 0.0), time.monotonic())
+        _next[model] = at + gap
+    time.sleep(max(0.0, at - time.monotonic()))
+
+
 def _speak(voice_id, model, text):
+    _pace(model)
     fmt = "pcm" if str(model).startswith(PCM_ONLY) else "mp3"
     body = json.dumps({"model": model, "input": text, "voice": voice_id, "response_format": fmt}).encode()
     _, headers, data = cloud.request("POST", cloud.base_url(SERVICE) + SPEECH, _headers(), body, timeout=120,

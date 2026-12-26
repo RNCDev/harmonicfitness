@@ -47,17 +47,19 @@ class LevelBody(BaseModel):
         return self
 
 
-def stock_sample_url(engine_root: str, slug: str) -> str | None:
+def stock_sample_url(engine_root: str, slug: str, voiced: str = "phonon") -> str | None:
     """A stock coach's sample on the media bucket, from coaches/samples.json (tools/media.py writes it), or None.
-    Only an https:// address counts."""
+    Only an https:// address counts. The sample is always in the voice the site speaks with (`voiced`): on Qwen's, a
+    coach whose Qwen sample isn't there yet has none."""
     try:
         data = json.loads(Path(engine_root, "coaches", "samples.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     url = str(data.get("url") or "").rstrip("/")
-    if slug not in (data.get("samples") or {}) or not url.startswith("https://"):
+    listed, name = ("site_samples", "sample-qwen.mp3") if voiced == "qwen" else ("samples", "sample.mp3")
+    if slug not in (data.get(listed) or {}) or not url.startswith("https://"):
         return None
-    return f"{url}/coaches/{slug}/sample.mp3"
+    return f"{url}/coaches/{slug}/{name}"
 
 
 @router.get("/api/me")
@@ -122,8 +124,8 @@ def coach_sample(st: St, uk: User, slug: str, request: Request):
         tag = f'"own-{version:x}-{len(body):x}"'
     else:
         path = Path(st.settings.engine_root, "coaches", slug, "sample.mp3")
-        if not path.is_file():   # a stock coach's sample is on the media bucket, listed in coaches/samples.json
-            url = stock_sample_url(st.settings.engine_root, slug)
+        if st.settings.voice == "qwen" or not path.is_file():   # a stock coach's sample is on the media bucket, listed in coaches/samples.json
+            url = stock_sample_url(st.settings.engine_root, slug, st.settings.voice)
             if url is None:
                 raise HTTPException(404, "no sample for this coach")
             return RedirectResponse(url, status_code=307, headers={"Cache-Control": "public, max-age=3600"})
@@ -151,7 +153,7 @@ async def start_screen(st: St, uk: User):
             if kept is not None:
                 return kept
             files = {p: body for p, (_, body) in store.read_all(conn, uk).items()}
-        answer = start.gather(st.settings.engine_root, files, chosen, voiced=bool(st.settings.voice_url))
+        answer = start.gather(st.settings.engine_root, files, chosen, voiced=st.settings.voice)
         start.remember(uk.user_id, made_from, answer)
         return answer
     return await anyio.to_thread.run_sync(work)

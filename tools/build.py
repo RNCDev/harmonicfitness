@@ -390,7 +390,7 @@ def resolve_voice(opts):
     import context
     coach = coachpick.coach(opts.coach)
     if coach is None:
-        raise errors.CoachError("No coach found: the ten local coaches ship in coaches/ (git pull), and a web coach "
+        raise errors.CoachError("No coach found: the eight local coaches ship in coaches/ (git pull), and a web coach "
                                 "comes from the coach skill.")
     # a lint sends nothing, so a web coach's lint runs at its pace without the service's key (a writer checking a
     # draft on a computer without the key was refused, 2026-11-02)
@@ -599,8 +599,8 @@ def _run(b, text):
             return BuildResult(cli.USAGE, None, b.lines)
         b.stage = "render-ahead"
         voice = personas.voice_for(coach, route)
-        if voice.get("backend") == "remote":
-            b.fail(f"Rendering ahead is off for {coach.name} here: the voice service (HARMONICFITNESS_VOICE_URL) "
+        if voice.get("backend") in ("remote", "cloud"):
+            b.fail(f"Rendering ahead is off for {coach.name} here: the site's voice service "
                    "speaks them, a whole build at a time. Run the full build once the lint passes.")
             return BuildResult(cli.USAGE, None, b.lines)
         with log_to(b.log, opts.name, b.build_id, opts.verbose):   # no lint, no MP3

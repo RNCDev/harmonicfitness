@@ -1,6 +1,6 @@
 """Voices: how long a coach will speak, the local model it renders with, and its download.
 
-A local coach (tools/personas.py) is one of the ten shipped in coaches/, speaking from its Phonon voice file; a
+A local coach (tools/personas.py) is one of the eight shipped in coaches/, speaking from its Phonon voice file; a
 voice here is that coach on one engine, as the dict render.py takes.
 
 Phonon and the cloud voices decide a clip's length as they speak, so the prediction is the voice's

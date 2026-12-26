@@ -181,8 +181,9 @@ class Deps:
     # for when it names none; `minutes_refused`: Record without asking found too few minutes
     hosted_rows: list | None = None
     hosted_coach: str | None = None
-    # the site has its voice service (config.voice_url), so a workout can be recorded; without it none is written
-    voiced: bool = True
+    # the voice the site speaks with (config.Settings.voice, hosted.VOICES), or "": no workout can be recorded, so none
+    # is written
+    voiced: str = "phonon"
     minutes_refused: bool = False
 
 
@@ -880,9 +881,9 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
     except ValueError:
         return _result(priced.code or 1, priced.stdout, priced.stderr)
     usd = float(cost.get("usd") or 0) + (float(cost.get("design_usd") or 0) if cost.get("pending_design") else 0)
-    # the site's money rule: a minute is sold against the voice service's machine time, so no other voice records
-    # here. Its price is the house estimate of that time (tools/cost.py), the busy seconds known only once it renders
-    if cost.get("service") != hosted.VOICE_ROUTE:
+    # the site's money rule: a minute is sold against the cost of the voice the site speaks with, so no other records
+    # here. Its price is the engine's estimate (tools/cost.py): characters on Qwen, machine time on the voice service
+    if not hosted.priced_here(cost, deps.voiced):
         return _refuse(hosted_coach(deps, coach)[1] or f"{coach} doesn't speak on this site: use one of its coaches "
                                                        "(coaches list)")
     if deps.chars_left is not None and chars > deps.chars_left:

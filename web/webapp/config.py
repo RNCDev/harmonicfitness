@@ -40,11 +40,20 @@ class Settings:
     # Unset, the site records nothing (hosted.coaches is empty) and says so
     voice_url: str = ""
     voice_token: str = field(default="", repr=False)
+    # Which voice speaks the site's coaches: "" the voice service above; "qwen" Qwen-Audio through the site's own
+    # OpenRouter key, whatever the two settings above say (they stay set, so going back is this one setting)
+    site_voice: str = ""
     # The admin screen (0.87.0): the account ids (never usernames, which can be taken again) that may open it
     admins: tuple[str, ...] = ()
     # A read-only Fly token, for the admin screen's estimate of what the site's machines and volumes cost
     fly_token: str = field(default="", repr=False)
     fly_app: str = ""
+
+    @property
+    def voice(self) -> str:
+        """The voice every recording is made with: "qwen", "phonon" (the voice service), or "" when there's none, and
+        the site records nothing. webapp.hosted.VOICES says what each is."""
+        return self.site_voice or ("phonon" if self.voice_url and self.voice_token else "")
 
     @property
     def clerk(self) -> bool:
@@ -112,6 +121,16 @@ def _voice(env: Mapping[str, str]) -> tuple[str, str]:
     return url, token
 
 
+def _site_voice(env: Mapping[str, str]) -> str:
+    """HARMONICFITNESS_SITE_VOICE: "qwen", or unset (or "phonon") for the voice service. Anything else is said in the
+    log and read as unset, so a typo never changes who the listeners' scripts are sent to."""
+    wanted = env.get("HARMONICFITNESS_SITE_VOICE", "").strip().lower()
+    if wanted not in ("", "phonon", "qwen"):
+        log.event("config: HARMONICFITNESS_SITE_VOICE is 'qwen' or 'phonon'; it's neither, so the site speaks through its "
+                  "voice service", "warning")
+    return "qwen" if wanted == "qwen" else ""
+
+
 def load(env: Mapping[str, str]) -> Settings:
     database_url = _required(env, "DATABASE_URL")
     base_url = _required(env, "HARMONICFITNESS_BASE_URL")
@@ -142,5 +161,6 @@ def load(env: Mapping[str, str]) -> Settings:
                     daily_chars=_daily_chars(env), writers=_writers(env),
                     worker_slots=_worker_slots(env), clerk_publishable_key=clerk[0], clerk_secret_key=clerk[1],
                     stripe_secret_key=stripe[0], stripe_webhook_secret=stripe[1],
-                    openrouter_key=openrouter, voice_url=voice[0], voice_token=voice[1], admins=_admins(env), fly_token=get("FLY_API_TOKEN"),
+                    openrouter_key=openrouter, voice_url=voice[0], voice_token=voice[1], site_voice=_site_voice(env),
+                    admins=_admins(env), fly_token=get("FLY_API_TOKEN"),
                     fly_app=get("FLY_APP_NAME"))

@@ -69,6 +69,13 @@ def usable(route, persona=None, facts=None):
     if route == "local":
         if persona is not None and persona.is_web:
             return False, f"local: {persona.name} is a web coach, which speaks only through {persona.service}."
+        if paths.SITE_QWEN and persona is not None:   # on the site, by a web service, with the site's own key
+            if not persona.shipped:
+                return False, f"local: {persona.name} isn't a stock coach, and the site speaks only those."
+            service = str(persona.table("site").get("service") or "")
+            if service not in SERVICES or not keys.is_set(service):
+                return False, f"local: {persona.name} has no voice on this site just now."
+            return True, ""
         if paths.VOICE_URL:   # a stock local coach speaks through the voice service: nothing local need run here
             if persona is not None and not persona.has_voice:
                 return False, f"local: {persona.name} has no voice file of their own."

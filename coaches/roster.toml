@@ -1,12 +1,14 @@
-# The shipped coaches: how the ten local ones and the eighteen ready-made web ones ([[web_coach]]) were made, so any can be remade
+# The shipped coaches: how the eight local ones and the eighteen ready-made web ones ([[web_coach]]) were made, so any can be remade
 # (tools/coachmaker/, maintainer only). Every coach reads the same clip script.
 #
 # A local coach is one of Phonon's own catalog voices (gradium/phonon-voices, at the revision tools/voices.py pins),
-# picked by ear on 2026-11-29, never designed: five women and five men, all neutral American.
+# picked by ear on 2026-11-29, never designed: four women and four men, all neutral American (ten until Jess and Jake were retired, 2026-12-25).
 # voice_id: the catalog's id; tools/coachmaker/phonon_voice.py copies voices/<voice_id>.safetensors to the coach's
 # voice.safetensors and checks it against sha256. catalog, catalog_says: the voice's catalog name and description.
-# who, sound, energy: the persona's [voice] table. aliases: the names of the stock coaches it replaced (0.95.0), so a
-# log or a last coach still finds it.
+# site_voice: the coach's voice on the web app when it speaks through OpenRouter (HARMONICFITNESS_SITE_VOICE=qwen): one of
+# Qwen-Audio 3.1 TTS Flash's stock voices, the persona's [site] table. Russell's, Eric, sounds British.
+# who, sound, energy: the persona's [voice] table. aliases: the names of the stock coaches it replaced (0.95.0; Jess's and Jake's, 2026-12-25,
+# with their folder names, which a log may hold), so a log or a last coach still finds it.
 # [coach.character]: how the coach talks, the persona's [character] table (what the script writer follows): tone only.
 # tools/coachmaker/persona.py writes each persona.md from here.
 
@@ -17,34 +19,15 @@ with me. Last one, and rest. Shake it out, take a sip of water. Next we switch s
 for thirty seconds, and we'll go again."""
 
 [[coach]]
-slug = "jess"
-name = "Coach Jess"
-gender = "woman"
-aliases = ["Coach Maya"]
-voice_id = "NIWIOv5vTi5eRMj8"
-sha256 = "444378eb06b7c492b86e8fc7d13e4db1a3c0cf3e68891a960bf6f0a41a13ef35"
-catalog = "Juniper"
-catalog_says = "Cheerful presence with real resonance under it, personable when the copy turns intimate and decisive on the final line."
-who = "Mid-20s, cheerful trainer"
-sound = "Bright, clear young voice with real resonance under it, American"
-energy = "Cheerful and personable, decisive at the finish"
-
-[coach.character]
-tone = "Cheerful and sunny, a young trainer who enjoys the work and lets it show; warm and personable, never bubbly for its own sake"
-encouragement = "Quick, genuine praise in the moment, and an easy confidence that the listener has the next part in them"
-cueing = "Bright and short-spoken; firmer and more decided toward the end"
-never_says = ["Beast mode", "No pain, no gain", "Totally"]
-sign_off = "Warm and upbeat, landing on a clear, decided note"
-
-[[coach]]
 slug = "amy"
 name = "Coach Amy"
 gender = "woman"
-aliases = ["Coach Kate"]
+aliases = ["Coach Kate", "Coach Jess", "coach-jess-local", "Coach Maya"]
 voice_id = "4SZHfMpw-p46Ywgs"
 sha256 = "6b3da6e2d796a20c51af892c482bd6509fb88267a221aff83c870843dee2a123"
 catalog = "Harper"
 catalog_says = "Modern, confident and friendly voice with a standard American accent."
+site_voice = "Ava_v3.1"
 who = "Early 30s, confident trainer"
 sound = "Clear, modern mid-range voice, standard American"
 energy = "Confident and friendly"
@@ -65,6 +48,7 @@ voice_id = "bXwrkHhURL1VFJdG"
 sha256 = "a879938aa9a2df0a8220bdadef88137929f71e887bd91e7db205bd5fa11661d2"
 catalog = "Hadley"
 catalog_says = "Settled, even-toned and genuinely kind, with crisp consonants that hold up over a handset."
+site_voice = "Abby_v3.1"
 who = "Late 40s, kind, experienced trainer"
 sound = "Even, settled mid-range voice with crisp consonants, American"
 energy = "Settled, kind and unhurried"
@@ -85,6 +69,7 @@ voice_id = "nGzMHMPAWGaJFHOo"
 sha256 = "a0c3dcb91b2247eca56536be9ae8e8becc1c807b1136c5fe101552d6a155b24a"
 catalog = "Delia"
 catalog_says = "Low, grounded and quick to the point, with a sincerity that keeps an apology honest."
+site_voice = "Donna_v3.1"
 who = "Early 50s, grounded trainer"
 sound = "Low, grounded alto, American"
 energy = "Grounded, sincere, quick to the point"
@@ -105,6 +90,7 @@ voice_id = "vjFyp2BcCyTlUmYb"
 sha256 = "958ea94da14f46dd48c7f64adac11ed2ad2aa45f7ccd165dfebab5272664402e"
 catalog = "Everly"
 catalog_says = "Rounded, soft-edged tone with gentle lift at the end of phrases and an easy, relaxed delivery."
+site_voice = "Annie_v3.1"
 who = "Mid-40s, relaxed trainer"
 sound = "Soft, rounded voice with a gentle lift at the end of phrases, American"
 energy = "Soft, easy and relaxed"
@@ -117,39 +103,19 @@ never_says = ["No excuses", "Crush it", "Grind"]
 sign_off = "Relaxed and warm; an easy goodbye"
 
 [[coach]]
-slug = "jake"
-name = "Coach Jake"
-gender = "man"
-aliases = ["Coach Theo"]
-voice_id = "LMDIYE0Oa377Qh6Z"
-sha256 = "45c582673cb20edb04ddcca2b5a8865ddfb0a82599efadb269021e87d20fbdd4"
-catalog = "Easton"
-catalog_says = "Punchy and close in, with crisp consonant attack that cuts through a music bed and pitch that lifts across each line."
-who = "Mid-20s, young trainer"
-sound = "Close, punchy young voice with a crisp attack, lifting across each line, American"
-energy = "Young, punchy and quick"
-slow = 2.0   # this voice runs fast at the others' 0.4: Jake about 186 words a minute there, 170 at 2.0, the most the voice service takes (chosen by ear, 2026-12-20)
-
-[coach.character]
-tone = "Young and punchy, a trainer right beside the listener with quick, keen energy; lively, never shouting"
-encouragement = "Short, bright bursts of praise; keeps the mood up"
-cueing = "Short, crisp, punchy cues; quick and light between sets"
-never_says = ["Beast mode", "Let's get it, fam", "Dude"]
-sign_off = "Quick and keen"
-
-[[coach]]
 slug = "danny"
 name = "Coach Danny"
 gender = "man"
-aliases = ["Coach Marcus"]
+aliases = ["Coach Marcus", "Coach Jake", "coach-jake-local", "Coach Theo"]
 voice_id = "_6Aslh2DxfmnRLmP"
 sha256 = "beae9e4030efce0a935fcb0f807dc0784d598bcaa87ad4aacb047436b1eaa411"
 catalog = "Russell"
 catalog_says = "A high-energy American adult voice that pushes and encourages with the intensity of someone who genuinely believes in you."
+site_voice = "Brian_v3.1"
 who = "Mid-30s, high-energy coach"
 sound = "Strong, bright mid-range voice, American"
 energy = "High-energy and encouraging"
-slow = 2.0   # this voice runs fast at the others' 0.4: Jake about 186 words a minute there, 170 at 2.0, the most the voice service takes (chosen by ear, 2026-12-20)
+slow = 2.0   # this voice runs fast at the others' 0.4 (chosen by ear, 2026-12-20; 2.0 is the most the voice service takes)
 
 [coach.character]
 tone = "High-energy and encouraging, a coach who genuinely believes in the listener and lets it show; intense without shouting"
@@ -167,6 +133,7 @@ voice_id = "d9XCyhjo4JhkHF1d"
 sha256 = "eab20e4f159b48cfbc01b1885804e24f681f80e7a64f909182763a4e3361bee8"
 catalog = "Miles"
 catalog_says = "Resonant and decisive, with genuine dynamic range, dropping right down for one clause then driving back up."
+site_voice = "Andy_v3.1"
 who = "Late 20s, decisive coach"
 sound = "Resonant voice with real range, dropping low and driving back up, American"
 energy = "Resonant and decisive"
@@ -187,6 +154,7 @@ voice_id = "0zLApsZfVLLNaEGl"
 sha256 = "dc1341c8937af5534e6bbcc5c0fc5e7c10312229b59061228074f93683fe2261"
 catalog = "Trevor"
 catalog_says = "Buoyant energy over a resonant mid-low core, phrases landing softly and consonants cutting through a handset."
+site_voice = "David_v3.1"
 who = "Mid-40s, upbeat trainer"
 sound = "Warm, resonant low voice with a buoyant lift, American"
 energy = "Upbeat and warm, light humor"
@@ -207,6 +175,7 @@ voice_id = "qIxlZ7Ei8KvWlyQH"
 sha256 = "6e04b84d3ae8751b22bca0a4f63936f9cb648f4f2182b2d0788071ea1c0b68a1"
 catalog = "Preston"
 catalog_says = "Trim, focused delivery with clean edges on every consonant and a steady, low-set core that carries through phone bandwidth."
+site_voice = "Eric_v3.1"
 who = "Early 50s, focused trainer"
 sound = "Trim, low-set voice with clean edges, American"
 energy = "Focused, steady and calm"

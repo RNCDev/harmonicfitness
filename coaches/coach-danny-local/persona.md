@@ -2,15 +2,21 @@
 schema = 5
 kind = "local"
 name = "Coach Danny"
-aliases = ["Coach Marcus"]
+aliases = ["Coach Marcus", "Coach Jake", "coach-jake-local", "Coach Theo"]
 gender = "man"
 description = "Mid-30s, high-energy coach. Strong, bright mid-range voice, American. High-energy and encouraging."
 
-# One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
+# One of the eight coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
 [local]
 engine = "phonon"
 voice_id = "_6Aslh2DxfmnRLmP"
 slow = 2.0
+
+# The same coach on the web app, when it speaks through OpenRouter (paths.SITE_QWEN).
+[site]
+service = "openrouter"
+model = "qwen/qwen-audio-3.1-tts-flash"
+voice_id = "Brian_v3.1"
 
 [voice]
 who = "Mid-30s, high-energy coach"

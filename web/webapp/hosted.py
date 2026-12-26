@@ -2,18 +2,35 @@
 pay in minutes (webapp.minutes). The web app runs no other way since 0.88.0: listeners never add keys. What that
 fixes is here: the writing service, the voice service and which coaches it speaks.
 
-Since 0.96.0 the voice is the site's own: the ten stock local coaches, spoken by Phonon on a private Fly machine
-(web/voiceservice) that runs only while a recording needs it. A minute is sold against that machine's time, so no
-other voice records here (agent.tools._record refuses it), and with no voice service set the site records nothing."""
+The coaches are the eight stock local ones, spoken in one of two ways (VOICES; config.Settings.voice says which): by
+Phonon on the site's own Fly machine (web/voiceservice, since 0.96.0), or, with HARMONICFITNESS_SITE_VOICE=qwen, by
+Qwen-Audio on Alibaba Cloud, through the site's own OpenRouter key. The pages name the one that speaks. A minute is
+sold against that voice's cost, so no other voice records here (agent.tools._record refuses it), and with neither set
+the site records nothing."""
+from typing import NamedTuple
 
 SERVICE = "openrouter"             # the one provider that writes
 KEY_VAR = "OPENROUTER_API_KEY"     # how the engine is handed the site's key (never a listener's)
 URL_VAR = "HARMONICFITNESS_VOICE_URL"      # how the engine is handed the voice service's address
 TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"  # and its token (scrubbed from what the engine prints, as the key is)
+SITE_VOICE_VAR = "HARMONICFITNESS_SITE_VOICE"   # how the engine is told the coaches speak with Qwen's voices
 VOICE_ROUTE = "voice-service"      # the route a build on the voice service prices and records under (tools/records.py)
-VOICE_NAME = "Phonon"               # the voice the site's coaches speak with, as the pages name it
-# the model's own page, which the pages' "voiced by Phonon" opens: the repo the engine pins (tools/voices.PHONON_REPO)
-VOICE_PAGE = "https://huggingface.co/gradium/phonon-31m-en"
+
+
+class Voice(NamedTuple):
+    """One way the site speaks: the service a build prices under (and the page's privacy note names), the model that
+    build must name (None: the service has only the one), and the model's name and own page, as the pages show them."""
+    service: str
+    model: str | None
+    name: str
+    page: str
+
+
+VOICES = {
+    "phonon": Voice(VOICE_ROUTE, None, "Phonon", "https://huggingface.co/gradium/phonon-31m-en"),
+    "qwen": Voice(SERVICE, "qwen/qwen-audio-3.1-tts-flash", "Qwen-Audio 3.1 TTS Flash",
+                  "https://openrouter.ai/qwen/qwen-audio-3.1-tts-flash"),
+}
 DEFAULT = "coach-mike-local"       # the site's coach when a listener has chosen none, or chose one no longer here
 CHARS_A_MINUTE = 650               # about what a minute of a workout speaks: a length, when no plan gives one
 
@@ -24,34 +41,36 @@ UNAVAILABLE = ("Recording isn't available on this site just now: " + DOWN + " Te
                "write no workout until it is.")
 
 
-# The coaches the site spoke before the ten Phonon coaches (0.96.0), each with its match among the ten: the same
+# The coaches the site spoke before the Phonon coaches (0.96.0), and the two retired since, each with its match among the eight: the same
 # gender, then the closest energy and tone (migration 028 moves a saved choice by this same table). A log or a coach
 # used last that names one of these finds its match here, so the listener keeps the coach the site moved them to,
 # rather than the default. The old local coaches' folders follow their new coach (their names are its aliases).
 RETIRED = {
     "coach-cole-openrouter": "coach-russell-local",
     "coach-hank-openrouter": "coach-mike-local",
-    "coach-dev-openrouter": "coach-jake-local",
+    "coach-dev-openrouter": "coach-danny-local",
     "coach-ben-openrouter": "coach-mike-local",
     "coach-drew-openrouter": "coach-chris-local",
     "coach-paul-openrouter": "coach-russell-local",
     "coach-ana-openrouter": "coach-zoey-local",
-    "coach-zoe-openrouter": "coach-jess-local",
+    "coach-zoe-openrouter": "coach-amy-local",
     "coach-ruth-openrouter": "coach-zoey-local",
     "coach-lena-openrouter": "coach-tina-local",
     "coach-elise-openrouter": "coach-harper-local",
     "coach-jo-openrouter": "coach-amy-local",
-    "coach-maya-local": "coach-jess-local",
+    "coach-maya-local": "coach-amy-local",
     "coach-kate-local": "coach-amy-local",
     "coach-helen-local": "coach-zoey-local",
     "coach-claire-local": "coach-tina-local",
     "coach-rosa-local": "coach-harper-local",
-    "coach-theo-local": "coach-jake-local",
+    "coach-theo-local": "coach-danny-local",
     "coach-marcus-local": "coach-danny-local",
     "coach-callum-local": "coach-chris-local",
     "coach-andy-local": "coach-mike-local",
     "coach-demo-local": "coach-mike-local",
     "coach-sam-local": "coach-russell-local",
+    "coach-jess-local": "coach-amy-local",       # retired when the ten became eight (migration 034)
+    "coach-jake-local": "coach-danny-local",
 }
 
 
@@ -78,19 +97,28 @@ def engine_files(files: dict) -> dict:
     return {p: b for p, b in files.items() if not (p.startswith("coaches/") and p.count("/") >= 2)}
 
 
-def speaks(coach: dict, voiced: bool = True) -> bool:
-    """Whether a coach (a row of the engine's `coaches list --json`) records on the site: a stock local coach, which
-    the voice service speaks, while the site has one (`voiced`)."""
-    return voiced and bool(coach.get("shipped")) and coach.get("kind") == "local" and not coach.get("placeholder")
+def priced_here(cost: dict, voiced: str) -> bool:
+    """Whether a price (the engine's `get cost --json`) is for the voice the site speaks with: its service and, on a
+    service that has other voices too, its very model."""
+    v = VOICES.get(voiced)
+    return v is not None and cost.get("service") == v.service and v.model in (None, cost.get("model"))
 
 
-def coaches(listed: list, voiced: bool = True) -> list[dict]:
+def speaks(coach: dict, voiced: str = "phonon") -> bool:
+    """Whether a coach (a row of the engine's `coaches list --json`) records on the site: a stock local coach, while
+    the site has a voice (`voiced`, a key of VOICES)."""
+    return voiced in VOICES and bool(coach.get("shipped")) and coach.get("kind") == "local" and not coach.get("placeholder")
+
+
+def coaches(listed: list, voiced: str = "phonon") -> list[dict]:
     """The site's coaches, of a listing's, the default (DEFAULT) first: each marked as speaking here (the site
-    speaks them), whatever the listing said of this computer, on the voice service, by Phonon. None when the site
-    has no voice service."""
-    rows = [{**c, "speaks_here": True, "default": c.get("slug") == DEFAULT, "service": VOICE_ROUTE,
-             "service_name": VOICE_NAME, "service_url": VOICE_PAGE, "sample": True}   # every stock coach's sample is on the media bucket
-            for c in listed if isinstance(c, dict) and speaks(c, voiced)]
+    speaks them), whatever the listing said of this computer, by the voice it speaks with, named. None when the site
+    has no voice. Every stock coach has a sample on the media bucket in Phonon's voice; in Qwen's, once it's there."""
+    v = VOICES.get(voiced)
+    rows = [{**c, "speaks_here": True, "default": c.get("slug") == DEFAULT, "service": v.service,
+             "service_name": v.name, "service_url": v.page,
+             "sample": voiced != "qwen" or bool(c.get("site_sample"))}
+            for c in listed if v and isinstance(c, dict) and speaks(c, voiced)]
     return sorted(rows, key=lambda c: not c["default"])
 
 
@@ -99,7 +127,7 @@ def default(rows: list[dict]) -> dict | None:
     return next((c for c in rows if c.get("slug") == DEFAULT), rows[0] if rows else None)
 
 
-def find(listed: list, name: str | None, voiced: bool = True) -> dict | None:
+def find(listed: list, name: str | None, voiced: str = "phonon") -> dict | None:
     """The hosted coach called `name` (its name, folder or first name, any case), else the one that took over from
     retired coach `name` (successor), or None."""
     want = (name or "").strip().casefold()

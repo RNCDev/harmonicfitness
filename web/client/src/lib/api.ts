@@ -94,7 +94,7 @@ export type When = { today: string; now: string };
 /** What the first screen's sentence is filled in with (GET /api/start). */
 export type StartCoach = { slug: string; name: string; first: string; service: string; service_name: string;
   ready: boolean; own: boolean; current: boolean;
-  /** The page of the model that speaks, which "voiced by Phonon" opens. */
+  /** The page of the model that speaks, which "voiced by Qwen-Audio 3.1 TTS Flash" opens. */
   service_url?: string | null;
   /** For the gallery: how the coach sounds and talks, and whether a sample ships. */
   description?: string | null; tone?: string | null; sample?: boolean;

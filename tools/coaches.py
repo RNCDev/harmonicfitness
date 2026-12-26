@@ -108,7 +108,7 @@ def listing(last=None, facts=None):
     local = {}   # whether local voices run here, asked once and only when a local coach is listed
 
     def local_ok(p):
-        if paths.VOICE_URL:   # spoken by the voice service, whatever this computer runs
+        if paths.VOICE_URL or paths.SITE_QWEN:   # spoken for the site, whatever this computer runs
             return routes.usable("local", p)[0]
         if paths.WEB or paths.REMOTE:
             return False
@@ -133,6 +133,8 @@ def listing(last=None, facts=None):
                     "description": p.description, "tone": p.table("character").get("tone") or None,
                     "sample": bool(web and (os.path.isfile(os.path.join(p.folder, "sample.mp3"))
                                             or (p.shipped and media.has_sample(p.slug, samples)))),
+                    # whether their sample in the site's web voice ([site]) is on the bucket too
+                    "site_sample": bool(not web and p.shipped and media.has_site_sample(p.slug, samples)),
                     "usd_per_workout": _workout_usd(p) if web else None,
                     "powered_by": cloud.powered_by(p.service, _model(p)) if web and p.service in cloud.SERVICES else None,
                     "gender": cloud.voice_gender(p.service, p.voice_id) if web and p.service in cloud.SERVICES
@@ -158,7 +160,7 @@ def _workout_usd(p):
 def listing_lines(coaches, note=None):
     """The list as the terminal shows it, from listing()."""
     if not coaches:
-        return ["No coaches found: the ten local coaches ship in coaches/ (git pull), and a web coach comes from "
+        return ["No coaches found: the eight local coaches ship in coaches/ (git pull), and a web coach comes from "
                 "an audition (./harmonicfitness coaches audition)."]
     lines = []
     for c in coaches:
@@ -271,7 +273,7 @@ def main(argv=None):
         return cli.OK
     if args.cmd == "keep":
         raise cli.Usage(f"{args.take} isn't an audition's candidate (<audition>/<letter>). Local coaches are the "
-                        "ten HarmonicFitness ships, chosen rather than made; a voice of your own is a web coach.")
+                        "eight HarmonicFitness ships, chosen rather than made; a voice of your own is a web coach.")
     if args.cmd == "set":
         p = personas.lookup(args.coach)
         value = _value(args.value)

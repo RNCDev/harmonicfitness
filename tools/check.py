@@ -314,7 +314,7 @@ def check_coaches(folder=None):
     folder = folder or paths.PERSONAS
     found = personas.persona_dirs(folder)
     if not found:
-        return []   # the ten shipped coaches are always there to choose from
+        return []   # the eight shipped coaches are always there to choose from
     out = []
     stock = {} if folder != paths.PERSONAS else {p.name.lower(): p for p in personas.load_all(paths.SHIPPED)}
     for slug in found:

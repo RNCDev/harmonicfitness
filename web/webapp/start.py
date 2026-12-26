@@ -173,7 +173,7 @@ def _words(v) -> str | None:
 
 def _coaches(listed: list, keyed, used: list[tuple[str, str]], services: list[str],
              chosen: tuple[str, str] | None = None) -> list[dict]:
-    """The site's coaches (hosted.coaches: the stock local ones its voice service speaks), current first, then those whose service has a key, then the rest; within each, the
+    """The site's coaches (hosted.coaches: the stock local ones it speaks), current first, then those whose service has a key, then the rest; within each, the
     listener's own first, then by service in services.toml's order (the order the engine takes stand-ins in).
     `used` is the logged sessions' (date, coach), oldest first; `chosen` the (slug, day) picked on the web app.
     Current: the chosen coach while it can speak and no session logged on a later day used another; else the
@@ -260,7 +260,7 @@ def _modules(engine_root: str) -> list:
 
 
 def shape(files: dict[str, bytes], coaches: list, *, engine_root: str,
-          presets, services: list[str], chosen: tuple[str, str] | None = None, voiced: bool = True) -> dict:
+          presets, services: list[str], chosen: tuple[str, str] | None = None, voiced: str = "phonon") -> dict:
     """The response, from the listener's files (path -> bytes), and `coaches list --json`'s coaches; `presets` and
     `services` are the engine's lists (enginelib.lists, enginelib.services); `chosen` is the coach picked on the web app, as (slug, day), or None.
     Only the site's own coaches speak (hosted.coaches), every one ready, and a workout costs minutes, so no coach
@@ -305,7 +305,7 @@ def _json(r: engine.Result) -> dict | None:
 
 
 def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | None = None,
-           voiced: bool = True) -> dict:
+           voiced: str = "phonon") -> dict:
     """Blocking: the listener's files (over the starter template, so the engine always sees a whole folder)
     in a temporary folder, the engine's read of the coaches, then `shape`. The command's output never leaves
     here."""

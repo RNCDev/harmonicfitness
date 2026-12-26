@@ -310,7 +310,7 @@ def _prepare(ctx: Ctx, conv: conversations.Conversation, kept: list[dict], kept_
                       keys=dict(ctx.keys, **({"TZ": zone} if zone else {})), today=today,
                       now=now, say=lambda text, tool, code, step=None, think=False: _step(ctx, text, tool, code, step, think),
                       cancel=ctx.cancel, picked=picked, event=lambda stage, **fields: ctx.say(stage, **fields),
-                      voiced=bool(ctx.keys.get(hosted.URL_VAR)),
+                      voiced=ctx.settings.voice,
                       log=lambda text: log.event(f"worker: job {ctx.job_id} {text}"))
     deps.model_for = _writer_models(ctx)
     model.phase = lambda: deps.phase   # each request's item says the turn's phase as it was asked

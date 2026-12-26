@@ -103,7 +103,8 @@ def workout(conn, ref: str) -> dict:
     write = sum(g["usd"] for g in groups if g["kind"] == "write")
     voice = sum(g["usd"] for g in groups if g["kind"] == "voice")
     voices = _voices()
-    idle = round(VOICE_IDLE_S * voices.VOICE_USD_PER_SECOND, 6) if renders else None
+    # only the voice service's machine idles; a render with no machine seconds was spoken through OpenRouter
+    idle = round(VOICE_IDLE_S * voices.VOICE_USD_PER_SECOND, 6) if any(r["busy_s"] for r in renders) else None
     return {
         "conversation_id": cid, "builds": builds, "jobs": sorted(jobs),
         "from": first.isoformat() if first else None, "to": last.isoformat() if last else None,
@@ -180,7 +181,10 @@ def check(conn, days: int = DAYS) -> dict:
             select p.day, p.usd, coalesce((select sum(usd) from costs c where (c.kind = 'write'
                                            or (c.kind = 'voice' and p.day < %s))
                                            and (c.at at time zone 'utc')::date = p.day), 0)
-            from provider_spend p where p.day >= %s order by p.day""", (books.VOICE_ON_FLY, since.date())):
+                   + case when p.day < %s then 0 else coalesce((select sum(usd) from cost_items i
+                                           where i.kind = 'voice' and i.busy_s is null
+                                           and (i.at at time zone 'utc')::date = p.day), 0) end
+            from provider_spend p where p.day >= %s order by p.day""", (books.VOICE_ON_FLY, books.VOICE_ON_FLY, since.date())):
         daily.append({"day": day.isoformat(), "openrouter": _f(counted), "claimed": _f(claimed),
                       "unclaimed": _f(max(Decimal(0), Decimal(counted) - Decimal(claimed)))})
     problems = [f"job {m['job_id']}: its {m['kind']} items add up to ${m['items']:.6f}, its books row to "
@@ -211,8 +215,9 @@ def show_workout(w: dict) -> str:
                      f"{g['tokens_out']:>8,}{g['tokens_thinking']:>8,}{g['searches']:>5}{g['seconds']:>7.0f}"
                      f"{g['usd']:>9.4f}{flags}")
     if w["renders"]:
-        lines += ["", "Renders:"] + [f"  {r['build_id'] or '(no build id)'}  {r['who']}, {r['busy_s']:.0f} s on the "
-                                     f"voice machine, {_usd(r['usd'])} (estimated)" for r in w["renders"]]
+        lines += ["", "Renders:"] + [f"  {r['build_id'] or '(no build id)'}  {r['who']}, "
+                                     + (f"{r['busy_s']:.0f} s on the voice machine" if r["busy_s"] else
+                                        "through OpenRouter") + f", {_usd(r['usd'])} (estimated)" for r in w["renders"]]
     lines += ["", f"Writing {_usd(w['write'])} (OpenRouter's own figures), voice {_usd(w['voice'])} (estimated): "
                   f"{_usd(w['total'])} in all, {w['requests']} requests."]
     if w["unreported"] or w["errors"]:

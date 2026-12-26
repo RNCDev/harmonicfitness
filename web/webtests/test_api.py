@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from webapp import routes  # noqa: E402
 import webapp.routes.account  # noqa: E402,F401
 import webapp.routes.auth  # noqa: E402,F401
-from webapp import api, auth, config, conversations, db, feed, folder, jobs, minutes, prefs, spend, store, turns  # noqa: E402
+from webapp import api, auth, config, conversations, db, feed, folder, hosted, jobs, minutes, prefs, spend, store, turns  # noqa: E402
 from webtests import dbcase  # noqa: E402
 from webtests.dbcase import MASTER, DBCase, committed, enqueue  # noqa: E402
 
@@ -415,13 +415,13 @@ class Preferences(ApiCase):
 
 class RetiredCoaches(ApiCase):
     def test_a_retired_hosted_coach_maps_to_its_phonon_match(self):
-        """028: each of the twelve Gemini coaches the site once offered becomes a Phonon coach of the same
-        gender; a Phonon coach stays; any other coach (and none) becomes null, the default."""
+        """028 then 034: each of the twelve Gemini coaches the site once offered becomes a Phonon coach of the same
+        gender; a Phonon coach stays, but for the two retired since, which move to theirs; any other coach (and none) becomes null, the default."""
         import tomllib
         from pathlib import Path
         root = Path(__file__).resolve().parents[2]
         roster = tomllib.loads((root / "coaches" / "roster.toml").read_text(encoding="utf-8"))
-        ten = {f"coach-{c['slug']}-local": c["gender"] for c in roster["coach"]}
+        eight = {f"coach-{c['slug']}-local": c["gender"] for c in roster["coach"]}
         block = [c for c in roster["web_coach"] if c.get("voice") in {
             "Iapetus", "Algenib", "Sadachbia", "Umbriel", "Orus", "Schedar", "Sulafat", "Laomedeia", "Gacrux",
             "Erinome", "Vindemiatrix", "Kore"}]
@@ -429,22 +429,27 @@ class RetiredCoaches(ApiCase):
         retired = {f"coach-{c['slug']}-openrouter": "woman" if "woman" in c["who"] else "man" for c in block}
         other = "coach-luke-openrouter"   # one of 0.85.0's six, not in the twelve
         slugs = {}
-        for slug in [*retired, *ten, other, None]:
+        dropped = {"coach-jess-local": "coach-amy-local", "coach-jake-local": "coach-danny-local"}   # 034
+        for slug in [*retired, *eight, *dropped, other, None]:
             user_id, _ = self.make_user()
             self.conn.execute("update users set coach = %s, coach_day = current_date where id = %s", (slug, user_id))
             slugs[slug] = user_id
         self.conn.commit()
         sql = (Path(db.MIGRATIONS) / "028_phonon_coaches.sql").read_text(encoding="utf-8")
         self.conn.execute(sql)
+        self.conn.execute((Path(db.MIGRATIONS) / "034_eight_coaches.sql").read_text(encoding="utf-8"))
         self.conn.commit()
 
         def saved(slug):
             return self.conn.execute("select coach from users where id = %s", (slugs[slug],)).fetchone()[0]
         for slug, gender in retired.items():
-            self.assertIn(saved(slug), ten, slug)
-            self.assertEqual(ten[saved(slug)], gender, slug)
-        for slug in ten:
+            self.assertIn(saved(slug), eight, slug)
+            self.assertEqual(eight[saved(slug)], gender, slug)
+        for slug in eight:
             self.assertEqual(saved(slug), slug)
+        for slug, match in dropped.items():
+            self.assertEqual(saved(slug), match)
+            self.assertEqual(hosted.successor(slug), match)   # a log naming one finds the same coach
         self.assertIsNone(saved(other))
         self.assertIsNone(saved(None))
         self.conn.rollback()

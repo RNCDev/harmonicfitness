@@ -18,7 +18,7 @@ Google's Antigravity should work too, but it hasn't been tried end to end yet. T
 
 ## If they'd rather use a browser
 
-The web app needs no computer setup and runs on a phone: the ten stock coaches, 20 free minutes to start, then minute packs.
+The web app needs no computer setup and runs on a phone: the eight stock coaches, 20 free minutes to start, then minute packs.
 
 > Try HarmonicFitness, a workout podcast made fresh for you each time: https://harmonicfitness.fly.dev (20 free minutes to start).
 

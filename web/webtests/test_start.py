@@ -14,8 +14,8 @@ class Route(test_api.ApiCase):
 
 
 class Gallery(unittest.TestCase):
-    def test_the_coaches_page_lists_the_ten_with_samples(self):
-        """What the Coaches page offers is the ten stock local coaches, each with a sample on the media bucket."""
+    def test_the_coaches_page_lists_the_eight_with_samples(self):
+        """What the Coaches page offers is the eight stock local coaches, each with a sample on the media bucket."""
         import tomllib
         from pathlib import Path
         from webapp import hosted
@@ -28,7 +28,7 @@ class Gallery(unittest.TestCase):
                   "service": "openrouter", "model": "google/gemini-3.8-flash-lite-tts"} for c in roster["web_coach"]]
         listed = hosted.coaches(rows)
         self.assertEqual(sorted(c["slug"] for c in listed), sorted(r["slug"] for r in rows if r["kind"] == "local"))
-        self.assertEqual(len(listed), 10)
+        self.assertEqual(len(listed), 8)
         for c in listed:
             self.assertTrue(account.stock_sample_url(str(root), c["slug"]), c["slug"])
             self.assertTrue(c["sample"], c["slug"])   # the page offers it to play
@@ -42,16 +42,16 @@ class Gallery(unittest.TestCase):
         from webapp import folder, hosted
         root = str(Path(__file__).resolve().parents[2])
         files = {"profile.md": b"p", "coaches/.gitkeep": b"",
-                 "coaches/coach-jess-gemini/persona.md": b"+++\nname = 'Coach Jess'\n+++\n",
+                 "coaches/coach-amy-gemini/persona.md": b"+++\nname = 'Coach Amy'\n+++\n",
                  "coaches/.archive/coach-old-fish/persona.md": b"x"}
         seen = hosted.engine_files(files)
         self.assertEqual(sorted(seen), ["coaches/.gitkeep", "profile.md"])
         with tempfile.TemporaryDirectory() as tmp:
             written = folder.materialize(hosted.engine_files(files), tmp)
             self.assertFalse(any(v is None for v in folder.harvest(tmp, written).values()))
-        rows = [{"slug": "coach-jess-local", "name": "Coach Jess", "kind": "local", "shipped": True}]
-        self.assertEqual([c["slug"] for c in hosted.coaches(rows)], ["coach-jess-local"])
-        self.assertTrue(os.path.isdir(os.path.join(root, "coaches", "coach-jess-local")))
+        rows = [{"slug": "coach-amy-local", "name": "Coach Amy", "kind": "local", "shipped": True}]
+        self.assertEqual([c["slug"] for c in hosted.coaches(rows)], ["coach-amy-local"])
+        self.assertTrue(os.path.isdir(os.path.join(root, "coaches", "coach-amy-local")))
 
 
 if __name__ == "__main__":

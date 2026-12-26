@@ -21,6 +21,10 @@ WINDOWS = (7, 30, 90, 0)   # the screen's ranges in days; 0 is everything
 # The day the site's voice moved from OpenRouter to its own Fly machine (0.96.0): before it, a recording's voice was
 # OpenRouter spend, so OpenRouter's own count for those days is set against the writing and the voice together.
 VOICE_ON_FLY = datetime.date(2026, 11, 29)
+# Since then a voice item says itself which it was: the voice service's names its machine seconds (busy_s), and one with
+# none was spoken through OpenRouter (Qwen's voices, HARMONICFITNESS_SITE_VOICE), so is in OpenRouter's count.
+ROUTED_VOICE = """select (at at time zone 'utc')::date, sum(usd) from cost_items
+    where kind = 'voice' and busy_s is null and at >= %s group by 1"""
 # The day the books began counting what turns and recordings cost (0.87.0): from it, a day with no cost rows cost
 # nothing; before it, nothing was counted, and the screen says so. Never the first row's day, which moves when the
 # rows are cleared and would call an empty month untracked.
@@ -81,6 +85,7 @@ def summary(conn, days: int, fly: Fly) -> dict:
             "select (at at time zone 'utc')::date, kind, sum(usd), bool_or(estimated) from costs where at >= %s "
             "group by 1, 2", (since,)):
         spent.setdefault(d, {})[kind] = (float(usd), bool(est))
+    routed = {d: float(u) for d, u in conn.execute(ROUTED_VOICE, (since,))}
     counted = {d: float(u) for d, u in conn.execute(
         "select day, usd from provider_spend where day >= %s", (start,))}
     tracking = datetime.datetime.combine(TRACKED_FROM, datetime.time(), datetime.timezone.utc)
@@ -95,9 +100,9 @@ def summary(conn, days: int, fly: Fly) -> dict:
         voice, v_est = spent.get(d, {}).get("voice", (0.0, False))
         voice_estimated |= v_est or w_est
         known = d in counted
-        # OpenRouter's count less what the jobs claimed of it: the writing, and the voice only before it moved to
-        # Fly (VOICE_ON_FLY); after, taking the voice away too would hide lost writing up to its size
-        extra = max(0.0, counted[d] - write - (voice if d < VOICE_ON_FLY else 0.0)) if known else None
+        # OpenRouter's count less what the jobs claimed of it: the writing, and the voice only where OpenRouter spoke
+        # it (before VOICE_ON_FLY, or ROUTED_VOICE); taking Fly's away too would hide lost writing up to its size
+        extra = max(0.0, counted[d] - write - (voice if d < VOICE_ON_FLY else routed.get(d, 0.0))) if known else None
         on = {k: d >= TRACKED_FROM or known for k in ("write", "voice")}
         daily.append({"day": d.isoformat(), "sales": _f(s), "refunds": _f(back.get(d)), "fees": _f(fees.get(d)),
                       "write": _f(write) if on["write"] else None, "voice": _f(voice) if on["voice"] else None,

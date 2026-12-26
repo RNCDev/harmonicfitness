@@ -6,11 +6,17 @@ aliases = ["Coach Claire"]
 gender = "woman"
 description = "Early 50s, grounded trainer. Low, grounded alto, American. Grounded, sincere, quick to the point."
 
-# One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
+# One of the eight coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).
 [local]
 engine = "phonon"
 voice_id = "nGzMHMPAWGaJFHOo"
 slow = 0.4
+
+# The same coach on the web app, when it speaks through OpenRouter (paths.SITE_QWEN).
+[site]
+service = "openrouter"
+model = "qwen/qwen-audio-3.1-tts-flash"
+voice_id = "Donna_v3.1"
 
 [voice]
 who = "Early 50s, grounded trainer"

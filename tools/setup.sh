@@ -165,6 +165,6 @@ fi
 
 echo
 echo "Done. Next:"
-echo "  - In Claude Code, say \"set up HarmonicFitness\": four questions, a coach to choose from the ten that ship"
+echo "  - In Claude Code, say \"set up HarmonicFitness\": four questions, a coach to choose from the eight that ship"
 echo "    (each has a short sample), then a ten-minute workout (./harmonicfitness check lists anything still to fill in)."
 echo "  - Later: \"finish setting me up\" for your interests and feeds, and \"I want a new coach\" for a web voice of your own."

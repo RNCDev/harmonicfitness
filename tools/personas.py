@@ -1,6 +1,6 @@
-"""Coaches: the ten local coaches HarmonicFitness ships, and the listener's own web coaches.
+"""Coaches: the eight local coaches HarmonicFitness ships, and the listener's own web coaches.
 
-    coaches/coach-jess-local/      (in the engine: one of the ten, chosen, never made by the listener)
+    coaches/coach-amy-local/       (in the engine: one of the eight, chosen, never made by the listener)
       persona.md          settings (name, aliases, description, [voice], [character]); coaches/roster.toml makes it
       voice.safetensors   its Phonon voice file, which every build speaks with
       cues/               its recorded counts and cues ([count 5 go], [cue rest]: tools/counts.py)
@@ -93,7 +93,7 @@ class Persona:
 
     @property
     def shipped(self):
-        """One of the ten local coaches the engine ships (coaches/), not the listener's own."""
+        """One of the eight local coaches the engine ships (coaches/), not the listener's own."""
         return os.path.dirname(os.path.abspath(self.folder)) == os.path.abspath(paths.SHIPPED)
 
     @property
@@ -355,7 +355,7 @@ def _local(p):
     engine = local.get("engine") or "phonon"
     if engine not in LOCAL_ENGINES or not p.shipped:
         raise errors.CoachError(f"{p.name} is a local coach of your own ({show(p.folder)}), and since HarmonicFitness 0.15.0 "
-                         "local coaches are the ten it ships (./harmonicfitness coaches lists them; ./harmonicfitness migrate "
+                         "local coaches are the eight it ships (./harmonicfitness coaches lists them; ./harmonicfitness migrate "
                          "archives older ones). A voice of your own is a web coach: the coach skill makes one.")
     if not p.has_voice:
         raise errors.CoachError(f"{p.name} has no voice file ({show(p.voice_file)}): update HarmonicFitness (git pull).")
@@ -363,6 +363,9 @@ def _local(p):
         raise errors.CoachError(f"{p.name} names no voice ([local] voice_id in {show(p.path)}): update HarmonicFitness "
                                 "(git pull).")
     model, revision = voices.LOCAL_MODELS[engine]
+    if paths.SITE_QWEN:   # the site, speaking through a web service: the same coach, their other voice
+        import cloud
+        return cloud.site_voice(p)
     key, _ = clip_key(p)
     made = voice.LocalVoice(
         name=p.name, persona=p.slug, engine=engine, backend="phonon", route="local", model=model,

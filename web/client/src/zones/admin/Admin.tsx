@@ -93,7 +93,7 @@ function BooksView({ b, rows, check }: { b: Books; rows: Resource<CostRow[]>; ch
             <Row k="Net revenue" v={usd(m.net)} strong />
             <Row k="Stripe fees" v={usd(-m.fees)} note="estimated at 2.9% + 30¢ a payment" />
             <Row k="Writing" v={cost(m.write)} note={m.write === null ? tracking(m) : "what OpenRouter charged"} />
-            <Row k="Voice" v={cost(m.voice)} note={m.voice === null ? tracking(m) : "the voice machine's busy time, estimated"} />
+            <Row k="Voice" v={cost(m.voice)} note={m.voice === null ? tracking(m) : "what speaking them cost, estimated"} />
             <Row k="OpenRouter, not claimed by a workout" v={cost(m.unattributed)}
               note={m.unattributed === null ? "not read yet: OpenRouter's own daily count" : "OpenRouter's own count, less what workouts reported"} />
             <Row k="Fly machines" v={cost(m.fly)} note={m.fly === null ? b.fly.why ?? undefined : "estimated from what runs"} />
@@ -132,7 +132,7 @@ function BooksView({ b, rows, check }: { b: Books; rows: Resource<CostRow[]>; ch
           <Fact k="Minutes recorded" v={count(b.units.minutes_recorded)} note={`${count(b.units.recordings)} ${b.units.recordings === 1 ? "recording" : "recordings"}`} />
           <Fact k="Minutes given away" v={count(b.units.minutes_given)} note="to start with, and by hand" />
           <Fact k="Writing a workout" v={b.units.write_per_recording === null ? "Not tracked" : cents(b.units.write_per_recording)} note="OpenRouter, per recording" />
-          <Fact k="Voicing a minute" v={b.units.voice_per_minute === null ? "Not tracked" : cents(b.units.voice_per_minute)} note="the voice machine, estimated" />
+          <Fact k="Voicing a minute" v={b.units.voice_per_minute === null ? "Not tracked" : cents(b.units.voice_per_minute)} note="estimated" />
         </dl>
       </section>
 

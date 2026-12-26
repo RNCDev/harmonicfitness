@@ -5,5 +5,16 @@
   "seconds": 178.964,
   "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
   "shipped": true
+ },
+ "73fdfef7281a|openrouter|qwen/qwen-audio-3.1-tts-flash": {
+  "name": "Coach Russell",
+  "weight": 2184.5,
+  "seconds": 182.69,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 3.051
+  }
  }
 }

@@ -4,7 +4,8 @@ The price of sending N characters to the coach's service at its default model's 
 service's rates are in knowledge/services.toml), against the profile's ceiling (cloud_max_chars). With no
 --chars, N is the ceiling: the most a build may cost. A coach still to be made (a stock web coach with
 `pending = "design"`) also says what its one-time voice design costs. A local coach costs nothing and has no
-price, unless the voice service speaks it (HARMONICFITNESS_VOICE_URL, the site's): then the price is its machine time,
+price, unless the site speaks it: with a web voice (HARMONICFITNESS_SITE_VOICE=qwen), priced by its characters as any web
+coach is, or through the voice service (HARMONICFITNESS_VOICE_URL): then the price is its machine time,
 estimated before the render as the speech those characters make, times the bench's machine seconds a second of speech
 (voices.VOICE_BUSY_SHARE), at the machine's price. One that can't speak here (no key) stops as a build would
 (exit 64)."""
@@ -27,17 +28,18 @@ def cost(coach_name=None, chars=None):
     (default: the one a build takes), sending `chars` characters (default: the profile's ceiling)."""
     persona = coachpick.coach(coach_name)
     if persona is None:
-        raise errors.CoachError("No coach found: the ten local coaches ship in coaches/ (git pull), and a web coach "
+        raise errors.CoachError("No coach found: the eight local coaches ship in coaches/ (git pull), and a web coach "
                                 "comes from the coach skill.")
-    if not persona.is_web and paths.VOICE_URL:
+    if not persona.is_web and paths.VOICE_URL and not paths.SITE_QWEN:
         return _remote(persona, chars)
-    if not persona.is_web:
+    if not persona.is_web and not paths.SITE_QWEN:
         raise errors.UsageError(f"{persona.name} is a local coach: it speaks on this computer and costs nothing "
                                 "to send.")
     service = coachpick.pick(context.render_preferences(), persona)   # raises when it can't speak here
     voice = personas.voice_for(persona, service, pending=bool(persona.pending))
     ceiling = context.cloud_max_chars(context.profile())
     chars = ceiling if chars is None else chars
+    service = voice["service"]   # a local coach's route is "local", whatever service speaks it on the site
     _, usd = cloud.estimate(service, voice["model"], ["x" * chars])
     pending = bool(persona.pending)
     design = cloud.services()[service].get("design_usd") if pending else None
