@@ -67,10 +67,18 @@ class Blocks(unittest.TestCase):
         self.assertFalse([s for s in draft.parse(text) if "kind" in s])
         self.assertEqual(draft.parse("@@ 20 | work | Rows\nPull.\n")[0]["label"], "work | Rows")
 
+    def test_an_old_draft_with_a_role_tag_still_stops(self):
+        """Only a block draft has roles: anywhere else the tag would be stripped unseen, so it's refused."""
+        for tag in ("[safety]", "[/setup]", "[ After ]", "[extra]"):
+            with self.subTest(tag=tag):
+                with self.assertRaisesRegex(errors.DraftError, "Line 3"):
+                    draft.parse(f"@@ 20 | Rows\nPull.\n{tag} Hands down.\n")
+        draft.parse("@@ 20 | Rows\n[story] A lighthouse. [/story]\n")
+
     def test_bad_blocks_are_refused(self):
         spec = "@@ 40 | {} | A block\n"
         work = spec.format("work cat-cow 1")
-        bad = [spec.format("sprint cat-cow 1"), spec.format("work"), spec.format("work 1"), spec.format("work left"),
+        bad = [spec.format("sprint cat-cow 1"), spec.format("work"), spec.format("change"), spec.format("work 1"), spec.format("work left"),
                spec.format("work cat-cow left 1"), spec.format("work cat-cow 1 reps=ten"), "@@ 40 | A block\n",
                work + "[setup] Hands down.\n", work + "Hands down. [/setup]\n",
                work + "[setup] Hands down. [/after]\n", work + "[story] [setup] Down. [/setup] [/story]\n",
@@ -82,6 +90,8 @@ class Blocks(unittest.TestCase):
                     draft.parse(HEAD + text)
         with self.assertRaisesRegex(errors.DraftError, "Line 5"):
             draft.parse(HEAD + work + "[hold]\n")
+        with self.assertRaisesRegex(errors.DraftError, "Line 5"):   # the line that opened it, not the last
+            draft.parse(HEAD + work + "[setup] Hands down.\nAnd knees.\n")
         with self.assertRaisesRegex(errors.DraftError, "Line 1"):
             draft.parse("clock: blcoks\n@@ 40 | A block\nBreathe.\n")
         one("work cat-cow 1", "Breathe in. [pause 3s] And out.\n")

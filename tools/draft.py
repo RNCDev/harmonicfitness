@@ -23,10 +23,11 @@ the draft (`menu_path`).
 
 A block draft has the header line `clock: blocks`: each segment is then a block of fixed length, marked
     @@ <seconds> | <kind> [movement id] [set number] [left|right|first|second] [reps=N] | <label>
-the kind one of talk, rest, work or change; a rest or change names the movement it leads into, and work must name
-one. Code places every count, cue and quiet (tools/blocks.py), so the only marker is [pause]. A paragraph is a cue
+the kind one of talk, rest, work or change; a rest or change names the movement it leads into, and work and change
+must name one. Code places every count, cue and quiet (tools/blocks.py), so the only marker is [pause]. A paragraph is a cue
 unless wrapped in what else it is, [safety], [setup], [after] (about the set just done), [story] or [extra], each
-closed in the same block, none inside another.
+closed in the same block, none inside another. Any other draft
+may hold only [story].
 
 This is the one source of truth for the draft: the lint (tts_build.py) predicts
 from it and the render (render.py) lays clips out with it, so they agree.
@@ -128,10 +129,19 @@ def _block(seg):
         raise errors.DraftError(f"Line {seg['start']}: write a block as \"@@ <seconds> | <kind> [movement id] "
                                 "[set number] [left|right|first|second] [reps=N] | <label>\", the kind talk, rest, "
                                 "work or change.")
-    if m["kind"] == "work" and not m["movement"]:
-        raise errors.DraftError(f"Line {seg['start']}: a work block names its movement.")
+    if m["kind"] in ("work", "change") and not m["movement"]:
+        raise errors.DraftError(f"Line {seg['start']}: a {m['kind']} block names its movement.")
     return {"label": label.strip(), "kind": m["kind"], "movement": m["movement"] or "", "set": int(m["set"] or 0),
             "side": m["side"] or "", "reps": int(m["reps"]) if m["reps"] else None}
+
+
+def _no_roles(seg):
+    """Refuse a block draft's role tag (all but [story]) in any other draft, where it would be stripped unseen."""
+    for lineno, line in seg["lines"]:
+        for m in ROLE_TAG_RE.finditer(line):
+            if m.group(2).lower() != "story":
+                raise errors.DraftError(f"Line {lineno}: {m.group(0)} is for a block draft (\"clock: blocks\"); "
+                                        "take it out.")
 
 
 def role_lines(seg):
@@ -200,10 +210,12 @@ def parse(text):
             current["lines"].append((lineno, line))
     if not segments:
         raise errors.DraftError("No @@ segment markers found.")
-    if clocked:
-        for seg in segments:
+    for seg in segments:
+        if clocked:
             seg.update(_block(seg))
             role_lines(seg)   # refused here, so every reader of a block draft gets one that reads
+        else:
+            _no_roles(seg)
     return segments
 
 
