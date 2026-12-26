@@ -4,11 +4,12 @@ and no files. The draft's format and its refusals are tools/draft.py's, which ca
 place() decides when everything in one block is heard. It is only told how long each phrase takes to say, so the lint
 (predicted lengths) and the render (the real clips) lay a block out alike:
 
-    the marks    the cue word that opens the block, its chime, the time checks and the count: fixed, never moved
+    the marks    the cue word that opens the block, its chime, the time checks and the count: never moved
     the spans    the stretches between the marks, where the written lines go, whole and in order
     the quiet    what a span has left over, kept in one or two places and never shared out evenly
 
-A block too full loses cues, one too quiet gains extras, and what still misses is reported, never hidden.
+"Halfway" is said only where the lines fit around it. Past that, a block too full loses cues, one too quiet gains
+extras, and what still misses is reported, never hidden.
 """
 import functools
 import itertools
@@ -109,15 +110,15 @@ def _has_story(seg):
     return any(draft.STORY_TAG_RE.search(line) for _, line in seg["lines"])
 
 
-def _marks(seg, before, after, length, nth_time):
-    """What code says in the block and when: (opening, time checks, count)."""
+def _marks(seg, before, after, length, nth_time, halfway):
+    """What code says in the block and when: (opening, time checks, count); "halfway" only if asked for."""
     total, word = seg["seconds"], opens(seg, before)
     opening = [Item(0.0, length(word), "cue", word)] if word else []
     if word == "rest":
         opening.append(Item(opening[0].seconds, draft.CHIME_SECONDS, "chime", draft.CHIME))
     checks = []
     if seg["kind"] == "work" and not seg["reps"]:
-        if total >= HALFWAY_LEAST and not _has_story(seg):
+        if halfway and total >= HALFWAY_LEAST and not _has_story(seg):
             checks.append((total / 2, HALFWAY[nth_time % len(HALFWAY)]))
         if total >= TIME_LEFT_LEAST:
             checks.append((total - TIME_LEFT_AT, TIME_LEFT[nth_time % len(TIME_LEFT)]))
@@ -228,14 +229,14 @@ def place(seg, before, after, length, limit, nth_time=0):
     """Everything heard in block `seg` and when, as a Placement. `before` and `after` are the segments beside it, or
     None; `length(text)` gives the seconds a phrase takes to say (each count word under a beat); `limit` is the
     longest silence allowed (draft.max_silence); `nth_time` picks the time check's words, so a session can rotate
-    them. A cue or a count is never moved, and only cues are ever left out."""
+    them. A cue or a count is never moved, and of the written lines only cues are ever left out."""
     written = lines(seg)
-    marks = _marks(seg, before, after, length, nth_time)
     said = functools.cache(lambda i: _said(written[i].text, length))   # an extra is timed only if it's needed
     turn = {"after": 0, "setup": 2} if seg["kind"] == "rest" else {}   # a rest looks back first and sets up last
 
-    def lay(chosen):
+    def lay(chosen, halfway=False):
         order = sorted(chosen, key=lambda i: (turn.get(written[i].role, 1), i))
+        marks = _marks(seg, before, after, length, nth_time, halfway)
         return _lay(seg, marks, _units([(written[i].role, said(i)) for i in order]), limit)
 
     kept = [i for i, line in enumerate(written) if line.role != "extra"]
@@ -243,7 +244,9 @@ def place(seg, before, after, length, limit, nth_time=0):
     first = next((i for i in cues if said(i).pieces), None)   # a line of only [pause] is no first cue
     spare = [i for i in cues if i != first]
     added, dropped = [], []
-    laid = lay(kept)
+    laid = lay(kept, halfway=True)
+    if laid.over or laid.excess:   # "halfway" is the one mark that gives way, before a cue is dropped or an extra added
+        laid = lay(kept)
     while laid.over and spare:
         dropped.append(spare.pop())
         kept.remove(dropped[-1])
@@ -261,12 +264,9 @@ def place(seg, before, after, length, limit, nth_time=0):
 
 def word_limit(seg, before, after, words_per_second, length):
     """The most words to write for block `seg`: FILL of what its talking time holds at the coach's pace (which counts
-    the breaks between paragraphs, tts_build.sample_wpm). The seconds after "ten seconds left" aren't offered, since
-    few lines fit there and a story never may."""
-    marks = _marks(seg, before, after, length, 0)
-    spans = _spans(seg, *marks)
-    if len(spans) > 1:
-        spans.pop()
-    room = sum(max(s.end - s.start - GAP * (1 + s.opened), 0.0) for s in spans)
+    the breaks between paragraphs, tts_build.sample_wpm). "Halfway" isn't allowed for, since it gives way; nor are the
+    seconds after "ten seconds left" offered, since few lines fit there and a story never may."""
+    span = _spans(seg, *_marks(seg, before, after, length, 0, halfway=False))[0]
+    room = max(span.end - span.start - GAP * (1 + span.opened), 0.0)
     words = int(FILL * words_per_second * room)
     return words if words >= LEAST_WORDS else 0

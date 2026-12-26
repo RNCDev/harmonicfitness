@@ -389,7 +389,7 @@ class Placed(unittest.TestCase):
         self.assertEqual(times(block(29, WORK, say(20))), [])
         self.assertEqual(times(block(30, WORK, say(20))), [20.0])
         self.assertEqual(times(block(59, WORK, say(20))), [49.0])
-        self.assertEqual(times(block(60, WORK, say(20))), [30.0, 50.0])
+        self.assertEqual(times(block(60, WORK, say(40), say(40))), [30.0, 50.0])
         self.assertEqual(times(block(60, WORK, tag("story", say(20)))), [50.0])
         self.assertEqual(times(block(60, REST, say(20))), [])
         for pool in (blocks.TIME_LEFT, blocks.HALFWAY):
@@ -494,6 +494,27 @@ class Placed(unittest.TestCase):
                 self.assertGreater(n, 0)
                 self.assertEqual(place(block(seconds, spec, say(n)), before, after).over, 0)
         self.assertEqual(blocks.word_limit(block(5, CHANGE), A_WORK, A_WORK, 2.5, length), 0)
+
+    def test_long_work_written_to_its_limit_loses_nothing(self):
+        for seconds in (60, 75, 90, 120):
+            n = blocks.word_limit(block(seconds, WORK), A_REST, A_REST, 2.5, length)
+            for parts in range(2, 7):
+                with self.subTest(seconds=seconds, parts=parts):
+                    talk = [say(n // parts + (k < n % parts)) for k in range(parts)]
+                    placed = place(block(seconds, WORK, *talk))
+                    self.assertEqual((placed.dropped, placed.over), ([], 0))
+                    self.assertLessEqual(placed.quiet, 8)
+
+    def test_halfway_gives_way(self):
+        """Before a cue is dropped or an extra added; the other marks never do."""
+        def times(placed):
+            return [i.at for i in of(placed, "time")]
+        self.assertEqual(times(place(block(60, WORK, say(40), say(40)))), [30.0, 50.0])
+        across = place(block(60, WORK, say(30), say(45), say(30)))   # the middle one runs past thirty seconds
+        self.assertEqual((times(across), across.dropped, len(of(across, "line"))), ([50.0], [], 3))
+        quiet = place(block(60, WORK, say(20), tag("extra", say(40)), tag("extra", say(20))))
+        self.assertEqual(times(quiet), [50.0])
+        self.assertTrue(quiet.added)
 
 
 class WordLimits(unittest.TestCase):
