@@ -200,19 +200,21 @@ def _recorded_words(voice, name):
 def _spoken_words(say, name, hear):
     out = {}
     for ending, text in TAKES.items():
-        said = ("three", "two", "one", ending)
+        said, why = ("three", "two", "one", ending), None
         for seed in SEEDS:
             try:
                 pieces = split_spoken(say(text, seed), len(said))
-            except errors.CoachError:
+            except errors.CoachError as e:
+                why = str(e)
                 continue
             fits = all(map(_fits, pieces))
             pieces = [audio.level(piece) for piece in pieces]
             if fits and (hear is None or verify.cut_heard(pieces, said, hear)):
                 break
+            why = "Its words weren't heard as cut." if fits else "A word ran past its one-second beat."
         else:
-            raise errors.CoachError(f'{name} didn\'t say "{text}" as separate words under a second each, in '
-                                    f'{len(SEEDS)} takes.')
+            raise errors.CoachError(f'{name} gave no "{text}" that could be used, in {len(SEEDS)} takes. The last one: '
+                                    f"{why}")
         for word, piece in zip(said, pieces):
             out.setdefault(word, piece)   # three, two and one from the first line
     return {word: out[word] for word in WORDS}

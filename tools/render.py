@@ -432,11 +432,12 @@ def _nothing_sent(before):
     return f"nothing more was sent (after {before:,} characters)" if before else "nothing was sent"
 
 
-def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, before=0):
+def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, before=0, order=None):
     """Send the clips not cached yet to the voice's service, a few at a time, after saying what it will cost
     and stopping if it's over the profile's ceiling (or the build's own `max_chars`, if lower), with the `before`
     characters this build has sent already. Each clip is cached as it lands, so a rerun after a failure sends only
-    what's left."""
+    what's left. `order` is the session's paragraphs as they're heard, for the services that take a line's neighbors
+    (`clips` when not given); a line that isn't in it is sent with none."""
     import cloud
     import context
     service = cloud.services()[voice["service"]]
@@ -461,7 +462,8 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, bef
         raise errors.RenderStopped(f"A paragraph runs {len(long[0])} characters, over {service['name']}'s "
                                    f"{voice['max_chars']} a request: split \"{' '.join(long[0].split()[:6])}...\" and "
                                    f"rerun; {nothing}.")
-    order = list(dict.fromkeys(clips))   # each paragraph's real neighbors, for services that join them
+    # each paragraph's real neighbors, for services that join them
+    order = list(dict.fromkeys(clips if order is None else order))
     at = {t: i for i, t in enumerate(order)}
     started = time.time()
     audio_secs, measured_weight, done = 0.0, 0.0, 0
@@ -502,9 +504,9 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, bef
         # the longest lines go out first, so the last requests still out are short ones: with a few at once,
         # the render no longer waits on one long line sent at the end
         for text in sorted(todo, key=len, reverse=True):
-            i = at[text]
+            i = at.get(text)
             ctx = {"previous_text": order[i - 1] if i else None,
-                   "next_text": order[i + 1] if i + 1 < len(order) else None}
+                   "next_text": order[i + 1] if i is not None and i + 1 < len(order) else None}
             jobs[pool.submit(one, text, **ctx)] = text
         for job in as_completed(jobs):
             secs = job.result()
@@ -685,9 +687,9 @@ class Voicing:
         self.timings = {"render_s": 0.0, "check_s": 0.0}
         self.leveled = {}   # each line read and leveled once a build, however often it's said ("Rest.")
 
-    def speak(self, clips, cues=None, places=None, seed=None, excused=()):
+    def speak(self, clips, cues=None, places=None, seed=None, excused=(), order=None):
         """Have `clips` cached and checked: the ones not cached yet are spoken by the voice's route. `cues`, `places`
-        and `excused` are check_takes'; `seed` asks for another take than the build's own."""
+        and `excused` are check_takes', `order` is render_cloud's; `seed` asks for another take than the build's own."""
         voice, check = self.voice, self.check
         seed = self.seed if seed is None else seed
         cache_path = clip_cache(voice, seed)
@@ -703,7 +705,8 @@ class Voicing:
         self.rendered += len(todo)
         self.chars += sum(map(len, todo))
         if todo and voice.get("backend") == "cloud":
-            render_cloud(voice, todo, clips, seed, cache_path, self.spent, max_chars=self.max_chars, before=before)
+            render_cloud(voice, todo, clips, seed, cache_path, self.spent, max_chars=self.max_chars, before=before,
+                         order=order)
         retakes = 0
         if todo and remote:
             retakes = _render_remote(voice, todo, seed, cache_path, check=check, spent=self.spent,
@@ -784,20 +787,30 @@ def _lay_segments(segments, voicing, limit, no_chime):
 def _count_words(voicing):
     """A block draft's count and cue words (counts.words_pcm), cut afresh each build from takes that are ordinary
     clips: cached, checked and paid for like any line. They're heard as cut where the take checker is installed;
-    elsewhere (the site) only the shape of the cut is checked."""
-    first = counts.SEEDS[0]
+    elsewhere (the site) only the shape of the cut is checked. When every take of one is refused the build stops, and
+    those takes leave the cache: kept, they'd be refused again by every later build."""
+    first, asked = counts.SEEDS[0], {}   # asked: {line: its takes' clips}
     ears = Ears() if voicing.check and engines.can_listen() else None
 
     def say(text, seed):
         seed += voicing.seed - first   # the build's own seed, then the next ones
         if seed != voicing.seed:       # the first takes were spoken with the lines
-            voicing.speak([text], seed=seed, excused=[text])
-        verdict = clipcache.verdict(check_path(clip_cache(voicing.voice, seed), text))
+            voicing.speak([text], seed=seed, excused=[text], order=())
+        cache_path = clip_cache(voicing.voice, seed)
+        asked.setdefault(text, []).append(cache_path)
+        verdict = clipcache.verdict(check_path(cache_path, text))
         if voicing.check and verdict and verdict["missed_cues"]:
-            raise errors.CoachError(f"\"{text}\" lost a word in every take.")
+            raise errors.CoachError(f"The take check didn't hear its \"{', '.join(verdict['missed_cues'])}\".")
         return voicing.read(text, seed)
     try:
         return counts.words_pcm(voicing.voice, say, hear=ears)
+    except errors.CoachError as e:
+        if not asked:   # a recorded word is at fault, which no new take mends
+            raise
+        text = list(asked)[-1]   # the line whose takes were all refused: words_pcm goes no further
+        for cache_path in asked[text]:
+            clipcache.forget(cache_path, text)
+        raise errors.CoachError(f"{e} Build again: new takes are made of that line alone.") from e
     finally:
         if ears:
             ears.close()
@@ -833,7 +846,8 @@ def _speak_blocks(segments, voicing, limit):
         new = [text for text in places if text not in spoken]
         if words and not new:
             return placed, words
-        voicing.speak(new if words else new + takes, cues, places, excused=takes + times)
+        order = [item.text for one in placed for item in one.items if item.kind == "line"]   # not the code's own words
+        voicing.speak(new if words else new + takes, cues, places, excused=takes + times, order=order)
         spoken.update(new)
         words = words or _count_words(voicing)
 

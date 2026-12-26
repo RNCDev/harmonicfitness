@@ -46,6 +46,13 @@ def write(path, pcm):
     fileio.atomic_write(path, pcm)
 
 
+def forget(cache_path, text):
+    """Drop a line's clip and its verdict, so the next build speaks it again."""
+    for path in (cache_path(text), check_path(cache_path, text)):
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
+
+
 def cached(path):
     """Whether a usable clip is cached at `path`: there, and at least MIN_BYTES long. An empty or torn file
     counts as missing, so it's rendered again."""

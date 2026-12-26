@@ -31,7 +31,9 @@ FILL = 0.9                  # the share of a block's talking time a writer is gi
 LEAST_WORDS = 3             # a limit under this is no line at all: the block is left to the cue and the count
 
 # No "go", "rest" or "switch" in these: the listener would take it for the cue.
-TIME_LEFT = ("Ten seconds left.", "Last ten seconds.", "Ten more seconds.", "Just ten seconds more.")
+# Each was said clearly by all eight stock coaches, 20 takes each (2026-12-26); Coach Chris's "Last ten seconds." was
+# lost by the take check in 15 of 20.
+TIME_LEFT = ("Ten seconds left.", "Ten seconds to finish.", "Ten more seconds.", "Just ten seconds more.")
 HALFWAY = ("That's halfway.", "Halfway there.", "You're halfway through.")
 
 

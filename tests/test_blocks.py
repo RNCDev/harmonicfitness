@@ -625,7 +625,8 @@ class Recorded(unittest.TestCase):
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         self.home = stack.enter_context(helpers.home(tmp.name))
-        self.slower, self.asked, self.run_together, self.pcm = 1.0, [], 0, None
+        self.slower, self.asked, self.run_together, self.pcm = 1.0, [], {}, None   # run_together: {take: how many}
+        self.beside = {}   # {line: (the text sent as before it, as after it)}
         self.slow = ()   # lines opening on one of these words run a tenth long, whatever the rest do
         for name, value in (("preflight", "ffmpeg"), ("encode", None), ("clip_seconds", None)):
             stack.enter_context(mock.patch.object(render, name, return_value=value))
@@ -639,8 +640,9 @@ class Recorded(unittest.TestCase):
 
     def speak(self, text, seed, **context):
         self.asked.append(text)
+        self.beside.setdefault(text, []).append((context.get("previous_text"), context.get("next_text")))
         if text in counts.TAKES.values():
-            if self.asked.count(text) <= self.run_together:
+            if self.asked.count(text) <= self.run_together.get(text, 0):
                 return tones(1.5)
             return tones(0.4, 0.4, 0.4, 0.4)
         return tones(length(text) * (1.1 if text.split()[0] in self.slow else self.slower))
@@ -723,7 +725,7 @@ class Recorded(unittest.TestCase):
         self.assertEqual(self.asked, [])
 
     def test_a_count_take_that_wont_split_is_paid_for_and_kept(self):
-        self.run_together = 1
+        self.run_together = dict.fromkeys(counts.TAKES.values(), 1)
         rec, _ = self.render(self.QUIET)
         takes = [t for t in self.asked if t in counts.TAKES.values()]
         self.assertEqual(len(takes), 2 * len(counts.TAKES))
@@ -731,10 +733,31 @@ class Recorded(unittest.TestCase):
         self.asked.clear()
         self.render(self.QUIET)
         self.assertEqual(self.asked, [])
-        self.voice["key"], self.run_together = "hopeless", 99
-        with self.assertRaisesRegex(errors.CoachError, "Coach Test"):
+
+    def test_a_count_refused_every_time_is_spoken_afresh_by_the_next_build(self):
+        go = counts.TAKES["go"]
+        self.run_together = {go: len(counts.SEEDS)}
+        with self.assertRaisesRegex(errors.CoachError, "(?s)Coach Test.*separate words.*[Bb]uild again"):
             self.render(self.QUIET)
+        self.assertEqual(self.asked.count(go), len(counts.SEEDS))   # and no more are paid for in the build that stops
         self.assertEqual(self.builds()[-1]["chars_sent"], sum(map(len, self.asked)))
+        self.asked.clear()
+        self.run_together = {}
+        self.render(self.QUIET)
+        self.assertEqual(self.asked, [go])   # only the refused takes went: every other clip is still there
+
+    def test_each_line_is_sent_with_its_real_neighbors(self):
+        """A service that joins paragraphs hears the ones placed beside a line, never the code's own words."""
+        first, slow, spare, done = say(35), say(27, "slow"), say(9, "spare"), say(24, "done")
+        self.slower, self.run_together = 0.8, {counts.TAKES["go"]: 1}
+        self.render(self.QUIET)
+        self.assertEqual({t: self.beside[t] for t in (first, slow, spare, done)},
+                         {first: [(None, slow)], slow: [(first, done)], done: [(slow, None)], spare: [(slow, done)]})
+        self.assertEqual(self.beside[counts.TAKES["go"]], [(None, None)] * 2)
+        self.voice["key"] = "another"
+        self.render(SESSION)
+        for text in (*counts.TAKES.values(), blocks.TIME_LEFT[0]):
+            self.assertEqual(set(self.beside[text]), {(None, None)}, text)
 
     def test_a_silence_no_extra_can_fill_is_warned_of(self):
         quiet = []

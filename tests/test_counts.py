@@ -317,6 +317,16 @@ class HeardCut(Base):
         self.assertIn("Coach Test", str(e.exception))
         self.assertEqual(asked.count("Three, two, one, switch."), len(counts.SEEDS))
 
+    def test_the_last_reason_a_take_was_refused_is_the_one_given(self):
+        def lost(text, seed):
+            raise errors.CoachError(f"no go in take {seed}")
+        with self.assertRaisesRegex(errors.CoachError, f"no go in take {counts.SEEDS[-1]}"):
+            counts.words_pcm(self.voice, lost, source="spoken")
+        with self.assertRaisesRegex(errors.CoachError, "separate words"):
+            counts.words_pcm(self.voice, lambda text, seed: take(tone(1.5)), source="spoken")
+        with self.assertRaisesRegex(errors.CoachError, "heard"):
+            counts.words_pcm(self.voice, self.say(wrong_takes=99)[0], source="spoken", hear=hear_tones)
+
 
 class CoachMaker(unittest.TestCase):
     """The maintainer's count and sample tools (tools/coachmaker/): a number's take is never passed on the number
