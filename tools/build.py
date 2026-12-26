@@ -31,6 +31,10 @@ Phonon reads a sentence alone too fast. Only a plain paragraph break goes, never
 or a story, nor in a segment whose breaks take its spare time; no word changes, a segment the lint likes less goes
 back as written, and a web coach's draft is left alone.
 
+A block draft (its header says `clock: blocks`) is held to its blocks instead (blocks.check): each one's talk fits, no
+silence runs over the limit, and its total is the sum of its blocks. --retime and --fill leave it alone, since code
+places its times and its quiet, and --join joins only lines of one role.
+
 --follow renders ahead while the draft is still being written: it keeps the voice model loaded,
 renders each new or edited paragraph as it appears in the draft, and stops when the full build starts
 (which then renders only what's left), or after --idle seconds with nothing new. --clips-only renders
@@ -444,8 +448,32 @@ def lint(segments, voice, opts, text):
     """The lint's report of a parsed draft for `voice`, as this build's flags and the listener's settings have it."""
     import catalog
     import tts_build
+    if "kind" in segments[0]:
+        return lint_blocks(segments, voice, opts)
     return tts_build.lint(segments, voice, total_tolerance=opts.tolerance, chime=not opts.no_chime,
                           max_chars=opts.max_chars, bed=profile_bed(), rep_timer=rep_timer(catalog.default(), draft.declared(text)))
+
+
+def lint_blocks(segments, voice, opts):
+    """The report of a block draft (draft.parse): each block's words against its limit, blocks.check's issues, and every
+    character recording it may send. Its length is the sum of its blocks, so its total is never off."""
+    import blocks
+    import counts
+    import tts_build
+    from voices import pace
+    rate, exact = pace(voice)
+    rows = []
+    for n, (seg, most) in enumerate(zip(segments, blocks.word_limits(segments, voice)), 1):
+        words = {extra: tts_build.word_count([(0, line.text) for line in blocks.lines(seg)
+                                              if (line.role == "extra") == extra]) for extra in (False, True)}
+        rows.append(tts_build.Row(n, seg["label"], seg["seconds"], words[False], most, extra=words[True],
+                                  empty=blocks.unwritten(seg, most)))
+    for n, issue in blocks.check(segments, voice, profile_bed()):
+        rows[n - 1].clip_issues.append(issue)
+    report = tts_build.Report(rows, False, tts_build.sample_wpm(voice, rate), voice, rate, exact, blocks=True,
+                              predicted=sum(seg["seconds"] for seg in segments), total_tolerance=opts.tolerance)
+    report.price(counts.block_speech(segments, voice), opts.max_chars)
+    return report
 
 
 def renamed(b, text):
@@ -632,13 +660,14 @@ def _run(b, text):
         b.stage = "names"
         text, named = renamed(b, text)
         segments = draft.parse(text)
+    clocked = "kind" in segments[0]   # a block draft: code places its times and its quiet as it records
     placed = ""
-    if opts.retime and not smoke:   # a time said where the clock makes it untrue: placed or taken out, then linted
+    if opts.retime and not smoke and not clocked:   # a time said where it's untrue: placed or taken out, then linted
         b.stage = "retime"
         text, placed = retimed(b, text, voice)
         segments = draft.parse(text)
     held = ""
-    if opts.fill and not smoke:   # a segment short of words held to its seconds, with quiet where a coach stops
+    if opts.fill and not smoke and not clocked:   # a segment short of words held to its seconds, with quiet
         b.stage = "fill"
         text, held = filled(b, text, voice)
         segments = draft.parse(text)
@@ -702,15 +731,15 @@ def _run(b, text):
         b.stopped(f"{len(issues)} menu issue(s){lint_left}", stage="menu")
         return BuildResult(cli.ISSUES, None, b.lines)
     problems = report.problems
-    empty = [r.index for r in report.rows if r.words == 0]
-    sets = sum(len(r.rep_issues) for r in report.rows if not r.words)
+    empty = [r.index for r in report.rows if r.empty]
+    sets = sum(len(r.rep_issues) for r in report.rows if r.empty)
     if empty and sets and not smoke:   # a skeleton's sets out of shape: fixed before any words are written to them
         b.fail(f"\n{sets} issue(s) in the skeleton's sets (above): fix them, then build again.")
         b.stopped(f"{sets} issue(s) in the skeleton's sets", stage="lint")
         return BuildResult(cli.ISSUES, None, b.lines)
     if empty and not smoke:   # a skeleton, or a draft still being written: its budgets are the report
         b.fail("\nA skeleton, no words yet: write every segment to its budget, then build again."
-               if len(empty) == len(report.rows) else
+               if not report.total_words else
                f"\n{len(empty)} segment(s) with no words yet (#{', #'.join(map(str, empty))}): write every segment to "
                "its budget, then build again.")
         b.stopped(f"{len(empty)} segment(s) with no words yet", stage="lint")

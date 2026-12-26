@@ -432,22 +432,21 @@ def _nothing_sent(before):
     return f"nothing more was sent (after {before:,} characters)" if before else "nothing was sent"
 
 
-def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, before=0, order=None):
-    """Send the clips not cached yet to the voice's service, a few at a time, after saying what it will cost
-    and stopping if it's over the profile's ceiling (or the build's own `max_chars`, if lower), with the `before`
-    characters this build has sent already. Each clip is cached as it lands, so a rerun after a failure sends only
-    what's left. `order` is the session's paragraphs as they're heard, for the services that take a line's neighbors
-    (`clips` when not given); a line that isn't in it is sent with none."""
-    import cloud
+def within_allowance(voice, chars, max_chars=None, before=0):
+    """Stop before anything is sent when `chars` more would take this build past its allowance: its own `max_chars`
+    (what was approved on the site), or on a web voice the profile's ceiling too, the lower of them. `before`
+    characters of it have been sent already."""
+    nothing = _nothing_sent(before)
+    if voice.get("backend") == "remote":
+        if max_chars and before + chars > max_chars:
+            raise errors.RenderStopped(f"That's {before + chars:,} characters, over this build's allowance of "
+                                       f"{max_chars:,} (--max-chars), so {nothing}. Shorten the script, or "
+                                       "raise the allowance and rerun.")
+        return
     import context
-    service = cloud.services()[voice["service"]]
-    chars, usd = cloud.estimate(voice["service"], voice["model"], todo)
     ceiling = context.cloud_max_chars(context.profile()) if os.path.exists(paths.PROFILE) else context.CLOUD_MAX_CHARS
     if paths.SITE_QWEN and max_chars:   # the site: what the listener approved is the limit, as on its voice service
         ceiling = max(ceiling, max_chars + 1)
-    print(f"Sending {chars:,} characters to {service['name']} ({voice['model']}): about ${usd:.2f} "
-          f"(approximate; rates checked {service.get('rates_checked')})", flush=True)
-    nothing = _nothing_sent(before)
     if max_chars and max_chars < ceiling:
         if before + chars > max_chars:
             raise errors.RenderStopped(f"That's over this build's allowance of {max_chars:,} characters "
@@ -457,11 +456,25 @@ def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, bef
         raise errors.RenderStopped(f"That's over this profile's ceiling of {ceiling:,} characters a build "
                                    f"(cloud_max_chars in me/this-computer.toml), so {nothing}. Shorten the script, "
                                    "or raise the ceiling and rerun.")
+
+
+def render_cloud(voice, todo, clips, seed, cache_path, sent, max_chars=None, before=0, order=None):
+    """Send the clips not cached yet to the voice's service, a few at a time, after saying what it will cost
+    and stopping if it's over the profile's ceiling (or the build's own `max_chars`, if lower), with the `before`
+    characters this build has sent already. Each clip is cached as it lands, so a rerun after a failure sends only
+    what's left. `order` is the session's paragraphs as they're heard, for the services that take a line's neighbors
+    (`clips` when not given); a line that isn't in it is sent with none."""
+    import cloud
+    service = cloud.services()[voice["service"]]
+    chars, usd = cloud.estimate(voice["service"], voice["model"], todo)
+    print(f"Sending {chars:,} characters to {service['name']} ({voice['model']}): about ${usd:.2f} "
+          f"(approximate; rates checked {service.get('rates_checked')})", flush=True)
+    within_allowance(voice, chars, max_chars, before)
     long = [t for t in todo if voice.get("max_chars") and len(t) > voice["max_chars"]]
     if long:
         raise errors.RenderStopped(f"A paragraph runs {len(long[0])} characters, over {service['name']}'s "
                                    f"{voice['max_chars']} a request: split \"{' '.join(long[0].split()[:6])}...\" and "
-                                   f"rerun; {nothing}.")
+                                   f"rerun; {_nothing_sent(before)}.")
     # each paragraph's real neighbors, for services that join them
     order = list(dict.fromkeys(clips if order is None else order))
     at = {t: i for i, t in enumerate(order)}
@@ -613,10 +626,7 @@ def _render_remote(voice, todo, seed, cache_path, check=True, spent=None, max_ch
     took. Returns voiceclient.render's figures."""
     import voiceclient
     chars = sum(len(t) for t in todo)
-    if max_chars and before + chars > max_chars:
-        raise errors.RenderStopped(f"That's {before + chars:,} characters, over this build's allowance of "
-                                   f"{max_chars:,} (--max-chars), so {_nothing_sent(before)}. Shorten the script, or "
-                                   "raise the allowance and rerun.")
+    within_allowance(voice, chars, max_chars, before)
     print(f"sending {len(todo)} clip(s), {chars:,} characters, to the voice service", flush=True)
     got = voiceclient.render(voice, [(t, seed) for t in todo], cache_path, check=check, tally=spent, cues=cues)
     for text in todo:
@@ -687,6 +697,19 @@ class Voicing:
         self.timings = {"render_s": 0.0, "check_s": 0.0}
         self.leveled = {}   # each line read and leveled once a build, however often it's said ("Rest.")
 
+    def todo(self, clips, cache_path):
+        """The clips still to speak. Counted under the lock, so clips a render that ran first cached aren't redone. On
+        the voice service, a clip cached with no take check this engine reads is sent again: nothing here can hear it."""
+        unheard = self.voice.get("backend") == "remote" and self.check
+        return list(dict.fromkeys(t for t in clips if not cached(cache_path(t)) or (
+            unheard and clipcache.verdict(check_path(cache_path, t)) is None)))
+
+    def allow(self, clips):
+        """Stop before the first round when all this build may have a service speak is over its allowance: a block draft
+        asks for more once it has heard some, and a recording is never left half paid for."""
+        if self.voice.get("backend") in ("cloud", "remote"):
+            within_allowance(self.voice, sum(map(len, self.todo(clips, self.cache_path))), self.max_chars)
+
     def speak(self, clips, cues=None, places=None, seed=None, excused=(), order=None):
         """Have `clips` cached and checked: the ones not cached yet are spoken by the voice's route. `cues`, `places`
         and `excused` are check_takes', `order` is render_cloud's; `seed` asks for another take than the build's own."""
@@ -694,10 +717,7 @@ class Voicing:
         seed = self.seed if seed is None else seed
         cache_path = clip_cache(voice, seed)
         remote = voice.get("backend") == "remote"   # a stock local coach, spoken by the voice service
-        # Counted under the lock, so clips a render that ran first cached aren't redone. On the voice service, a
-        # clip cached with no take check this engine reads is sent again: nothing here can hear it.
-        todo = list(dict.fromkeys(t for t in clips if not cached(cache_path(t)) or (
-            remote and check and clipcache.verdict(check_path(cache_path, t)) is None)))
+        todo = self.todo(clips, cache_path)
         print(f"{len(clips)} clips, {len(todo)} to render ({len(clips) - len(todo)} cached), "
               f"voice {voice['name']} on {voice['engine']}", flush=True)
         before, lap = self.chars, time.time()
@@ -823,7 +843,8 @@ def _speak_blocks(segments, voicing, limit):
     spoken and the session is placed again. It ends: each round speaks a line that wasn't spoken, and there are only so
     many. Talk that can't fit stops the build before any extra is paid for."""
     voice, rate = voicing.voice, pace(voicing.voice)[0]
-    takes = list(counts.TAKES.values()) if counts.source_of(voice) == "spoken" else []
+    takes = counts.takes_of(voice)
+    voicing.allow(counts.block_speech(segments, voice))
     told, coaching = set(), set()
     for line in (line for seg in segments for line in blocks.lines(seg)):
         (told if line.role == "story" else coaching).update(text for text, _ in draft.spans(line.text) if text)

@@ -464,18 +464,14 @@ def _word_limits(segs, name):
     import coachpick
     import context
     import personas
-    import tts_build
     import voices
     coach = personas.lookup(name)
     voice = personas.voice_for(coach, coachpick.pick(context.render_preferences(), coach, need_key=False))
-    rate, measured = voices.pace(voice)
-    if not measured and not coach.is_web:
+    if not voices.pace(voice)[1] and not coach.is_web:
         raise errors.CoachError(f"{coach.name}'s speaking rate hasn't been measured yet, so how many words fit each "
                                 "block would be a guess. Build the smoke test with them first, or leave --coach out.",
                                 exit_code=errors.UNMEASURED)
-    a_second = tts_build.sample_wpm(voice, rate) / 60
-    return [blocks.word_limit(seg, before, after, a_second, lambda text: voices.clip_seconds(text, voice, rate))
-            for before, seg, after in zip([None, *segs], segs, [*segs[1:], None])]
+    return blocks.word_limits(segs, voice)
 
 
 def main(argv=None):

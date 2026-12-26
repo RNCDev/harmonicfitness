@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -28,6 +29,7 @@ import errors  # noqa: E402
 import helpers  # noqa: E402
 import paths  # noqa: E402
 import records  # noqa: E402
+import rejoin  # noqa: E402
 import render  # noqa: E402
 import routes  # noqa: E402
 import sessions  # noqa: E402
@@ -708,21 +710,26 @@ class Recorded(unittest.TestCase):
         rec, _ = self.render(self.QUIET)
         self.assertEqual((self.asked, rec["chars_sent"]), ([], 0))   # built again: nothing is paid for twice
 
-    def test_the_allowance_covers_every_round(self):
-        self.slower = 0.8
-        self.render(self.QUIET)
-        chars = sum(map(len, self.asked))
-        self.asked.clear()
-        self.voice["key"] = "another"
+    def test_the_allowance_covers_all_a_build_may_send(self):
+        """The figure the lint prices is enough for the whole recording, however many extras it comes to need, and one
+        character less stops the build before anything is sent."""
+        segs = draft.parse(self.QUIET)
+        priced = sum(map(len, set(counts.block_speech(segs, self.voice))))
+        self.slower = 0.6
         with self.assertRaises(errors.RenderStopped):
-            self.render(self.QUIET, max_chars=chars - 1)
-        self.assertEqual(self.words(), [])   # the extra was the clip over it, and was never sent
+            self.render(self.QUIET, max_chars=priced - 1)
+        self.assertEqual((self.asked, self.builds()), ([], []))
+        self.render(self.QUIET, max_chars=priced)
+        self.assertGreater(len(self.words()), 1)
+        self.assertLessEqual(sum(map(len, self.asked)), priced)
+
+    def test_takes_made_again_count_toward_the_allowance_too(self):
+        priced = sum(map(len, set(counts.block_speech(draft.parse(self.QUIET), self.voice))))
+        self.run_together = dict.fromkeys(counts.TAKES.values(), 3)
+        with self.assertRaises(errors.RenderStopped):
+            self.render(self.QUIET, max_chars=priced)
+        self.assertLessEqual(sum(map(len, self.asked)), priced)
         self.assertEqual(self.builds()[-1]["chars_sent"], sum(map(len, self.asked)))
-        self.asked.clear()
-        self.voice["key"] = "one more"
-        with self.assertRaises(errors.RenderStopped):
-            self.render(self.QUIET, max_chars=100)
-        self.assertEqual(self.asked, [])
 
     def test_a_count_take_that_wont_split_is_paid_for_and_kept(self):
         self.run_together = dict.fromkeys(counts.TAKES.values(), 1)
@@ -800,6 +807,145 @@ class Recorded(unittest.TestCase):
                 self.assertEqual(cli.run(lambda: build.main([path, "x", flag])), cli.USAGE)
                 self.assertIn(flag, err.getvalue())
         self.assertEqual(self.asked, [])
+
+
+class Checked(unittest.TestCase):
+    """What stops a block draft before it's recorded (blocks.check), at a pace of 0.4 seconds a word."""
+    VOICE = {"name": "Coach Test", "key": "k", "engine": "phonon", "backend": None, "route": "local", "model": "m"}
+
+    def setUp(self):
+        for name, value in (("pace", lambda *a, **k: (14.0, True)), ("clip_seconds", lambda text, v, rate=None: length(text))):
+            patched = mock.patch.object(voices, name, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+
+    def check(self, text, bed=False):
+        return blocks.check(draft.parse(text), self.VOICE, bed)
+
+    def work(self, *paragraphs, spec=WORK, seconds=40):
+        """The issues of one block between two that pass."""
+        return self.check(f"{HEAD}@@ 20 | talk | Welcome\n{say(35)}\n\n@@ {seconds} | {spec} | It\n"
+                          + "\n\n".join(paragraphs) + f"\n\n@@ 15 | talk | Close\n{say(24)}\n")
+
+    def test_talk_fits_and_quiet_stays_inside_the_limit(self):
+        self.assertEqual(self.work(say(45)), [])
+        for spec in (WORK, WORK + " reps=10"):
+            with self.subTest(spec=spec):
+                self.assertEqual([n for n, _ in self.work(say(52), say(51), spec=spec)], [2])
+                self.assertTrue(self.work(say(20), spec=spec))
+        self.assertTrue(self.work(*[say(24)] * 4))   # it would fit with a cue left out, which only a real voice may ask for
+        self.assertEqual(self.work(say(24), tag("extra", say(12)), tag("extra", say(12))), [])   # every extra is counted
+
+    def test_a_silence_across_a_seam_is_refused(self):
+        text = (HEAD + "@@ 20 | talk | Welcome\n" + say(35) + "\n\n@@ 20 | rest cat-cow 1 | Rest\n{}"
+                + tag("setup", say(26)) + "\n\n@@ 20 | work cat-cow 1 | Go\n" + say(40) + "\n")
+        found = self.check(text.format(""))
+        self.assertEqual([n for n, _ in found], [1])
+        self.assertIn("#2 Rest", found[0][1])
+        self.assertEqual(self.check(text.format(""), bed=True), [])
+        self.assertEqual(self.check(text.format(tag("extra", say(6)) + "\n")), [])
+
+    def test_a_setup_names_its_movement(self):
+        lines = (say(10), tag("setup", say(24)))
+        self.assertEqual(self.work(*lines, spec=REST, seconds=20), [])
+        self.assertTrue(self.work(*lines, spec="rest", seconds=20))
+
+    def test_the_time_is_the_codes_to_say(self):
+        for said in ("Ten seconds left now.", "That's halfway.", "Thirty seconds to go.", "Twenty seconds down, good.",
+                     "Halfway through this set.", "One more minute of these.", "Rest in ten seconds.",
+                     "Ten [pause 1s] seconds left.", "Three, two, one, and lift."):
+            for role in ("cue", "safety", "extra"):
+                with self.subTest(said=said, role=role):
+                    line = f"{said} {say(44)}" if role == "cue" else say(44) + "\n\n" + tag(role, said)
+                    self.assertTrue(any("code" in i for _, i in self.work(line)))
+        for said in ("Three seconds down, one up.", "Lower halfway down, then stand.", "This one lasts forty seconds.",
+                     tag("story", "The rowers had ten seconds left, and were halfway there.")):
+            with self.subTest(said=said):
+                self.assertFalse(any("code" in i for _, i in self.work(say(40), said)))
+
+    def test_every_line_can_be_read_an_unused_extra_too(self):
+        for line in ("Do 3 more.", "Ten lbs each.", "Breathe & lift.", "Wait... and lift.", "Breathe.", say(60)):
+            with self.subTest(line=line):
+                self.assertTrue(self.work(say(45), tag("extra", line), tag("extra", say(3))))
+
+    def test_what_is_still_to_be_written(self):
+        segs = draft.parse(HEAD + "@@ 20 | talk | A\n\n@@ 30 | work cat-cow 1 | B\n" + say(9) + "\n[story] [/story]\n\n"
+                           "@@ 6 | change cat-cow 1 | C\n\n@@ 30 | work cat-cow 1 | D\n[pause 3s]\n\n"
+                           "@@ 5 | rest cat-cow 2 | E\n\n@@ 30 | work cat-cow 2 | F\n" + say(9) + "\n")
+        limits = blocks.word_limits(segs, self.VOICE)
+        self.assertEqual(limits[4], 0)
+        self.assertEqual([blocks.unwritten(seg, most) for seg, most in zip(segs, limits)],
+                         [True, True, False, True, False, False])
+
+    def test_an_opening_never_loses_a_line(self):
+        """It holds the made-by-AI line and the limits' side, in the coach's own words, so none of it gives way."""
+        opening = block(20, "talk", *[say(20)] * 3)
+        kept = blocks.place(opening, None, A_REST, length, 8)
+        self.assertEqual(kept.dropped, [])
+        self.assertGreater(kept.over, 0)
+        self.assertTrue(place(opening).dropped)
+
+    def test_a_lone_sentence_is_joined_only_to_one_of_its_role(self):
+        body = [tag("safety", "Mind the knee."), "Slow and steady.", "Long and tall.", tag("extra", "Slow it down."),
+                tag("extra", "Breathe out now."), "Eyes on the floor.", tag("story", "It was dark.", "It was late.")]
+        lines, n = rejoin.join_roles(block(60, WORK, *body), lambda clip: True)
+        again = blocks.lines(block(60, WORK, *lines))
+        self.assertEqual(n, 1)
+        self.assertEqual([(x.role, x.text) for x in again], [
+            ("safety", "Mind the knee."), ("cue", "Slow and steady. Long and tall."), ("extra", "Slow it down."),
+            ("extra", "Breathe out now."), ("cue", "Eyes on the floor."), ("story", "It was dark."),
+            ("story", "It was late.")])
+
+
+class Built(unittest.TestCase):
+    """./harmonicfitness build on a block draft, up to the recording."""
+    TEXT = ("movements: dead bug\nclock: blocks\n\n@@ 14 | talk | Welcome\n"
+            "Quick one today. I'm AI, not a trainer in the room, so use your good judgment, and mind that left wrist.\n\n"
+            "Lie down when you're ready, and get comfortable on the floor with your knees up.\n\n"
+            "@@ 20 | rest dead-bug 1 | Set up\n[setup]\nThe dead bug is first. Lie on your back, arms up, knees over your "
+            "hips. Slide one heel away, "
+            "then bring it home and change over. Nothing hurries here, and the floor holds you up.\n[/setup]\n\n[extra]\nShake your legs out.\n"
+            "[/extra]\n\n@@ 30 | work dead-bug 1 | Dead bug\nSlide the heel out, and keep your low back down.\n\n"
+            "Breathe out as it goes. Bring it home, and send the other one out just as slowly as the first.\n\n"
+            "@@ 14 | talk | Close\nThat's all of it. Let everything go heavy on the floor for a while.\n\n"
+            "Roll to one side, take your time, and come up slowly. See you next time.\n")
+
+    def build(self, text, *flags):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = os.path.join(tmp, "me")
+            shutil.copytree(os.path.join(ROOT, "tests", "fixtures", "listener"), home)
+            path = os.path.join(home, "workouts", "x", "x.draft.txt")
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            out = io.StringIO()
+            with helpers.home(home), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), \
+                    mock.patch.object(routes, "usable", lambda *a, **k: (True, "")):
+                helpers.menu_for(path, home)
+                code = cli.run(build.main, [path, "x", "--coach", "Coach Mike", "--lint-only", *flags])
+            with open(path, encoding="utf-8") as f:
+                return code, out.getvalue(), f.read()
+
+    def test_a_finished_draft_passes_and_no_quiet_is_written_into_it(self):
+        code, out, after = self.build(self.TEXT, "--retime", "--fill", "--names", "--join")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("[hold", after)
+        self.assertNotIn("[fill", after)
+        self.assertEqual([[(x.role, x.text) for x in blocks.lines(seg)] for seg in draft.parse(after)[:2]],
+                         [[(x.role, x.text) for x in blocks.lines(seg)] for seg in draft.parse(self.TEXT)[:2]])
+
+    def test_a_skeleton_gives_its_limits_and_stops(self):
+        bare = "\n".join(line for line in self.TEXT.splitlines() if line.startswith(("movements", "clock", "@@")))
+        code, out, _ = self.build(bare)
+        self.assertEqual(code, 1)
+        self.assertIn("no words yet", out)
+        self.assertNotIn("silence", out)
+
+    def test_an_issue_stops_it(self):
+        for was, now in (("Shake your legs out.", "Ten seconds left."), ("Breathe out as it goes.", "Ten burpees now."),
+                         ("I'm AI, not a trainer in the room", "I'm your trainer")):
+            with self.subTest(now=now):
+                self.assertEqual(self.build(self.TEXT.replace(was, now))[0], 1)
 
 
 class WordLimits(unittest.TestCase):

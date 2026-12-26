@@ -153,6 +153,22 @@ WORD_RE = re.compile(r"[A-Za-z0-9’']+(?:-[A-Za-z0-9’']+)*")
 MIN_CLIP_WORDS = 2
 
 
+def long_clip(text, voice, rate):
+    """What's wrong with a clip too long to speak in one go, or None: long clips drift and glitch."""
+    from voices import clip_seconds
+    secs = clip_seconds(text, voice, rate)
+    return (f"  paragraph \"{' '.join(text.split()[:6])}...\" speaks for {secs:.0f}s; "
+            f"split it into paragraphs under {MAX_CLIP:.0f}s") if secs > MAX_CLIP else None
+
+
+def short_clip(text, hint=""):
+    """What's wrong with a clip of fewer than MIN_CLIP_WORDS words, or None; `hint` ends the advice."""
+    if len(WORD_RE.findall(text)) >= MIN_CLIP_WORDS:
+        return None
+    return (f"  \"{text}\" is one word between markers, and a voice (a local one most) can garble "
+            f"a word on its own; give it two or more (\"Hold it there.\", \"And go.\"){hint}")
+
+
 def word_count(lines):
     return sum(len(WORD_RE.findall(MARK_RE.sub(" ", unstory(l)))) for _, l in lines)
 
@@ -182,6 +198,8 @@ class Row:
     # check a few seconds off. Shown as warnings, never a stop: a build stopped for one sent the script back to be
     # written again, paid, for what no listener would notice (2026-12-17)
     soft: List[str] = field(default_factory=list)
+    empty: bool = False   # still to be written: no words yet, or for a block the place for a line still waiting
+    extra: int = 0        # a block's words in [extra] lines, said only where there's quiet to fill (not in `words`)
 
     @property
     def fill(self):
@@ -201,6 +219,7 @@ class Report:
     word_wpm: float = DEFAULT_WPM       # --wpm, for the estimate without a voice
     notes: List[str] = field(default_factory=list)   # issues of the whole draft (a web build over its allowance)
     sent: Optional[int] = None          # a web voice's characters sent to its service (the build's price)
+    blocks: bool = False                # a block draft's: each row's guide is its word limit, and the total is exact
 
     @property
     def total_seconds(self):
@@ -228,6 +247,16 @@ class Report:
     def problems(self):
         n = sum(len(r.clip_issues) + len(r.line_issues) + (bool(r.flag) and self.strict) for r in self.rows)
         return n + int(self.total_off) + len(self.notes)
+
+    def price(self, texts, max_chars=None):
+        """For a voice a service speaks: the characters of every different text in `texts`, all a recording may send,
+        which is the figure the listener approves and the build's allowance is held to; over `max_chars` is an issue."""
+        if self.voice.get("backend") not in ("cloud", "remote"):
+            return
+        self.sent = sum(len(t) for t in set(texts) if t)
+        if max_chars and self.sent > max_chars:
+            self.notes.append(f"  the script speaks {self.sent:,} characters; this build may send at most "
+                              f"{max_chars:,} (--max-chars)")
 
 
 def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_FILL,
@@ -288,20 +317,15 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
                 " go before the go (the setup, the target, a self-check) and after the last rep"]
         row = Row(i, seg["label"], seg["seconds"], word_count(seg["lines"]), guide, reps=rep_notes,
                   rep_issues=rep_issues)
+        row.empty = not row.words
         row.clip_issues += rep_issues
         if voice:
             row.spoken = spokens[i - 1]
             held = is_held(seg)
             row.flag = fill_flag(row.spoken, seg["seconds"], min_fill, max_fill, held=held)
             row.quiet = max(timeline[i - 1][1] - row.spoken, 0.0) if held else 0.0
-            # Long clips drift and glitch. Keep every clip comfortably short.
-            for para in plans[i - 1]:
-                for text, _ in para:
-                    secs = clip_seconds(text, voice, rate) if spoken(text) else 0.0
-                    if secs > MAX_CLIP:
-                        row.clip_issues.append(
-                            f"  paragraph \"{' '.join(text.split()[:6])}...\" speaks for {secs:.0f}s; "
-                            f"split it into paragraphs under {MAX_CLIP:.0f}s")
+            row.clip_issues += filter(None, (long_clip(text, voice, rate) for para in plans[i - 1]
+                                             for text, _ in para if spoken(text)))
         else:
             row.diff = (row.words - guide) / guide if guide else 0
             if abs(row.diff) > word_tolerance:
@@ -353,14 +377,10 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
                     continue
                 if not spoken(text):
                     continue
-                words = WORD_RE.findall(text)
-                if len(words) < MIN_CLIP_WORDS:
-                    cue = words[0].lower() if words and words[0].lower() in CUE_NAMES else None
-                    hint = (f", or play the coach's recorded cue: [cue {cue}]" if cue and has_cues else
-                            ", or a recorded cue ([cue rest])" if has_cues else "")
-                    row.clip_issues.append(
-                        f"  \"{text}\" is one word between markers, and a voice (a local one most) can garble "
-                        f"a word on its own; give it two or more (\"Hold it there.\", \"And go.\"){hint}")
+                word = " ".join(WORD_RE.findall(text)).lower()
+                row.clip_issues += filter(None, [short_clip(
+                    text, "" if not has_cues else f", or play the coach's recorded cue: [cue {word}]"
+                    if word in CUE_NAMES else ", or a recorded cue ([cue rest])")])
         if has_cues:   # a countdown in words, outside a [story] ("ten, nine, eight, liftoff" in one is the story's)
             for piece in MARK_RE.sub("\x00", story_split(seg)[0]).split("\x00"):
                 run = written_countdown(piece)
@@ -375,15 +395,10 @@ def lint(segments, voice=None, wpm=DEFAULT_WPM, min_fill=MIN_FILL, max_fill=MAX_
         total_tolerance = max(total_tolerance - (LINT_HEADROOM if exact else LINT_HEADROOM_ESTIMATED), 0.0)
     report = Report(rows, strict, guide_wpm, voice, rate, exact,
                     total_tolerance=total_tolerance, word_wpm=wpm)
-    if voice and voice.get("backend") in ("cloud", "remote"):   # sent to a service: the build's allowance counts it
-        said = {t if not is_mark(t) else counts.in_words(t, voice)
-                for seg in counts.inlined(segments, voice) for para in plan(seg) for t, _ in para
-                if (spoken(t) or is_mark(t))}
-        sent = report.sent = sum(len(t) for t in said if t)
-        if max_chars and sent > max_chars:
-            report.notes.append(f"  the script speaks {sent:,} characters; this build may send at most "
-                                f"{max_chars:,} (--max-chars)")
     if voice:
+        report.price((t if not is_mark(t) else counts.in_words(t, voice)
+                      for seg in counts.inlined(segments, voice) for para in plan(seg) for t, _ in para
+                      if spoken(t) or is_mark(t)), max_chars)
         report.predicted = sum(length for _, length in timeline)
     return report
 
@@ -404,6 +419,11 @@ TIME_LEFT = re.compile(r"\b(?:(?:last|final) (?P<a>" + _NUM + r") seconds?|(?P<b
                        re.IGNORECASE)
 TIME_DONE = re.compile(r"\b(?P<a>" + _NUM + r") seconds? (?:down|done|gone|in|behind you)(?=\s*(?:[,.!;:]|$|now\b|"
                        r"already\b|and\b))", re.IGNORECASE)
+# times said some other way, for host_time alone
+TIME_AWAY = re.compile(r"\b(?:in (?:about |just )?(?P<a>" + _NUM + r") seconds?|" + _NUM + r" more minutes?|"
+                       r"few (?:more seconds?|seconds? (?:left|to go))|half a minute (?:left|to go)|"
+                       r"half ?way through (?:(?:the|this|that|your) )?(?:set|one|interval|minute|hold|effort|side|round))\b",
+                       re.IGNORECASE)
 HALFWAY = re.compile(r"\bhalf ?way\b(?! through (?!(?:the |this )?(?:set|one|interval|minute|hold|effort)\b))"
                      r"(?! (?:through|done with) )", re.IGNORECASE)
 STARTS_WORK = re.compile(r"\[(?:count\s+\d+\s+|cue\s+)(?:go|switch(?:\s+sides)?)\s*\]|^\W*(?:and\s+)?(?:go|switch"
@@ -421,6 +441,20 @@ def _number(word):
     for w in word:
         total += (_TENS.index(w) + 2) * 10 if w in _TENS else _UNITS.index(w) + 1
     return total
+
+
+def host_time(text):
+    """The first time a block draft's line says ("ten seconds left", "halfway"), or None. There code says the time where
+    it's true, and a line may be heard anywhere in its block. A tempo ("three seconds down", "in two seconds") and a
+    place on the way ("halfway down") are neither."""
+    for rx in (TIME_LEFT, TIME_DONE, TIME_AWAY, HALFWAY):
+        for m in rx.finditer(text):
+            if rx in (TIME_DONE, TIME_AWAY) and m["a"] and _number(m["a"]) < 5:
+                continue
+            if rx is HALFWAY and re.match(r"\s+(?:up|down|between|to|across|out|back|along)\b", text[m.end():], re.I):
+                continue
+            return m.group(0)
+    return None
 
 
 def _anchor(text):
@@ -717,9 +751,9 @@ def unfinished_report(report):
     segments still empty. Each segment's word budget at the voice's rate, around its counts, holds, pauses and
     chimes, the words it holds so far and what's left to write, so the words are written to the clock rather
     than fitted to it after."""
-    empty = [r for r in report.rows if r.words == 0]
+    empty = [r for r in report.rows if r.empty]
     who = f" with {report.voice['name']}" if report.voice else ""
-    head = (f"Skeleton: {len(report.rows)} segments, {report.total_seconds:.0f} s." if len(empty) == len(report.rows)
+    head = (f"Skeleton: {len(report.rows)} segments, {report.total_seconds:.0f} s." if not report.total_words
             else f"Unfinished: {len(empty)} of {len(report.rows)} segments have no words yet, {report.total_seconds:.0f} s.")
     out = [head + f" Word budgets{who} (about {report.wpm:.0f} words a minute, around each segment's counts, holds, "
            "pauses, chimes and reps):", f"{'#':>3} {'secs':>5} {'budget':>6} {'words':>5} {'to write':>8}  label"]
@@ -752,10 +786,28 @@ def words_to_plan(report):
             + (f" (and about {left} more wherever a segment has room)" if left > 10 and shares else ""))
 
 
+def block_report(report):
+    """A block draft's report: each block's words against its limit, and what's wrong with it."""
+    out = [f"{'#':>3} {'secs':>5} {'words':>5} {'limit':>5}  label"]
+    for r in report.rows:
+        out.append(f"{r.index:>3} {r.seconds:>5} {r.words:>5} {r.guide:>5}  {r.label}"
+                   + (f"  (and {r.extra} in extras)" if r.extra else ""))
+        out += r.clip_issues + r.line_issues
+    out += report.notes
+    out.append(f"\nLasts {report.total_seconds // 60}:{report.total_seconds % 60:02d}, the sum of its blocks | "
+               f"{report.total_words} words, at about {report.wpm:.0f} a minute with {report.voice['name']}"
+               + ("" if report.exact else " (estimated until its first render)"))
+    if report.sent is not None:
+        out[-1] += f"\nSends {report.sent:,} characters to the voice service"
+    return out
+
+
 def render_report(report):
     """The lint's printed table and summary, as lines; the budgets while any segment has no words yet."""
-    if any(r.words == 0 for r in report.rows):
+    if any(r.empty for r in report.rows):
         return unfinished_report(report)
+    if report.blocks:
+        return block_report(report)
     out = []
     voice = report.voice
     if voice:

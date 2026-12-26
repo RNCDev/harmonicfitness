@@ -10,7 +10,10 @@ Only a plain paragraph break goes: never one beside a marker ([hold], [pause], a
 story, or a segment whose breaks the layout widens with its spare time (an unheld segment with time to spare),
 where the breaks space the coaching out. No word changes, and a segment the lint likes less goes back as written.
 A web coach's lines stay as written: its service wasn't measured, and every clip re-rendered there is billed.
+
+In a block draft a sentence joins only one of its own role beside it (join_roles).
 """
+import itertools
 import re
 
 import draft
@@ -72,6 +75,25 @@ def join(paras, fits):
     return out, n
 
 
+# a story keeps its own breaks, and each extra stays one code can use alone
+JOINED_ROLES = ("cue", "safety", "setup", "after")
+
+
+def join_roles(seg, fits):
+    """A block's paragraphs, each written in its own role's tags, with lone sentences joined to one of the same role
+    beside them; how many were. A talk block is left alone: its breaks are where its spare time goes."""
+    out, n = [], 0
+    if seg["kind"] == "talk":
+        return out, n
+    for role, run in itertools.groupby(draft.role_lines(seg), key=lambda line: line[0]):
+        paras = [text for _, text in run]
+        if role in JOINED_ROLES:
+            paras, joined = join(paras, fits)
+            n += joined
+        out += paras if role == "cue" else [f"[{role}]\n{text}\n[/{role}]" for text in paras]
+    return out, n
+
+
 def _worse(report):
     """Each segment's issues and warnings, and whether the total is off: what a join must never add to."""
     return {r.index: len(r.clip_issues) + len(r.soft) + len(r.line_issues) + len(r.times) + len(r.quiets)
@@ -85,12 +107,17 @@ def rejoin(text, lint, fits, voice=None):
     if voice is not None and voice.get("backend") == "cloud":
         return text, 0, 0
     first = lint(draft.parse(text))
-    if any(r.words == 0 for r in first.rows):
+    if any(r.empty for r in first.rows):
         return text, 0, 0
     head, segs = retime._split(text)
     parsed = draft.parse(text)
     joined = {}
     for i, (seg, row) in enumerate(zip(segs, first.rows), 1):
+        if first.blocks:
+            paras, n = join_roles(parsed[i - 1], fits)
+            if n:
+                seg["paras"], joined[i] = paras, n
+            continue
         widened = not draft.hold_mode(parsed[i - 1]) and (row.spoken or 0.0) + END_TAIL < row.seconds
         if widened:   # its breaks take its spare time: they space the coaching out
             continue

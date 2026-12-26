@@ -51,10 +51,46 @@ def menu_for(*ids):
                           for i in ids]}
 
 
+BLOCKS = False   # AsBlocks: every draft below is checked as a block draft instead
+
+
+def as_blocks(text, rec):
+    """An ordinary draft as a block draft: a segment that names a movement on the menu `rec`, in its label or its words,
+    is a work block of the first it names (on the one side it's allowed, if it's one), and any other is a rest."""
+    sides = {e["id"]: e.get("side") for e in rec["movements"]}
+    head, *segs = text.split("@@ ")
+    out = [head.rstrip("\n"), "clock: blocks"]
+    for seg in segs:
+        marker, _, body = seg.partition("\n")
+        seconds, _, label = marker.partition(" | ")
+        named = [mid for mid, _, _ in menu.mentions(CAT, f"{label}. {body}") if mid in sides]
+        if named:
+            spec = f"work {named[0]} 1" + (f" {sides[named[0]]}" if sides.get(named[0]) else "")
+        else:
+            spec = "rest" if out[2:] else "work dead-bug 1"
+        out.append(f"@@ {seconds} | {spec} | {label}\n{body}")
+    return "\n".join(out)
+
+
+def checked(text, rec):
+    """menu.check's (issues, warnings) for a draft against the menu `rec`, as blocks when BLOCKS."""
+    if BLOCKS:
+        text = as_blocks(text, rec)
+    return menu.check(CAT, rec, text, draft.parse(text))
+
+
+class AsBlocks:
+    """Mixed into a class of the tests below: the same cases, each draft a block draft."""
+
+    def setUp(self):
+        patched = mock.patch.object(sys.modules[__name__], "BLOCKS", True)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+
 def issues_for(line, *on_menu):
     """The menu check's issues for one spoken line, with only the dead bug declared."""
-    text = f"movements: dead bug\n@@ 300 | Work\n{line}\n"
-    return menu.check(CAT, menu_for("dead-bug", *on_menu), text, draft.parse(text))[0]
+    return checked(f"movements: dead bug\n@@ 300 | Work\n{line}\n", menu_for("dead-bug", *on_menu))[0]
 
 
 def knee_menu(level="delicate"):
@@ -141,6 +177,10 @@ class Negation(unittest.TestCase):
             with open(os.path.join(ROOT, path), encoding="utf-8") as f:
                 said = {mid for mid, _, _ in menu.mentions(CAT, menu.spoken_text(draft.parse(f.read())))}
             self.assertEqual(said, named, path)
+
+
+class NegationAsBlocks(AsBlocks, Negation):
+    pass
 
 
 class OffLimitsIsAtLeastAsStrict(unittest.TestCase):
@@ -403,8 +443,7 @@ def one_sided_menu(side="right"):
 
 def bridge_issues(*lines, declared="single-leg glute bridge"):
     """The menu check's issues for one segment of spoken lines, the one-sided bridge declared."""
-    text = f"movements: {declared}\n@@ 300 | Work\n" + "\n\n".join(lines) + "\n"
-    return menu.check(CAT, one_sided_menu(), text, draft.parse(text))[0]
+    return checked(f"movements: {declared}\n@@ 300 | Work\n" + "\n\n".join(lines) + "\n", one_sided_menu())[0]
 
 
 class OneSideOnly(unittest.TestCase):
@@ -475,7 +514,7 @@ class OneSideOnly(unittest.TestCase):
         text = ("movements: single-leg glute bridge, dead bug\n@@ 150 | Bridge\n"
                 "Right single-leg glute bridge, ten each side. Then both legs.\n"
                 "@@ 150 | Core\nDead bug, ten each side. Switch sides.\n")
-        issues = menu.check(CAT, one_sided_menu(), text, draft.parse(text))[0]
+        issues = checked(text, one_sided_menu())[0]
         self.assertEqual(len([i for i in issues if "single-leg glute bridge" in i]), 1, issues)
         self.assertFalse(any("dead bug" in i.lower() for i in issues), issues)
 
@@ -483,7 +522,7 @@ class OneSideOnly(unittest.TestCase):
 def segments_issues(*segments):
     """The side issues (stops) and warnings for a draft of (label, text) segments, the one-sided bridge declared."""
     text = "movements: single-leg glute bridge\n" + "".join(f"@@ 150 | {label}\n{body}\n\n" for label, body in segments)
-    issues, warnings = menu.check(CAT, one_sided_menu(), text, draft.parse(text))[:2]
+    issues, warnings = checked(text, one_sided_menu())
     return [i for i in issues if "made by AI" not in i and "add up to" not in i], warnings
 
 
@@ -534,6 +573,14 @@ class OneSideBeyondTheName(unittest.TestCase):
                       "He left you with three options.", "Push-ups were all he ever did.", "Jump rope was her training."):
             with self.subTest(story=story):
                 self.assertEqual(bridge_issues(f"{self.BRIDGE} [story] {story} [/story]"), [])
+
+
+class OneSideOnlyAsBlocks(AsBlocks, OneSideOnly):
+    pass
+
+
+class OneSideBeyondTheNameAsBlocks(AsBlocks, OneSideBeyondTheName):
+    pass
 
 
 class Unlisted(unittest.TestCase):
@@ -636,6 +683,153 @@ class ShortNames(unittest.TestCase):
                 self.assertEqual(self.check(declared, f"Ten of the {full}, slow. Last two {short}, and rest."), [])
                 self.assertTrue(self.check(declared, f"Ten of the {full}.", f"Now the {short}, ten more."))
                 self.assertTrue(self.check(declared, f"The {short} first. Then the {full}."))
+
+
+ROW, LUNGE, BUG, SQUAT = "single-arm-row", "reverse-lunge", "dead-bug", "bulgarian-split-squat"
+AI = "[safety] This session was made by AI, so your body has the final say. [/safety]\n"
+
+
+class BlockDrafts(unittest.TestCase):
+    """A block says which movement it belongs to, and each paragraph what it's for: the single-arm row is allowed on the
+    right side only, and every other movement on both."""
+
+    def check(self, *blocks, declared=(ROW, LUNGE, BUG, SQUAT)):
+        rec = menu_for(ROW, LUNGE, BUG, SQUAT)
+        rec["movements"][0]["side"] = "right"
+        rec["seconds"] = 60 * len(blocks)
+        text = (f"movements: {', '.join(declared)}\nclock: blocks\n"
+                + "".join(f"@@ 60 | {spec} | {label}\n{body}\n" for spec, label, body in blocks))
+        # these drafts have no opening, which test_the_opening_is_said_for_sure is about
+        return [i for i in menu.check(CAT, rec, text, draft.parse(text))[0] if "made by AI" not in i]
+
+    DONE = ("work single-arm-row 1 right", "Row", "Elbow close to your ribs.")
+    LUNGES = ("work reverse-lunge 1", "Lunge", "Step back, and stand tall.")
+
+    def rest(self, body, spec="rest reverse-lunge 1", label="Rest", after=LUNGES):
+        return self.check(self.DONE, (spec, label, body), after)
+
+    def test_a_setup_answers_to_its_own_movement_and_every_other_line_to_the_one_before(self):
+        self.assertEqual(self.rest("[setup] Lunges next, ten each side. [/setup]"), [])
+        for body in ("Ten each side.", "[after] Ten each side. [/after]", "[safety] Ten each side. [/safety]",
+                     "[extra] Ten each side. [/extra]", "[after] Now the left, ten more. [/after]",
+                     "[story] Now switch legs while I tell you. [/story]",
+                     "[setup] Before the lunges, the single-arm row again, on your left. [/setup]"):
+            with self.subTest(body=body):
+                self.assertTrue(self.rest(body))
+        self.assertEqual(self.rest("[after] Shake out both arms. [/after]"), [])
+
+    def test_a_setup_for_a_one_sided_movement_keeps_to_its_side(self):
+        row = ("rest single-arm-row 1", "work single-arm-row 1 right")
+        for body, stops in (("[setup] Right hand on the dumbbell, then the left. [/setup]", True),
+                            ("[setup] Left hand on the dumbbell. [/setup]", True),
+                            ("Ten each side.", True), ("[extra] Ten each side. [/extra]", True),
+                            ("[after] Next up, ten each side. [/after]", True),
+                            ("[after] That was each side done. [/after]", False),
+                            ("[setup] Right hand on the dumbbell. [/setup]", False)):
+            with self.subTest(body=body):
+                found = self.check(("work dead-bug 1", "Dead bug", "Slow."), (row[0], "Rest", body),
+                                   (row[1], "Row", "Pull."))
+                self.assertEqual(bool(found), stops, found)
+
+    def test_words_that_look_past_their_role_answer_to_the_one_sided_set_too(self):
+        """A setup that goes back to the set before, an after line that starts on the next, and a story that hands the
+        listener the other arm."""
+        for body, stops in (("First, row ten on the left.", True), ("First, finish the other arm, ten pulls. Then lunges.", True),
+                            ("Same pull, left hand this time, ten.", True), ("Before the lunges, ten pulls on the left.", True),
+                            ("Back to the dumbbell, left hand, ten pulls.", True),
+                            ("Lunges again, left leg first, ten each side.", False), ("Back to the lunges, ten each side.", False), ("Same lunges, ten each side.", False),
+                            ("Left leg back first, ten, then the right.", False)):
+            with self.subTest(setup=body):
+                found = self.rest(f"[setup] {body} [/setup]")
+                self.assertEqual(bool(found), stops, found)
+        for body, stops in (("[after] Good. Left hand on the dumbbell, ten pulls. [/after]", True),
+                            ("[after] That left side was the harder ten. [/after]", False),
+                            ("[after] Ten each side, nice work. [/after]", False),
+                            ("[story] You take the left arm, ten, as she did. [/story]", True),
+                            ("[story] He left you ten letters. [/story]", False)):
+            with self.subTest(body=body):
+                found = self.check(("work dead-bug 1", "Dead bug", "Slow."), ("rest single-arm-row 1", "Rest", body),
+                                   ("work single-arm-row 1 right", "Row", "Pull."))
+                self.assertEqual(bool(found), stops, found)
+        self.assertTrue(self.check(("work single-arm-row 1 right", "Row", "Ten each\n[extra] side. [/extra]")))
+
+    def test_in_work_every_line_answers_to_the_blocks_movement(self):
+        for role in ("safety", "setup", "after", "extra"):
+            with self.subTest(role=role):
+                self.assertTrue(self.check(("work single-arm-row 1 right", "Pull", f"[{role}] Now the left. [/{role}]")))
+
+    def test_the_last_one_sided_set_is_remembered_through_talk(self):
+        talk = ("talk", "Transition", "Walk to the mat.")
+        self.assertTrue(self.check(self.DONE, talk, ("rest reverse-lunge 1", "Rest", "Ten more on the left."), self.LUNGES))
+        self.assertTrue(self.check(self.DONE, ("talk", "Transition", "Ten more on the left.")))
+        # and so is one a set or a talk only named
+        for spec in ("work dead-bug 1", "talk"):
+            with self.subTest(spec=spec):
+                self.assertTrue(self.check((spec, "Bug", "Then the single-arm row, right hand, ten."),
+                                           ("rest reverse-lunge 1", "Rest", "Ten each side."), self.LUNGES))
+
+    def test_a_block_is_held_to_its_movement_and_side(self):
+        one = "Slow and steady."
+        for spec, why in (("work burpee 1", "burpee"), ("work no-such-thing 1", "no-such-thing"),
+                          ("work single-arm-row 1 left", "right side only"), ("work single-arm-row 1 second", "right side only"),
+                          ("work single-arm-row 1", "right side only"), ("talk burpee", "burpee")):
+            with self.subTest(spec=spec):
+                self.assertTrue(any(why in i for i in self.check((spec, "Set", one))))
+        self.assertTrue(self.check(self.DONE, ("rest burpee 1", "Rest", one)))
+        self.assertTrue(self.check(("work single-arm-row 1 right", "Left single-arm row", one)))   # Logs shows the label
+
+    def test_a_change_of_sides_is_refused_for_a_one_sided_movement(self):
+        def sides(movement, first, second):
+            return self.check((f"work {movement} 1 {first}", "Set", "Slow."), (f"change {movement} 1", "Switch sides", ""),
+                              (f"work {movement} 1 {second}", "Set", "Slow."))
+        self.assertEqual(sides(LUNGE, "first", "second"), [])
+        self.assertTrue(sides(ROW, "right", "right"))
+        # the code says "switch" there, so it's never the way from a one-sided set to another movement
+        self.assertTrue(self.check(self.DONE, ("change reverse-lunge 1", "Switch", ""), self.LUNGES))
+
+    def test_a_rest_leads_into_the_set_that_follows_it(self):
+        """A setup answers to its own block's movement, so that must be what the listener does next."""
+        setup = "[setup] Ten each side. [/setup]"
+        self.assertTrue(self.rest(setup, after=("work single-arm-row 2 right", "Row", "Pull.")))
+        self.assertTrue(self.check(self.DONE, ("rest reverse-lunge 1", "Rest", setup)))   # and no set at all is no lead
+        self.assertTrue(self.rest(setup, spec="rest", after=("work single-arm-row 2 right", "Row", "Pull.")))
+
+    def test_an_off_menu_movement_is_refused_in_any_role(self):
+        for body in ("Ten burpees.", *(f"[{role}] Ten burpees. [/{role}]" for role in ("safety", "setup", "after", "extra")),
+                     "[story] Now you do ten burpees. [/story]"):
+            with self.subTest(body=body):
+                self.assertTrue(any("burpee" in i for i in self.rest(body)))
+
+    def test_a_block_names_its_movement_so_the_short_name_will_do(self):
+        squats = ("work bulgarian-split-squat 1 first", "Set", "Slow split squats, all the way down.")
+        self.assertEqual(self.check(squats), [])
+        self.assertTrue(self.check(("work dead-bug 1", "Set", squats[2])))   # there it's a movement of its own
+        self.assertTrue(self.rest("[setup] Ten split squats first. [/setup]"))
+
+    def test_the_opening_is_said_for_sure(self):
+        """The made-by-AI line and the limited side, in any words and any role but an extra's, which may never be heard."""
+        def opening(body, **limits):
+            rec = dict(menu_for(BUG), seconds=120, request=limits)
+            text = f"movements: dead bug\nclock: blocks\n@@ 60 | talk | Hi\n{body}\n@@ 60 | work dead-bug 1 | Bug\nSlow.\n"
+            return menu.check(CAT, rec, text, draft.parse(text))
+        said = "This session was made by AI."
+        for body in ("Quick reminder: I'm AI, not a trainer in the room, so use your good judgment.",
+                     "An AI put this together, so if something feels off, trust yourself and skip it.",
+                     "Welcome in.\n\nA short one today.\n\nThis was built by artificial intelligence. You know your body.",
+                     AI, ""):   # the last a skeleton's: nothing said yet
+            with self.subTest(body=body):
+                self.assertEqual(opening(body), ([], []))
+        self.assertEqual([len(found) for found in opening(said)], [0, 1])   # no word of their own judgment: a warning
+        for body in ("Hello, and welcome.", f"Hello.\n[extra] {said} [/extra]", f"[story] {said} [/story]"):
+            with self.subTest(body=body):
+                self.assertTrue(any("made by AI" in i for i in opening(body)[0]))
+        knee = {"limits": ["knee=delicate:left"]}
+        self.assertEqual(opening(AI + "We'll go easy on that left knee.", **knee)[0], [])
+        for body in (AI, AI + "[extra] Go easy on that left knee. [/extra]", AI + "Go easy on that right knee."):
+            with self.subTest(body=body):
+                found = opening(body, **knee)[0]
+                self.assertTrue(any("left knee" in i for i in found))
+                self.assertFalse(any("every part kept" in i for i in found))
 
 
 if __name__ == "__main__":

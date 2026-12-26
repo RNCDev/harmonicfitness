@@ -21,6 +21,7 @@ import tomllib
 import wave
 
 import audio
+import blocks
 import draft
 import errors
 import paths
@@ -238,3 +239,15 @@ def words_pcm(voice, say, source=None, hear=None):
     name = voice.get("name", "This coach")
     recorded = (source or source_of(voice)) == "recorded"
     return _recorded_words(voice, name) if recorded else _spoken_words(say, name, hear)
+
+
+def takes_of(voice):
+    """The lines a block draft's count and cue words are cut from with this voice: none when they're recorded."""
+    return list(TAKES.values()) if source_of(voice) == "spoken" else []
+
+
+def block_speech(segments, voice):
+    """Every text recording a block draft may have spoken: its lines, each extra included, the time checks, and one take
+    of each count. The lint's price and the render's allowance both count these, so what was approved covers it all."""
+    return ([text for seg in segments for line in blocks.lines(seg) for text, _ in draft.spans(line.text) if text]
+            + blocks.time_checks(segments) + takes_of(voice))

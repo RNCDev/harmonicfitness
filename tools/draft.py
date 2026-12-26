@@ -144,16 +144,16 @@ def _no_roles(seg):
                                         "take it out.")
 
 
-def role_lines(seg):
-    """[(role, text)] for a block's paragraphs, in order. A blank line ends one, and so does a role tag, so a
-    wrapped sentence is its own even with no blank line by it; an empty wrapper (a story still to be written) is
-    none. Refuses a tag left open, closed unopened or inside another, and any other marker but [pause]: a misread
-    role could drop a safety line, and code places the timing."""
+def role_lines(seg, joiner=" "):
+    """[(role, text)] for a block's paragraphs, in order, a paragraph's own lines joined by `joiner`. A blank line ends
+    one, and so does a role tag, so a wrapped sentence is its own even with no blank line by it; an empty wrapper (a
+    story still to be written) is none. Refuses a tag left open, closed unopened or inside another, and any other
+    marker but [pause]: a misread role could drop a safety line, and code places the timing."""
     out, buf, opened = [], [], None   # opened: (role, its line)
 
     def end():
         if buf:
-            out.append((opened[0] if opened else "cue", " ".join(buf)))
+            out.append((opened[0] if opened else "cue", joiner.join(buf)))
             buf.clear()
 
     for lineno, line in seg["lines"]:
