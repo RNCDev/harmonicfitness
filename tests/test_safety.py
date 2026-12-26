@@ -793,10 +793,23 @@ class BlockDrafts(unittest.TestCase):
             "Pick up that dumbbell and row it on the left for ten.", "First, finish the other arm, ten pulls. Then lunges.",
             "Same pull, left hand this time, ten.", "Back to the dumbbell, other hand, ten pulls.", "Switch arms, ten more.")]
             + [(line, False) for line in (
-                "Step back, drop the knee, stand up again, then the other leg.", "Ten on the right, then the same on the left.",
+                "Step back, drop the knee, stand up again, then the other leg.",
+                "Reverse lunges next. Ten on the right, then the same on the left.", "Lunges next, ten a side.",
                 "First, step the left foot back, ten each side.", "Same lunges, ten each side.", "Left leg first, ten each.",
-                "That's the rows done. Step back, ten each side.", "A dumbbell in each hand. Step back, ten each side.",
+                "That's the rows done. Left foot back, ten each side.", "A dumbbell in each hand. Left foot back, ten.",
                 "Ten more rows on the right.")], self.after_row)
+
+    def test_a_setup_belongs_to_the_set_before_until_it_names_its_own(self):
+        """A side given with nothing to say whose it is, and every line after one that goes back."""
+        self.held([(line, True) for line in (
+            "Rows again. Ten on the left.", "Mirror that, ten.", "Same thing, left side, ten.",
+            "One more round on the left, then lunges.", "Ten each side.", "Ten on the right, then the same on the left.",
+            "Rows again. Left foot forward, ten.", "Right arm once more. Then the left, foot forward, ten.",
+            "Lunges soon. First, rows again. Ten on the left.", "Before the lunges, ten on the left.",
+            "No lunges yet. Ten on the left.")]
+            + [(line, False) for line in (
+                "Rows are done. Lunges next. Ten each side.", "Lunges next.\n\nTen on the left, ten on the right.",
+                "Rows again on the right. Then lunges. Ten each side.")], self.after_row)
 
     def test_a_setup_after_a_one_sided_leg_set(self):
         """A leg where an arm movement comes next; and a verb the two share belongs to the one ahead."""
@@ -810,12 +823,15 @@ class BlockDrafts(unittest.TestCase):
         for done, ahead, line, stops in (
                 ("single-leg-glute-bridge", ROW, "Now the left leg, ten.", True),
                 ("single-leg-glute-bridge", ROW, "Bridges on the left, ten.", True),
-                ("single-leg-glute-bridge", ROW, "Ten each side, elbow close.", False),
-                ("single-leg-glute-bridge", LUNGE, "Left leg back, ten, then the right.", False),
-                ("single-leg-glute-bridge", LUNGE, "Left hand on the wall, step back.", False),
-                (ROW, "band-row", "Pull to your ribs, ten each side.", False),
+                ("single-leg-glute-bridge", ROW, "Ten each side, elbow close.", True),
+                ("single-leg-glute-bridge", ROW, "Rows next. Ten each side, elbow close.", False),
+                ("single-leg-glute-bridge", LUNGE, "Now the left leg, ten.", True),   # a leg fits both, so it settles nothing
+                ("single-leg-glute-bridge", LUNGE, "Lunges next. Left leg back, ten, then the right.", False),
+                ("single-leg-glute-bridge", LUNGE, "Lunges next. Left hand on the wall, step back.", False),
+                (ROW, "band-row", "Band rows next. Pull to your ribs, ten each side.", False),
                 (ROW, "band-row", "Dumbbell row again, left side.", True),
-                ("reverse-lunge", "lateral-lunge", "Lunges, ten each side.", False)):
+                ("reverse-lunge", "lateral-lunge", "Lunges, ten each side.", True),
+                ("reverse-lunge", "lateral-lunge", "Side lunges, ten each side.", False)):
             with self.subTest(done=done, ahead=ahead, line=line):
                 found = after(done, ahead, line)
                 self.assertEqual(bool(found), stops, found)
@@ -835,7 +851,9 @@ class BlockDrafts(unittest.TestCase):
         def talk(line, spec="talk"):
             return self.check(("work dead-bug 1", "Dead bug", "Slow."), (spec, "Next", line), self.DONE)
         self.held([("Left hand on the dumbbell, ten pulls.", True), ("Left hand on the dumbbell.", True),
-                   ("Dead bug, ten each side.", False), ("Right hand on the dumbbell.", False)], talk)
+                   ("After the dead bug, left hand on the dumbbell, ten pulls.", True),
+                   ("After the lunges, left hand on the dumbbell.", True), ("Lunges, left foot back, ten each side.", False),
+                   ("Dead bug, left arm and right leg, ten each side.", False), ("Right hand on the dumbbell.", False)], talk)
         self.held([("Rows on the left, ten.", True), ("Ten each side.", False)], lambda line: talk(line, "talk reverse-lunge"))
         # the opening names the limited side, as it must
         self.assertEqual(self.check(("talk", "Welcome", "Nothing today loads that left shoulder."), self.DONE), [])

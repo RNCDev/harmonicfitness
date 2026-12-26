@@ -922,10 +922,10 @@ PLAIN = set("""a an the with from to on of and in at by for across around single
     palm wrist external offset overhead board drop""".split())
 
 
-def _limbs(m: catalog.Movement) -> Optional[re.Pattern]:
-    """The limb words of an arm movement or a leg one, by its patterns; None for one that's both or neither."""
-    arm, leg = bool(ARM_PATTERNS & set(m.patterns)), bool(LEG_PATTERNS & set(m.patterns))
-    return None if arm == leg else ARM if arm else LEG
+def _limbs(m: Optional[catalog.Movement]) -> set:
+    """The limbs a movement is done with, by its patterns: ARM, LEG, or both when they don't say."""
+    arm, leg = (bool(kind & set(m.patterns if m else ())) for kind in (ARM_PATTERNS, LEG_PATTERNS))
+    return {ARM, LEG} if arm == leg else {ARM} if arm else {LEG}
 
 
 @functools.lru_cache(maxsize=None)
@@ -945,7 +945,13 @@ def _own_words(m: catalog.Movement) -> set:
     return {re.sub(r"(?<=[^s])s$", "", w) for w in re.findall(r"[a-z]{3,}", said)} - PLAIN | pairs
 
 
-def _refers(cat: catalog.Catalog, sentence: str, mid: str, ahead: str) -> Optional[str]:
+def _said(words, sentence: str) -> Optional[re.Match]:
+    """The first of `words` in a sentence, in any of its forms."""
+    forms = "|".join(_forms(w).replace(" ", "[- ]") for w in sorted(words))
+    return re.search(rf"\b(?:{forms})\b", sentence, re.IGNORECASE) if words else None
+
+
+def _refers(cat: catalog.Catalog, sentence: str, mid: str, ahead: str) -> Optional[re.Match]:
     """The word that makes a sentence said ahead of `ahead` sound like `mid`, or None: one of its own names' that
     `ahead` doesn't share, the plain verb of its pattern where they share none, or an arm where `ahead` is a leg
     movement, or a leg where it's an arm one (which says nothing when `mid` is `ahead`'s kind)."""
@@ -953,16 +959,64 @@ def _refers(cat: catalog.Catalog, sentence: str, mid: str, ahead: str) -> Option
     words = _own_words(m) - (_own_words(other) if other else set())
     theirs = set(other.patterns) if other else set()
     words |= {verb for p in m.patterns if p not in theirs for verb in VERBS.get(p, ())}
-    forms = "|".join(_forms(w).replace(" ", "[- ]") for w in sorted(words))
-    found = words and re.search(rf"\b(?:{forms})\b", sentence, re.IGNORECASE)
-    if not found and other and _limbs(other) and _limbs(m) is not _limbs(other):
-        found = (ARM if _limbs(other) is LEG else LEG).search(sentence)
-    return found.group(0) if found else None
+    found = _said(words, sentence)
+    if not found and len(_limbs(other)) == 1 and _limbs(m) != _limbs(other):
+        found = (LEG if ARM in _limbs(other) else ARM).search(sentence)
+    return found
 
 
-def _names_another(cat: catalog.Catalog, sentence: str, mid: str) -> bool:
-    """Whether a sentence names a movement other than `mid`."""
-    return any(said != mid and not _short_field(cat, words, (mid,)) for said, words, _ in mentions(cat, sentence))
+# where a sentence first speaks of a side, and what makes a movement's name one that isn't next ("before the lunges")
+SIDE_WORD = re.compile(r"\b(?:left|right|other|opposite|both|each|every|either|per|a side|second|switch\w*|swap\w*|"
+                       r"chang\w*|trad\w*|alternat\w*|mirror|flip|turn|apiece|injured|sore|bad|hurt|weak\w*)\b", re.IGNORECASE)
+NOT_YET = re.compile(r"\b(?:before|until|till|ahead of)\W+(?:\w+\W+){0,2}$", re.IGNORECASE)
+
+
+def _names_ahead(cat: catalog.Catalog, sentence: str, mid: str, ahead: str) -> Optional[int]:
+    """Where a sentence names `ahead` as what comes next, in words `mid` doesn't share, or None."""
+    m = cat.movements.get(ahead)
+    if m is None:
+        return None
+    full = [re.search(rf"\b{re.escape(n)}(?:e?s)?\b", sentence, re.IGNORECASE) for n in [m.name, *m.aliases]]
+    found = [x for x in [*full, _said(_own_words(m) - _own_words(cat.movements[mid]), sentence)]
+             if x and not NOT_YET.search(sentence[:x.start()])
+             and not negated(" ".join(re.findall(r"[a-z']+", _clause(sentence[:x.start()].lower()))[-BEFORE:]))]
+    return min((x.start() for x in found), default=None)
+
+
+def _tied(cat: catalog.Catalog, text: str, mid: str, ahead: str) -> List[Tuple[str, Optional[str]]]:
+    """[(sentence, the word that ties it, if one does)] for the sentences of a block's [setup] lines that may be about
+    `mid`, the one-sided set before, and not `ahead`, which they lead into. One is when it sounds like it (_refers). So
+    is one that gives a side before `ahead` is named, unless it names a limb only `ahead` uses; and so is every one
+    after a sentence that went back, until `ahead` is named."""
+    m, other = cat.movements[mid], cat.movements.get(ahead)
+    out, named, back = [], False, False
+    for sentence in SENTENCE.split(remaining_idioms(text)):
+        word, name = _refers(cat, sentence, mid, ahead), _names_ahead(cat, sentence, mid, ahead)
+        at = SIDE_WORD.search(sentence)
+        first = name is not None and name <= (at.start() if at else 0)   # named by the time a side is given
+        its_limb = any(limb.search(sentence) for limb in _limbs(other) - _limbs(m))
+        if word:
+            out.append((sentence, word.group(0)))
+        elif not first and (back or not named and not its_limb):
+            out.append((sentence, None))
+        if name is not None:
+            named, back = True, False
+        # an arm or a leg alone goes back only with one side ("a dumbbell in each hand" doesn't), and "rows done" doesn't
+        if word and (name is None or word.start() > name) and not DONE.search(sentence) and (
+                ONE_SIDE.search(sentence) or not (ARM.fullmatch(word.group(0)) or LEG.fullmatch(word.group(0)))):
+            back = True
+    return out
+
+
+def _others_named(cat: catalog.Catalog, on_menu: dict, sentence: str, mid: str) -> List[str]:
+    """The movements other than `mid` a sentence names; a short name ("lunges") is any on the menu it could be."""
+    out = []
+    for said, words, _ in mentions(cat, sentence):
+        if said == mid or _short_field(cat, words, (mid,)):
+            continue
+        short = [x for x in on_menu if x != mid and x in cat.movements and _said(_own_words(cat.movements[x]), words)]
+        out += (short or [said]) if said == UNLISTED else [said]
+    return out
 
 
 def _block_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
@@ -970,8 +1024,8 @@ def _block_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
     rest or a change a [setup] answers to the movement it leads into, an [after] to the one before (and to the next too
     when it looks ahead), and any other line to both. A talk block is read as an ordinary segment is, since it may teach
     several movements and names each; right before a one-sided set it answers to that one too, but for the sentences that
-    name another. A [setup], or a talk about a movement of its own, still answers to the one-sided set before for each
-    sentence that sounds like it (_refers)."""
+    name another and don't sound like it (_refers). A [setup] still answers to the one-sided set before until it names
+    its own movement (_tied), and a talk about a movement of its own in each sentence that sounds like that set."""
     def one(mid):
         return [mid] if mid in cat.movements and (on_menu.get(mid) or {}).get("side") else []
 
@@ -991,13 +1045,9 @@ def _block_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
                 out.append(_Part(seg, text, [], mids if strict else [], [] if strict else mids, fields,
                                  clear=dict.fromkeys(mids, clear)))
 
-        def sounds_like(text, mids, ahead):   # each sentence by itself, since each is taken for one by its own words
-            for sentence in dict.fromkeys(SENTENCE.split(text)):
-                for mid in mids:
-                    word = _refers(cat, sentence, mid, ahead) if mid != ahead else None
-                    if word:
-                        also(sentence, [mid], f'; or, if it\'s about {called(ahead)}, say "{word}" in a sentence of its '
-                                              "own, apart from the side", strict=True)
+        def tied(sentence, mid, word, ahead):   # one sentence taken for `mid`, by `word` if one gave it away
+            keep = f', and keep "{word}" out of the sentence that gives the side' if word else ""
+            also(sentence, [mid], f"; or, if it's about {called(ahead)}, name that one first{keep}", strict=True)
         handed, handed_clear = _sentences(addressed(stories), LIMB.search), "; or tell it about someone else"
         if seg["kind"] in ("talk", "work"):
             own = list(dict.fromkeys(one(seg["movement"]) + named))
@@ -1010,9 +1060,16 @@ def _block_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
             ahead = one(after["movement"]) if seg["kind"] == "talk" and after and after["kind"] == "work" else []
             also(handed, list(dict.fromkeys((own or carry) + ahead)), handed_clear)
             if seg["kind"] == "talk" and seg["movement"]:   # it has said what it's about
-                sounds_like(every, list(dict.fromkeys(carry + ahead)), seg["movement"])
+                for mid in dict.fromkeys(carry + ahead):
+                    for sentence in dict.fromkeys(SENTENCE.split(every) if mid != seg["movement"] else ()):
+                        word = _refers(cat, sentence, mid, seg["movement"])
+                        if word:
+                            tied(sentence, mid, word.group(0), seg["movement"])
             elif ahead:   # the session's opening names the side to be careful of, so there it takes a count or a turn
-                also(_sentences(every, lambda x: not _names_another(cat, x, ahead[0])), ahead,
+                def its_own(x):
+                    others = _others_named(cat, on_menu, x, ahead[0])
+                    return not others or any(_refers(cat, x, ahead[0], other) for other in others)
+                also(_sentences(every, its_own), ahead,
                      "; or, if it's about another movement, name that one in the same sentence", strict=i > 0)
             if names_any:
                 carry = own
@@ -1038,7 +1095,12 @@ def _block_parts(cat: catalog.Catalog, on_menu: dict, segments) -> List[_Part]:
              carry)
         if leads:
             part(("setup",), (leads,), one(leads), clear={})
-            sounds_like(_role_text(seg, ("setup",)), list(dict.fromkeys(carry + one(before))), leads)
+            setup = _role_text(seg, ("setup",))
+            for mid in dict.fromkeys(carry + one(before)):
+                # each reading of the lines by itself (_role_text), so what one has named doesn't count in the other
+                for reading in setup.split("\n.\n") if mid != leads else ():
+                    for sentence, word in _tied(cat, reading, mid, leads):
+                        tied(sentence, mid, word, leads)
         also(handed, list(dict.fromkeys(carry + one(before) + one(leads))), handed_clear)
         carry = list(dict.fromkeys(carry + one(leads) + named))   # until the next set
     return out
