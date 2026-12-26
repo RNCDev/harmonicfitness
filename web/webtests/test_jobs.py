@@ -589,6 +589,33 @@ class Turn(JobsCase):
         self.assertTrue(conv.lines[-1].get("audio"))
         self.assertEqual((seen, len(loads)), ([[f"{n}.pcm" for n in range(5)]], 2))
 
+    def test_the_first_turn_after_the_site_planned_it_reads_what_was_asked(self):
+        """A workout planned from the page's picks has had no turn: the one that writes it, or a change typed first, is
+        given the request (its limits among it) with step 1's files."""
+        asked = "Hey, coach Mike, I'd like a 40-minute strength workout at home, at 7:00 AM. Keep off my left knee at the moment."
+        reply = "A 40-minute strength workout at home, and I'll keep off your left knee."
+        for line, over in (("(From the site; the listener isn't here.) It's time for the workout they scheduled.",
+                            {"scheduled": True, "offset": -300}), ("Make it easier.", {})):
+            with self.subTest(line):
+                uk = self.user()
+                c = conversations.planned(self.conn, uk, asked, {"at": "2026-12-30T12:00:00+00:00", "picked": True,
+                    "local": "2026-12-30 Wednesday 07:00", "offset": -300, "minutes": 40, "chars": 1, "ceiling_chars": 2}, reply)
+                if over:
+                    self.assertTrue(conversations.schedule(self.conn, uk, c.id, "Schedule it.", now()))
+                else:
+                    self.assertTrue(conversations.begin_turn(self.conn, uk, c.id, line, None))
+                self.conn.commit()
+                seen = []
+
+                def script(messages, info):
+                    seen.append(messages[-1].parts[-1].content)
+                    return ModelResponse(parts=[TextPart("ok")])
+                job, _ = self.run_turn(uk, script, c.id, line=line, **over)
+                self.assertEqual(self.state(job), ("done", None))
+                for part in (asked, reply, "content plan --minutes 40", "read me/health.md"):
+                    self.assertIn(part, seen[0])
+                self.assertTrue(seen[0].endswith(line))
+
     def test_a_load_nothing_will_use_ends_with_the_turn(self):
         from webapp import clipcache
         uk = self.user()

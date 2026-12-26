@@ -1,6 +1,7 @@
 // The server's JSON API and a job's event stream.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SAID } from "./messages";
+import type { RequestPicks } from "./request";
 
 /** The product's name, in one place on this side. */
 export const APP_NAME = "HarmonicFitness";
@@ -245,9 +246,11 @@ export const api = {
   /** `day` is the listener's own date (YYYY-MM-DD), as the log's are. */
   setCoach: (slug: string, day: string) => call<void>("PUT", "/api/coach", { slug, day }),
   /** `startAt` (from `withOffset`) asks for the workout at that time: the check-in now, the writing before it. */
-  startConversation: (line: string, w: When, startAt?: string, photos?: string[]) =>
-    call<{ id: number; job_id: number }>("POST", "/api/conversations", { line, ...w, ...(startAt ? { start_at: startAt } : {}),
-      ...(photos?.length ? { photos } : {}) }),
+  /** With `picks`, a workout for later that leaves nothing to ask comes back planned (`conversation`), with no job. */
+  startConversation: (line: string, w: When, startAt?: string, photos?: string[], picks?: RequestPicks) =>
+    call<{ id: number; job_id: number; conversation?: undefined } | { id: number; job_id: null; conversation: Conversation }>(
+      "POST", "/api/conversations", { line, ...w, ...(startAt ? { start_at: startAt } : {}),
+        ...(photos?.length ? { photos } : {}), ...(startAt && picks ? { picks } : {}) }),
   latestConversation: () => call<Conversation | undefined>("GET", "/api/conversations/latest"),
   conversation: (id: number) => call<Conversation>("GET", `/api/conversations/${id}`),
   /** `photos`: the kit photos the line carries, each a shrunk JPEG in base64 (lib/photos.ts). */

@@ -4,9 +4,25 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-25
+
+On the web app, scheduling a workout from the first screen no longer waits for the coach.
+
+### Added
+- **Pick a time on the first screen, press the button, and Schedule it appears at once,** under a line that repeats the plan and what the coach will go easy on. The page has already filled in every blank, so the site answers from those picks, with no background job and no model (`webapp/frompage.py`, `docs/schedule-from-page-design.md`). Schedule it, Cancel and changing the plan by typing work as before.
+- The coach still takes the request whenever there may be something to ask: a new listener or a quick setup, no recording made on the site yet, a `health.md` with something wrong in it, or feedback from the last 14 days that mentions pain. Typed requests and workouts for right now always go to the coach.
+
 ### Changed
 - **On the web app, scheduling a workout and starting one are quicker for a listener who records without asking.** Every turn loaded their kept voice clips first, up to 400 MB and 14 to 17 seconds on the site. Now they load beside the writing, once a recording is coming, and the recording waits until they're all there. A turn that only schedules a workout never loads them.
 - A check-in for a later workout ends in code on the plan the agent gave with `schedule_workout`, saving a model request (about 2.5 seconds). The model still writes the closing for a new listener, or before their first script goes to the voice service.
+
+### Fixed
+- On the web app, `get web-builds` never counted a recording made on the site's own voice service, so every recording looked like a listener's first: the Record card said so each time, and the coach repeated where the script goes. On a computer the count is as it was, and leaves out builds the site made.
+- The first screen no longer shows a limit that has been cleared in `health.md`.
+- A limit on both sides reads "low back", not "both low back", in the first screen's sentence, and the body chart holds it as the least care for the day.
+
+### For forks
+- Nothing to migrate. `POST /api/conversations` takes an optional `picks`, and answers with `job_id` null and the `conversation` when it planned the workout itself.
 
 ## [0.116.0] - 2026-12-25
 

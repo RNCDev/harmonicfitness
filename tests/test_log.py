@@ -10,6 +10,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 
@@ -20,6 +21,7 @@ import cli  # noqa: E402
 import context  # noqa: E402
 import sessionlog  # noqa: E402
 import records  # noqa: E402
+import paths  # noqa: E402
 import draft  # noqa: E402
 import helpers  # noqa: E402
 import errors  # noqa: E402
@@ -87,6 +89,14 @@ class LogSession(unittest.TestCase):
         with helpers.home(self.home), contextlib.redirect_stdout(out):
             self.assertEqual(context.main(["get", "web-builds"]), cli.OK)
         self.assertEqual(out.getvalue().strip(), "2")
+
+    def test_web_builds_counts_the_voice_service_on_the_site_and_only_there(self):
+        self.record(route=records.REMOTE_ROUTE)
+        self.record(route="fish")
+        self.record(route="fish")
+        self.assertEqual(records.web_builds(self.builds), 2)   # a computer: the site's build tells them nothing
+        with mock.patch.object(paths, "WEB", True):
+            self.assertEqual(records.web_builds(self.builds), 1)
 
     def test_the_menu_gives_the_date_the_length_and_the_kit(self):
         self.record()

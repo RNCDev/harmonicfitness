@@ -144,19 +144,7 @@ async def start_screen(st: St, uk: User):
     """What the first screen's sentence is filled in with: the web coaches (current first), the kits,
     the usual length, today's limits, what the last workout was asked for, and whether setup is still quick. Kept
     per listener until a file, the chosen coach or the day changes (start.cached)."""
-    def work() -> dict:
-        with read(st) as conn:
-            mark = store.fingerprint(conn, uk)
-            chosen = prefs.coach(conn, uk)
-            made_from = (mark, chosen, datetime.date.today().isoformat())
-            kept = start.cached(uk.user_id, made_from)
-            if kept is not None:
-                return kept
-            files = {p: body for p, (_, body) in store.read_all(conn, uk).items()}
-        answer = start.gather(st.settings.engine_root, files, chosen, voiced=st.settings.voice)
-        start.remember(uk.user_id, made_from, answer)
-        return answer
-    return await anyio.to_thread.run_sync(work)
+    return await anyio.to_thread.run_sync(lambda: start.current(lambda: read(st), uk, st.settings))
 
 
 @late.get("/api/level")

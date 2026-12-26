@@ -37,7 +37,7 @@ class Conversation:
     # a workout for later (0.60.0): {"at": UTC ISO, "local": "YYYY-MM-DD Weekday HH:MM", "offset": minutes east of
     # UTC}, and once the check-in is done the plan's estimate ("minutes", "coach", "chars", "usd", "ceiling_chars",
     # "ceiling_usd"); "due" (UTC ISO, when the turn that writes it starts) once it's scheduled; "done" once that
-    # turn has written it
+    # turn has written it; "picked" when the site planned it from the page's picks, with no turn (frompage)
     later: dict | None = None
     job_id: int | None = None   # plain; written only by set_job, never by save
     updated_at: datetime.datetime | None = None   # plain, as last read; save moves it to now() in the row
@@ -101,6 +101,18 @@ def create(conn, uk: UserKey, first_line: str, later: dict | None = None, photos
     conn.execute("update conversations set body = %s where id = %s and user_id = %s",
                  (_seal(uk, c, apart=HISTORY_APART), cid, uk.user_id))
     return cid
+
+
+def planned(conn, uk: UserKey, first_line: str, later: dict, reply: str) -> Conversation:
+    """A new conversation whose workout for later is planned already (frompage): the listener's line, the site's answer,
+    and `later` waiting for Schedule it. No turn runs. As stored."""
+    cid = create(conn, uk, first_line, later)
+    c = load(conn, uk, cid)
+    c.state = "idle"
+    c.lines.append({"role": "agent", "text": reply})
+    if not save(conn, uk, c, c.version):
+        raise RuntimeError("a new conversation changed as it was made")
+    return load(conn, uk, cid)
 
 
 def load(conn, uk: UserKey, cid: int, with_history: bool = True) -> Conversation:

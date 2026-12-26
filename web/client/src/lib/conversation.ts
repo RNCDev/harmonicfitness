@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, NotSignedIn, plainError, useJob, type ChatLine, type Conversation, type ErrorCode } from "./api";
 import { localDate, localNow } from "./when";
+import type { RequestPicks } from "./request";
 
 /** Waits before each new try at reading the conversation after a turn (about ten seconds in all). */
 const RELOAD_DELAYS = [1000, 3000, 6000];
@@ -158,14 +159,20 @@ export function useConversation() {
   // a job counts only while its chat is open: Stop closes the chat before the job's last word arrives
   const working = posting || conv?.state === "working" || (!!conv && (job?.state === "queued" || job?.state === "running"));
 
-  /** A new conversation, whatever is open; `startAt`, for a workout at a time the listener picked. */
-  const start = useCallback(async (line: string, startAt?: string, photos?: string[]) => {
+  /** A new conversation, whatever is open; `startAt`, for a workout at a time the listener picked, and `picks`, the
+   * first screen's blanks with it: with nothing to ask, it's planned already and waits for Schedule it. */
+  const start = useCallback(async (line: string, startAt?: string, photos?: string[], picks?: RequestPicks) => {
     setError(null);
     setNoMinutes(false);
     setPosting(true);
     try {
-      const { id: cid, job_id } = await api.startConversation(line, when(), startAt, photos);
+      const made = await api.startConversation(line, when(), startAt, photos, picks);
       setWaiting(null);
+      if (made.conversation) {
+        setConv(made.conversation);
+        return true;
+      }
+      const { id: cid, job_id } = made;
       setConv({ id: cid, state: "working", job_id, lines: [said(line, photos)],
         updated_at: new Date().toISOString() });
       follow(job_id);
@@ -181,8 +188,8 @@ export function useConversation() {
   const history = isHistory(conv);
 
   /** The chat's text box: the open conversation goes on; with none, or one from an earlier day, a new one. */
-  const send = useCallback(async (line: string, startAt?: string, photos?: string[]) => {
-    if (!conv || history) return start(line, startAt, photos);
+  const send = useCallback(async (line: string, startAt?: string, photos?: string[], picks?: RequestPicks) => {
+    if (!conv || history) return start(line, startAt, photos, picks);
     return turn(() => api.sendMessage(conv.id, line, when(), photos), (c) => ({
       ...c, state: "working", lines: [...c.lines, said(line, photos)],
       updated_at: new Date().toISOString(),

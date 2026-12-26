@@ -9,7 +9,8 @@ from fastapi import APIRouter, Body, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, StringConstraints
 
-from .. import conversations, jobs, later as scheduling, media, minutes, photos, refusals, spend, store, turns
+from .. import (conversations, frompage, jobs, later as scheduling, log, media, minutes, photos, refusals, spend, start,
+                store, turns)
 from ..later import LEAD
 from ..refusals import Refusal
 from .billing import NoMinutes
@@ -46,6 +47,9 @@ class TurnLine(BaseModel):
     start_at: Annotated[StrictStr, StringConstraints(max_length=40)] | None = None
     # photos of their kit (0.83.0), up to photos.MOST: re-saved, kept only until the turn reads them
     photos: Photos | None = None
+    # what the first screen's own button was pressed with, for a workout at a picked time (frompage.Picks). Read there and
+    # not here: picks that don't fit send the request to the agent, never a refusal to the listener
+    picks: dict | None = None
 
 
 FURTHEST = datetime.timedelta(hours=24)  # the furthest ahead: the check-in's "today" limits stay the day's
@@ -145,6 +149,16 @@ def healed(conn, uk: store.UserKey, cid: int) -> conversations.Conversation:
     return conversations.heal(conn, uk, conversations.load(conn, uk, cid, with_history=False))
 
 
+def from_page(st: AppState, uk: store.UserKey, picks: dict, later: dict) -> tuple[dict, str] | None:
+    """frompage.plan for this listener as their files stand, or None when the agent should take the request, as it does
+    when anything here can't be read."""
+    try:
+        return frompage.plan(picks, start.current(lambda: read(st), uk, st.settings), later)
+    except Exception as e:  # noqa: BLE001 - only the type is logged; the agent takes it
+        log.failure("planning from the page's picks failed", e, prefix="web")
+        return None
+
+
 @router.post("/api/conversations", status_code=202, **POST)
 def start_conversation(st: St, uk: User, body: Annotated[TurnLine, Body()]):
     turn_args(0, body.line, None, body.today, body.now)
@@ -156,7 +170,11 @@ def start_conversation(st: St, uk: User, body: Annotated[TurnLine, Body()]):
     if later and body.photos:   # the turn that would read them runs at the picked time, after they're swept
         raise HTTPException(422, "Photos go with a workout for now, not one for later.")
     kit = kit_photos(body)
+    planned = from_page(st, uk, body.picks, later) if later and body.picks else None
     with turn_transaction(st, uk) as conn:
+        if planned is not None:   # nothing to ask: the plan and its Schedule it, with no turn
+            c = conversations.planned(conn, uk, body.line, *planned)
+            return {"id": c.id, "job_id": None, "conversation": shown(conn, uk, c)}
         cid = conversations.create(conn, uk, body.line, later, len(kit))
         job_id = queue_turn(conn, uk, turn_args(cid, body.line, None, body.today, body.now, shown=len(kit)), kit)
     return {"id": cid, "job_id": job_id}

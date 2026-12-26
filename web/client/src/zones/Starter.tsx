@@ -11,8 +11,8 @@ import { Fragment, useReducer, useRef, useState, type ReactNode } from "react";
 import type { Level as Experience } from "../lib/api";
 import { dayPart } from "../lib/format";
 import { LEVEL_SAID, LEVELS } from "../lib/levels";
-import { aboutMe, areaName, kitWords, MINUTES, requestParts, sentence, lastType, TYPES, whenWords, type About,
-  type Level, type SlotKey } from "../lib/request";
+import { aboutMe, areaName, kitWords, MINUTES, requestParts, requestPicks, sentence, lastType, TYPES, whenWords, type About,
+  type Level, type RequestPicks, type SlotKey } from "../lib/request";
 import { privacyNote } from "../lib/site";
 import { useStart } from "../lib/start";
 import { Quiet, useAction } from "../lib/useAction";
@@ -83,8 +83,9 @@ function AboutYou({ name, level, home, service, onName, onLevel, onHome }: {
 
 /** What the request is filled in with comes from the signed-in page (lib/start.ts). */
 type Props = {
-  /** Sends a line as the first message; false when it was refused. */
-  onStart: (line: string, startAt?: string) => Promise<boolean> | void;
+  /** Sends a line as the first message, with the request's blanks as data when it's for a picked time; false when it was
+   * refused. */
+  onStart: (line: string, startAt?: string, picks?: RequestPicks) => Promise<boolean> | void;
   /** The box to write in (the chat's own), shown under the request and its button: the other way to ask. */
   ask?: ReactNode;
 };
@@ -152,7 +153,8 @@ export function Starter({ onStart, ask: box }: Props) {
     const later = at && at.getTime() > Date.now() + LATER_THAN_MS ? at : null;
     const about: About = { name: aboutName, said: LEVEL_SAID[aboutLevel], home: aboutHome };
     const line = sentence({ ...v, when: whenWords(later) }) + (isNew ? " " + aboutMe(about) : "");
-    if ((await onStart(line, later ? withOffset(later) : undefined)) === false) throw new Quiet();
+    const sent = later ? onStart(line, withOffset(later), requestPicks(v, info)) : onStart(line, undefined);
+    if ((await sent) === false) throw new Quiet();
   }, { hold: true });
 
   // the other asks: busy from the tap until the chat takes over; a refusal gives them back

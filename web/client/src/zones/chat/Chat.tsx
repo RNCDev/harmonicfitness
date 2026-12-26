@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ChatLine, Later, Offer, Plan } from "../../lib/api";
 import { clockAt } from "../../lib/format";
+import type { RequestPicks } from "../../lib/request";
 import { MOST_PHOTOS, shrink } from "../../lib/photos";
 import { readDraft, keepDraft } from "../../lib/draft";
 import { useStart } from "../../lib/start";
@@ -49,7 +50,7 @@ type Props = {
   onGetMinutes?: () => void;
   /** Resolves false when the line was refused, so the box gets its text back. `startAt`: the starter's picked time;
    * `photos`: the kit photos the line carries, each a shrunk JPEG in base64. */
-  onSend: (line: string, startAt?: string, photos?: string[]) => Promise<boolean> | void;
+  onSend: (line: string, startAt?: string, photos?: string[], picks?: RequestPicks) => Promise<boolean> | void;
   /** Stops the running turn. */
   onStop?: () => void;
   /** The coach shown above the conversation. */
@@ -204,7 +205,7 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
           </Button>
         )}
         {lines.length === 0 && !working && (start || starting) && (
-          <Starter onStart={onSend} ask={<>{form}{waitingPhotos}</>} />
+          <Starter onStart={(line, startAt, picks) => onSend(line, startAt, undefined, picks)} ask={<>{form}{waitingPhotos}</>} />
         )}
         {lines.map((l, i) => l.audio ? <div key={i} className="m a audio"><AudioFile audio={l.audio} titled /></div>
           : l.role === "user" ? (

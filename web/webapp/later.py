@@ -7,6 +7,17 @@ from .store import UserKey
 
 LEAD = datetime.timedelta(minutes=15)    # a scheduled workout's turn starts this long before its time
 
+# What it takes before the script exists, at characters a minute measured from priced scripts (the 0.59.0 bench: a median
+# 635 to 660 a minute, at most 749)
+CHARS_A_MINUTE = 650
+CEILING_A_MINUTE = 800
+
+
+def estimate(minutes: int, coach: str) -> dict:
+    """The plan's part of a conversation's `later`: its length and coach, and the characters expected and allowed."""
+    return {"minutes": minutes, "coach": coach, "chars": minutes * CHARS_A_MINUTE,
+            "ceiling_chars": minutes * CEILING_A_MINUTE}
+
 
 class NotSchedulable(Exception):
     """Why it can't be scheduled: `code` (refusals) and `words`; `status` the HTTP status it's refused with."""

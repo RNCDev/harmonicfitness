@@ -30,8 +30,10 @@ export function kitWords(k: StartKit): string {
   return k.id.toLowerCase() === "home" ? "at home" : `with my ${k.label} kit`;
 }
 
-/** "left knee", "low back": a limit's area as the request says it. */
-export const areaName = (area: string, side: string | null) => `${side ? side + " " : ""}${area.replace(/-/g, " ")}`;
+/** "left knee", "low back": a limit's area as the request says it, and as the body chart keys it (one on both sides has
+ * no side). */
+export const areaName = (area: string, side: string | null) =>
+  `${side && side !== "both" ? side + " " : ""}${area.replace(/-/g, " ")}`;
 
 /** The last workout's type, when it's one we offer: what the request opens on. */
 export function lastType(info: StartInfo | null): string | null {
@@ -93,6 +95,17 @@ export const lineText = (line: Part[]) => line.map((p) => p.fixed + (p.blank ?? 
 /** The request as it's sent: its two lines, as they read. */
 export function sentence(v: RequestValues): string {
   return requestParts(v).map(lineText).join(" ");
+}
+
+/** What the request's blanks hold, as data: sent beside the sentence for a workout at a picked time, so the server can
+ * plan it at once when there's nothing to ask (server: webapp/frompage.py). Undefined while the page can't say one. */
+export type RequestPicks = { coach: string; minutes: number; type: string; kit: string; preset: boolean;
+  body: Record<string, Level> };
+export function requestPicks(v: RequestValues, info: StartInfo | null): RequestPicks | undefined {
+  const coach = info?.coaches.find((c) => c.ready && c.first === v.coach);
+  const kit = info?.kits.find((k) => kitWords(k) === v.place);
+  if (!coach || !kit) return undefined;
+  return { coach: coach.slug, minutes: v.minutes, type: v.type, kit: kit.id, preset: kit.preset, body: v.body };
 }
 
 /** A new listener's answers to the setup's first questions, from the first screen: what to call them, their level as

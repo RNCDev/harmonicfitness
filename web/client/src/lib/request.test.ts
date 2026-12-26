@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StartInfo } from "./api";
-import { areaName, kitWords, lineText, requestParts, sentence, lastType, type RequestValues } from "./request";
+import { areaName, kitWords, lineText, requestParts, requestPicks, sentence, lastType, type RequestValues } from "./request";
 
 const V: RequestValues = { coach: "Nolan", minutes: 25, place: "at home", type: "leg workout", body: {} };
 /** A start screen's answer whose last workout was `last`, the rest empty. */
@@ -34,5 +34,22 @@ describe("the request's words", () => {
     expect(lastType(info({ goal: "targeted", target: "balance" }))).toBeNull();   // not one we offer
     expect(lastType(info(null))).toBeNull();
     expect(lastType(null)).toBeNull();
+  });
+});
+
+describe("the picks sent beside the sentence", () => {
+  const info: StartInfo = { minutes: 25, limits: [], last: null, setup_quick: false,
+    coaches: [{ slug: "coach-mike-local", name: "Coach Mike", first: "Mike", service: "", service_name: "", ready: true, own: false, current: true }],
+    kits: [{ id: "Home", label: "Home", preset: false }, { id: "hotel-room", label: "a hotel room", preset: true }] };
+  const v = { coach: "Mike", minutes: 30, place: "in a hotel room", type: "strength workout", body: { "left knee": "easy" as const } };
+  it("name the coach and the kit as the server knows them, or aren't sent", () => {
+    expect(requestPicks(v, info)).toEqual({ coach: "coach-mike-local", minutes: 30, type: "strength workout", kit: "hotel-room",
+      preset: true, body: { "left knee": "easy" } });
+    expect(requestPicks({ ...v, place: "at home" }, info)).toMatchObject({ kit: "Home", preset: false });
+    expect(requestPicks({ ...v, place: "on the moon" }, info)).toBeUndefined();
+    expect(requestPicks(v, null)).toBeUndefined();
+  });
+  it("a limit on both sides has no side, so the chart holds both", () => {
+    expect([areaName("low-back", "both"), areaName("knee", "left")]).toEqual(["low back", "left knee"]);
   });
 });

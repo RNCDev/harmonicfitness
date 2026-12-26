@@ -12,6 +12,7 @@ The answer is kept a while per listener (`cached`, `remember`), under what it wa
 versions (`store.fingerprint`), the chosen coach and the day. Any change to one of those
 makes a fresh answer, so a page load usually skips the files and the engine altogether.
 """
+import datetime
 import json
 import os
 import re
@@ -20,8 +21,9 @@ import threading
 import time
 import tomllib
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
-from . import engine, enginelib, folder, hosted
+from . import engine, enginelib, folder, frompage, hosted, log, prefs, store
 
 MINUTES_DEFAULT, MINUTES_MIN, MINUTES_MAX = 25, 10, 60
 FIRST_MINUTES = 10   # the setup skill's quick start ends with a ten-minute workout
@@ -127,12 +129,13 @@ def _kits(ctx, profile: dict, training: dict, presets) -> list[dict]:
     return out
 
 
-def _limits(health: dict) -> list[dict]:
+def _limits(health: dict, cleared=lambda v: None) -> list[dict]:
+    """The limits in force: a row `cleared` can read a day in is a limit no longer."""
     rows = health.get("limits")
     rows = [rows] if isinstance(rows, dict) else rows if isinstance(rows, list) else []
     out = []
     for row in rows:
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or cleared(row.get("cleared")) is not None:
             continue
         area, side, level = row.get("area"), row.get("side", "both"), row.get("level")
         if isinstance(area, str) and area.strip() and level in ("delicate", "off-limits") \
@@ -253,19 +256,20 @@ _mods: dict[str, list] = {}
 
 
 def _modules(engine_root: str) -> list:
-    """The engine's frontmatter, context and sessionlog modules, imported (under enginelib's guard) once."""
+    """The engine's frontmatter, context, sessionlog, health and check modules, imported (under enginelib's guard) once."""
     if engine_root not in _mods:
-        _mods[engine_root] = enginelib.modules(engine_root, "frontmatter", "context", "sessionlog")
+        _mods[engine_root] = enginelib.modules(engine_root, "frontmatter", "context", "sessionlog", "health", "check")
     return _mods[engine_root]
 
 
 def shape(files: dict[str, bytes], coaches: list, *, engine_root: str,
-          presets, services: list[str], chosen: tuple[str, str] | None = None, voiced: str = "phonon") -> dict:
+          presets, services: list[str], chosen: tuple[str, str] | None = None, voiced: str = "phonon",
+          sent_before: bool = False) -> dict:
     """The response, from the listener's files (path -> bytes), and `coaches list --json`'s coaches; `presets` and
     `services` are the engine's lists (enginelib.lists, enginelib.services); `chosen` is the coach picked on the web app, as (slug, day), or None.
     Only the site's own coaches speak (hosted.coaches), every one ready, and a workout costs minutes, so no coach
-    carries a price."""
-    fm, ctx, _ = _modules(engine_root)
+    carries a price. `sent_before`: whether a script of theirs has gone to the voice service."""
+    fm, ctx, _, health_mod, _ = _modules(engine_root)
     keyed = {hosted.SERVICE}
     coaches = [{**c, "usd_per_workout": None} for c in hosted.coaches(coaches, voiced)]
     profile, _ = _front(fm, _text(files, "profile.md"))
@@ -286,12 +290,26 @@ def shape(files: dict[str, bytes], coaches: list, *, engine_root: str,
         "kits": _kits(ctx, profile, training, presets),
         # a new listener (no level yet) is offered the quick start's ten-minute first workout
         "minutes": _minutes(fm, training_prose) if profile.get("experience") else FIRST_MINUTES,
-        "limits": _limits(health),
+        "limits": _limits(health, health_mod.cleared_date),
         "last": _last(files),
         "setup_quick": setup == "quick",
         # no level yet: the first screen asks the quick start's first questions with the request
         "new": not profile.get("experience"),
+        "nothing_to_ask": bool(profile.get("experience")) and setup != "quick" and sent_before
+        and _plain(engine_root, files),
     }
+
+
+def _plain(engine_root: str, files: dict[str, bytes]) -> bool:
+    """Whether the listener's files leave the check-in nothing to ask: health.md reads with nothing wrong, and no recent
+    feedback mentions pain. False when either can't be read."""
+    _, ctx, _, _, check = _modules(engine_root)
+    try:
+        return not check.health_issues(files["health.md"].decode("utf-8")) \
+            and not frompage.hurting(ctx.feedback(text=_text(files, "log.md")), datetime.date.today())
+    except Exception as e:   # noqa: BLE001 - the agent takes the request; only the type is logged
+        log.failure("reading what the check-in would ask failed", e, prefix="web")
+        return False
 
 
 def _json(r: engine.Result) -> dict | None:
@@ -314,8 +332,28 @@ def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | 
         home = os.path.join(tmp, "me")
         os.mkdir(home)
         folder.materialize(hosted.engine_files({**folder.seed(engine_root), **files}), home)
-        listed = _json(engine.run(engine_root, home, ["coaches", "list", "--json"], timeout=READ_TIMEOUT))
+        env = {hosted.SITE_VOICE_VAR: "qwen"} if voiced == "qwen" else {}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sent = pool.submit(engine.run, engine_root, home, ["get", "web-builds", "--json"], extra_env=env,
+                               timeout=READ_TIMEOUT)
+            listed = _json(engine.run(engine_root, home, ["coaches", "list", "--json"], timeout=READ_TIMEOUT))
+            builds = (_json(sent.result()) or {}).get("web_builds")
     coaches = listed.get("coaches") if listed else None
     return shape(files, coaches if isinstance(coaches, list) else [],
                  engine_root=engine_root, presets=presets,
-                 services=list(enginelib.services(engine_root)), chosen=chosen, voiced=voiced)
+                 services=list(enginelib.services(engine_root)), chosen=chosen, voiced=voiced,
+                 sent_before=isinstance(builds, int) and builds > 0)
+
+
+def current(read, uk, settings) -> dict:
+    """Blocking: the listener's answer, the one kept or a fresh one. `read` opens a read-only transaction."""
+    with read() as conn:
+        chosen = prefs.coach(conn, uk)
+        made_from = (store.fingerprint(conn, uk), chosen, datetime.date.today().isoformat())
+        kept = cached(uk.user_id, made_from)
+        if kept is not None:
+            return kept
+        files = {p: body for p, (_, body) in store.read_all(conn, uk).items()}
+    answer = gather(settings.engine_root, files, chosen, voiced=settings.voice)
+    remember(uk.user_id, made_from, answer)
+    return answer

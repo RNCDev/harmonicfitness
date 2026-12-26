@@ -114,6 +114,19 @@ describe("useConversation", () => {
     expect(result.current.working).toBe(false);
   });
 
+  it("a workout for later planned at once shows its card, with no turn to follow", async () => {
+    m.latest.mockResolvedValue(undefined);
+    const planned = conv({ id: 9, later: { at: new Date().toISOString(), local: "x", minutes: 30, coach: "Coach Mike" } });
+    m.start.mockResolvedValue({ id: 9, job_id: null, conversation: planned });
+    const picks = { coach: "coach-mike-local", minutes: 30, type: "strength workout", kit: "home", preset: false, body: {} };
+    const { result } = renderHook(() => useConversation());
+    await act(async () => { await result.current.send("a workout, at 7:00 AM", "2026-12-30T07:00:00-05:00", undefined, picks); });
+    expect(m.start).toHaveBeenCalledWith("a workout, at 7:00 AM", expect.anything(), "2026-12-30T07:00:00-05:00", undefined, picks);
+    expect(result.current.conv).toEqual(planned);
+    expect(result.current.working).toBe(false);
+    expect(m.watch).not.toHaveBeenCalled();
+  });
+
   it("opens fresh: only a working turn, or today's waiting on the listener, is picked up again", async () => {
     for (const c of [conv({}), conv({ state: "failed", lines: [{ role: "agent", text: "That didn't work." }] }),
       conv({ updated_at: yesterday(), lines: [{ role: "agent", text: "Which kit?" }] })]) {
@@ -156,7 +169,7 @@ describe("useConversation", () => {
     const { result } = renderHook(() => useConversation());
     await waitFor(() => expect(m.latest).toHaveBeenCalled());
     await act(async () => { expect(await result.current.send("A 20-minute workout")).toBe(true); });
-    expect(m.start).toHaveBeenCalledWith("A 20-minute workout", expect.anything(), undefined, undefined);
+    expect(m.start).toHaveBeenCalledWith("A 20-minute workout", expect.anything(), undefined, undefined, undefined);
     expect(result.current.conv?.id).toBe(8);
     m.conversation.mockResolvedValue(conv({ id: 8 }));
     act(() => m.endJob!("done"));

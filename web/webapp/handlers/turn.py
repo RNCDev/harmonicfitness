@@ -435,11 +435,14 @@ def _run(ctx: Ctx, conv: conversations.Conversation, inputs: TurnInputs):
     ctx.say("thinking")
     # a history that's only the site's topics opener: the first turn that reads step 1, should it now be a workout
     first = conv.history is None or agent.only_opener(conv.history)
+    # a workout the site planned from the page's picks (frompage): this turn is the first to read the request
+    picked = conv.history is None and bool((conv.later or {}).get("picked")) and len(conv.lines) > 1
+    asks = f"{line}\n{conv.lines[0].get('text')}" if picked and line else line
     background = ThreadPoolExecutor(max_workers=1)
     sheet = os.path.join(ctx.home, "workouts", "research", "daily", f"{today}-feeds.md")
     # the check-in is answered (or, a set-up listener's workout request from the page's sentence, needs none):
     # research begins now, while the model reads
-    begin = not first or (agent.intent(line) == "workout" and not agent.needs_setup(ctx.home))
+    begin = not first or (agent.intent(asks) == "workout" and not agent.needs_setup(ctx.home))
     if begin and not deps.topics and not record and not os.path.exists(sheet):   # a Record press writes nothing
         deps.feeds = agent.start_feeds(deps, background)
     try:
@@ -448,9 +451,12 @@ def _run(ctx: Ctx, conv: conversations.Conversation, inputs: TurnInputs):
             context = agent.topics_context(ctx.home)
         elif first and line:
             try:
-                context = agent.prefetch(deps, line)
+                context = agent.prefetch(deps, asks)
             except Exception as e:  # noqa: BLE001 - without it the model reads step 1 itself
                 log.failure(f"job {ctx.job_id} prefetch failed", e)
+        if picked:
+            said = agent.answered_before(str(conv.lines[0].get("text")), str(conv.lines[1].get("text")))
+            context = f"{context}\n\n{said}" if context else said
         if ctx.args.get("photos") and not kit:   # sent, but swept before the turn began (an hour in the queue)
             note = ("The listener sent photos of their kit with this message, but they weren't kept long enough to "
                     "reach you. Say so in a line and ask them to add them again, or to list the kit.")

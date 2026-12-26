@@ -74,6 +74,11 @@ def said_when(local: str) -> str:
     return f"{parts[1]} at {parts[2]}" if len(parts) == 3 else local
 
 
+def press_schedule(local: str) -> str:
+    """The line under a plan for later, above the Schedule it button."""
+    return f"Press Schedule it below, and it'll be ready for {said_when(local)}."
+
+
 def local_clock(offset: int, utc: datetime.datetime | None = None) -> tuple[str, str]:
     """(today, now) on the listener's clock, `offset` minutes east of UTC, as their page would send them."""
     at = (utc or datetime.datetime.now(datetime.timezone.utc)).astimezone(

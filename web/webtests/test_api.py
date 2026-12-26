@@ -622,6 +622,54 @@ class Conversations(ApiCase):
         self.conn.rollback()
         self.schedule(cid)   # the plan is kept: it can be scheduled again
 
+    def test_the_first_screens_picks_are_planned_at_once_with_no_job_or_go_to_the_agent(self):
+        from webapp import start
+        user_id, uk = self.funded()
+        picks = {"coach": "coach-mike-local", "minutes": 30, "type": "strength workout", "kit": "hotel-room",
+                 "preset": True, "body": {}}
+        plain = {"nothing_to_ask": True, "limits": [], "kits": [{"id": "hotel-room", "label": "x", "preset": True}],
+                 "coaches": [{"slug": "coach-mike-local", "name": "Coach Mike", "ready": True}]}
+        body = self.turn(line="a workout, at 7:00 AM", start_at=self.later_at().isoformat(), picks=picks)
+
+        def post(answer, **over):
+            with mock.patch.object(start, "current", **answer), mock.patch("sys.stderr"):
+                return self.client.post("/api/conversations", json={**body, **over}, headers=self.origin())
+        r = post({"return_value": plain})
+        self.assertEqual((r.status_code, r.json()["job_id"]), (202, None), r.text)
+        got = r.json()["conversation"]
+        self.assertEqual((got["state"], got["later"]["minutes"], got["later"]["coach"]), ("idle", 30, "Coach Mike"))
+        self.assertEqual([x["role"] for x in got["lines"]], ["user", "agent"])
+        self.assertEqual(self.turn_jobs(user_id), [])
+        self.schedule(got["id"])   # the card's button works as it does after a check-in
+        self.conn.rollback()
+        # the agent takes it: something to ask, files that can't be read, or a workout for now
+        for answer, over in (({"return_value": {**plain, "nothing_to_ask": False}}, {}),
+                             ({"side_effect": OSError("gone")}, {}), ({"return_value": plain}, {"start_at": None})):
+            self.conn.execute("update jobs set state = 'done'")
+            self.conn.commit()
+            r = post(answer, **over)
+            self.assertEqual(r.status_code, 202, r.text)
+            self.assertIsNotNone(r.json()["job_id"])
+
+    def test_the_picks_are_planned_from_the_listeners_own_files_once_they_have_recorded_here(self):
+        """The whole way, with the real files and engine: a listener whose only build was on the site's voice."""
+        user_id, uk = self.funded()
+        files = {**folder.seed(ROOT), "settings.toml": b'schema = 6\nsetup = "full"\n',
+                 "profile.md": b'+++\nschema = 6\nexperience = "novice"\n+++\n',
+                 "health.md": b'+++\nschema = 6\n[[limits]]\narea = "knee"\nside = "left"\nlevel = "delicate"\n+++\n# Health\n',
+                 "workouts/.logs/builds.jsonl": json.dumps({"kind": "mp3", "draft_sha256": "0",
+                                                            "route": hosted.VOICE_ROUTE}).encode() + b"\n"}
+        store.write_back(self.conn, uk, files, {})
+        self.conn.commit()
+        picks = {"coach": hosted.DEFAULT, "minutes": 30, "type": "strength workout", "kit": "hotel-room", "preset": True,
+                 "body": {"right shoulder": "off"}}
+        with mock.patch.object(config.Settings, "voice", "phonon"):
+            r = self.client.post("/api/conversations", headers=self.origin(), json=self.turn(
+                line="a workout, at 7:00 AM", start_at=self.later_at().isoformat(), picks=picks))
+        self.assertEqual((r.status_code, r.json()["job_id"]), (202, None), r.text)
+        self.assertIn("go easy on your left knee and keep off your right shoulder", r.text)   # the knee is health.md's
+        self.assertEqual(self.turn_jobs(user_id), [])
+
     def test_a_time_inside_the_lead_runs_now_and_one_past_a_day_is_refused(self):
         _, uk = self.funded()
         soon = self.later_at(hours=0.1)

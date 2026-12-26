@@ -23,7 +23,7 @@ from pydantic_ai.messages import (BinaryContent, ModelRequest, ModelResponse, Na
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.usage import RunUsage
 
-from .. import config, turns
+from .. import config, later as scheduling, turns
 from . import tools, writers
 from .tools import Deps, ToolResult
 from .writers import thinking_settings, web_copy
@@ -239,6 +239,13 @@ def asks(reply: str | None) -> bool:
     doesn't offer its conversation to pick up again."""
     text = (reply or "").strip()
     return bool(_BOLD_QUESTION.search(text)) or text.endswith("?")
+
+
+def answered_before(asked: str, reply: str) -> str:
+    """What was said before a conversation's first turn, where the site planned a workout for later itself
+    (webapp.frompage): the first turn to read it takes it as its own check-in."""
+    return ("The check-in so far, which the site answered for you from the listener's picks on the page. The listener "
+            f"asked:\n\n{asked}\n\nYou said:\n\n{reply}")
 
 
 def opener_turn(line: str) -> "TurnOutcome":
@@ -1065,12 +1072,6 @@ def lean_result(note: str, built: ToolResult, text: str) -> str:
                if named else ""))
 
 
-# A workout for later (0.60.0): its cost before the script exists, from the coach's own price, at characters a
-# minute measured from priced scripts (the 0.59.0 bench: a median 635 to 660 a minute, at most 749)
-CHARS_A_MINUTE = 650
-CEILING_A_MINUTE = 800
-
-
 async def _for_later(ctx: RunContext[Deps], tool):
     """schedule_workout is offered only while the conversation holds a workout for later, before its own turn."""
     return tool if ctx.deps.later and not ctx.deps.scheduled_run else None
@@ -1105,14 +1106,14 @@ def schedule_workout(ctx: RunContext[Deps], minutes: int, coach: str, plan: str 
     def work() -> ToolResult:
         if not (isinstance(minutes, int) and 5 <= minutes <= 120 and isinstance(coach, str) and coach.strip()):
             return tools._refuse("give the workout's minutes (5 to 120) and the coach's name")
-        chars, cap = minutes * CHARS_A_MINUTE, minutes * CEILING_A_MINUTE
+        planned = scheduling.estimate(minutes, coach)
+        chars, cap = planned["chars"], planned["ceiling_chars"]
         if tools.hosted_coach(deps, coach)[1]:
             return tools._refuse(tools.hosted_coach(deps, coach)[1])
         usd, cap_usd = _cost(deps, coach, chars), _cost(deps, coach, cap)
         if usd is None or cap_usd is None:
             return tools._refuse(f"{coach} can't be priced here: pick a coach step 1 lists as able to speak here")
-        deps.schedule = {"minutes": minutes, "coach": coach, "chars": chars, "usd": round(usd, 2),
-                         "ceiling_chars": cap, "ceiling_usd": round(cap_usd, 2)}
+        deps.schedule = {**planned, "usd": round(usd, 2), "ceiling_usd": round(cap_usd, 2)}
         # before the first script goes to the voice, the closing is the model's: it says where the script goes
         deps.schedule_plan = plan.strip() if _sent_before(deps) else ""
         when = (deps.later or {}).get("local", "their time")
@@ -1548,8 +1549,7 @@ def scheduled(deps: Deps, messages: list, request: ModelRequest) -> str | None:
     if [getattr(p, "tool_name", None) for p in request.parts if isinstance(p, ToolReturnPart)] != ["schedule_workout"] \
             or len(request.parts) != 1 or getattr(request.parts[0].content, "code", 1) != 0:
         return None
-    when = turns.said_when((deps.later or {}).get("local", "your time"))
-    return f"{deps.schedule_plan}\n\nPress Schedule it below, and it'll be ready for {when}."
+    return f"{deps.schedule_plan}\n\n{turns.press_schedule((deps.later or {}).get('local', 'your time'))}"
 
 
 def pressed_record(deps: Deps) -> list[str] | None:
