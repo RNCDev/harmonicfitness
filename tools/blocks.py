@@ -6,7 +6,8 @@ place() decides when everything in one block is heard. It is only told how long 
 
     the marks    the cue word that opens the block, its chime, the time checks and the count: never moved
     the spans    the stretches between the marks, where the written lines go, whole and in order
-    the quiet    what a span has left over, kept in one or two places and never shared out evenly
+    the quiet    what a span has left over, kept in one or two places and never shared out evenly; only a
+                 talk block with those full takes a breath between its paragraphs
 
 "Halfway" is said only where the lines fit around it. Past that, a block too full loses cues, one too quiet gains
 extras, and what still misses is reported, never hidden.
@@ -24,6 +25,7 @@ TIME_LEFT_AT = 10           # the time check, this many seconds before the end o
 TIME_LEFT_LEAST = 30        # in timed work this long; a shorter set is over before it helps
 HALFWAY_LEAST = 60          # "halfway" only in work this long, and never into a story
 ROOM = 0.05                 # a quiet is filled to this much under the silence limit, so rounding never takes it past
+BREATH = 2.0                # the longest break between a talk block's paragraphs, once its quiet has nowhere better
 FILL = 0.9                  # the share of a block's talking time a writer is given: a real clip can run a little long
 LEAST_WORDS = 3             # a limit under this is no line at all: the block is left to the cue and the count
 
@@ -167,7 +169,14 @@ def _quiet_places(span, units, leads_in):
     return list(dict.fromkeys(places))
 
 
-def _fill(span, units, leads_in, limit):
+def _breaths(units):
+    """The breaks between a talk block's paragraphs, last first, as _quiet_places counts them: never inside a story or
+    a setup (each is one unit), nor between two safety lines."""
+    ends = itertools.accumulate(len(u.said) for u in units)
+    return [end for end, a, b in zip(ends, units, units[1:]) if not a.role == b.role == "safety"][::-1]
+
+
+def _fill(span, units, kind, limit):
     """One span's lines on the clock: (items, seconds that don't fit, whether its gaps are tight)."""
     said = [line for u in units for line in u.said]
     if not said:
@@ -179,13 +188,15 @@ def _fill(span, units, leads_in, limit):
     gaps = [gap if span.opened else 0.0] + [gap] * len(said)   # gaps[n] comes after n lines
     spare = room - gap * breaks
     over, spare = max(-spare, 0.0), max(spare, 0.0)
-    places = _quiet_places(span, units, leads_in)
-    for n in places:
+    places = [(n, limit - ROOM) for n in _quiet_places(span, units, kind in ("rest", "change"))]
+    if kind == "talk":
+        places += [(n, BREATH) for n in _breaths(units)]
+    for n, most in places:
         silent = gaps[n] + (said[n - 1].tail if n else 0.0) + (said[n].lead if n < len(said) else 0.0)
-        given = min(spare, max(limit - ROOM - silent, 0.0))
+        given = min(spare, max(most - silent, 0.0))
         gaps[n] += given
         spare -= given
-    gaps[places[0]] += spare   # past the limit, so the block is reported as too quiet
+    gaps[places[0][0]] += spare   # past the limit, so the block is reported as too quiet
     items, at = [], span.start + gaps[0]
     for line, after in zip(said, gaps[1:]):
         items += [Item(at + offset, seconds, "line", text) for offset, seconds, text in line.pieces]
@@ -213,7 +224,7 @@ def _lay(seg, marks, units, limit):
         if checks and cuts[-1] < told:
             continue   # a story is over before the time check
         edges = (0, *cuts, len(units))
-        filled = [_fill(span, units[a:b], seg["kind"] in ("rest", "change"), limit)
+        filled = [_fill(span, units[a:b], seg["kind"], limit)
                   for span, a, b in zip(spans, edges, edges[1:])]
         items = sorted(opening + checks + count + [i for got, _, _ in filled for i in got], key=lambda i: i.at)
         silences = _silences(items, seg["seconds"])

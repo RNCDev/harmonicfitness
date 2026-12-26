@@ -505,6 +505,30 @@ class Placed(unittest.TestCase):
                     self.assertEqual((placed.dropped, placed.over), ([], 0))
                     self.assertLessEqual(placed.quiet, 8)
 
+    def test_a_long_welcome_written_to_its_limit_is_not_too_quiet(self):
+        for seconds in (45, 60, 75, 90):
+            n = blocks.word_limit(block(seconds, "talk"), None, A_REST, 2.5, length)
+            for parts in range(3, 9):
+                with self.subTest(seconds=seconds, parts=parts):
+                    talk = [say(n // parts + (k < n % parts)) for k in range(parts)]
+                    placed = place(block(seconds, "talk", *talk), None, A_REST)
+                    self.assertEqual((placed.over, placed.dropped), (0, []))
+                    self.assertLessEqual(placed.quiet, 8)
+
+    def test_only_talk_breathes_between_paragraphs(self):
+        """And only once the usual places are full, never between two safety, setup or story lines."""
+        def wide(seg, before):
+            return [g for g, a, b in gaps(place(seg, before)) if a.kind == b.kind == "line" and g > blocks.GAP + 1e-6]
+        cues = [say(20)] * 3
+        self.assertEqual(wide(block(32, "talk", *cues), None), [])     # what's left fits at the end
+        breaths = wide(block(36, "talk", *cues), None)
+        self.assertTrue(breaths)
+        self.assertLessEqual(max(breaths), blocks.BREATH + 1e-6)
+        for role in ("safety", "setup", "story"):
+            self.assertEqual(wide(block(60, "talk", tag(role, *cues)), None), [], role)
+        self.assertEqual(wide(block(60, REST, *cues), A_TALK), [])
+        self.assertEqual(wide(block(60, WORK, *cues), A_REST), [])
+
     def test_halfway_gives_way(self):
         """Before a cue is dropped or an extra added; the other marks never do."""
         def times(placed):
