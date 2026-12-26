@@ -458,8 +458,8 @@ def _listed(segs, words=None):
 
 def _word_limits(segs, name):
     """Each block's word limit at coach `name`'s own pace. A made web coach's estimate, from its sample, counts as its
-    pace, as in a build; any other coach not measured yet is refused (exit 3), since a limit from the other coaches'
-    pace would be a guess."""
+    pace, as in a build; one not made yet has none, and is refused as anywhere else. A local coach not measured yet
+    is refused too (exit 3), since a limit from the other coaches' pace would be a guess."""
     import blocks
     import coachpick
     import context
@@ -467,10 +467,9 @@ def _word_limits(segs, name):
     import tts_build
     import voices
     coach = personas.lookup(name)
-    voice = personas.voice_for(coach, coachpick.pick(context.render_preferences(), coach, need_key=False),
-                               pending=True)
+    voice = personas.voice_for(coach, coachpick.pick(context.render_preferences(), coach, need_key=False))
     rate, measured = voices.pace(voice)
-    if not measured and (coach.pending or not coach.is_web):
+    if not measured and not coach.is_web:
         raise errors.CoachError(f"{coach.name}'s speaking rate hasn't been measured yet, so how many words fit each "
                                 "block would be a guess. Build the smoke test with them first, or leave --coach out.",
                                 exit_code=errors.UNMEASURED)
