@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -550,6 +551,61 @@ class Turn(JobsCase):
         os.makedirs(home, exist_ok=True)
         self.assertEqual(list(clipcache.load(self.conn, uk, home)), ["old.wav"])   # kept for the next recording
         self.conn.rollback()
+
+    def test_kept_clips_load_only_for_a_recording_and_are_whole_before_it(self):
+        """A turn that records nothing never waits on the listener's clips (a full cache took 15 seconds, 2026-12-25),
+        whatever Settings says; one that records has them all first, a load that failed tried again."""
+        from webapp import clipcache
+        uk = self.user()
+        prefs.set_auto_record(self.conn, uk, True)
+        for n in range(5):
+            home = self.enterContext(tempfile.TemporaryDirectory())
+            os.makedirs(os.path.join(home, clipcache.FOLDER))
+            with open(os.path.join(home, clipcache.FOLDER, f"{n}.pcm"), "wb") as f:
+                f.write(b"clip")
+            clipcache.save(self.conn, uk, home, {})
+        self.conn.commit()
+        real_load, real_run, loads, seen = clipcache.load, worker.engine.run, [], []
+
+        def load(*a, **k):
+            loads.append(1)
+            if len(loads) == 1:
+                raise psycopg.OperationalError("gone")
+            time.sleep(0.3)
+            return real_load(*a, **k)
+        with mock.patch.object(clipcache, "load", side_effect=load):
+            job, _ = self.run_turn(uk, lambda m, i: ModelResponse(parts=[TextPart("Which side?")]), self.start(uk),
+                                   line="just go")
+            self.assertEqual((self.state(job), loads), (("done", None), []))
+            recording = self.recording_engine([0])
+
+            def engine_run(root, home, argv, **kw):
+                if argv[0] == "build" and "--lint-only" not in argv:
+                    seen.append(sorted(os.listdir(os.path.join(home, clipcache.FOLDER))))
+                return recording(root, home, argv, **kw)
+            with mock.patch.object(worker.engine, "run", side_effect=engine_run), mock.patch("sys.stderr"):
+                job, conv = self.run_turn(uk, self.script, self.start(uk), line="just go")
+        self.assertEqual(self.state(job), ("done", None))
+        self.assertTrue(conv.lines[-1].get("audio"))
+        self.assertEqual((seen, len(loads)), ([[f"{n}.pcm" for n in range(5)]], 2))
+
+    def test_a_load_nothing_will_use_ends_with_the_turn(self):
+        from webapp import clipcache
+        uk = self.user()
+        home = self.enterContext(tempfile.TemporaryDirectory())
+        entered = threading.Event()
+
+        def load(conn, uk_, home_, stop):
+            entered.set()
+            self.assertTrue(stop.wait(10))
+            return {}
+        with mock.patch.object(clipcache, "load", side_effect=load):
+            kept = clipcache.Kept(uk, home, self.connect)
+            kept.begin()
+            self.assertTrue(entered.wait(5))
+            kept.close()
+        self.assertFalse(kept._thread.is_alive())
+        self.assertIsNone(kept.clips)   # nothing to compare with, so nothing is saved
 
     def test_record_without_asking_records_within_the_allowance_and_offers_record_past_it(self):
         from webapp import media, spend

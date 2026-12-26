@@ -467,6 +467,51 @@ class Faster(DraftCase):
         self.assertFalse(any(a[0] == "build" and "--lint-only" not in a for a in calls))
 
 
+class ScheduledClosing(AgentCase):
+    """A check-in for later ends in code once it's priced, on the plan as the agent gave it (its limits among it); the
+    model still closes it for a new listener, or where a script has never gone to the voice service."""
+
+    PLAN = "A 30-minute strength workout at home with your dumbbells, easy on your left knee."
+
+    def run_check_in(self, sent=3, quick=False, words=None, plan=PLAN):
+        self.deps = self.fresh_deps()
+        self.deps.later = {"at": "2026-11-04T12:00:00+00:00", "local": "2026-11-04 Wednesday 07:00", "offset": -300}
+        settings = os.path.join(self.home, "settings.toml")
+        with open(settings, "w", encoding="utf-8") as f:
+            f.write(f'setup = "{"quick" if quick else "full"}"\n')
+
+        def engine_run(root, home, argv, **kw):
+            if argv[:2] == ["get", "web-builds"]:
+                return tools.engine.Result(0, json.dumps({"web_builds": sent}), "")
+            return tools.engine.Result(0, json.dumps({"usd": 0.05}), "")
+
+        def script(messages, info):
+            if parts(messages, ToolReturnPart):
+                return ModelResponse(parts=[TextPart("The model's closing.")])
+            call = ToolCallPart("schedule_workout", {"minutes": 30, "coach": "Coach Mike", "plan": plan}, tool_call_id="s1")
+            return ModelResponse(parts=([TextPart(words)] if words else []) + [call])
+        with mock.patch.object(tools.engine, "run", side_effect=engine_run):
+            return agent.run_turn(FunctionModel(script), self.deps, None, "a 30-minute workout, at 7:00 AM")
+
+    def test_it_ends_on_the_plan_with_no_second_request(self):
+        out = self.run_check_in()
+        self.assertTrue(out.reply.startswith(self.PLAN), out.reply)
+        self.assertIn("Wednesday at 07:00", out.reply)
+        self.assertEqual(out.usage["requests"], 1)
+        self.assertEqual(self.deps.schedule["minutes"], 30)
+        # the turn that writes it reads this history: the call answered, and the plan said
+        history = agent.ModelMessagesTypeAdapter.validate_json(out.history_json)
+        self.assertEqual(len(parts(history, ToolReturnPart)), 1)
+        self.assertEqual(parts(history, TextPart)[-1].content, out.reply)
+
+    def test_the_model_closes_it_when_something_is_left_to_say(self):
+        for name, over in (("never sent a script before", {"sent": 0}), ("a new listener", {"quick": True}),
+                           ("words beside the call", {"words": "Is that the left knee?"}), ("no plan", {"plan": " "})):
+            with self.subTest(name):
+                out = self.run_check_in(**over)
+                self.assertEqual((out.reply, out.usage["requests"]), ("The model's closing.", 2))
+
+
 class StoppedRecording(DraftCase):
     """A recording that stops on a line of the script is mended there: the clips already paid for are kept, and no
     second brief, plan or script is written for it (2026-12-22: eight minutes and $0.14)."""

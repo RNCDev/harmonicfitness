@@ -129,6 +129,8 @@ class Deps:
     linted: tuple | None = None
     # saves what the recording made (the coach, the MP3, the clips) at once, so a later stop can't lose it
     checkpoint: Callable[[], None] | None = field(default=None, repr=False)
+    # the listener's kept clips (clipcache.Kept): begun once a recording is coming, whole before it starts; None in tests
+    clips: object = field(default=None, repr=False)
     # the turn's clock: gives it at least this many seconds more from now, for a recording's whole limit
     extend_turn: Callable[[float], None] | None = field(default=None, repr=False)
     # the coach the turn's `brief` was run for: a draft written without its build's coach builds with this one
@@ -152,6 +154,7 @@ class Deps:
     # the listener's "Schedule it" approved
     later: dict | None = None
     schedule: dict | None = None
+    schedule_plan: str = ""   # the plan in a line, as schedule_workout was given it: the turn's reply (agent.scheduled)
     scheduled_run: bool = False
     # the turn has read text strangers wrote (a web search, a feed, a fetched page, the research folder): from then on
     # no limit in health.md may be loosened this turn (0.76.0), so a page can't talk the agent out of one
@@ -836,6 +839,8 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
             if deps.extend_turn is not None:
                 deps.extend_turn(timeout + TURN_FINISH)
         extend()
+        if deps.clips is not None:   # only the lines that changed are spoken again
+            deps.clips.ready(deps.cancel)
         if not _one_recording(deps.cancel, extend):
             return _result(engine.STOPPED, "", "stopped\n")
         try:

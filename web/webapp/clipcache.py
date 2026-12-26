@@ -1,13 +1,16 @@
 """The engine's clip cache (workouts/.audio-cache/), kept a week per listener so re-recording a workout
 sends only the lines that changed: clips and their take checks, and the coach's measured pace. Sealed with
-the user's data key. Only a recording turn loads and saves it. Nothing commits here except prune.
+the user's data key. Only a recording turn loads and saves it (Kept: beside the writing, never before a turn's first
+step). Nothing commits here except prune.
 
 A clip's `used_at` moves only when a build used it (0.76.0): loading the cache marks nothing, and a clip the
 engine read (it touches each one it uses, for its own prune) is marked used without being sent again. At the
 listener's MAX_TOTAL, the clips used longest ago make room for the new ones, so the cache keeps working."""
 import os
+import threading
+from typing import Any, Callable
 
-from . import crypto
+from . import crypto, log
 from .store import UserKey
 
 FOLDER = os.path.join("workouts", ".audio-cache")
@@ -24,20 +27,25 @@ def _ok(path: str) -> bool:
     return bool(path) and "/" not in path and "\\" not in path and not path.startswith(".") and len(path) <= 200
 
 
-def load(conn, uk: UserKey, home: str) -> dict[str, float]:
+def load(conn, uk: UserKey, home: str, stop: threading.Event | None = None) -> dict[str, float]:
     """Write the user's kept clips into the folder's cache; {name: mtime} as written, to tell new ones later.
     The rows come one at a time: a week of clips is up to MAX_TOTAL, and held all at once (2026-11-03) it kept
-    the worker so large that the engine's encode ran the 1 GB machine out of memory."""
+    the worker so large that the engine's encode ran the 1 GB machine out of memory. Each file takes its name once
+    it's whole, since an engine command may be reading the folder meanwhile. `stop` ends it early."""
     folder = os.path.join(home, FOLDER)
     os.makedirs(folder, exist_ok=True)
     rows = conn.cursor().stream("select path, body from clip_cache where user_id = %s", (uk.user_id,))
     written = {}
     for path, body in rows:
+        if stop is not None and stop.is_set():
+            break
         if not _ok(path):
             continue
         full = os.path.join(folder, path)
-        with open(full, "wb") as f:
+        part = os.path.join(folder, ".loading")   # a dot file: never kept (_ok)
+        with open(part, "wb") as f:
             f.write(crypto.open_(uk.key, bytes(body), _aad(uk, path)))
+        os.replace(part, full)
         written[path] = os.path.getmtime(full)
     return written
 
@@ -67,6 +75,59 @@ def current(home: str) -> dict[str, float]:
         return {n: os.path.getmtime(os.path.join(folder, n)) for n in os.listdir(folder) if _ok(n)}
     except OSError:
         return {}
+
+
+class Kept:
+    """A turn's kept clips, loaded only for a recording. A full cache (MAX_TOTAL) takes some fifteen seconds to load,
+    and loaded as the turn began it held up every turn of a listener who records without asking, one that only
+    schedules a workout too (2026-12-25). So `begin` loads it in the background, on a connection of its own, once a
+    recording is coming (the writers have started, or Record was pressed), and `ready` has it whole before the engine
+    speaks. `clips` is what `save` compares with: None until it's loaded, when there's nothing to save."""
+
+    def __init__(self, uk: UserKey, home: str, connect: Callable[[], Any]):
+        self.clips: dict[str, float] | None = None
+        self._uk, self._home, self._connect = uk, home, connect
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def begin(self) -> None:
+        """Start loading, once."""
+        if self._thread is None and self.clips is None:
+            self._thread = threading.Thread(target=self._load, daemon=True)
+            self._thread.start()
+
+    def ready(self, cancel: threading.Event | None = None) -> None:
+        """Wait until the clips are loaded, starting now if nothing has; returns early once `cancel` is set. A load
+        that failed is tried once more; failing again, the recording goes on and speaks those lines anew."""
+        for _ in range(2):
+            self.begin()
+            while self._thread is not None and self._thread.is_alive():
+                if cancel is not None and cancel.is_set():
+                    return
+                self._thread.join(0.1)
+            if self.clips is not None:
+                return
+            self._thread = None
+        self.clips = current(self._home)
+
+    def close(self) -> None:
+        """Stop a load nothing will use, and wait for it to end: the folder is about to be removed."""
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+
+    def _load(self) -> None:
+        conn = None
+        try:
+            conn = self._connect()
+            got = load(conn, self._uk, self._home, self._stop)
+            if not self._stop.is_set():
+                self.clips = got
+        except Exception as e:  # noqa: BLE001 - only the type is logged; `ready` tries again
+            log.failure("loading the kept clips failed", e)
+        finally:
+            if conn is not None:
+                conn.close()
 
 
 def _evict(conn, uk: UserKey, need: int, keep: list[str]) -> int:

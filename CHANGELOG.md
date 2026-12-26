@@ -4,6 +4,10 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+### Changed
+- **On the web app, scheduling a workout and starting one are quicker for a listener who records without asking.** Every turn loaded their kept voice clips first, up to 400 MB and 14 to 17 seconds on the site. Now they load beside the writing, once a recording is coming, and the recording waits until they're all there. A turn that only schedules a workout never loads them.
+- A check-in for a later workout ends in code on the plan the agent gave with `schedule_workout`, saving a model request (about 2.5 seconds). The model still writes the closing for a new listener, or before their first script goes to the voice service.
+
 ## [0.116.0] - 2026-12-25
 
 The ten stock coaches are now eight, and the web app can speak them with Qwen's voices.

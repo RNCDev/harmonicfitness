@@ -23,7 +23,7 @@ from pydantic_ai.messages import (BinaryContent, ModelRequest, ModelResponse, Na
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.usage import RunUsage
 
-from .. import config
+from .. import config, turns
 from . import tools, writers
 from .tools import Deps, ToolResult
 from .writers import thinking_settings, web_copy
@@ -985,6 +985,8 @@ def _chain(ctx: RunContext[Deps], path: object, result: ToolResult, name: str | 
                                          "day's heavy lifts need their counted sets, send it again as it is."})
     writers.logline(deps, "skeleton clean: straight to the writers")
     _warm_voice(deps, coach or deps.brief_coach)
+    if deps.auto_record and deps.clips is not None:   # it records as soon as it's written: the kept clips by then
+        deps.clips.begin()
     job = deps.room_job = asyncio.run_coroutine_threadsafe(_fill(ctx, path, name, coach), deps.loop)
     tools.show_plan(deps, path)   # the workout's shape, in the chat while the room writes its words
     while True:   # this tool's thread waits, looking each second for Stop or the turn's end, which cancel the room
@@ -1083,10 +1085,21 @@ def _cost(deps: Deps, coach: str, chars: int) -> float | None:
     return float(cost.get("usd") or 0) + (float(cost.get("design_usd") or 0) if cost.get("pending_design") else 0)
 
 
+def _sent_before(deps: Deps) -> bool:
+    """Whether a script of this listener's has gone to the voice service already (`get web-builds`)."""
+    got = tools._plain_run(deps, ["get", "web-builds", "--json"])
+    try:
+        return got.code == 0 and int(json.loads(got.output)["web_builds"]) > 0
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
 @AGENT.tool(sequential=True, prepare=_for_later)
-def schedule_workout(ctx: RunContext[Deps], minutes: int, coach: str) -> ToolResult:
+def schedule_workout(ctx: RunContext[Deps], minutes: int, coach: str, plan: str = "") -> ToolResult:
     """For a workout the listener asked for at a later time, once the check-in has nothing left to ask: works out
-    what it will cost with this coach, and the most it may, for the page's Schedule it button. Then end your turn."""
+    what it will cost with this coach, and the most it may, for the page's Schedule it button. `plan` is your reply
+    to the listener, a sentence or two: the workout, where, the kit, each limit you'll work around (with its side), and
+    anything you settled for them. The site adds the time and the button's line and ends your turn."""
     deps = ctx.deps
 
     def work() -> ToolResult:
@@ -1100,6 +1113,8 @@ def schedule_workout(ctx: RunContext[Deps], minutes: int, coach: str) -> ToolRes
             return tools._refuse(f"{coach} can't be priced here: pick a coach step 1 lists as able to speak here")
         deps.schedule = {"minutes": minutes, "coach": coach, "chars": chars, "usd": round(usd, 2),
                          "ceiling_chars": cap, "ceiling_usd": round(cap_usd, 2)}
+        # before the first script goes to the voice, the closing is the model's: it says where the script goes
+        deps.schedule_plan = plan.strip() if _sent_before(deps) else ""
         when = (deps.later or {}).get("local", "their time")
         return tools._result(0, (
             f"Ready to schedule for {when}, with {coach}: it takes {minutes} of the listener's minutes when it's "
@@ -1519,6 +1534,24 @@ def recorded_done(deps: Deps) -> bool:
             and deps.logged == deps.recorded and not deps.log_trouble and not quick_setup(deps.home))
 
 
+def scheduled(deps: Deps, messages: list, request: ModelRequest) -> str | None:
+    """The reply a check-in for later ends on, once schedule_workout has priced the plan: the plan in the agent's own
+    line, then the button's. None when the model still has something to say or read, and writes the closing itself:
+    it gave no plan, said something beside the call, or called another tool with it; or the listener is new (the quick
+    start's closing) or has recorded nothing yet (the privacy line). The request it saves only said the plan again
+    (2.5 seconds of the check-in's wait, 2026-12-25)."""
+    if not deps.schedule or not deps.schedule_plan or deps.scheduled_run or quick_setup(deps.home):
+        return None
+    answer = next((m for m in reversed(messages) if isinstance(m, ModelResponse)), None)
+    if answer is None or any(isinstance(p, TextPart) and p.content.strip() for p in answer.parts):
+        return None
+    if [getattr(p, "tool_name", None) for p in request.parts if isinstance(p, ToolReturnPart)] != ["schedule_workout"] \
+            or len(request.parts) != 1 or getattr(request.parts[0].content, "code", 1) != 0:
+        return None
+    when = turns.said_when((deps.later or {}).get("local", "your time"))
+    return f"{deps.schedule_plan}\n\nPress Schedule it below, and it'll be ready for {when}."
+
+
 def pressed_record(deps: Deps) -> list[str] | None:
     """The build a Record press approved, as the agent would send it (three writers only): the turn runs it in code
     (record_in_code), with no model request to repeat a command the offer already holds whole. None when the
@@ -1676,6 +1709,10 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
                     # answered by the coach's closing line, so the history goes on from a finished turn
                     reply = closing_reply(deps)
                     ending = ([node.request] if node.request.parts else []) + [ModelResponse(parts=[TextPart(reply)])]
+                    return run.all_messages() + ending, reply, run.usage, asked + run.new_messages()
+                reply = scheduled(deps, run.all_messages(), node.request) if Agent.is_model_request_node(node) else None
+                if reply is not None:
+                    ending = [node.request, ModelResponse(parts=[TextPart(reply)])]
                     return run.all_messages() + ending, reply, run.usage, asked + run.new_messages()
                 node = await run.next(node)
             return run.all_messages(), run.result.output, run.usage, asked + run.new_messages()

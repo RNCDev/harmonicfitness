@@ -273,7 +273,7 @@ class TurnInputs:
     deps: Any          # agent.Deps
     written: dict
     base: dict
-    clips: dict | None
+    clips: clipcache.Kept
     record: bool
 
 
@@ -283,8 +283,11 @@ def _turn(ctx: Ctx, conv: conversations.Conversation, kept: list[dict] | None = 
     kept = [] if kept is None else kept
     kept_paths: set[str] = set()
     inputs = _prepare(ctx, conv, kept, kept_paths)
-    outcome = _run(ctx, conv, inputs)
-    return _persist(ctx, conv, inputs, outcome, kept, kept_paths)
+    try:
+        outcome = _run(ctx, conv, inputs)
+        return _persist(ctx, conv, inputs, outcome, kept, kept_paths)
+    finally:
+        inputs.clips.close()   # still loading for a recording that never came: ended before the folder goes
 
 
 def _prepare(ctx: Ctx, conv: conversations.Conversation, kept: list[dict], kept_paths: set[str]) -> TurnInputs:
@@ -364,10 +367,10 @@ def _prepare(ctx: Ctx, conv: conversations.Conversation, kept: list[dict], kept_
                 log.failure(f"job {ctx.job_id} reserving a recording failed", e)
                 return False
     deps.reserve = reserve
-    # re-recording pays only for changes; a turn that may record on its own needs them too
-    clips = clipcache.load(ctx.conn, ctx.uk, ctx.home) if record or deps.auto_record else None
-    if clips is None:   # a writing turn still plans by the coach's measured pace
-        clipcache.load_pace(ctx.conn, ctx.uk, ctx.home)
+    # re-recording pays only for changes: the kept clips are loaded beside the turn's own work once a recording is
+    # coming, and are whole before it starts (tools._record). Every turn plans by the coach's measured pace
+    clips = deps.clips = clipcache.Kept(ctx.uk, ctx.home, ctx.connect)
+    clipcache.load_pace(ctx.conn, ctx.uk, ctx.home)
     ctx.conn.commit()
 
     def checkpoint() -> None:
@@ -379,8 +382,8 @@ def _prepare(ctx: Ctx, conv: conversations.Conversation, kept: list[dict], kept_
         def save() -> set:
             try:
                 got = set(store.write_back(ctx.conn, ctx.uk, changes, base))
-                if clips is not None:
-                    clipcache.save(ctx.conn, ctx.uk, ctx.home, clips)
+                if clips.clips is not None:
+                    clipcache.save(ctx.conn, ctx.uk, ctx.home, clips.clips)
                 ctx.conn.commit()
                 return got
             except BaseException:
@@ -400,11 +403,13 @@ def _prepare(ctx: Ctx, conv: conversations.Conversation, kept: list[dict], kept_
             else:
                 written[path] = folder.digest(body)
                 base[path] = base.get(path, 0) + 1
-        if clips is not None:
-            clips.update(clipcache.current(ctx.home))
+        if clips.clips is not None:
+            clips.clips.update(clipcache.current(ctx.home))
         with ctx.db_lock:
             kept.extend(ctx.retrying(lambda: _keep_audio(ctx, written, kept_paths)))
     deps.checkpoint = checkpoint
+    if record:   # the approved build runs at once
+        clips.begin()
     return TurnInputs(line=line, answer=answer, today=today, kit=kit, model=model, deps=deps, written=written,
                       base=base, clips=clips, record=record)
 
@@ -421,10 +426,10 @@ def _run(ctx: Ctx, conv: conversations.Conversation, inputs: TurnInputs):
     def keep_clips() -> None:
         """A recording that stopped or failed partway still paid for each clip it made: kept, so the next
         recording sends only what's missing."""
-        if clips is None:
+        if clips.clips is None:
             return
         try:
-            ctx.retrying(lambda: _save_clips(ctx, clips))
+            ctx.retrying(lambda: _save_clips(ctx, clips.clips))
         except Exception as e:  # noqa: BLE001 - the turn has failed already; this only saves money next time
             log.failure(f"job {ctx.job_id} keeping clips failed", e)
     ctx.say("thinking")
@@ -487,8 +492,8 @@ def _persist(ctx: Ctx, conv: conversations.Conversation, inputs: TurnInputs, out
     done (ctx.on_done), and the folder's changes handed back to be written in that same transaction."""
     from .. import agent
     deps, clips, written = inputs.deps, inputs.clips, inputs.written
-    if clips is not None:
-        ctx.retrying(lambda: _save_clips(ctx, clips))
+    if clips.clips is not None:
+        ctx.retrying(lambda: _save_clips(ctx, clips.clips))
     lines = conv.lines if outcome.reply is None else _agent_line(conv, outcome.reply)
     kept.extend(ctx.retrying(lambda: _keep_audio(ctx, written, kept_paths)))
     for audio in kept:
