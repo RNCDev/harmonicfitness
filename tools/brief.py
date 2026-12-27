@@ -397,15 +397,21 @@ def _lean() -> Optional[str]:
         return None
 
 
+PAIRED = 78   # seconds a paired or looped 45-second set takes with its rests, at the levels that have a moving time
+
+
 def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_sets: int = context.MOST_SETS) -> List[str]:
     goal, minutes = request["goal"], request["minutes"]
     total = minutes * 60
+    share = sessions.moving(sess, goal, scr.level) if _blocks_on() else None
+    heavy = share and sessions.MOVING[goal] == "heavy"
     out = ["Guidance, not a plan: choose a shape inside it that suits this listener today. Where a dose "
            "range and a rule below disagree, the range is the level's and the rule says where in it to land.", "",
            f"Doses at the {scr.level} level (knowledge/sessions.toml):"]
     for intensity in GOAL_DOSES.get(goal, ("strength",)):
         table = sessions.dose(sess, intensity, scr.level)
-        parts = [f"{DOSE_WORDS.get(k, k)} {_range(v)}" for k, v in table.items()]
+        parts = [f"{DOSE_WORDS.get(k, k)} {_range(v)}" + (" for a lift done alone, 45 to 60 after a pair" if heavy and k == "rest"
+                                                          else "") for k, v in table.items()]
         out.append(f"- {intensity.capitalize()}: " + "; ".join(parts) + ".")
     if goal in ("conditioning", "general", "strength", "targeted"):
         ao = sess.all_out
@@ -443,9 +449,13 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
             sets = max(round(work / 120), 1)
             timed = _timed_set_seconds(sess, scr.level, m)
             n_timed = max(round(work / timed), 1)
-            out.append(f"- This session's work: about {sets} hard sets in its {work} s (a counted set with its rest is "
-                       f"about two minutes; a timed set of forty-five seconds with its switch and its share of the "
-                       f"round's rest about {timed} s, so about {n_timed} of those): " + _sets_words(most_sets)
+            if share:
+                n_timed = sets = max(round(work / PAIRED), 1)
+            each = (f"a set of forty-five seconds, with the switch and its half of the rest after the pair, is about {PAIRED} s; ten "
+                    "quick reps are half that work, so slow the lowering, add reps or time the set" if share else
+                    "a counted set with its rest is about two minutes; a timed set of forty-five seconds with its switch and its "
+                    f"share of the round's rest about {timed} s, so about {n_timed} of those")
+            out.append(f"- This session's work: about {sets} hard sets in its {work} s ({each}): " + _sets_words(most_sets)
                        + _loops_line(ranked, n_timed, most_sets)
                        + " Make most of them timed, "
                        "each carrying a piece, and keep counted sets for the heaviest lifts: a counted set carries cues "
@@ -466,10 +476,10 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
                 "rest of the body ticking over."]
     out += ["", "Timing: one set takes its reps times the seconds a rep (the menu's, already at the pace listeners "
             "really move: ten reps at two and a quarter seconds is under half a minute; both sides for one-sided work, plus "
-            "about five seconds to switch), plus its setup the first time. A set with its rest takes about two "
-            "minutes, about a minute and a quarter when paired (the switch between the halves, the rest after the "
-            "pair). Plan from the lint's "
-            "spoken column, not from the word guess."]
+            "about five seconds to switch), plus its setup the first time. "
+            + ("" if share else "A set with its rest takes about two minutes, about a minute and a quarter when paired (the "
+               "switch between the halves, the rest after the pair). ")
+            + "Plan from the lint's spoken column, not from the word guess."]
     if _blocks_on():
         later = sess.setup_seconds[scr.level]
         out += ["", "Blocks: code lays each rest, set and side as its own block of fixed length and never moves a "
@@ -483,6 +493,17 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
                 "The main work comes first in the time: a warm-up movement costs its setup as well as its work, so two or "
                 "three fill the warm-up's seconds above, and one stretch and the breathing fill the cool-down's. Keep both "
                 "to those seconds, setups counted, and give everything else to the main sets."]
+    if share:
+        least, most = (round(total * x / 10) * 10 for x in share)
+        out += ["", f"Moving time: at this level they came to work, so they're moving for {least} to {most} s "
+                f"of the {total}, the warm-up and cool-down counted (add up every set's seconds, both sides, before you send the plan; "
+                "a counted set is its reps times the seconds a rep). "
+                + ("Pair lifts for opposing muscles (a press with a row or a pull-up), 10 to 15 s between the two and 45 to 60 s after "
+                   "the pair: each muscle still rests for over 90 s. "
+                   if heavy else
+                   "Rests between efforts are no longer than the effort, most of them half of it, and a round's rest 45 s at most. ")
+                + "Fill the time with more pairs or loops of different movements, never a set with nothing to do or a longer rest. Tired or "
+                "sore today: leave this aside, and Readiness decides."]
     out += ["", "What a good session looks like (the rules in knowledge/programming.md that bear on today):"]
     wanted = RULES_FOR.get(goal, RULES_FOR["strength"]) | ({"One-sided training"} if scr.sel.healthy_side_only else set())
     for heading, body in _sections(_read(PROGRAMMING)).items():

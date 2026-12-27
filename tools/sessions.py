@@ -56,6 +56,7 @@ class Sessions:
     all_out: Dict[str, int] = field(default_factory=dict)   # most_seconds, rest_ratio: how sprints rest
     rep_pace: float = 1.0   # [timing]: what the brief multiplies each catalog seconds_per_rep by
     setup_seconds: Dict[str, dict] = field(default_factory=dict)   # by level: first [least, most], second, third
+    moving: Dict[str, list] = field(default_factory=dict)   # levels, and the share of a session moving: heavy, circuit
 
 
 def _method(name: str, raw: dict) -> Method:
@@ -85,7 +86,16 @@ def load(path: Optional[str] = None) -> Sessions:
         dose={k: {lv: dict(t) for lv, t in v.items()} for k, v in data.get("dose", {}).items()},
         all_out=dict(data.get("all_out", {})),
         rep_pace=data.get("timing", {}).get("rep_pace", 1.0),
-        setup_seconds={lv: dict(t) for lv, t in data.get("setup_seconds", {}).items()})
+        setup_seconds={lv: dict(t) for lv, t in data.get("setup_seconds", {}).items()},
+        moving=dict(data.get("moving", {})))
+
+
+MOVING = {"strength": "heavy", "targeted": "heavy", "general": "circuit", "conditioning": "circuit"}
+
+
+def moving(s: Sessions, goal: str, level: str) -> Optional[List[float]]:
+    """The [least, most] share of a session of `goal` a listener at `level` spends moving, or None where none is set."""
+    return s.moving.get(MOVING.get(goal, "")) if level in s.moving.get("levels", []) else None
 
 
 def _range_fault(value) -> Optional[str]:
@@ -156,6 +166,10 @@ def problems(s: Sessions, cat: catalog.Catalog) -> List[str]:
         value = s.all_out.get(key)
         if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
             out.append(f"The all_out {key} is {value}; it needs a whole number above zero.")
+    for key in ("heavy", "circuit"):
+        fault = _range_fault(s.moving.get(key))
+        if fault:
+            out.append(f"The moving share {key} {fault}: {s.moving.get(key)}.")
     for lv in catalog.LEVELS:
         table = s.setup_seconds.get(lv, {})
         fault = _range_fault(table.get("first"))

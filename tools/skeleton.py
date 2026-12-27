@@ -36,6 +36,7 @@ OPENING = 60        # the welcome: the AI line, today's limits, the plan in a br
 OPENING_LEAST = 45  # and never less, whatever the settling needs
 CLOSE_LEAST = 30
 CLOSE = 60          # the close, after any cool-down
+BRISK = (45, 40)    # both, for a listener who knows the moves (sessions.toml's [moving] levels): the time is for the sets
 CUES = 5            # the go and the rest cue said around a set's work
 STORY_LEAST = 40    # a steady timed set this long carries a story's place during the work
 STORY_FLOOR = 30    # and one this long, when the content plan wants more places than the longer sets give
@@ -53,6 +54,7 @@ BLOCK_STRETCH = (("talk", 0.5), ("rest", 0.5))   # work, a change and a method's
 # a plan that's short gives a little to the rests first, where the stories go, then to the talk, then the rests again: talk
 # first gave two listeners a ninety-second welcome and goodbye (2026-12-27)
 BLOCK_GROW = (("rest", 0.2), ("talk", 0.5), ("rest", 0.2))
+BRISK_GROW = (("rest", 0.1), ("talk", 0.25))   # past this a plan for someone experienced needs more work, not more rest
 CHANGE = 5          # seconds from "switch" to "go", unless the item's `change` asks for more; a method's least rest
 TAUGHT_IN = 15      # a method's rest this long teaches the next move in it, a little longer the first time round: stopping
 #                     to teach a whole loop first took 160 of one listener's 1,200 seconds (2026-12-27)
@@ -447,13 +449,18 @@ def _work(part, s):
             work("second", ", second side", first=False)]
 
 
+def _brisk(level):
+    return level in sessions.load().moving.get("levels", [])
+
+
 def _blocks(plan, menu, cat, level, pace):
     """The plan's blocks before settling. A rest leads into the set after it, so it lasts the longer of the rest the
     plan put after the set before and that set's setup. A fixed part's own rests are its method's dose, kept as
     planned; where one is under TAUGHT_IN seconds, the whole loop is taught before it starts, and a longer one grows only to set up what's next."""
     parts = _checked(plan, menu, cat)
+    opening, close = BRISK if _brisk(level) else (OPENING, CLOSE)
     areas = {str(v).partition("=")[0] for v in (menu.get("request") or {}).get("limits") or []}
-    out = [_talk("Welcome", OPENING, OPENING_LEAST)]
+    out = [_talk("Welcome", opening, OPENING_LEAST)]
     done, owed, owed_dose = {}, 0, False   # the rest planned after the last set, and whether it's a method's
     for p in parts:
         sets = _sets(p, menu, cat, pace, level, areas, done)
@@ -482,7 +489,7 @@ def _blocks(plan, menu, cat, level, pace):
             owed, owed_dose = s["rest"], fixed
     if owed:
         out.append(_rest(owed, dose=owed_dose))
-    out.append(_talk("Close", CLOSE, CLOSE_LEAST))
+    out.append(_talk("Close", close, CLOSE_LEAST))
     return out
 
 
@@ -491,7 +498,7 @@ def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, i
     level = (menu.get("request") or {}).get("level") or "novice"
     rows = _blocks(plan, menu, cat, level, sessions.load().rep_pace)
     short = sum(row[1] for row in rows) < int(seconds)
-    settled = _settle(rows, int(seconds), BLOCK_GROW if short else BLOCK_STRETCH, lambda row: row[4], 1)
+    settled = _settle(rows, int(seconds), (BRISK_GROW if _brisk(level) else BLOCK_GROW) if short else BLOCK_STRETCH, lambda row: row[4], 1)
     # one side of a two-sided set carries its story: the first
     timed = [i for i, r in enumerate(settled) if r[0] == "work" and r[3]["story"] and r[3]["first"]]
     length = {i: settled[i][1] for i in timed}

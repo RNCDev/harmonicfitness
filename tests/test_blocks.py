@@ -221,7 +221,7 @@ class LaidOutAsBlocks(unittest.TestCase):
 
     def test_a_longer_planned_rest_wins(self):
         parts = [part(timed("air-squat", 45, 60), rounds=3)]
-        want = natural(parts, "advanced") - 20
+        want = natural(parts, "advanced")
         third = [s for s in lay(parts, want, "advanced") if s["kind"] == "rest" and s["set"] == 3]
         self.assertGreaterEqual(third[0]["seconds"], 60)
 
@@ -252,9 +252,15 @@ class LaidOutAsBlocks(unittest.TestCase):
 
     def test_a_method_s_rest_long_enough_teaches_the_next_move_itself(self):
         parts = [part(timed("glute-bridge", 40, 20), timed("air-squat", 40, 20), name="Intervals", rounds=2, fixed=True)]
-        segs = lay(parts, natural(parts), "experienced")
+        segs = lay(parts, natural(parts, "experienced"), "experienced")
         self.assertNotIn("Learn the moves", [s["label"] for s in segs])
         self.assertTrue(all(s["seconds"] >= 20 for s in kinds(segs, "rest")[1:] if s["movement"]))   # the first leads in
+
+    def test_someone_experienced_gets_a_shorter_welcome(self):
+        parts = [part(timed("glute-bridge", 45, 20), timed("air-squat", 45, 20), rounds=2)]
+        talk = {level: kinds(lay(parts, natural(parts, level), level), "talk")[0]["seconds"] for level in catalog.LEVELS}
+        self.assertGreater(talk["novice"], talk["experienced"])
+        self.assertEqual(talk["experienced"], talk["advanced"])
 
     def test_no_two_work_blocks_are_ever_adjacent(self):
         """Every set has a "rest" to "go" or a change before it, whatever rests the plan leaves out: a layout that

@@ -167,6 +167,16 @@ first = [10, 15]
 second = 8
 third = 8
 
+# Moving time --------------------------------------------------------------------------------------
+# The share of a whole session an experienced or advanced listener spends moving, warm-up and cool-down counted; the rest
+# is rests and talk. A beginner has none: they need the time to be taught. The brief gives it to the planner in seconds.
+# No study gives a share for a short session: these are house estimates from the rest the studies support
+# (knowledge/research/2026-12-27-moving-time.md), agreed with the maintainer 2026-12-27.
+[moving]
+levels = ["experienced", "advanced"]
+heavy = [0.50, 0.60]     # house default: opposing lifts paired, so each muscle still rests over sixty seconds, past which Singer 2024 found a small gain and none more past ninety https://pubmed.ncbi.nlm.nih.gov/39205815/
+circuit = [0.60, 0.75]   # house default: from equal work and rest to twice the work, with the warm-up and cool-down moving nearly throughout
+
 # Rep pace ----------------------------------------------------------------------------------------
 # Each catalog movement's seconds_per_rep is a slow, controlled count (3 s for most strength reps). The
 # brief multiplies it by `rep_pace` before the writer sees it, so a set's work is planned at the speed
