@@ -10,12 +10,13 @@ alike:
     the quiet    what a span has left over, kept in one or two places and never shared out evenly; only a
                  talk block with those full takes a breath between its paragraphs
 
-"Halfway" is said only where the lines fit around it. Past that, a block too full loses cues, one too quiet gains
-extras, and what still misses is reported, never hidden. The opening loses nothing: it holds the made-by-AI line and
+"Halfway" is said only where the lines fit around it. A set's last cue is said after its time check, when it fits
+there. Past that, a block too full loses cues, one too quiet gains extras (a steady set sooner than the rest: _calm),
+and what still misses is reported, never hidden. The opening loses nothing: it holds the made-by-AI line and
 today's limits, in the coach's own words, so code can't tell which of its lines those are.
 
 tidy() takes out what a host says that code says itself. check() is the lint: every block held to its time, its quiet
-and what a voice can read, before anything is recorded.
+and what a voice can read, before anything is recorded. word_ranges() is what a writer is given for each block.
 """
 import functools
 import itertools
@@ -33,8 +34,24 @@ TIME_LEFT_LEAST = 30        # in timed work this long; a shorter set is over bef
 HALFWAY_LEAST = 60          # "halfway" only in work this long, and never into a story
 ROOM = 0.05                 # a quiet is filled to this much under the silence limit, so rounding never takes it past
 BREATH = 2.0                # the longest break between a talk block's paragraphs, once its quiet has nowhere better
-FILL = 0.9                  # the share of a block's talking time a writer is given: a real clip can run a little long
+CALM = 0.5                  # in a set, quiet past this share of the silence limit (about four seconds) is too much
+WORTH_ADDING = 5            # a block this many words short is told so; fewer isn't worth a note
 LEAST_WORDS = 3             # a limit under this is no line at all: the block is left to the cue and the count
+# Words a second in real blocks, as a share of the pace sample's (tts_build.sample_wpm), which is quick, light talk: 44
+# blocks of a thirty-minute script (2026-12-26). Coaching ran 0.81 to 1.02, middle 0.91; a block with a story, full of
+# names and dates, 0.65 to 0.86, middle 0.77. Each is (for `most`, under the middle; for
+# `least`, the middle).
+COACHING, STORY = (0.88, 0.91), (0.70, 0.77)
+SPARE = 1.5                 # `least` leaves a block this many quiets of CALM's length, before any time check
+FILLED = 0.85               # or, in a long talk or rest block, this share of it filled
+BURSTS = 0.5                # and of a hard set: short bursts, with room to breathe
+BAND = 0.9                  # `least` is at most this share of `most`, so there's a range to write in
+# A stock coach's shipped pace was measured on short sample lines, and both voices timed on a whole script (Coach Mike,
+# Phonon and Qwen, 2026-12-26) spoke it quicker: a block took 0.85 to 0.87 of its predicted seconds, one in ten over
+# 0.93. A coach's first recording corrects the pace (voices.record_rate); until then talk is held to its room at the
+# slow end, and checked for quiet at the usual one.
+SHIPPED_SLOW = 0.93
+SHIPPED_FAST = 0.93 / 0.87
 
 # No "go", "rest" or "switch" in these: the listener would take it for the cue.
 # Each was said clearly by all eight stock coaches, 20 takes each (2026-12-26); Coach Chris's "Last ten seconds." was
@@ -105,6 +122,8 @@ class _Laid:
     items: list[Item]
     over: float
     excess: float   # seconds of silence past the limit, all told
+    restless: float   # and past what a set should hold (_calm); 0 where nothing says how much
+    tight: int      # the spans too full for a breath between their lines
     quiet: float
 
 
@@ -119,6 +138,28 @@ def opens(seg, before):
 def _has_story(seg):
     """Whether the block holds a story, or the place for one still to be written."""
     return any(draft.STORY_TAG_RE.search(line) for _, line in seg["lines"])
+
+
+def _movement(seg):
+    import catalog
+    return catalog.default().movements.get(seg["movement"])
+
+
+def _breathing(seg):
+    """Whether the block is breathing work, where quiet is right."""
+    one = _movement(seg)
+    return seg["kind"] == "work" and one is not None and "breathing" in one.patterns
+
+
+def _hard(seg):
+    """Whether the block is hard work, as the catalog rates its movement: a block says nothing of its effort itself."""
+    one = _movement(seg)
+    return seg["kind"] == "work" and one is not None and one.effort == "hard"
+
+
+def _calm(seg, limit):
+    """The longest quiet a set should hold, or None where only the silence limit says."""
+    return limit * CALM if seg["kind"] == "work" and not _breathing(seg) else None
 
 
 def _marks(seg, before, after, length, nth_time, halfway):
@@ -168,13 +209,16 @@ def _units(rows):
     return out
 
 
-def _quiet_places(span, units, leads_in):
+def _quiet_places(span, units, leads_in, in_set):
     """Where a span's spare seconds may go, best first, each as the number of lines said before it: after the talk
     (where the listener works, or gets ready), then after the word that opened the span, then after a story. In a
-    block that leads into a set, "after the talk" is before its setup, which runs straight into the count."""
+    block that leads into a set, "after the talk" is before its setup, which runs straight into the count. In a set
+    (`in_set`) quiet follows the first cue sooner than the word that opened it."""
     ends = list(itertools.accumulate(len(u.said) for u in units))
     last = ends[-1] - len(units[-1].said) if leads_in and units[-1].role == "setup" else ends[-1]
-    places = [last] + ([0] if span.opened else []) + [end for u, end in zip(units, ends) if u.role == "story"]
+    opened = [0] if span.opened else []
+    stories = [end for u, end in zip(units, ends) if u.role == "story"]
+    places = [last, ends[0], *stories, *opened] if in_set else [last, *opened, *stories]
     return list(dict.fromkeys(places))
 
 
@@ -185,7 +229,7 @@ def _breaths(units):
     return [end for end, a, b in zip(ends, units, units[1:]) if not a.role == b.role == "safety"][::-1]
 
 
-def _fill(span, units, kind, limit):
+def _fill(span, units, kind, limit, calm):
     """One span's lines on the clock: (items, seconds that don't fit, whether its gaps are tight)."""
     said = [line for u in units for line in u.said]
     if not said:
@@ -197,7 +241,8 @@ def _fill(span, units, kind, limit):
     gaps = [gap if span.opened else 0.0] + [gap] * len(said)   # gaps[n] comes after n lines
     spare = room - gap * breaks
     over, spare = max(-spare, 0.0), max(spare, 0.0)
-    places = [(n, limit - ROOM) for n in _quiet_places(span, units, kind in ("rest", "change"))]
+    quiet = _quiet_places(span, units, kind in ("rest", "change"), calm is not None)
+    places = ([(n, calm) for n in quiet] if calm is not None else []) + [(n, limit - ROOM) for n in quiet]
     if kind == "talk":
         places += [(n, BREATH) for n in _breaths(units)]
     for n, most in places:
@@ -224,24 +269,30 @@ def _silences(items, total):
 
 def _lay(seg, marks, units, limit):
     """The best way to share the units, in order, among the spans: first one where they fit, then the least silence
-    past the limit, then breathing gaps, then as much as possible said early, leaving the last ten seconds alone."""
+    past the limit, then breathing gaps, then (in a set but for breathing work) a cue in the last ten seconds and the
+    least quiet past _calm(), then as much as possible said early."""
     opening, checks, count = marks
     spans = _spans(seg, *marks)
+    calm = _calm(seg, limit)
     told = max((i for i, u in enumerate(units, 1) if u.role == "story"), default=0)   # units up to the last story
     best = None
     for cuts in itertools.combinations_with_replacement(range(len(units) + 1), len(spans) - 1):
         if checks and cuts[-1] < told:
             continue   # a story is over before the time check
         edges = (0, *cuts, len(units))
-        filled = [_fill(span, units[a:b], seg["kind"], limit)
+        filled = [_fill(span, units[a:b], seg["kind"], limit, calm)
                   for span, a, b in zip(spans, edges, edges[1:])]
         items = sorted(opening + checks + count + [i for got, _, _ in filled for i in got], key=lambda i: i.at)
         silences = _silences(items, seg["seconds"])
         over = round(sum(o for _, o, _ in filled), 6)   # rounded: a hair over from adding up lengths is none
         excess = round(sum(max(s - limit, 0.0) for s in silences), 6)
-        score = (over, excess, sum(tight for _, _, tight in filled), [-c for c in cuts])
+        tight = sum(tight for _, _, tight in filled)
+        restless = round(sum(max(s - calm, 0.0) for s in silences), 6) if calm is not None else 0
+        last = units[cuts[-1]:] if checks and calm is not None and cuts[-1] else []   # never the set's first line
+        cued = bool(last) and all(u.role in ("cue", "extra") for u in last)
+        score = (over, excess, tight, not cued, restless, [-c for c in cuts])
         if best is None or score < best[0]:
-            best = (score, _Laid(items, over, excess, max(silences)))
+            best = (score, _Laid(items, over, excess, restless, tight, max(silences)))
     return best[1]
 
 
@@ -250,9 +301,10 @@ def place(seg, before, after, length, limit, nth_time=0, extras=0, keep=False):
     None; `length(text)` gives the seconds a phrase takes to say (each count word under a beat); `limit` is the
     longest silence allowed (draft.max_silence); `nth_time` picks the time check's words, so a session can rotate
     them. A cue or a count is never moved, and of the written lines only cues are ever left out. An extra is used only
-    against a silence over the limit, or to make up `extras` of them, for a silence that runs on into a block beside it
-    (place_all). `keep` leaves no cue out, so `over` is all that's too much for the block (check); nor does a session's
-    first block, its opening, ever lose one."""
+    against a silence over the limit, or in a steady set one past _calm() where it leaves a breath either side, or to
+    make up `extras` of them, for a silence that runs on into a block beside it (place_all). `keep` leaves no cue out,
+    so `over` is all that's too much for the block (check); nor does a session's first block, its opening, ever lose
+    one."""
     written = lines(seg)
     said = functools.cache(lambda i: _said(written[i].text, length))   # an extra is timed only if it's needed
     turn = {"after": 0, "setup": 2} if seg["kind"] == "rest" else {}   # a rest looks back first and sets up last
@@ -267,19 +319,23 @@ def place(seg, before, after, length, limit, nth_time=0, extras=0, keep=False):
     first = next((i for i in cues if said(i).pieces), None)   # a line of only [pause] is no first cue
     spare = [] if keep or before is None else [i for i in cues if i != first]
     added, dropped = [], []
-    laid = lay(kept, halfway=True)
+    steady = not _hard(seg)
+    laid, halfway = lay(kept, halfway=True), True
     if laid.over or laid.excess:   # "halfway" is the one mark that gives way, before a cue is dropped or an extra added
-        laid = lay(kept)
+        laid, halfway = lay(kept), False
     while laid.over and spare:
         dropped.append(spare.pop())
         kept.remove(dropped[-1])
         laid = lay(kept)
     for i in (i for i, line in enumerate(written) if line.role == "extra"):
         wanted = len(added) < extras
-        if not laid.excess and not wanted:
+        restless = steady and laid.restless
+        if not (laid.excess or restless or wanted):
             break
-        fuller = lay([*kept, i])
-        helps = fuller.excess <= laid.excess if wanted else fuller.excess < laid.excess
+        fuller = lay([*kept, i], halfway)
+        helps = (fuller.excess <= laid.excess if wanted else fuller.excess < laid.excess
+                 or restless and fuller.restless < laid.restless
+                 and fuller.excess <= laid.excess and fuller.tight <= laid.tight)
         if not fuller.over and helps:   # one that can't fit, or doesn't help, stays out
             laid = fuller
             kept.append(i)
@@ -352,42 +408,87 @@ def place_all(segs, length, limit, keep=False):
     return placed
 
 
-def word_limit(seg, before, after, words_per_second, length):
-    """The most words to write for block `seg`: FILL of what its talking time holds at the coach's pace (which counts
-    the breaks between paragraphs, tts_build.sample_wpm). "Halfway" isn't allowed for, since it gives way; nor are the
-    seconds after "ten seconds left" offered, since few lines fit there and a story never may."""
-    span = _spans(seg, *_marks(seg, before, after, length, 0, halfway=False))[0]
-    room = max(span.end - span.start - GAP * (1 + span.opened), 0.0)
-    words = int(FILL * words_per_second * room)
-    return words if words >= LEAST_WORDS else 0
+def _room(seg, before, after, length):
+    """The seconds block `seg` has for talk: (before its time check, after it), the breath by each mark left out.
+    "Halfway" isn't allowed for, since it gives way."""
+    first, *rest = _spans(seg, *_marks(seg, before, after, length, 0, halfway=False))
+    return (max(first.end - first.start - GAP * (1 + first.opened), 0.0),
+            max(rest[-1].end - rest[-1].start - GAP * 2, 0.0) if rest else 0.0)
+
+
+def _need(seg, room):
+    """The seconds of talk block `seg` wants of its `room`, for no more quiet than suits it."""
+    body, tail = room
+    if _breathing(seg) or seg["kind"] == "change":
+        return 0.0
+    if _hard(seg):
+        return BURSTS * (body + tail)
+    calm = CALM * draft.max_silence()
+    full = body - SPARE * calm if seg["kind"] == "work" else min(FILLED * body, body - SPARE * calm)
+    return max(full, 0.0) + max(tail - calm, 0.0)
+
+
+def word_range(seg, before, after, words_per_second, length, fast=1.0):
+    """(least, most) words to write for block `seg`, at the coach's pace (which counts the breaks between paragraphs,
+    tts_build.sample_wpm); (0, 0) where there's no room for a line. `most` fits for ordinary words, a story's being
+    longer. It counts half the room after the time check, since only whole lines go there, and none beside a story.
+    `least` leaves no more quiet than suits the block (_need), in a voice speaking `fast` times its pace; 0 where
+    quiet is right."""
+    body, tail = room = _room(seg, before, after, length)
+    story = _has_story(seg)
+    safe, usual = STORY if story else COACHING
+    most = int(safe * words_per_second * (body + (0 if story else tail / 2)))
+    if most < LEAST_WORDS:
+        return 0, 0
+    least = min(math.ceil(usual * words_per_second * fast * _need(seg, room)), int(BAND * most))
+    return least if least >= LEAST_WORDS else 0, most
+
+
+@dataclass(frozen=True)
+class _Pace:
+    rate: float        # weighted characters a second, as recorded (voices.pace)
+    length: object     # a phrase's seconds, predicted at the slow end of what this voice does
+    a_second: float    # words a second, at the same pace
+    fast: float        # how much quicker than that the voice usually is
+
+    def quick(self, text):
+        return self.length(text) / self.fast
 
 
 def _pace(voice):
-    """(a phrase's predicted seconds, as a function; the words this voice speaks a second; its pace; whether that's
-    measured)."""
+    """`voice`'s _Pace: its recorded one, or for a stock coach nothing has been recorded with yet, its shipped one
+    corrected (SHIPPED_SLOW)."""
     import tts_build
     import voices
     rate, exact = voices.pace(voice)
-    return (lambda text: voices.clip_seconds(text, voice, rate)), tts_build.sample_wpm(voice, rate) / 60, rate, exact
+    slow, fast = 1.0, tts_build.MEASURED_FAST if exact else tts_build.ESTIMATED_FAST
+    seed = voices._seed_file(voice)
+    if exact and seed and voices.pace(voice, seed)[0] == rate:
+        slow, fast = SHIPPED_SLOW, SHIPPED_FAST
+    return _Pace(rate, lambda text: voices.clip_seconds(text, voice, rate / slow),
+                 tts_build.sample_wpm(voice, rate / slow) / 60, fast)
+
+
+def word_ranges(segs, voice):
+    """[(least, most)] words to write for every block of a session, at `voice`'s own pace (word_range)."""
+    pace = _pace(voice)
+    return [word_range(seg, before, after, pace.a_second, pace.length, pace.fast)
+            for before, seg, after in zip([None, *segs], segs, [*segs[1:], None])]
 
 
 def word_limits(segs, voice):
-    """word_limit() for every block of a session, at `voice`'s own pace."""
-    length, a_second, _, _ = _pace(voice)
-    return [word_limit(seg, before, after, a_second, length)
-            for before, seg, after in zip([None, *segs], segs, [*segs[1:], None])]
+    """The most words to write for every block of a session."""
+    return [most for _, most in word_ranges(segs, voice)]
 
 
 EMPTY_ROLE = re.compile(r"\[\s*(\w+)\s*\]\s*\[\s*/\s*\1\s*\]", re.IGNORECASE)
 
 
-def unwritten(seg, most):
-    """Whether a block still waits for its words, `most` being its word limit: it has none, or the empty place of one of
-    its lines ("[story] [/story]"). A change, or a block with room for no words, needs none."""
-    if seg["kind"] == "change" or not most:
-        return False
+def unwritten(seg, least):
+    """Whether a block still waits for its words, `least` being the fewest it wants (word_ranges): it has none, or the
+    empty place of one of its lines ("[story] [/story]")."""
     said = any(re.search(r"\w", draft.PAUSE_RE.sub("", line.text)) for line in lines(seg))
-    return not said or bool(EMPTY_ROLE.search("\n".join(line for _, line in seg["lines"])))
+    return (bool(least) and not said) or bool(EMPTY_ROLE.search("\n".join(line for _, line in seg["lines"])))
 
 
 # what a host says that code says itself, each a whole sentence: a cue, a count down to one, or a time left
@@ -461,24 +562,24 @@ def check(segments, voice, bed):
     block with every cue said, a silence over half as long again as the limit wherever it falls once every extra that
     helps is used (`bed`: the pulse bed is on), a setup for no movement, and any line, an extra included, that a voice
     can't read. A silence between the limit and that is a note, and so is a cue or a countdown inside a longer sentence,
-    which tidy() leaves. The silences are read a little fast, as an ordinary draft's are (tts_build.MEASURED_FAST), and
-    only once every block has its words."""
+    which tidy() leaves, and a block with too little talk (short()). The silences are read a little fast, as an ordinary
+    draft's are (tts_build.MEASURED_FAST), and only once every block has its words."""
     import tts_build
-    length, a_second, rate, exact = _pace(voice)
+    pace = _pace(voice)
     limit = draft.max_silence(bed)
     out, notes = [], []
-    for n, (seg, one) in enumerate(zip(segments, place_all(segments, length, limit, keep=True)), 1):
+    for n, (seg, one) in enumerate(zip(segments, place_all(segments, pace.length, limit, keep=True)), 1):
         where = f"  #{n} {seg['label']}"
         written = lines(seg)
         if one.over:
             out.append((n, f"{where}: its talk runs {one.over:.1f} s over what fits; cut about "
-                           f"{max(math.ceil(one.over * a_second), 1)} words"))
+                           f"{max(math.ceil(one.over * _own_pace(seg, one, pace.a_second)), 1)} words"))
         if seg["kind"] == "rest" and not seg["movement"] and any(line.role == "setup" for line in written):
             out.append((n, f"{where}: a [setup] in a rest that names no movement; name the one it leads into "
                            "(\"rest <movement id> <set number>\")"))
         for line in written:
             for text in (text for text, _ in draft.spans(line.text) if text):
-                out += [(n, x) for x in [tts_build.long_clip(text, voice, rate)] if x]
+                out += [(n, x) for x in [tts_build.long_clip(text, voice, pace.rate)] if x]
                 (notes if CUE.fullmatch(text) else out).extend((n, x) for x in [tts_build.short_clip(text)] if x)
             if line.role == "story":
                 continue
@@ -486,18 +587,56 @@ def check(segments, voice, bed):
             if run:
                 notes.append((n, f"{where}: \"{run}\" counts down, which code does into each cue; take it out"))
         out += [(n, issue) for lineno, line in seg["lines"] for issue in tts_build.lint_line(lineno, line)]
-    if any(map(unwritten, segments, word_limits(segments, voice))):
+    ranges = word_ranges(segments, voice)
+    if any(unwritten(seg, least) for seg, (least, _) in zip(segments, ranges)):
         return out, notes
-    fast = tts_build.MEASURED_FAST if exact else tts_build.ESTIMATED_FAST
-    quick = place_all(segments, lambda text: length(text) / fast, limit, keep=True)
+    quick = place_all(segments, pace.quick, limit, keep=True)
+    silent = set()
     for quiet in long_silences(segments, quick, limit):
         n, last = quiet.first + 1, quiet.last + 1
         if quiet.last and opens(segments[quiet.last], segments[quiet.last - 1]):
             last -= 1   # it ended as that block's cue was heard
         after = f" after \"{' '.join(quiet.said.split()[:6])}...\"" if quiet.said else ""
+        silent.update(range(n, last + 1))
         found = out if quiet.seconds > limit * 1.5 else notes
         found.append((n, f"  #{n} {segments[quiet.first]['label']}: {quiet.seconds:.1f}s of silence{after}"
                        + (f", on into #{last} {segments[quiet.last]['label']}" if last > n else "")
                        + f"; a listener with no screen hears more than {limit:.0f}s as a dropped earbud. Write a line more "
                        "there, or an [extra] for code to use"))
-    return sorted(out, key=lambda issue: issue[0]), notes
+    for n, (seg, one, room, (least, _)) in enumerate(zip(segments, quick, _rooms(segments, pace.quick), ranges), 1):
+        said = sum(len(line.text.split()) for line in lines(seg) if line.role != "extra" or line in one.added)
+        more = math.ceil((_need(seg, room) - _talk(one)) * _own_pace(seg, one, pace.a_second * pace.fast))
+        if said < least and more >= WORTH_ADDING and n not in silent:
+            notes.append((n, f"  #{n} {seg['label']}: more quiet than suits it; about {more} words more would fill it"))
+    return sorted(out, key=lambda issue: issue[0]), sorted(notes, key=lambda note: note[0])
+
+
+def _rooms(segs, length):
+    return [_room(seg, before, after, length) for before, seg, after in zip([None, *segs], segs, [*segs[1:], None])]
+
+
+def _talk(one):
+    """The seconds of a placed block's written lines."""
+    return sum(item.seconds for item in one.items if item.kind == "line")
+
+
+def _own_pace(seg, one, usual):
+    """The words a second of a block's own lines, a long word taking longer; `usual` for a block with none."""
+    said = [item for item in one.items if item.kind == "line"]
+    return sum(len(item.text.split()) for item in said) / _talk(one) if said else usual
+
+
+def talking(segments, voice, bed):
+    """([(seconds of talk, the room for it)] for each block, the share of the session with someone speaking): the lines
+    as they'd be laid out, any extra used included, at `voice`'s usual pace. The room after a time check counts only
+    where a line is said there. The share is of clips' lengths, so counts and time checks are in it and the short
+    breaks inside a sentence too."""
+    pace = _pace(voice)
+    placed = place_all(segments, pace.quick, draft.max_silence(bed), keep=True)
+    rows = []
+    for one, (body, tail) in zip(placed, _rooms(segments, pace.quick)):
+        after = [item.kind for item in one.items][::-1]
+        after = "time" in after and "line" in after[:after.index("time")]
+        rows.append((_talk(one), body + tail * after))
+    spoken = sum(item.seconds for one in placed for item in one.items if item.kind != "chime")
+    return rows, spoken / sum(seg["seconds"] for seg in segments)

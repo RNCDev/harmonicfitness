@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import struct
 import sys
@@ -437,12 +438,13 @@ class Placed(unittest.TestCase):
 
     def test_quiet_is_not_spread_evenly(self):
         placed = place(block(45, WORK, *[say(14)] * 4))   # 22.4 s of talk
-        beside_talk = [g for g, a, b in gaps(placed) if "line" in (a.kind, b.kind)]
-        self.assertLessEqual(len([g for g in beside_talk if g > blocks.GAP + 1e-6]), 2)
+        between = [g for g, a, b in gaps(placed) if a.kind == b.kind == "line"]
+        self.assertGreater(between[0], blocks.GAP)   # after the opening cue, and then the talk runs on
+        self.assertTrue(all(g <= blocks.GAP + 1e-6 for g in between[1:]))
         self.assertLessEqual(placed.quiet, 8)
 
     def test_quiet_goes_before_the_time_check_first(self):
-        placed = place(block(40, WORK, say(28), say(28)))
+        placed = place(block(40, WORK, say(32), say(32)))
         wide = [(a.kind, b.kind) for g, a, b in gaps(placed) if g > blocks.GAP + 1e-6 and b.kind != "count"]
         self.assertEqual(wide, [("line", "time")])
 
@@ -488,12 +490,37 @@ class Placed(unittest.TestCase):
         self.assertLessEqual(story[1].at - (story[0].at + story[0].seconds), blocks.GAP + 1e-6)
 
     def test_extras_fill_a_long_quiet(self):
-        seg = block(29, WORK, say(10), tag("extra", say(16, "one")), tag("extra", say(16, "two")))
+        seg = block(29, WORK, say(26), tag("extra", say(16, "one")), tag("extra", say(16, "two")))
         self.assertEqual(place(seg, limit=20).added, [])
         placed = place(seg)
         self.assertEqual([x.text.split()[0] for x in placed.added], ["one"])
         self.assertLessEqual(placed.quiet, 8)
         self.assertGreater(place(block(29, WORK, say(10))).quiet, 8)
+
+    def test_a_steady_set_takes_an_extra_sooner(self):
+        """Than a hard one, which has room to breathe, or breathing work, where quiet is right; none is crowded in."""
+        def used(movement, talk=40, extra=8):
+            seg = block(40, f"work {movement} 1", say(talk), tag("extra", say(extra, "one")))
+            return len(place(seg).added)
+        self.assertEqual([used(m) for m in ("cat-cow", "burpee", "belly-breathing")], [1, 0, 0])
+        self.assertEqual(used("cat-cow", extra=40), 0)
+
+    def test_the_last_ten_seconds_hold_one_cue(self):
+        """The last, never a story, a setup, a safety line or the set's only one, and no mark moves for it."""
+        def after(*lines, movement="cat-cow"):
+            placed = place(block(40, f"work {movement} 1", *lines))
+            check = of(placed, "time")[0]
+            self.assertEqual((check.at, [i.at for i in of(placed, "count")]), (30.0, [37.0, 38.0, 39.0]))
+            self.assertEqual((placed.dropped, placed.over), ([], 0))
+            tail = [g for g, a, b in gaps(placed) if a.at >= 30 and "line" in (a.kind, b.kind)]
+            self.assertTrue(all(g >= blocks.GAP - 1e-6 for g in tail))
+            return [i.text.split()[0].strip(".") for i in of(placed, "line") if i.at > check.at]
+        self.assertEqual(after(say(30, "one"), say(10, "two"), say(8, "three")), ["three"])
+        self.assertEqual(after(say(30, "one"), say(14, "two")), [])   # too long for a breath either side
+        self.assertEqual(after(say(8)), [])
+        for role in ("story", "setup", "safety"):
+            self.assertEqual(after(say(30, "one"), tag(role, say(8, "two"))), [], role)
+        self.assertEqual(after(say(30, "one"), say(8, "two"), movement="belly-breathing"), [])
 
     def test_a_pause_is_kept_and_counts_as_quiet(self):
         placed = place(block(29, WORK, f"{say(4, 'in')} [pause 5s] {say(4, 'out')}", say(30)))
@@ -505,14 +532,23 @@ class Placed(unittest.TestCase):
         for seconds, spec, before, after in ((8, REST, A_WORK, A_WORK), (30, REST, A_WORK, A_WORK),
                                              (45, WORK, A_REST, A_REST), (60, "talk", None, A_REST)):
             with self.subTest(seconds=seconds, spec=spec):
-                n = blocks.word_limit(block(seconds, spec), before, after, 2.5, length)
+                least, n = blocks.word_range(block(seconds, spec), before, after, 2.5, length)
+                self.assertLessEqual(least, n)
                 self.assertGreater(n, 0)
                 self.assertEqual(place(block(seconds, spec, say(n)), before, after).over, 0)
-        self.assertEqual(blocks.word_limit(block(5, CHANGE), A_WORK, A_WORK, 2.5, length), 0)
+        self.assertEqual(blocks.word_range(block(5, CHANGE), A_WORK, A_WORK, 2.5, length), (0, 0))
+
+    def test_the_fewest_words_suit_the_block(self):
+        def least(spec, seconds=45, *lines):
+            return blocks.word_range(block(seconds, spec, *lines), A_WORK, A_WORK, 2.5, length)[0]
+        self.assertGreater(least(WORK), least("work burpee 1"))
+        self.assertGreater(least("work burpee 1"), 0)
+        self.assertEqual([least("work belly-breathing 1"), least(REST, 8)], [0, 0])
+        self.assertGreater(least(WORK), least(WORK, 45, "[story] [/story]"))
 
     def test_long_work_written_to_its_limit_loses_nothing(self):
         for seconds in (60, 75, 90, 120):
-            n = blocks.word_limit(block(seconds, WORK), A_REST, A_REST, 2.5, length)
+            n = blocks.word_range(block(seconds, WORK), A_REST, A_REST, 2.5, length)[1]
             for parts in range(2, 7):
                 with self.subTest(seconds=seconds, parts=parts):
                     talk = [say(n // parts + (k < n % parts)) for k in range(parts)]
@@ -522,7 +558,7 @@ class Placed(unittest.TestCase):
 
     def test_a_long_welcome_written_to_its_limit_is_not_too_quiet(self):
         for seconds in (45, 60, 75, 90):
-            n = blocks.word_limit(block(seconds, "talk"), None, A_REST, 2.5, length)
+            n = blocks.word_range(block(seconds, "talk"), None, A_REST, 2.5, length)[1]
             for parts in range(3, 9):
                 with self.subTest(seconds=seconds, parts=parts):
                     talk = [say(n // parts + (k < n % parts)) for k in range(parts)]
@@ -539,10 +575,10 @@ class Placed(unittest.TestCase):
         breaths = wide(block(36, "talk", *cues), None)
         self.assertTrue(breaths)
         self.assertLessEqual(max(breaths), blocks.BREATH + 1e-6)
+        self.assertLessEqual(len(wide(block(60, WORK, *cues), A_REST)), 1)   # in a set, only after its opening cue
         for role in ("safety", "setup", "story"):
             self.assertEqual(wide(block(60, "talk", tag(role, *cues)), None), [], role)
         self.assertEqual(wide(block(60, REST, *cues), A_TALK), [])
-        self.assertEqual(wide(block(60, WORK, *cues), A_REST), [])
 
     def test_halfway_gives_way(self):
         """Before a cue is dropped or an extra added; the other marks never do."""
@@ -678,7 +714,7 @@ class Recorded(unittest.TestCase):
     QUIET = HEAD + "\n\n".join((
         "@@ 20 | talk | Welcome\n" + say(35),
         "@@ 29 | work cat-cow 1 | Cat-cow\n" + "\n\n".join(
-            [say(27, "slow"), *(tag("extra", say(9, word)) for word in ("spare", "more", "last"))]),
+            [say(46, "slow"), *(tag("extra", say(9, word)) for word in ("spare", "more", "last"))]),
         "@@ 15 | talk | Close\n" + say(24, "done"))) + "\n"
 
     def test_talk_that_cannot_fit_stops(self):
@@ -757,7 +793,7 @@ class Recorded(unittest.TestCase):
 
     def test_each_line_is_sent_with_its_real_neighbors(self):
         """A service that joins paragraphs hears the ones placed beside a line, never the code's own words."""
-        first, slow, spare, done = say(35), say(27, "slow"), say(9, "spare"), say(24, "done")
+        first, slow, spare, done = say(35), say(46, "slow"), say(9, "spare"), say(24, "done")
         self.slower, self.run_together = 0.8, {counts.TAKES["go"]: 1}
         self.render(self.QUIET)
         self.assertEqual({t: self.beside[t] for t in (first, slow, spare, done)},
@@ -840,6 +876,17 @@ class Checked(unittest.TestCase):
         self.assertTrue(self.work(*[say(24)] * 4))   # it would fit with a cue left out, which only a real voice may ask for
         self.assertEqual(self.work(say(24), tag("extra", say(12)), tag("extra", say(12))), [])   # every extra is counted
 
+    def test_too_little_talk_is_a_note(self):
+        """And what to cut is counted in the block's own words, however long they are."""
+        self.assertEqual(self.work(say(26)), [])
+        self.assertRegex("\n".join(text for n, text in self.notes if n == 2), r"about \d+ words more")
+        self.assertEqual(self.work(say(30), say(30)), [])
+        self.assertEqual([n for n, _ in self.notes], [])
+        with mock.patch.object(voices, "clip_seconds", lambda text, v, rate=None: 2 * length(text)):
+            slow = self.work(say(45))[0][1]
+        over, cut = (float(x) for x in re.search(r"runs ([\d.]+) s over.*about (\d+) words", slow).groups())
+        self.assertAlmostEqual(cut, over / 0.8, delta=1)
+
     def test_a_silence_across_a_seam_is_seen(self):
         def run(welcome, extra="", bed=False):
             """(blocks with an issue, blocks with a note)"""
@@ -892,9 +939,10 @@ class Checked(unittest.TestCase):
         segs = draft.parse(HEAD + "@@ 20 | talk | A\n\n@@ 30 | work cat-cow 1 | B\n" + say(9) + "\n[story] [/story]\n\n"
                            "@@ 6 | change cat-cow 1 | C\n\n@@ 30 | work cat-cow 1 | D\n[pause 3s]\n\n"
                            "@@ 5 | rest cat-cow 2 | E\n\n@@ 30 | work cat-cow 2 | F\n" + say(9) + "\n")
-        limits = blocks.word_limits(segs, self.VOICE)
-        self.assertEqual(limits[4], 0)
-        self.assertEqual([blocks.unwritten(seg, most) for seg, most in zip(segs, limits)],
+        ranges = blocks.word_ranges(segs, self.VOICE)
+        self.assertEqual(ranges[4], (0, 0))
+        self.assertEqual(blocks.word_limits(segs, self.VOICE), [most for _, most in ranges])
+        self.assertEqual([blocks.unwritten(seg, least) for seg, (least, _) in zip(segs, ranges)],
                          [True, True, False, True, False, False])
 
     def test_an_opening_never_loses_a_line(self):
@@ -997,7 +1045,7 @@ class WordLimits(unittest.TestCase):
         code, out, _ = self.run_it("coach-mike-local", True)
         self.assertEqual(code, 0)
         rows = json.loads(out)["blocks"]
-        self.assertTrue(all(row["words"] > 0 for row in rows))
+        self.assertTrue(all(row["words"] == row["most"] > 0 and row["least"] <= row["most"] for row in rows))
         self.assertGreater(rows[0]["words"], min(row["words"] for row in rows))
 
     def test_no_pace_no_words(self):

@@ -456,26 +456,29 @@ def lint(segments, voice, opts, text):
 
 
 def lint_blocks(segments, voice, opts):
-    """The report of a block draft (draft.parse): each block's words against its limit, blocks.check's issues, and every
-    character recording it may send. Its length is the sum of its blocks, so its total is never off."""
+    """The report of a block draft (draft.parse): each block's words and talk against its room, blocks.check's issues, and
+    every character recording it may send. Its length is the sum of its blocks, so its total is never off."""
     import blocks
     import counts
     import tts_build
     from voices import pace
     rate, exact = pace(voice)
     rows = []
-    for n, (seg, most) in enumerate(zip(segments, blocks.word_limits(segments, voice)), 1):
+    talk, share = blocks.talking(segments, voice, profile_bed())
+    for n, (seg, (least, most), (spoken, room)) in enumerate(
+            zip(segments, blocks.word_ranges(segments, voice), talk), 1):
         words = {extra: tts_build.word_count([(0, line.text) for line in blocks.lines(seg)
                                               if (line.role == "extra") == extra]) for extra in (False, True)}
         rows.append(tts_build.Row(n, seg["label"], seg["seconds"], words[False], most, extra=words[True],
-                                  empty=blocks.unwritten(seg, most)))
+                                  empty=blocks.unwritten(seg, least), least=least, spoken=spoken, room=room))
     issues, notes = blocks.check(segments, voice, profile_bed())
     for n, issue in issues:
         rows[n - 1].clip_issues.append(issue)
     for n, note in notes:
         rows[n - 1].soft.append(note)
     report = tts_build.Report(rows, False, tts_build.sample_wpm(voice, rate), voice, rate, exact, blocks=True,
-                              predicted=sum(seg["seconds"] for seg in segments), total_tolerance=opts.tolerance)
+                              predicted=sum(seg["seconds"] for seg in segments), total_tolerance=opts.tolerance,
+                              talking=share)
     report.price(counts.block_speech(segments, voice), opts.max_chars)
     return report
 

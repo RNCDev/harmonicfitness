@@ -200,6 +200,8 @@ class Row:
     soft: List[str] = field(default_factory=list)
     empty: bool = False   # still to be written: no words yet, or for a block the place for a line still waiting
     extra: int = 0        # a block's words in [extra] lines, said only where there's quiet to fill (not in `words`)
+    least: int = 0        # the fewest words a block wants (`guide` is the most), 0 where quiet is right
+    room: Optional[float] = None   # the seconds a block has for talk (`spoken` is what its lines take)
 
     @property
     def fill(self):
@@ -219,7 +221,8 @@ class Report:
     word_wpm: float = DEFAULT_WPM       # --wpm, for the estimate without a voice
     notes: List[str] = field(default_factory=list)   # issues of the whole draft (a web build over its allowance)
     sent: Optional[int] = None          # a web voice's characters sent to its service (the build's price)
-    blocks: bool = False                # a block draft's: each row's guide is its word limit, and the total is exact
+    blocks: bool = False                # a block draft's: each row's guide is the most words, and the total is exact
+    talking: Optional[float] = None     # and the share of the session with someone speaking
 
     @property
     def total_seconds(self):
@@ -733,13 +736,15 @@ def unfinished_report(report):
     chimes, the words it holds so far and what's left to write, so the words are written to the clock rather
     than fitted to it after."""
     empty = [r for r in report.rows if r.empty]
+    wide = 10 if report.blocks else 6
     who = f" with {report.voice['name']}" if report.voice else ""
     head = (f"Skeleton: {len(report.rows)} segments, {report.total_seconds:.0f} s." if not report.total_words
             else f"Unfinished: {len(empty)} of {len(report.rows)} segments have no words yet, {report.total_seconds:.0f} s.")
     out = [head + f" Word budgets{who} (about {report.wpm:.0f} words a minute, around each segment's counts, holds, "
-           "pauses, chimes and reps):", f"{'#':>3} {'secs':>5} {'budget':>6} {'words':>5} {'to write':>8}  label"]
+           "pauses, chimes and reps):", f"{'#':>3} {'secs':>5} {'budget':>{wide}} {'words':>5} {'to write':>8}  label"]
     for r in report.rows:
-        out.append(f"{r.index:>3} {r.seconds:>5} {r.guide:>6} {r.words:>5} {max(r.guide - r.words, 0):>8}  {r.label}")
+        budget = f"{r.least} to {r.guide}" if report.blocks else r.guide
+        out.append(f"{r.index:>3} {r.seconds:>5} {budget:>{wide}} {r.words:>5} {max(r.guide - r.words, 0):>8}  {r.label}")
         out += r.reps
         out += r.clip_issues + r.line_issues if r.words else r.rep_issues
     left = sum(max(r.guide - r.words, 0) for r in report.rows)
@@ -768,16 +773,19 @@ def words_to_plan(report):
 
 
 def block_report(report):
-    """A block draft's report: each block's words against its limit, and what's wrong with it."""
-    out = [f"{'#':>3} {'secs':>5} {'words':>5} {'limit':>5}  label"]
+    """A block draft's report: each block's words, the fewest and most it wants, its predicted seconds of talk against
+    the room for it, and what's wrong with it."""
+    out = [f"{'#':>3} {'secs':>5} {'words':>5} {'least':>5} {'most':>5} {'talk':>5} {'room':>5}  label"]
     for r in report.rows:
-        out.append(f"{r.index:>3} {r.seconds:>5} {r.words:>5} {r.guide:>5}  {r.label}"
+        out.append(f"{r.index:>3} {r.seconds:>5} {r.words:>5} {r.least:>5} {r.guide:>5} {r.spoken:>5.1f} {r.room:>5.1f}"
+                   f"  {r.label}"
                    + (f"  (and {r.extra} in extras)" if r.extra else ""))
         out += r.clip_issues + [SOFT + x.lstrip() for x in r.soft] + r.line_issues
     out += report.notes
     out.append(f"\nLasts {report.total_seconds // 60}:{report.total_seconds % 60:02d}, the sum of its blocks | "
                f"{report.total_words} words, at about {report.wpm:.0f} a minute with {report.voice['name']}"
-               + ("" if report.exact else " (estimated until its first render)"))
+               + ("" if report.exact else " (estimated until its first render)")
+               + f"\nTalking for about {report.talking:.0%} of the session")
     if report.sent is not None:
         out[-1] += f"\nSends {report.sent:,} characters to the voice service"
     return out
