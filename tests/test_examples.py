@@ -48,7 +48,7 @@ class HostGuide(unittest.TestCase):
             text = f.read()
         self.assertLessEqual(len(text.split()), 600)
         said = " ".join(text.lower().split())
-        for rule in ("an ai made this session, not a human trainer", "the judge of what's right for their body", "sharp pain",
+        for rule in ("an ai, no human trainer", "whose judgment counts", "sharp pain",
                      "chest pain", "feeling faint", "with its side and its own signs to stop", "only facts in the material",
                      "never claim a body"):
             with self.subTest(rule=rule):

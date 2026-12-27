@@ -237,7 +237,7 @@ How a block of length L is laid out:
 **Files:** Create `web/webapp/agent/blockwriter.py`. Modify `web/webapp/agent/__init__.py`, `web/webapp/agent/writers.py`. Test `web/webtests/test_writers.py`.
 
 **Interfaces, consumed:** `writers.stories`, `writers.sheets`, `writers._ask`, the `blocks` list from Task 2. **Produced:**
-- `HostLine(role: Literal["safety","setup","after","cue","story","extra"], text: str)`, `BlockTalk(number: int, lines: list[HostLine])`, `Script(blocks: list[BlockTalk])`.
+- `BlockTalk(number: int, text: str)`, `Script(blocks: list[BlockTalk])`: the host marks only `[story]`, `[extra]` and pauses, and code adds the other roles.
 - `async blockwriter.write(deps, model, usage, path, search=(), name=None, coach=None) -> tuple[str, str]`, the same shape as `writers.write`, which calls it for a block draft.
 
 - [ ] **Step 1: Write failing tests** with a fake model:

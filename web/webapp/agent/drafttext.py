@@ -195,17 +195,14 @@ CONTRACT = [(re.compile(rf"\b{a}\b{after}", re.IGNORECASE), b) for a, after, b i
 
 # "stay where you are or drop a plate": after one of these the verb ends its clause, and "where you're or" can't
 CLAUSE_FINAL = re.compile(r"\b(where|wherever|how|however|what|whatever|who|as|than)\s+$", re.IGNORECASE)
-# nor can "what's good about it's that": left alone too, in a block draft only while those are on trial
-PREPOSITION = re.compile(r"\b(about|with|of|for|to|on|in|from|behind)\s+$", re.IGNORECASE)
 NEGATIVE = re.compile(r"not$|^cannot$|^can not$", re.IGNORECASE)
 
 
-def _contract_words(text: str, blocks: bool = False) -> tuple[str, int]:
+def _contract_words(text: str) -> tuple[str, int]:
     n = 0
     for pattern, short in CONTRACT:
         def swap(m, short=short):
-            before = m.string[max(0, m.start() - 12):m.start()]
-            if not NEGATIVE.search(m.group(0)) and (CLAUSE_FINAL.search(before) or blocks and PREPOSITION.search(before)):
+            if not NEGATIVE.search(m.group(0)) and CLAUSE_FINAL.search(m.string[max(0, m.start() - 12):m.start()]):
                 return m.group(0)
             out = m.expand(short)
             return out[0].upper() + out[1:] if m.group(0)[0].isupper() else out
@@ -239,16 +236,18 @@ def _go_note(n: int) -> str:
 
 def contract(text: str) -> tuple[str, int]:
     """A draft with its stiff forms contracted ("let us" to "let's", "that is one" to "that's one") in its spoken
-    lines, never the movements: or @@ lines nor inside a marker; and how many."""
+    lines, never the movements: or @@ lines nor inside a marker; and how many. A block draft is left as it is: its
+    host writes speech, and "how hard it is by" can't be contracted."""
+    if is_block_draft(text):
+        return text, 0
     out, n = [], 0
-    blocks = bool(re.search(r"^clock:\s*blocks\s*$", text, re.MULTILINE))
     for line in text.split("\n"):
         if line.startswith(("@@", "movements:")):
             out.append(line)
             continue
         pieces = re.split(r"(\[[^\]]*\])", line)
         for i in range(0, len(pieces), 2):
-            pieces[i], k = _contract_words(pieces[i], blocks)
+            pieces[i], k = _contract_words(pieces[i])
             n += k
         out.append("".join(pieces))
     return "\n".join(out), n

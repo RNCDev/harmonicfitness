@@ -354,7 +354,7 @@ class BlockWriter(unittest.TestCase):
     def test_a_clean_script_is_one_request_that_leaves_the_clock_to_code(self):
         draft, hosts, deps = self.write([self.script()], [(0, self.CLEAN)])
         self.assertEqual(len(hosts), 1)   # a warning is no reason to ask again
-        for said in ("5 | Work, 45 s | 78 words, then a last line of its own, up to 12", "It smelled of gunpowder", "Name: Jo"):
+        for said in ("5 | Work, 45 s | 78 words, then, once the clock has said ten seconds are left, a last line of its own, up to 12", "It smelled of gunpowder", "Name: Jo"):
             self.assertIn(said, hosts[0])
         for marker in ("[hold", "[count", "[cue", "[reps"):
             self.assertNotIn(marker, hosts[0] + draft)
@@ -381,7 +381,7 @@ class BlockWriter(unittest.TestCase):
                + "\n  5    45    99    70    78  50.0  40.0  Glute bridge\n  #5 Glute bridge: its talk runs 9.0 s over\n\n"
                "Lasts 5:00, the sum of its blocks\n\nMenu check:\n"
                "  segment \"Welcome\" (line 4): the opening never says the session was made by AI\n\nBalance:\n  stories 9%")
-        fix = self.fix(b1="Hello again, Jo.", b2="Not asked for.", b5="Lift.")
+        fix = self.fix(b1="Hello again, Jo.\n\n" + self.WELCOME, b2="Not asked for.", b5="Lift.")
         draft, hosts, _ = self.write([self.script(), fix], [bad, bad])   # still wrong after it: not asked again
         self.assertEqual(len(hosts), 2)
         for said in ("1 | Welcome", "made by AI", "5 | Work", "runs 9.0 s over"):
@@ -396,22 +396,47 @@ class BlockWriter(unittest.TestCase):
         self.assertNotIn("a note", built)
         self.assertNotIn("Armstrong", built)
 
-    def test_a_fix_never_replaces_any_of_the_welcome_s_safety(self):
+    def test_a_fixed_welcome_that_lost_any_safety_is_not_used(self):
         bad = (1, "1 lint issue(s).\n  #  secs words\n  1    60    99   130   145  50.0  55.0  Welcome\n  #1 Welcome: 20s of silence\n")
-        for back in ("Hello there, Jo.", "Hello there, Jo.\n\n" + self.AI,   # it kept one, and lost the chest-pain line
-                     "Hello there, Jo. This was made by AI, and sharp pain means stop."):
-            with self.subTest(back=back):
-                draft, _, _ = self.write([self.script(), self.fix(b1=back)], [bad, (0, self.CLEAN)])
+        for lost in ("Sharp pain means leave that move. ", "left ", " or a catch in it", self.AI, self.WELCOME):
+            with self.subTest(lost=lost):
+                back = "Hello there, Jo.\n\n" + self.WELCOME.replace(lost, "")
+                draft, _, _ = self.write([self.script(), self.fix(b1=back)], [bad, bad])
+                self.assertNotIn("Hello there", draft)
                 for kept in (self.AI, self.KNEE, self.HEART):
                     self.assertEqual(draft.count(kept), 1)
+        same = "Hello there, Jo.\n\n" + self.WELCOME
+        self.assertIn("Hello there", self.write([self.script(), self.fix(b1=same)], [bad, (0, self.CLEAN)])[0])
 
-    def test_a_fix_never_replaces_another_block_s_limit_words(self):
-        bad = (1, "1 lint issue(s).\n  #  secs words\n  2    30    99    50    57  50.0  25.0  Rest\n  #2 Rest: its talk runs 1 s over\n")
-        kept = "Mind the left knee here, and take the lower step."
-        draft, _, _ = self.write([self.script(b2=kept + "\n\nStep-up next."), self.fix(b2="Step-up, then.")],
-                                 [bad, (0, self.CLEAN)])
-        self.assertIn(kept, draft)
-        self.assertIn("Step-up, then.", draft)
+    def test_a_faulty_limit_line_in_another_block_can_be_mended(self):
+        bad = (1, "1 lint issue(s).\n  #  secs words\n  2    30    99    50    57  50.0  25.0  Rest\n  #2 Rest: works the left knee\n")
+        draft, _, _ = self.write([self.script(b2="Bend that left knee deep.\n\nStep-up next."),
+                                  self.fix(b2="Keep the left knee easy.\n\nStep-up next.")], [bad, (0, self.CLEAN)])
+        self.assertNotIn("Bend that left knee deep.", draft)
+        self.assertIn("Keep the left knee easy.", draft)
+
+    def test_a_limit_from_the_check_in_is_checked_like_any_other(self):
+        row = self.LIMIT.replace("side**:", "side** (today only, from the check-in):")
+        self.assertEqual(blockwriter.todays_limits(row), blockwriter.todays_limits(self.LIMIT))
+        self.assertEqual(len(blockwriter.todays_limits(row)), 1)
+
+    def test_the_line_on_sharp_pain_is_no_sign_of_a_limit_s_own(self):
+        knee = blockwriter.Limit("left", ("knee",), ("any pain in the left knee",))
+        back = blockwriter.Limit("", ("back",), ("back pain that builds as you move",))
+        for one, sign, said in ((knee, knee.signs[0], "Your left knee rests today. " + self.HEART + " Your left knee rests."),
+                                (knee, knee.signs[0], "Pain in your right knee? Stop."),
+                                (back, back.signs[0], "Your back stays light. " + self.HEART)):
+            self.assertFalse(one.warned(sign, said), said)
+        for said in ("Any pain in that knee means stop.", "Your left knee rests today. If it hurts, stop.",
+                     "Your left knee rests today. Nothing leans on it. Any pain there and we stop."):
+            self.assertTrue(knee.warned(knee.signs[0], said), said)
+        self.assertTrue(back.warned(back.signs[0], "Back pain that builds means stop."))
+
+    def test_code_leaves_a_block_draft_s_own_speech_alone(self):
+        said = "@@ 60 | {}Welcome\nThe box here is your chair, and that is how hard it is by then.\n"
+        block = "movements: step-up\nclock: blocks\n\n" + said.format("talk | ")
+        self.assertEqual(tools.contract(block), (block, 0))
+        self.assertGreater(tools.contract("movements: step-up\n\n" + said.format(""))[1], 0)
 
     def test_a_welcome_short_of_its_safety_is_the_first_thing_the_fix_asks_for(self):
         owed = {self.AI: "an AI made this session", self.HEART: "chest pain or feeling faint",

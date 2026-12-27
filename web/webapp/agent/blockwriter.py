@@ -3,7 +3,8 @@ runs the clock, the host only talks. One research request finds a few true stori
 host request, by knowledge/host.md and a single page (the listener, the movements, the material, a running order of a
 line a block), writes the whole session; code turns it into the draft and the build checks it. A clean script is done.
 What stops the build, or a welcome short of its safety words, goes back to the host once, those blocks alone, and what
-is still wrong after that is handed on as any draft with issues is. The check's warnings never cause a request."""
+is still wrong after that is handed on as any draft with issues is. A fixed welcome that lost any safety isn't used. The
+check's warnings never cause a request."""
 import asyncio
 import itertools
 import re
@@ -99,6 +100,7 @@ class Block:
     least: int      # words to write, at the coach's pace
     most: int
     closing: int = 0   # and the most of one short last line over and above them, for a set's last seconds; 0 for none
+    breathing: bool = False   # breathing work, where quiet is right
 
     @property
     def long(self) -> bool:
@@ -115,7 +117,7 @@ def read_blocks(skeleton: str, words: list[dict]) -> list[Block]:
             raise writers.NotReady(f"the skeleton's block {n} couldn't be read: {marker.strip()}")
         out.append(Block(n, m["kind"], seconds, label.strip(), m["movement"] or "", int(m["set"] or 0), m["side"] or "",
                          int(m["reps"] or 0),
-                         *(int(words[n - 1][k]) for k in ("least", "most", "closing"))))
+                         *(int(words[n - 1][k]) for k in ("least", "most", "closing")), bool(words[n - 1].get("breathing"))))
     return out
 
 
@@ -191,11 +193,11 @@ def about_them(deps) -> str:
 
 def _words(b: Block) -> str:
     """How much to write for a block: one number, near the most it holds, since a host given a range writes to its low end."""
-    if b.kind == "work" and not b.least:
+    if b.breathing:
         words = round(b.most * BREATHS)
         pauses = max(2, round((b.seconds - 8 - words / 2.5) * 0.75 / 4))   # what the words, about 2.5 a second, leave
         return f"slow breathing: about {words} words in short lines, with {pauses} [pause 4s] in all between them"
-    if b.kind == "work" and (b.reps or b.least < BURSTS * b.most):
+    if b.kind == "work" and b.least and (b.reps or b.least < BURSTS * b.most):
         said = f"{b.least}-{b.most} words, in short bursts"
     elif not b.least:
         said = f"up to {b.most} words"
@@ -206,7 +208,7 @@ def _words(b: Block) -> str:
         said += f", LONG: about {story} for a story, {b.most - story} for talk and what's next"
     if b.long or b.kind == "talk":
         said += f" +{max(1, round(b.most / SPARE)) if b.long else 1} spare"
-    return said + (f", then a last line of its own, up to {b.closing}" if b.closing else "")
+    return said + (f", then, once the clock has said ten seconds are left, a last line of its own, up to {b.closing}" if b.closing else "")
 
 
 def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str]) -> dict[int, str]:
@@ -325,11 +327,14 @@ MADE_BY_AI = re.compile(r"(?<![A-Za-z])(?:AI|A\.? ?I\b)(?![A-Za-z])|\b[Aa]rtific
 SHARP = re.compile(r"\bsharp|\bstabb|\bhurts?\b", re.IGNORECASE)
 HEART = re.compile(r"\bchest\b[^.!?]*\b(?:pain|tight|pressure|hurt)|\b(?:pain|tight\w*|pressure)\b[^.!?]*\bchest\b|\bfaint|"
                    r"\blight-?headed|\bpass(?:ing)? out", re.IGNORECASE)
-LIMIT = re.compile(r"^- \*\*([a-z-]+) [a-z-]+(?:, (left|right) side)?\*\*:.*(?:\n  .*)*", re.MULTILINE)
+LIMIT = re.compile(r"^- \*\*([a-z-]+) [a-z-]+(?:, (left|right) side)?\*\*(?: \([^)\n]*\))?:.*(?:\n  .*)*", re.MULTILINE)
 SIGNS = re.compile(r"^  - Stop (?:that movement|for today) on: (.+?)\.?$", re.MULTILINE)
-# a sign's words that don't tell it from another
-VAGUE = set("a an and any as at back by comes deep down during each for front in inside into it little of on or out outside "
-            "movement new pain rep rest session set sharp short side started sudden than that that's the through to under up when with you you're".split())
+# a sign's words that don't tell it from another, or that the standard safety lines hold anyway
+VAGUE = set("a an and any as at back by comes deep down during each for front in inside into it little load move of on or out outside "
+            "movement new pain rep rest session set sharp short side started still sudden than that that's the through to under up when with you you're".split())
+HURTS = re.compile(r"\b(?:pain|hurt|ache|aching|sore)", re.IGNORECASE)
+THERE = re.compile(r"\bthere\b(?!'| is\b| are\b)", re.IGNORECASE)   # the place, not "there's"
+IN_IT = re.compile(r"\bit (?:\w+ )?(?:hurt|ache)|\b(?:pain|ache|soreness) (?:in|from|around) it\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -341,15 +346,27 @@ class Limit:
 
     def named(self, text: str) -> bool:
         parts = "|".join(map(re.escape, self.parts))
-        return bool(re.search(rf"\b{self.side or '(?:your|the|that|low|lower)'}\s+(?:\w+\s+)?(?:{parts})\b", text, re.IGNORECASE))
+        return bool(re.search(rf"\b{self.side or '(?:your|the|that|low|lower)'}\s+(?:\w+\s+)?(?:{parts})s?\b", text, re.IGNORECASE))
+
+    def placed(self, text: str) -> bool:
+        """Whether `text` speaks of the place itself: "that shoulder", "back pain", never the other side's."""
+        parts, other = "|".join(map(re.escape, self.parts)), {"left": "right", "right": "left"}.get(self.side, "other")
+        return bool(re.search(rf"\b(?:your|the|that|this|low|lower|{self.side or 'your'})\s+(?!{other}\b)(?:\w+\s+)?(?:{parts})s?\b|\b(?:{parts})\s+pain",
+                              text, re.IGNORECASE))
 
     def warned(self, sign: str, text: str) -> bool:
-        """Whether `text` gives this sign, in any words close to it."""
+        """Whether `text` gives this sign, in any words close to it. One of pain must be about the place, there or in
+        the sentence beside it: "sharp pain means leave that move", said to everyone, is no sign of a limit's."""
         own = [w for w in re.findall(r"[a-z']+", sign.lower()) if w not in VAGUE and w not in self.parts and w != self.side]
-        if own:
-            return bool(re.search(r"\b(?:" + "|".join(re.escape(w[:5]) for w in own) + ")", text, re.IGNORECASE))
-        return any(re.search(r"\b(?:pain|hurt|ache)", s, re.IGNORECASE)
-                   and re.search("|".join((r"\bthere\b", *self.parts)), s, re.IGNORECASE) for s in SENTENCES.split(text))
+        word = re.compile(r"\b(?:" + "|".join(re.escape(w[:5]) for w in own) + ")", re.IGNORECASE) if own else HURTS
+        if own and not re.search(r"\bpain\b", sign):
+            return bool(word.search(text))
+        said = ["", *SENTENCES.split(text), ""]
+        for before, s, after in zip(said, said[1:], said[2:]):
+            if word.search(s) and (self.placed(s) or THERE.search(s) or self.placed(before) and (own or IN_IT.search(s))
+                                   or own and self.placed(after)):
+                return True
+        return False
 
 
 def todays_limits(limits: str) -> list[Limit]:
@@ -378,7 +395,7 @@ def unsaid(said: Said, limits: list[Limit]) -> list[str]:
 
 
 def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
-    """The paragraphs that hold safety words marked so, which code never cuts, drops or lets a fix replace. In the
+    """The paragraphs that hold safety words marked so, which code never cuts or drops. In the
     welcome a spare one is always heard too."""
     def safe(role: str, para: str) -> bool:
         if role == "story" or role == "extra" and not welcome:
@@ -388,25 +405,9 @@ def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
     return [("safety" if safe(role, para) else role, para) for role, para in said]
 
 
-def keeping_safety(had: Said, new: Said, limits: list[Limit], welcome: bool) -> Said:
-    """A fix's block with every safety paragraph it stood with, word for word and where it was, whatever came back. Of
-    the fix's own safety words, only the sentences that add what the welcome was asked for are kept."""
-    stood = [para for role, para in had if role == "safety"]
-    owed = set(unsaid(had, limits)) if welcome else set()
-    out: Said = []
-    for role, para in new:
-        if role != "safety" or para in stood or not stood:
-            out.append((role, para))
-            continue
-        for s in SENTENCES.split(para):
-            left = owed & set(unsaid([*had, (role, s)], limits))
-            if left != owed:
-                owed = left
-                out.append((role, s))
-    for i, (role, para) in enumerate(had):
-        if role == "safety" and (role, para) not in out:
-            out.insert(min(i, len(out)), (role, para))
-    return out
+def lost(had: Said, new: Said, limits: list[Limit]) -> bool:
+    """Whether a fixed welcome leaves out any safety the one it would replace has."""
+    return not set(unsaid(new, limits)) <= set(unsaid(had, limits))
 
 
 def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tales: list[Tale]) -> dict[int, Said]:
@@ -567,8 +568,10 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
                                    writers.TOP_UP_LEVEL, history=hosted.all_messages(), label="host fix", guide="blocks")
         had = read_back(text)
         again = written(blocks, [t for t in fixed.output.blocks if t.number in wrong], limits, tales)
-        check, text, wrong, owed = await checked(writers.apply_edits(
-            text, edits({n: keeping_safety(had[n], said, limits, n == 1) for n, said in again.items()})))
+        if 1 in again and lost(had[1], again[1], limits):
+            del again[1]
+            writers.logline(deps, "the fixed welcome lost some of its safety: the first one stands")
+        check, text, wrong, owed = await checked(writers.apply_edits(text, edits({n: said for n, said in again.items() if said})))
     told = told_in(text, tales)   # one the host left out can still be told another day
     writers.keep_told(deps, path, told)
     left = len(wrong)

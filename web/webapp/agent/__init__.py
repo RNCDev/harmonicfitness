@@ -40,9 +40,16 @@ TURN_SECONDS = 900   # a turn's wall-clock cap, longer while a recording runs (t
                      # and any engine command in it are cancelled (TurnError TIMED_OUT), never retried
 SKILL = (".claude/skills/workout/SKILL.md",)   # research.md is for a computer's research agents and sheets: none here
 # what the skill says to read before writing, given with it: two round trips fewer before every script
-# (a block draft, tools/skeleton.py, is written and fixed by the host's one guide)
-WRITING = ("knowledge/script.md",
-           "knowledge/host.md" if os.environ.get("HARMONICFITNESS_BLOCKS") == "1" else "knowledge/tts-rules.md")
+# (a block draft, tools/skeleton.py, is the host's to write: the agent only mends one, by BLOCK_DRAFT)
+BLOCKS = os.environ.get("HARMONICFITNESS_BLOCKS") == "1"
+WRITING = ("knowledge/script.md",) if BLOCKS else ("knowledge/script.md", "knowledge/tts-rules.md")
+BLOCK_DRAFT = (
+    "<section name=\"A block draft\">\nA draft headed `clock: blocks` holds only the coach's talk. Code says go, rest, "
+    "switch, the counts and the time left, so write none of them, and never change the `movements:` line or an `@@` line. "
+    "Paragraphs have a blank line between them, fifty words at most each. Tags go round whole paragraphs and are closed: "
+    "`[safety]` and `[setup]` are never cut, `[story]` holds a story, `[extra]` is heard only if there's time. "
+    "`[pause 3s]` is the only other mark. Keep all that a `[safety]` paragraph says. Numbers and units in words: no digits, "
+    "symbols, dashes or ellipses.\n</section>")
 SETUP = (".claude/skills/setup/SKILL.md",)
 COACH = (".claude/skills/coach/SKILL.md",)
 SETUP_WORDS = re.compile(r"\b(set(ting)? me up|set ?up|get(ting)? started|my profile|onboard)\b", re.IGNORECASE)
@@ -183,6 +190,8 @@ def skill_text(engine_root: str, setup: bool = False, coach: bool = False, write
         if writers == "three" and rel in SKILL:
             text = room_skill(text)
         parts.append(f"<file path=\"{rel}\">\n{text}\n</file>")
+    if writing and BLOCKS:
+        parts.append(BLOCK_DRAFT)
     if not setup and photos:   # the setup skill's photo rules, which its whole text carries when it comes
         # its own tag, not the skill's path: a listener who is set up never gets the setup skill itself
         parts.append(f"<section of=\"the setup skill\" name=\"Kits from photos\">\n{kits_from_photos(engine_root)}\n</section>")
