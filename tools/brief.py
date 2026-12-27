@@ -475,9 +475,13 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
                 "set's work, so count the setups in the plan. Each movement's first set has at least the seconds the "
                 f"menu gives before its go, its second {later['second']} s, a third or later {later['third']} s; a "
                 "longer rest you plan is kept. Where a part's rests are the method's dose (a Tabata, a sprint's "
-                "ratio, a circuit's switch), give the part `\"fixed\": true`: they are kept as planned, and code "
-                "teaches the movements before the loop when they are too short for it. Write each item's `rest` in "
-                f"such a part, {skeleton.CHANGE} s or more: none is filled in for you."]
+                "ratio), give the part `\"fixed\": true`: they are kept as planned, and code "
+                "teaches every movement in one go before the loop when they are too short for it. An ordinary circuit isn't "
+                "fixed: its first round's rests stretch to teach each movement just before its go. Write each item's `rest` in "
+                f"such a part, {skeleton.CHANGE} s or more: none is filled in for you.",
+                "The main work comes first in the time: a warm-up movement costs its setup as well as its work, so two or "
+                "three fill the warm-up's seconds above, and one stretch and the breathing fill the cool-down's. Keep both "
+                "to those seconds, setups counted, and give everything else to the main sets."]
     out += ["", "What a good session looks like (the rules in knowledge/programming.md that bear on today):"]
     wanted = RULES_FOR.get(goal, RULES_FOR["strength"]) | ({"One-sided training"} if scr.sel.healthy_side_only else set())
     for heading, body in _sections(_read(PROGRAMMING)).items():
@@ -494,7 +498,7 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
 
 # The programming rules a session of each goal needs: the rest are true but don't bear on today, and every rule
 # the writer reads that doesn't apply is one more it has to weigh.
-_COMMON = {"Effort", "Readiness and adjusting on the day", "Warm-up, finisher and cool-down"}
+_COMMON = {"Effort", "Readiness and adjusting on the day", "Effort they ask for", "Warm-up, finisher and cool-down"}
 RULES_FOR = {
     "strength": _COMMON | {"Load range", "Rest and pairing", "Exercise order", "Tempo", "Progression", "Variety"},
     "general": _COMMON | {"Load range", "Rest and pairing", "Exercise order", "Tempo", "Progression", "Variety",

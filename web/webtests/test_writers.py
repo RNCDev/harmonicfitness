@@ -409,8 +409,30 @@ class BlockWriter(unittest.TestCase):
         for run in places:
             self.assertGreaterEqual(sum(b.room for b in run), blockwriter.STORY_ROOM)
             self.assertFalse(any(b.reps or b.work == "hard" or b.set < 2 for b in run))
-        short = [replace(b, most=min(b.most, 50)) for b in blocks]
+        short = [replace(b, most=min(b.most, 45)) for b in blocks]
         self.assertEqual(blockwriter.story_places(short), [])   # a gap, sooner than a squeezed story
+
+    def test_the_last_story_ends_in_the_cool_down(self):
+        rows = [("rest", 60, "squat", 2, "", "", 130), ("work", 45, "squat", 2, "", "steady", 80), ("rest", 20, "row", 2, "", "", 30),
+                ("work", 45, "row", 2, "", "steady", 80), ("work", 45, "climber", 2, "", "hard", 60), ("rest", 25, "fold", 1, "", "", 40),
+                ("work", 30, "fold", 1, "Cool-down: Fold", "easy", 48), ("work", 60, "breath", 1, "Cool-down: Breath", "breathing", 80)]
+        blocks = [blockwriter.Block(n, kind, secs, label, move, r, "", 0, 20, most, 0, work)
+                  for n, (kind, secs, move, r, label, work, most) in enumerate(rows, 1)]
+        numbers = lambda places: [[b.number for b in run] for run in places]   # noqa: E731
+        self.assertEqual(numbers(blockwriter.with_closing(blocks, [])), [[1, 2, 3, 4, 7]])   # none in a hard set, a lesson or breathing
+        self.assertEqual(numbers(blockwriter.with_closing(blocks, [blocks[:2]])), [[1, 2], [3, 4, 7]])
+        self.assertEqual(numbers(blockwriter.with_closing(blocks, [blocks[:4]])), [[1, 2, 3, 4, 7]])   # too little left: carried on
+        self.assertEqual(numbers(blockwriter.with_closing(blocks[:6], [blocks[:2]])), [[1, 2, 3, 4]])   # nothing held: the last sets
+
+    def test_a_light_warm_up_set_is_not_counted_as_one_of_its_sets(self):
+        rows = [("talk", "", 0, "Welcome")] + [(kind, "press", r, label) for r, label in enumerate(
+            ("Warm-up: Press, 8 reps", "Press set 1", "Press set 2"), 1) for kind in ("rest", "work")] + [("talk", "", 0, "Goodbye")]
+        blocks = [blockwriter.Block(n, kind, 45, label, move, r, "", 0, 20, 80)
+                  for n, (kind, move, r, label) in enumerate(rows, 1)]
+        order = blockwriter.running_order(blocks, {}, {}, set(), [])
+        self.assertIn("press, its light warm-up set", order[2])
+        self.assertIn("press, set 1 of 2", order[4])
+        self.assertIn("press, set 2 of 2", order[6])
 
     def test_a_set_s_last_line_comes_after_all_else_it_says(self):
         script = self.script()

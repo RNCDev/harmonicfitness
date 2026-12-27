@@ -1673,7 +1673,9 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
     deps.wants = wants(deps, prompt, history)
     deps.drafted = any(type(part).__name__ == "ToolCallPart" and part.tool_name in DRAFTING
                        for m in history or () for part in getattr(m, "parts", ()))
-    search = planner_search(deps, model, listener_lines(prompt, history))
+    asked = listener_lines(prompt, history)
+    deps.asked = " / ".join(x.strip() for x in asked[-3:] if x.strip())   # the request, and their answers to its questions
+    search = planner_search(deps, model, asked)
     if context:
         prompt = f"{context}\n\n---\n\n{LISTENER_SAYS}{prompt}"
     prompt = f"{clock(deps)}\n\n{prompt}"

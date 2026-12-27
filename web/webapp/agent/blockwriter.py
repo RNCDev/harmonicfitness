@@ -5,6 +5,7 @@ line a block), writes the whole session, and nothing is sent back to be written 
 the build makes that ready to record (tools/mend.py), taking out a sentence that runs over or isn't safe for them, and
 saying what the welcome left out."""
 import asyncio
+import collections
 import itertools
 import re
 import unicodedata
@@ -70,10 +71,11 @@ STORIES = 3        # the stories find.md asks for
 MOST_STORIES = 5   # and the most a session has places for
 KINDS = {"on": "on near them", "news": "news", "fact": "fact"}   # as the host reads them
 SHORT = (4, 8)     # the fewest and most short items asked for, one for each later round's rest without a story
-STORY_ROOM = 120   # words: with less than this a story is squeezed into a summary, so it isn't asked for
+STORY_ROOM = 110   # words: with less than this a story is squeezed into a summary, so it isn't asked for (a 90-second rest holds 119)
 STORY_GAP = 420    # seconds without a story before one is looked for between the long rests
 APART = 75         # and the least between two
 LONG_REST = 60     # seconds: a rest this long carries a story
+CLOSING = 280      # words: the story told across the end of the session, near all of its material
 SHARE = {"rest": 0.7, "work": 0.8}   # of a block's words, its story's: the rest set up what's next, or coach
 # paragraphs past a long rest's words, for a coach who talks fast: one for this many of its words, and one in the welcome
 # and the goodbye. None in a short rest: a host counts a spare in the block's words, and most of its talk went unheard
@@ -180,6 +182,31 @@ def story_places(blocks: list[Block]) -> list[list[Block]]:
     return out
 
 
+def with_closing(blocks: list[Block], places: list[list[Block]]) -> list[list[Block]]:
+    """The stories' places with one that ends in the cool-down's last hold, told in pieces: a story of its own, counted
+    back from there over the holds, the later sets and the rests between until there's room for a whole one; or, where
+    another's place comes first, that one carried on. Listeners' attention went when the stories did, with a third of
+    the session left (2026-12-27). Where the cool-down is breathing alone it ends in the last sets instead."""
+    taken = {b.number: run for run in places for b in run}
+    out: list[Block] = []
+    before, waited = None, 0
+    for b in reversed(blocks):
+        cool = b.label.lower().startswith("cool")
+        if b.number in taken or sum(x.room for x in out) >= CLOSING or waited > APART * 2 and sum(x.room for x in out) >= STORY_ROOM:
+            before = taken.get(b.number)
+            break
+        if b.kind == "work" and not b.reps and (cool and b.work == "easy" or b.set > 1 and b.work in ("easy", "steady")) or \
+                out and b.kind == "rest" and b.set > 1:
+            out.append(b)
+            waited = 0
+        elif out:
+            waited += b.seconds   # a story left for a new move's lesson and not much more is still one story
+    out.reverse()
+    if sum(x.room for x in out) >= STORY_ROOM:
+        return [*places, out]
+    return [*(run for run in places if run is not before), [*before, *out]] if out and before else places
+
+
 def with_places(skeleton: str, places: set[int] | None) -> str:
     """The skeleton with a story's mark in those blocks and nowhere else, or in every one (None). A mark changes a
     block's room in words, so one the host isn't told of would have it write to the wrong number."""
@@ -272,7 +299,10 @@ def _words(b: Block, story: list[Block]) -> str:
         words = round(sum(x.room for x in story) / 10) * 10
         said += (f": a story here, about {words} words, and {b.most - words} for talk and what's next" if len(story) == 1 else
                  f": a story runs from here through block {story[-1].number}, about {words} words of these, told in pieces as "
-                 "you coach" if b.number == story[0].number else ": the story ends here" if b.number == story[-1].number else ": the story goes on")
+                 "you coach" + (", its end kept for the cool-down" if story[-1].label.lower().startswith("cool") else "") if b.number == story[0].number else ": the story ends here" if b.number == story[-1].number else ": the story goes on")
+        since = max((x.number for x in story if x.number < b.number), default=b.number)
+        if b.number - since > 4:   # new moves were taught in between
+            said += ", picked up again after a while: remind them in a few words"
     if b.long or b.kind == "talk":
         said += f" +{max(1, round(b.most / SPARE)) if b.long else 1} spare"
     return said + (f", and in `last`, once the clock has said ten seconds are left, up to {b.closing}" if b.closing else "")
@@ -285,6 +315,9 @@ def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str],
     stories = {b.number: run for run in places for b in run}
     for b in blocks:
         sets[b.movement] = max(sets.get(b.movement, 0), b.set)
+    work = {(b.movement, b.set): b.label.startswith("Warm-up:") for b in blocks if b.kind == "work"}
+    main = {m for (m, _), light in work.items() if not light}
+    light = collections.Counter(m for (m, _), warm in work.items() if warm and m in main)   # light sets before its own
     for b in blocks:
         if b.kind == "change" or not b.most:
             out[b.number] = f"{b.number} | clock: {b.label.lower()}"
@@ -299,11 +332,13 @@ def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str],
         elif b.kind == "work" and b.reps:
             what += f" ({b.reps} reps in {b.seconds} s, {b.seconds / b.reps:.1f} s each)"
         elif b.kind == "rest" and after:
-            what = (f"then: {names.get(after.movement, after.movement)}, set {after.set} of {sets[after.movement]}"
+            own = light[after.movement]
+            what = (f"then: {names.get(after.movement, after.movement)}, "
+                    + (f"set {after.set - own} of {sets[after.movement] - own}" if after.set > own else "its light warm-up set")
                     + (f", {after.side} side" if after.side else "")
                     + (f", {at[after.movement]}" if at.get(after.movement) and after.set < 2 else "") + f" ({after.label})")
             if after.set > 1:
-                what += f"; round {after.set}, they know it: name it, and its weight if it has one" + (
+                what += "; they know it: name it, and its weight if it has one" + (
                     "" if b.number in stories else "; the other words are a short item, or company")
             if after.movement in limited and not warned:
                 what, warned = what + "; the first to load their limit", True
@@ -534,7 +569,8 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         await asyncio.to_thread(tools.write_file, deps, path, marked)
         return marked, read_blocks(marked, await asyncio.to_thread(tools.block_words, deps, path, coach))
     try:
-        places = story_places((await measured(None))[1])
+        every = (await measured(None))[1]
+        places = with_closing(every, story_places(every))
         skeleton, blocks = await measured({b.number for run in places for b in run})
     except ValueError as e:
         raise writers.NotReady(f"the skeleton's words couldn't be measured: {e}") from None
@@ -545,7 +581,9 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
                                                                         short_items(blocks, places)))
     stories = [one for one in tales if one.kind == "story"]
     if len(stories) < len(places):   # a place with no story to tell had the host make one up: the long rests come first
-        places = sorted(places, key=lambda run: not run[0].long)[:len(stories)]
+        ends = places[-1:]   # the one that ends the session first, then the long rests
+        places = sorted((ends + sorted((run for run in places if run not in ends), key=lambda run: not run[0].long))[:len(stories)],
+                        key=lambda run: run[0].number)
         skeleton, blocks = await measured({b.number for run in places for b in run})
     prompt, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
                                         feeds.output if feeds.code == 0 else "", tales)
@@ -575,6 +613,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
     order = running_order(blocks, _names(menu), _positions(menu), loaded, places)
     return "\n\n".join(filter(None, (
         f"Now: {deps.now}.",
+        f"What they asked for today, in their words: \"{' '.join(deps.asked.split())[:600]}\"" if deps.asked else "",
         brief.split("\n", 1)[0].lstrip("# ").strip() + ".",
         PRAISE.sub(r"\1", PLANNERS.sub("", writers._section(brief, "The listener"))),
         about_them(deps),

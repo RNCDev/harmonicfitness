@@ -137,6 +137,8 @@ class Deps:
     extend_turn: Callable[[float], None] | None = field(default=None, repr=False)
     # the coach the turn's `brief` was run for: a draft written without its build's coach builds with this one
     brief_coach: str | None = None
+    # what the listener typed for this workout, for the host of a block draft: how hard, how they are, what they said hello with
+    asked: str = ""
     # each draft's last "add about N words" as shown to the writer, and its words then: (shown, words), so the
     # next ask is scaled by how much of that one the writer delivered
     asks: dict[str, tuple[int, int]] = field(default_factory=dict)

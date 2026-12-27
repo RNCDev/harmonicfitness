@@ -316,6 +316,11 @@ class LaidOutAsBlocks(unittest.TestCase):
         with self.assertRaises(skeleton.TooShort):
             lay([part(timed("air-squat", 45, 60), rounds=3)], 1800)
 
+    def test_too_long_says_what_the_warm_up_and_cool_down_took(self):
+        with self.assertRaises(skeleton.TooLong) as e:
+            lay([part(timed("cat-cow", 45), name="Warm-up"), part(timed("air-squat", 45, 60), rounds=3)], 200)
+        self.assertRegex(str(e.exception), r"the warm-up \d+ seconds of it: shorten those first")
+
     def test_only_the_switch_lays_out_blocks(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "x.draft.txt")
@@ -1091,7 +1096,7 @@ class Built(unittest.TestCase):
     def test_figures_are_said_in_words(self):
         import mend
         for said, words in (("In 1984, 2,500 people", "In nineteen eighty-four, two thousand five hundred people"), ("by 1905", "by nineteen oh five"),
-                            ("$20", "twenty dollars"), ("3.5 kg", "three point five kilos"), ("the 21st", "the twenty-first"),
+                            ("$20", "twenty dollars"), ("an F1 car", "an F one car"), ("in 3D", "in three D"), ("3.5 kg", "three point five kilos"), ("the 21st", "the twenty-first"),
                             ("the 1980s", "the nineteen eighties"), ("10lbs", "ten pounds"), ("in 2009", "in two thousand and nine"),
                             ("wait [pause 1.5s] go on", "wait [pause 1.5s] go on"), ("well... yes...", "well, yes.")):
             self.assertEqual(mend.readable(said), words)

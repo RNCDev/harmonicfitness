@@ -252,6 +252,28 @@ def _least(seg):
     return LEAST_REST if kind == "rest" else work + CUES
 
 
+def _eased(segs):
+    """Where a block plan too long should give way: its warm-up and cool-down as laid out, setups and all, since a planner
+    told only that it was over cut the main sets (2026-12-27: half of twenty minutes went to one listener's warm-up
+    and cool-down). "" for an ordinary draft, whose bodies are text."""
+    took, waiting, last = {"warm": 0, "cool": 0}, 0, ""
+    for kind, secs, label, facts, _ in segs:
+        if not isinstance(facts, dict):
+            return ""
+        if kind in ("rest", "dose"):
+            waiting = secs
+        elif kind == "work" or label == "Switch sides":
+            part = next((p for p in took if label.lower().startswith(p)), last if label == "Switch sides" else "")
+            if part:
+                took[part] += waiting + secs
+            waiting, last = 0, part
+        else:
+            waiting = 0
+    said = [f"the {name} {took[p]}" for p, name in (("warm", "warm-up"), ("cool", "cool-down")) if took[p]]
+    return (f" With their setups, {' and '.join(said)} seconds of it: shorten those first, to the brief's times, and keep "
+            "the main sets.") if said else ""
+
+
 def _settle(segs, want, stretch=STRETCH, least=_least, step=STEP):
     """The segments' seconds moved to add up to `want`: talk first, then a warm-up's or cool-down's items, then the
     rests, then a set's set-up time, each by its share at most, in steps of five (a block draft's `stretch`, floors
@@ -288,7 +310,7 @@ def _settle(segs, want, stretch=STRETCH, least=_least, step=STEP):
             f"the plan comes to {planned} seconds, {abs(want - planned)} "
             f"{'short of' if short else 'over'} the request's {want}: "
             f"{'add' if diff > 0 else 'take away'} between {abs(diff)} and {abs(want - planned)} seconds of "
-            "work (code settles the rest) and plan again.")
+            "work (code settles the rest) and plan again." + ("" if short else _eased(segs)))
     return [(k, s, label, body) for (k, _, label, body, _), s in zip(segs, secs)]
 
 

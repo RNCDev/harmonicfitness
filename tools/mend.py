@@ -72,7 +72,9 @@ def _figure(m):
     elif end:
         head, last = re.fullmatch(r"(.*?)([a-z]+)", said).groups()
         said = head + ORDINALS.get(last, last[:-1] + "ieth" if last.endswith("y") else last + "th")
-    return said + (" dollars" if money else "")
+    said += " dollars" if money else ""
+    before, after = m.string[:m.start()][-1:], m.string[m.end():][:1]   # "F1" is "F one", "3D" is "three D"
+    return " " * before.isalpha() + said + " " * after.isalpha()
 
 
 def readable(text):
