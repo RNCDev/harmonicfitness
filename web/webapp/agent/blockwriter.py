@@ -48,9 +48,9 @@ AGAIN = 12
 LONG_REST = 60    # seconds: a rest this long carries a story whatever is told beside it
 STORY_MOST = 130  # words: past about a minute, a story leaves a long rest no talk of its own
 PASSAGE = 50      # the most words in a paragraph, which is spoken in one go
-SPARE = 0.35      # and past its words, this share of them again in a long talk or rest, for a coach who talks fast
+SPARE = 0.6       # and past its words, this share of them again in a long talk or rest, for a coach who talks fast
 BURSTS = 0.7      # a set whose fewest words are under this share of its most is hard or counted: said in bursts
-BREATHS = 0.4     # and one with no fewest is breathing work, whose range leaves out its pauses: this share is plenty
+BREATHS = 0.5     # and one with no fewest is breathing work, whose range leaves out its pauses: this share is plenty
 # a sheet's sentences about the other side, for a movement today's menu allows on one side only
 OTHER_SIDE = re.compile(r"\b(?:each|per|other|both|either|opposite) (?:side|arm|leg)s?\b|\bswitch|\bsides\b", re.IGNORECASE)
 # what the plan was made from, not what it holds: a host shown these promises a finisher the session hasn't got
