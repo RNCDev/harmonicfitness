@@ -307,6 +307,8 @@ class BlockWriter(unittest.TestCase):
                        "Sharp pain means leave that move. Chest pain or feeling faint means stop and get help.")
     WELCOME = "\n\n".join(("Hello, Jo.", AI, KNEE, HEART, "Let's begin."))
 
+    TOLD_FACT = "Venus spins backwards slower than walking pace"
+
     def script(self, **changed):
         said = {1: self.WELCOME, 2: "Step-up next.", 3: "Up you come.",
                 4: "Good.\n\n[story]\nArmstrong and Collins argued.\n[/story]\n\nGlute bridge next.",
@@ -314,7 +316,7 @@ class BlockWriter(unittest.TestCase):
         said.update({int(n[1:]): text for n, text in changed.items()})
         return blockwriter.Script(blocks=[blockwriter.BlockTalk(number=n, text=text) for n, text in said.items()])
 
-    def write(self, scripts, checks, tales=True):
+    def write(self, scripts, checks, tales=True, short=()):
         """blockwriter's draft, with the host's answers and the build's checks given in turn, and what was asked."""
         import asyncio
         import shutil
@@ -336,7 +338,7 @@ class BlockWriter(unittest.TestCase):
             asked.append((who, prompt))
             out = (blockwriter.Tales(stories=[blockwriter.Tale(
                 number=1, topic="Space", title="Moon dust", source="-", surprise="It smelled of gunpowder.",
-                material="Neil Armstrong and Michael Collins argued over the dust.")] * tales) if who == "research" else scripts.pop(0))
+                material="Neil Armstrong and Michael Collins argued over the dust.")] * tales + list(short)) if who == "research" else scripts.pop(0))
             return type("R", (), {"output": out, "all_messages": lambda self: []})()
 
         def run(deps_, argv, *a, **k):
@@ -445,6 +447,44 @@ class BlockWriter(unittest.TestCase):
         self.assertIn("a story here", self.write([self.script()], [(0, self.CLEAN)])[1][0])
         self.assertNotIn("Armstrong", draft)
         self.assertIn("Glute bridge next.", draft)
+
+    def test_a_short_item_said_is_logged_and_one_left_out_is_not(self):
+        """Or a small fact would come back tomorrow; the host has them, and they are never taken for a story."""
+        short = [blockwriter.Tale(number=n, topic="Space", title=title, source="-", kind=kind, material=text)
+                 for n, title, kind, text in ((2, "Moon talk", "on", "A talk on moon rocks, Friday, at the library."),
+                                              (3, "Slow Venus", "fact", "A day on Venus outlasts its year."))]
+        script = self.script(b2="A day on Venus outlasts its year.\n\nStep-up next.")
+        script.used = [3]
+        draft, prompts, deps = self.write([script], [(0, self.CLEAN)], short=short)
+        self.assertIn("- 2 (on near them): A talk on moon rocks", prompts[0])
+        self.assertIn("[setup]\nStep-up next.", draft)
+        told = " ".join(deps.told["items"])
+        self.assertIn("Slow Venus", told)
+        self.assertNotIn("Moon talk", told)
+        draft, prompts, _ = self.write([script], [(0, self.CLEAN)], tales=False, short=short)
+        self.assertNotIn("a story here", prompts[0])
+        self.assertNotIn("Armstrong", draft)
+
+    def test_a_short_item_told_before_is_dropped_with_no_second_request(self):
+        import asyncio
+        from unittest import mock
+        first = self.TOLD_FACT
+        found = blockwriter.Tales(stories=[
+            blockwriter.Tale(number=1, topic="Space", title="Moon dust", source="-", material="Armstrong and Collins argued."),
+            blockwriter.Tale(number=2, topic="Space", title=first, source="-", kind="fact", material=first + ".")])
+        asked = []
+
+        async def ask(*a, **k):
+            asked.append(a)
+            return type("R", (), {"output": found, "all_messages": lambda self: []})()
+        deps = tools.Deps(engine_root=ROOT, home=ROOT, keys={}, today="2026-12-26", now="2026-12-26 Saturday 08:00")
+        quiet = tools.ToolResult(code=0, output="", error="")
+        with mock.patch.object(writers, "_ask", ask), mock.patch.object(writers.tools, "run", lambda *a, **k: quiet), \
+                mock.patch.object(writers, "checked_told", lambda *a, **k: [{"title": first, "keys": []}]), \
+                mock.patch.object(writers.tools, "_mine", lambda *a, **k: (None, None)):
+            got = asyncio.run(writers.stories(deps, None, None, "me/x.draft.txt", 20, brief_for=writers.Brief(
+                agent=blockwriter.TELLER, guide="find", ask="", count=3)))
+        self.assertEqual(([s.title for s in got], len(asked)), (["Moon dust"], 1))
 
     def test_a_block_that_needs_no_words_holds_nothing_back(self):
         draft, _, _ = self.write([self.script()], [(0, self.CLEAN)])

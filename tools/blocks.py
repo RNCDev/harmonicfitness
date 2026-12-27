@@ -34,7 +34,7 @@ TIME_LEFT_AT = 10           # the time check, this many seconds before the end o
 TIME_LEFT_LEAST = 30        # in timed work this long; a shorter set is over before it helps
 HALFWAY_LEAST = 60          # "halfway" only in work this long, and never into a story
 ROOM = 0.05                 # a quiet is filled to this much under the silence limit, so rounding never takes it past
-BREATH = 2.0                # the longest break between a talk block's paragraphs, once its quiet has nowhere better
+BREATH = 2.0                # in a talk or a rest, the most quiet anywhere while there's little enough to share out
 CALM = 0.5                  # in a set, quiet past this share of the silence limit (about four seconds) is too much
 WORTH_ADDING = 5            # a block this many words short is told so; fewer isn't worth a note
 MAY_LOSE = 1                # the cues a block may lose at the check; a recording, too late to reword, may lose more
@@ -172,7 +172,9 @@ def work(seg):
 
 
 def _calm(seg, limit):
-    """The longest quiet a set should hold, or None where only the silence limit says."""
+    """The longest quiet a block should hold, or None where only the silence limit says."""
+    if seg["kind"] in ("rest", "talk"):
+        return BREATH
     return limit * CALM if seg["kind"] == "work" and not _breathing(seg) else None
 
 
@@ -237,8 +239,8 @@ def _quiet_places(span, units, leads_in, in_set):
 
 
 def _breaths(units):
-    """The breaks between a talk block's paragraphs, last first, as _quiet_places counts them: never inside a story or
-    a setup (each is one unit), nor between two safety lines."""
+    """The breaks between a talk's or a rest's paragraphs, last first, as _quiet_places counts them: never inside a
+    story or a setup (each is one unit), nor between two safety lines."""
     ends = itertools.accumulate(len(u.said) for u in units)
     return [end for end, a, b in zip(ends, units, units[1:]) if not a.role == b.role == "safety"][::-1]
 
@@ -255,10 +257,13 @@ def _fill(span, units, kind, limit, calm):
     gaps = [gap if span.opened else 0.0] + [gap] * len(said)   # gaps[n] comes after n lines
     spare = room - gap * breaks
     over, spare = max(-spare, 0.0), max(spare, 0.0)
-    quiet = _quiet_places(span, units, kind in ("rest", "change"), calm is not None)
-    places = ([(n, calm) for n in quiet] if calm is not None else []) + [(n, limit - ROOM) for n in quiet]
-    if kind == "talk":
-        places += [(n, BREATH) for n in _breaths(units)]
+    quiet = _quiet_places(span, units, kind in ("rest", "change"), kind == "work" and calm is not None)
+    if kind in ("rest", "talk"):   # shared out among its breaks, a little more in each until it's gone: no long hole
+        quiet = list(dict.fromkeys([*quiet, *([0] if span.opened else []), *_breaths(units)]))
+        places = [(n, most) for most in (calm, 1.5 * calm, 2 * calm, limit - ROOM) for n in quiet]
+        places.insert(len(quiet), (len(said), calm))   # and a moment to get into place before the count, no more
+    else:
+        places = ([(n, calm) for n in quiet] if calm is not None else []) + [(n, limit - ROOM) for n in quiet]
     for n, most in places:
         silent = gaps[n] + (said[n - 1].tail if n else 0.0) + (said[n].lead if n < len(said) else 0.0)
         given = min(spare, max(most - silent, 0.0))
@@ -283,8 +288,8 @@ def _silences(items, total):
 
 def _lay(seg, marks, units, limit):
     """The best way to share the units, in order, among the spans: first one where they fit, then the least silence
-    past the limit, then breathing gaps, then (in a set but for breathing work) a cue in the last ten seconds and the
-    least quiet past _calm(), then as much as possible said early."""
+    past the limit, then breathing gaps, then (in a set but for breathing work) a cue in the last ten seconds, and there
+    and in a rest or a talk the least quiet past _calm(), then as much as possible said early."""
     opening, checks, count = marks
     spans = _spans(seg, *marks)
     calm = _calm(seg, limit)

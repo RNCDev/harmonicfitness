@@ -10,7 +10,7 @@ Marks: **[decided]** the maintainer chose it; **[call]** proposed here, open to 
 > makes the words ready to record (`tools/mend.py`): a sentence that names a movement off today's menu, or sends a
 > one-sided movement to the other side, is taken out; talk too long for its block loses its least needed sentence, and
 > again at the recording if the voice runs slow; a welcome short of the AI line, when to stop or a limit is given it;
-> figures and symbols are written as words. A long silence is a note. Where anything below says a script is refused or
+> figures and symbols are written as words. A long silence is a note, and a talk or a rest shares its spare seconds among its breaks, about two each, rather than leaving one long gap. The one research request also brings four to eight short items (what's on near them, news from their feeds and topics, odd facts), said in the later rounds' rests; one told before is dropped, never asked for again. Where anything below says a script is refused or
 > written again for its wording, this replaces it. A plan that's wrong still stops the build.
 
 ## Why

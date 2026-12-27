@@ -459,8 +459,9 @@ class Placed(unittest.TestCase):
                     self.assertEqual([i.text.split()[0].strip(".") for i in said[-2:]], ["hands", "knees"])
                     if "[after]" in talk[-1]:
                         self.assertTrue(said[0].text.startswith("done"))
-                    tail = [g for g, a, b in gaps(placed) if a in said[-2:]]
-                    self.assertLessEqual(max(tail), blocks.GAP + 1e-6)
+                    inside, count = [g for g, a, b in gaps(placed) if a in said[-2:]]
+                    self.assertLessEqual(inside, blocks.GAP + 1e-6)
+                    self.assertLessEqual(count, blocks.BREATH + 1e-6)   # a moment to get into place
 
     def test_what_gives_way(self):
         story, safety = tag("story", say(25, "lighthouse")), tag("safety", say(5, "sharp"))
@@ -569,19 +570,27 @@ class Placed(unittest.TestCase):
                     self.assertEqual((placed.over, placed.dropped), (0, []))
                     self.assertLessEqual(placed.quiet, 8)
 
-    def test_only_talk_breathes_between_paragraphs(self):
-        """And only once the usual places are full, never between two safety, setup or story lines."""
+    def test_talk_breathes_between_paragraphs_and_a_set_does_not(self):
+        """Never between two safety, setup or story lines."""
         def wide(seg, before):
             return [g for g, a, b in gaps(place(seg, before)) if a.kind == b.kind == "line" and g > blocks.GAP + 1e-6]
         cues = [say(20)] * 3
-        self.assertEqual(wide(block(32, "talk", *cues), None), [])     # what's left fits at the end
-        breaths = wide(block(36, "talk", *cues), None)
+        breaths = wide(block(30, "talk", *cues), None)
         self.assertTrue(breaths)
         self.assertLessEqual(max(breaths), blocks.BREATH + 1e-6)
         self.assertLessEqual(len(wide(block(60, WORK, *cues), A_REST)), 1)   # in a set, only after its opening cue
         for role in ("safety", "setup", "story"):
             self.assertEqual(wide(block(60, "talk", tag(role, *cues)), None), [], role)
-        self.assertEqual(wide(block(60, REST, *cues), A_TALK), [])
+
+    def test_a_rest_has_no_long_hole(self):
+        """Its spare seconds are shared among its breaks, and a spare line is used before any runs past a breath."""
+        placed = place(block(30, REST, say(20), say(20), tag("setup", say(14, "hands"))), A_WORK, A_WORK)
+        self.assertGreater(30 - sum(i.seconds for i in placed.items), 5)
+        self.assertLessEqual(placed.quiet, blocks.BREATH + 1e-6)
+        bare = block(30, REST, say(20), tag("setup", say(14, "hands")))
+        spare = block(30, REST, say(20), tag("extra", say(16, "fact")), tag("setup", say(14, "hands")))
+        self.assertGreater(place(bare, A_WORK, A_WORK).quiet, blocks.BREATH)
+        self.assertEqual(len(place(spare, A_WORK, A_WORK).added), 1)
 
     def test_halfway_gives_way(self):
         """Before a cue is dropped or an extra added; the other marks never do."""
@@ -645,11 +654,11 @@ class LaidOut(unittest.TestCase):
         self.assertTrue(all(p.quiet <= 8 for p in placed))   # each block passes on its own
         found = blocks.long_silences(segs, placed, 8)
         self.assertEqual([(q.first, q.last) for q in found], [(0, 1)])
-        self.assertAlmostEqual(found[0].seconds, 6 + 6.25, places=6)
+        self.assertGreater(found[0].seconds, 8)
         self.assertEqual(blocks.long_silences(segs, placed, 20), [])
         segs, placed = self.seam(tag("extra", say(6, "one")), tag("extra", say(6, "two")))
         self.assertEqual(blocks.long_silences(segs, placed, 8), [])
-        self.assertEqual([x.text.split()[0] for x in placed[1].added], ["one"])   # and no more than it takes
+        self.assertEqual([x.text.split()[0] for x in placed[1].added], ["one", "two"])   # down to a breath, in a rest
 
     def test_time_checks_differ_from_one_set_to_the_next(self):
         work = "@@ {} | work cat-cow 1 | Go\n" + say(20) + "\n\n@@ 20 | rest cat-cow 1 | Rest\n" + say(20) + "\n\n"

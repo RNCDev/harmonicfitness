@@ -1,5 +1,5 @@
 """The writers' room for a block draft (docs/script-clock-design.md), which writers.write hands over by its header: code
-runs the clock, the host only talks. One research request finds a few true stories as rich raw material (find.md); one
+runs the clock, the host only talks. One research request finds a few true stories as rich raw material, and short items for the rests (find.md); one
 host request, by knowledge/host.md and a single page (the listener, the movements, the material, a running order of a
 line a block), writes the whole session, and nothing is sent back to be written again: code turns it into the draft and
 the build makes that ready to record (tools/mend.py), taking out a sentence that runs over or isn't safe for them, and
@@ -9,6 +9,7 @@ import itertools
 import re
 import unicodedata
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from pydantic import BaseModel, Field, computed_field
 from pydantic_ai import Agent
@@ -16,28 +17,31 @@ from pydantic_ai import Agent
 from . import tools, writers
 
 
+# each kind as the told log knows it (knowledge/content.toml): news and what's on may come back with something new
+FORMATS = {"story": "profile", "on": "whats_on", "news": "quick_hit", "fact": "profile"}
+
+
 class Tale(BaseModel):
-    """One story's raw material, in the shape writers.stories and the told log read."""
+    """One story's raw material, or a short item, in the shape writers.stories and the told log read."""
     number: int = Field(description="its number, from 1")
     title: str = Field(description="a short title, for the log")
     topic: str = Field(description="its topic as their list names it, or - for none")
     source: str = Field(description="the source addresses")
-    material: str = Field(description="250 to 350 words of plain factual sentences, in time order")
-    surprise: str = Field(description="the surprise, and what mustn't be given away before it; empty if there's none")
+    material: str = Field(description="a story: 250 to 350 words of plain factual sentences, in time order; a short item: "
+                                      "20 to 40 words")
+    surprise: str = Field(default="", description="a story's surprise, and what mustn't be given away before it; empty if there's none")
+    kind: Literal["story", "on", "news", "fact"] = Field(default="story", description="a story, or which short item: on (near them), news or fact")
+    happened: str = Field(default="", description="for news, the day it happened, YYYY-MM-DD, as the source gives it; empty otherwise")
 
     @computed_field
     @property
     def format(self) -> str:
-        return "profile"
+        return FORMATS[self.kind]
 
     @computed_field
     @property
     def text(self) -> str:
         return self.material + (f"\nThe surprise: {self.surprise}" if self.surprise else "")
-
-    @property
-    def happened(self) -> str:   # only news has a day (writers.retold)
-        return ""
 
 
 class Tales(BaseModel):
@@ -52,6 +56,7 @@ class BlockTalk(BaseModel):
 
 class Script(BaseModel):
     blocks: list[BlockTalk]
+    used: list[int] = Field(default=[], description="the numbers of the short items said")
 
 
 HOST = Agent(output_type=Script, retries=2)
@@ -63,6 +68,8 @@ SPEC = re.compile(r"(?P<kind>talk|rest|work|change)"
                   r"(?: (?P<set>[1-9]\d*))?(?: (?P<side>left|right|first|second))?(?: reps=(?P<reps>[1-9]\d*))?")
 STORIES = 3        # the stories find.md asks for
 MOST_STORIES = 5   # and the most a session has places for
+KINDS = {"on": "on near them", "news": "news", "fact": "fact"}   # as the host reads them
+SHORT = (4, 8)     # the fewest and most short items asked for, one for each later round's rest without a story
 STORY_ROOM = 120   # words: with less than this a story is squeezed into a summary, so it isn't asked for
 STORY_GAP = 420    # seconds without a story before one is looked for between the long rests
 APART = 75         # and the least between two
@@ -297,7 +304,7 @@ def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str],
                     + (f", {at[after.movement]}" if at.get(after.movement) and after.set < 2 else "") + f" ({after.label})")
             if after.set > 1:
                 what += f"; round {after.set}, they know it: name it, and its weight if it has one" + (
-                    "" if b.number in stories else "; the other words are company")
+                    "" if b.number in stories else "; the other words are a short item, or company")
             if after.movement in limited and not warned:
                 what, warned = what + "; the first to load their limit", True
         out[b.number] = f"{b.number} | {name}, {b.seconds} s | {_words(b, stories.get(b.number, []))}" + (f" | {what}" if what else "")
@@ -434,6 +441,9 @@ def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tal
             continue
         said = [("" if role == "setup" else role, para) for role, para in paragraphs(t.text)]
         said = [x for x in with_safety(said, limits, b.number == 1) if tales or x[0] != "story"]
+        # a rest ends on what's next, which is never what gives way when it runs over
+        if b.kind == "rest" and b.movement and [role for role, _ in said if role != "extra"][1:] and not said[-1][0]:
+            said[-1] = ("setup", said[-1][1])
         last = " ".join(para for _, para in paragraphs(t.last))   # one paragraph of its own, after the time check
         said += [("", last)] if last and (not said or said[-1][1] != last) else []
         out[b.number] = [*out.get(b.number, []), *(x for x in said if x not in out.get(b.number, []))]
@@ -465,26 +475,37 @@ def read_back(text: str) -> dict[int, Said]:
     return {n: paragraphs("\n".join(body)) for n, (_, _, _, body) in enumerate(writers.split(text)[1], 1)}
 
 
-def told_in(text: str, tales: list[Tale]) -> dict[int, Tale]:
-    """The stories the script tells, by the names only their own material has: which to use was the host's call, and one
-    used in passing counts as told."""
+def told_in(text: str, tales: list[Tale], used: list[int]) -> dict[int, Tale]:
+    """What the script tells: a story by the names only its own material has, since which to use was the host's call and
+    one used in passing counts as told; a short item, too small for that, by the host's word (`used`)."""
     def names(s: str) -> set[str]:
         return set(re.findall(r"\b[A-Z][a-z]{3,}", spoken(s)))
     said = names(" ".join(para for block in read_back(text).values() for _, para in block))
     return {one.number: one for one in tales
-            if len(said & names(one.material).difference(*(names(x.material) for x in tales if x is not one))) >= 2}
+            if one.kind != "story" and one.number in used
+            or one.kind == "story" and len(said & names(one.material).difference(*(names(x.material) for x in tales if x is not one))) >= 2}
+
+
+def short_items(blocks: list[Block], places: list[list[Block]]) -> int:
+    """How many short items to ask for."""
+    told = {b.number for run in places for b in run}
+    return min(max(sum(b.kind == "rest" and b.set > 1 and b.number not in told for b in blocks), SHORT[0]), SHORT[1])
 
 
 async def _tales(deps, model, usage, path: str, search, blocks: list[Block],
-                 count: int) -> list[Tale]:
-    """The researcher's stories; none when it failed twice, and the session is the coach's talk."""
+                 count: int, short: int) -> list[Tale]:
+    """The researcher's stories and short items; none when it failed twice, and the session is the coach's talk."""
+    left_out = re.search(r"^skip_formats\s*=\s*\[([^\]]*)\]", writers._home_text(deps, "content.md"), re.MULTILINE)
+    never = [kind for kind in ("on", "news") if left_out and f'"{FORMATS[kind]}"' in left_out.group(1)]
     ask = writers.Brief(agent=TELLER, guide="find", count=count + 2, ask=(   # one a place: a repeat is written again
         "# What to find\n\n" + (f"This session has {count} place{'s' * (count > 1)} for a story: find {count}, not three. " if count != STORIES else "")
-        + f"Search the web at most {writers.SEARCHES} times in all."))
+        + f"And {short} short items, " + ("of these kinds only: " + ", ".join(k for k in ("on", "news", "fact") if k not in never)) + ". "
+        + f"Number everything in one run, the stories first. Search the web at most {writers.SEARCHES} times in all."))
     minutes = max(1, round(sum(b.seconds for b in blocks) / 60))
     for again in (False, True):
         try:
-            return await writers.stories(deps, model, usage, path, minutes, search, brief_for=ask)
+            found = await writers.stories(deps, model, usage, path, minutes, search, brief_for=ask)
+            return [one for one in found if one.kind not in never]
         except Exception as e:  # noqa: BLE001 - narrowed below, as writers.placed_stories does
             if not writers.transient(e):
                 raise
@@ -520,21 +541,23 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     ids = list(dict.fromkeys(b.movement for b in blocks if b.movement))
     about, feeds, tales = await asyncio.gather(
         asyncio.to_thread(tools.run, plain, ["movements", "--about", ",".join(ids)]),
-        asyncio.to_thread(tools.run, plain, ["feeds"]), _tales(deps, model, usage, path, search, blocks, max(len(places), 1)))
-    if len(tales) < len(places):   # a place with no story to tell had the host make one up: the long rests come first
-        places = sorted(places, key=lambda run: not run[0].long)[:len(tales)]
+        asyncio.to_thread(tools.run, plain, ["feeds"]), _tales(deps, model, usage, path, search, blocks, max(len(places), 1),
+                                                                        short_items(blocks, places)))
+    stories = [one for one in tales if one.kind == "story"]
+    if len(stories) < len(places):   # a place with no story to tell had the host make one up: the long rests come first
+        places = sorted(places, key=lambda run: not run[0].long)[:len(stories)]
         skeleton, blocks = await measured({b.number for run in places for b in run})
     prompt, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
                                         feeds.output if feeds.code == 0 else "", tales)
     hosted = await writers._ask(deps, "host", HOST, model, prompt, usage, writers.LEVEL["host"], guide="blocks")
 
     names = _names(writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids))
-    said = with_gaps(written(blocks, hosted.output.blocks, limits, tales), blocks, names)
+    said = with_gaps(written(blocks, hosted.output.blocks, limits, stories), blocks, names)
     check = await writers._lint(deps, plain, path, full, name, coach, writers.apply_edits(skeleton, edits(said)), blocks=True)
     text = writers._read(full)
-    told = told_in(text, tales)   # one the host left out can still be told another day
+    told = told_in(text, tales, hosted.output.used)   # one the host left out can still be told another day
     writers.keep_told(deps, path, told)
-    note = (f"The writers' room wrote the words: the host told {len(told)} stories and wrote {len(blocks)} blocks, and "
+    note = (f"The writers' room wrote the words: the host told {len(told)} stories and short items and wrote {len(blocks)} blocks, and "
             + ("by the build's check it passes. " if check.startswith("clean") else "the build says what's left. ")
             + ("The site logs the stories told itself once the recording is made: no `content log` for them."
                if told else ""))
@@ -563,5 +586,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
         "## Their kit (nothing else is there)\n" + (loads.group(0) + "\n" if loads else "")
         + writers._section(writers.coach_brief(brief, ids), "Equipment notes").partition("\n")[2],
         "# Movement notes\n" + notes(about, menu, one_side(blocks), level),
-        "# Material\n" + ("\n\n".join(f"## {s.title}\n{s.text}" for s in tales) or "None today: tell no stories, and talk."),
+        "# Material\n" + ("\n\n".join(f"## {s.title}\n{s.text}" for s in tales if s.kind == "story") or "None today: tell no stories, and talk."),
+        "\n".join(["# Short items", *(f"- {s.number} ({KINDS[s.kind]}): {s.text}" for s in tales if s.kind != "story")])
+        if any(s.kind != "story" for s in tales) else "",
         "# Running order\n" + "\n".join(order.values())))), todays_limits(limits)

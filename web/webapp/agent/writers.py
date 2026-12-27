@@ -1043,12 +1043,15 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
     deps.research_history = told.all_messages()   # what a top-up goes on from, once the skeleton's places are known
     found = {s.number: s for s in told.output.stories}
     repeats = {n: t for n, s in found.items() if (t := retold(s, titles))}
+    small = {n for n in repeats if getattr(found[n], "kind", "story") != "story"}   # a block draft's short items
     for n, t in repeats.items():   # each repeat by name, so the log shows what the told check caught
         logline(deps, f"research: story {n} \"{found[n].title}\" ({found[n].source[:90]}) retells \"{t}\"")
     # the skeleton's places, when the writers know them by now (the skeleton is usually done before the research):
     # enough new stories for those need no second request (2026-11-30: 14 new for 10 places waited 16 s on one)
     places = getattr(deps, "places", None) if isinstance(getattr(deps, "places", None), int) else None
-    kept = without_retold(found, repeats, count if places is None else places + 2)
+    if brief_for:   # a short item told before is dropped, never worth a request; a story is written again, one a place
+        found, repeats = ({n: x for n, x in had.items() if n not in small} for had in (found, repeats))
+    kept = None if brief_for else without_retold(found, repeats, count if places is None else places + 2)
     if kept is not None:
         logline(deps, f"research: {len(repeats)} told before, dropped for spares")
         return kept
