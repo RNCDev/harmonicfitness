@@ -49,6 +49,12 @@ class Names(unittest.TestCase):
         self.assertIn("second set of kettlebell deadlifts", new)
         self.assertIn("these sumo kettlebell deadlifts", new)
 
+    def test_the_start_of_a_longer_declared_name_is_left(self):
+        """2026-12-26: one bare "glute bridge" turned every "glute bridge march" into "marching glute bridge march"."""
+        new, _ = shortnames.expand(CAT, script("glute bridge march", "Glute bridge march, round two. One more glute bridge, then."))
+        self.assertIn("Glute bridge march, round two.", new)
+        self.assertIn("One more marching glute bridge, then.", new)
+
     def test_a_name_missing_a_middle_word(self):
         new, n = shortnames.expand(CAT, script("single-arm band row", "Ten single-arm rows a side, slow."))
         self.assertEqual(n, 1)

@@ -79,12 +79,13 @@ def _inflect(name: str, said: str) -> str:
     return out[:1].upper() + out[1:] if said[:1].isupper() else out
 
 
-def _replace(text: str, said: str, full: str) -> Tuple[str, int]:
-    """Each `said` in `text` outside a story, not already part of `full`, said as `full`."""
+def _replace(text: str, said: str, full: str, names: List[Tuple[str, str]]) -> Tuple[str, int]:
+    """Each `said` in `text` outside a story, not already part of `full` or the start of another of `names`, said as `full`."""
     words = [re.escape(w) for w in re.split(r"[\s-]+", said.strip()) if w]
     rx = re.compile(r"(?<![\w-])(?:(an?)(\s+))?(" + r"[\s-]+".join(words) + r")(?![\w-])", re.IGNORECASE)
     tail = any(f" {_key(full)}".endswith(f" {form}") for form in _forms(said))
     head = " ".join(_key(full).split()[:-len(_key(said).split())]) if tail else ""   # "incline" of "incline push-up"
+    longer = [_key(n)[len(_key(said)):] for _, n in names if _key(n).startswith(_key(said) + " ")]   # "march"
     done = 0
 
     def one(m):
@@ -92,6 +93,9 @@ def _replace(text: str, said: str, full: str) -> Tuple[str, int]:
         before = " ".join(re.findall(r"[a-z']+", catalog.fold(m.string[max(0, m.start(3) - 60):m.start(3)])))
         if head and (" " + before).endswith(" " + head):
             return m.group(0)   # already the full name
+        after = _key(m.string[m.end():m.end() + 60])
+        if any(re.match(re.escape(rest.strip()) + r"\b", after) for rest in longer):
+            return m.group(0)   # the "glute bridge" of a declared "glute bridge march"
         if menu.negated(" ".join(before.split()[-menu.BEFORE:])):
             return m.group(0)   # "no push-ups today"
         done += 1
@@ -140,7 +144,7 @@ def expand(cat: catalog.Catalog, text: str) -> Tuple[str, int]:
                     in_label(segs[k - 1] if k and segs[k - 1].startswith("@@") else "", hits, names))
             if not full:
                 continue
-            segs[k], n = _replace(part, said, full)
+            segs[k], n = _replace(part, said, full, names)
             n_all += n
         body = "".join(segs)
         changed += n_all
