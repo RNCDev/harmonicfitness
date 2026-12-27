@@ -56,6 +56,15 @@ class Planner(unittest.TestCase):
         self.assertIs(made, light)
         self.assertIn("don't own a 75", prompts[1][1])
 
+    def test_a_plan_of_mostly_easy_work_is_sent_back(self):
+        small = SKELETON + "\n@@ 400 | work knee-circles 1 | Warm-up: Knee circles\n"
+        made = planner.Plan(thinking="", format="strength", parts=[part("70 lb")])
+        with mock.patch(f"{__name__}.SKELETON", small), mock.patch(f"{__name__}.BRIEF", BRIEF + "they're moving for 450 to 500 s"):
+            got, prompts = self.plan([made, made, made, planner.Misses(misses=[])])
+        self.assertIsNotNone(got)
+        self.assertEqual([who for who, _ in prompts], ["plan"] * (planner.PUSHES + 1) + ["check-plan"])
+        self.assertIn("60 s of it in the main sets", prompts[1][1])
+
     def test_with_no_plan_the_agent_plans(self):
         got, _ = self.plan([writers.UnexpectedModelBehavior("no answer")])
         self.assertIsNone(got)

@@ -1,10 +1,14 @@
 """The writers' room (the site's way since 0.51.0; researcher, host and review, with code's coaching sheets since 0.105.3): what code does
 around the models, without them."""
+import asyncio
+import concurrent.futures
 import json
 import os
 import sys
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
+from unittest import mock
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -431,6 +435,40 @@ class BlockWriter(unittest.TestCase):
         self.assertEqual(numbers(blockwriter.with_closing(blocks, [blocks[:2]])), [[1, 2], [3, 4, 7]])
         self.assertEqual(numbers(blockwriter.with_closing(blocks, [blocks[:4]])), [[1, 2, 3, 4, 7]])   # too little left: carried on
         self.assertEqual(numbers(blockwriter.with_closing(blocks[:6], [blocks[:2]])), [[1, 2, 3, 4]])   # nothing held: the last sets
+
+    def test_a_story_opens_a_session_whose_first_comes_late(self):
+        rows = [("talk", 60, "", 0, "Welcome", "", 200), ("rest", 20, "roll", 1, "", "", 40), ("work", 40, "roll", 1, "Warm-up: Roll", "easy", 90),
+                ("rest", 20, "march", 1, "", "", 40), ("work", 40, "march", 1, "Warm-up: March", "easy", 90),
+                ("work", 200, "squat", 1, "Squat", "steady", 400), ("rest", 60, "squat", 2, "", "", 180)]
+        blocks = [blockwriter.Block(n, kind, secs, label, move, r, "", 0, 20, most, 0, work)
+                  for n, (kind, secs, move, r, label, work, most) in enumerate(rows, 1)]
+        late = [[blocks[6]]]
+        self.assertEqual([[b.number for b in run] for run in blockwriter.with_opening(blocks, late)], [[3, 5], [7]])
+        self.assertEqual(blockwriter.with_opening(blocks, [[blocks[2]]]), [[blocks[2]]])   # one is told early already
+        hard = [replace(b, work="hard") if b.work == "easy" else b for b in blocks]
+        self.assertEqual(blockwriter.with_opening(hard, late), late)
+
+    def test_a_storys_ending_left_out_is_taken_from_its_own_words(self):
+        """Four whole stories were thrown away for an empty field (2026-12-27), and one nobody would retell is told last."""
+        made = blockwriter.Tales(stories=[blockwriter.Tale(number=n, title=f"T{n}", topic="-", source="s", material="word " * 260) for n in (1, 2)])
+        read = blockwriter.Fit(missing=[], flat=[1], endings=[blockwriter.Ending(number=n, ending="They won it by a single late goal.") for n in (1, 2)])
+        flat = set()
+
+        async def ask(*a, **k):
+            return SimpleNamespace(output=read)
+
+        async def go():
+            wanted = concurrent.futures.Future()
+            wanted.set_result([])
+            check = blockwriter.teller(SimpleNamespace(log=None), None, None, 2, wanted, flat)._output_validators[0].function
+            for _ in range(2):   # sent back twice at most
+                with self.assertRaises(blockwriter.ModelRetry):
+                    await check(made)
+            return await check(made)
+        with mock.patch.object(writers, "_ask", ask), mock.patch.object(writers, "logline", lambda *a: None):
+            got = asyncio.run(go())
+        self.assertTrue(all(s.ending for s in got.stories))
+        self.assertEqual(flat, {"T1"})
 
     def test_a_light_warm_up_set_is_not_counted_as_one_of_its_sets(self):
         rows = [("talk", "", 0, "Welcome")] + [(kind, "press", r, label) for r, label in enumerate(

@@ -868,13 +868,13 @@ def base_model(model):
 
 
 # A block draft's own models, through OpenRouter: one plans and researches, held up by code (planner.py, blockwriter.teller),
-# and one writes every word. The writer is the setting HARMONICFITNESS_WRITER: "helium" unless it says "sonnet". On the
+# and one writes every word. The writer is the setting HARMONICFITNESS_WRITER: "sonnet" unless it says "helium". On the
 # same five plans (2026-12-27) Helium wrote a 30-minute script for 6 cents and Sonnet for about 13, Sonnet's the more
-# engaging; the maintainer chose to live with Helium for a while.
+# engaging; Helium's first on the site ("smooth" eighteen times) settled it the same day.
 HOSTS = {"helium": "google/gemini-helium", "sonnet": "anthropic/claude-sonnet-5.6"}
 AIDE = "meta/muse-ember-1.1"
 PAUSE = 4   # seconds before a request the service turned away is sent again: a busy model refused two in half a second
-BLOCK_MODELS = {"plan": AIDE, "research": AIDE, "host": HOSTS.get(os.environ.get("HARMONICFITNESS_WRITER", "").strip().lower(), HOSTS["helium"])}
+BLOCK_MODELS = {"plan": AIDE, "research": AIDE, "host": HOSTS.get(os.environ.get("HARMONICFITNESS_WRITER", "").strip().lower(), HOSTS["sonnet"])}
 
 
 def block_model(deps, who: str, model):

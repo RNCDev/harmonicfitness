@@ -163,11 +163,11 @@ Each step ends with a comparison by ear against today's audio, and stops if it s
 Decided 2026-12-27, for a 30-minute script at about 20 cents or less. All of it happens inside the brief's own call, about two minutes in all:
 
 - **What they asked for** becomes a checklist, from their words and their last feedback (Muse Ember).
-- **The plan** (Ember) comes from a menu code has sorted by what each movement trains. Code refuses a weight they don't own and a plan that moves them too little, then a fresh read checks it against the checklist, twice at most.
-- **The research** (Ember) runs beside it, sent back when a story is thin, has no ending, or misses what they asked to hear. If Ember is busy, the site's own model does it.
-- **The words** are Gemini Helium's by default, Claude Sonnet's with `HARMONICFITNESS_WRITER=sonnet`. The one steps in when the other doesn't answer.
+- **The plan** (Ember) comes from a menu code has sorted by what each movement trains. Code refuses a weight they don't own and a plan that moves them too little, or whose main sets are too small a part of it, raises a rep target that would leave a timed set half empty, then a fresh read checks it against the checklist, twice at most.
+- **The research** (Ember) runs beside it, sent back when a story is thin, has no ending, misses what they asked to hear, or is news nobody would retell. The first is told in the warm-up. If Ember is busy, the site's own model does it.
+- **The words** are Claude Sonnet's by default since 0.119.0, Gemini Helium's with `HARMONICFITNESS_WRITER=helium`. The one steps in when the other doesn't answer.
 
-Four whole runs on invented listeners cost 10 to 11 cents with Helium and 20 with Sonnet. Sonnet's scripts were the more engaging in the reviews; the maintainer chose to live with Helium first.
+Four whole runs on invented listeners cost 10 to 11 cents with Helium and 20 with Sonnet. Sonnet's scripts were the more engaging in the reviews; the maintainer lived with Helium for one workout (0.118.0), found it neither hard nor engaging enough, and chose Sonnet.
 
 ## How we'll know
 

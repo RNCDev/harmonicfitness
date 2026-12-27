@@ -125,20 +125,29 @@ def _rep(m, load, pace):
     return max(m.seconds_per_rep, 1) * pace + max((slow and _count(slow.group(1)) or 1) - 1, 0)
 
 
-def _reachable(load, seconds, rep):
+FULL = 0.8     # of a timed set, what its reps to aim for should fill at least
+RAISED = 4 / 3   # and the most a plan's own number is raised to get there: past that the load was meant to be heavy
+
+
+def _reachable(load, seconds, rep, fill=False):
     """`load` with its reps to aim for no more than its set has time for: twelve slow presses in forty seconds sent a
-    lifter past the clock (2026-12-27). Lowered here, never sent back to be planned again."""
+    lifter past the clock (2026-12-27). With `fill`, no fewer than keep them working through it either: twelve squats
+    were done in twenty-seven of forty-five seconds. Changed here, never sent back to be planned again."""
     def said(hit):
         import mend
         want, fits = _count(hit.group(2)), max(int(seconds / rep), 1)
-        return f"{hit.group(1)} {mend.number(fits)}" if want and want > fits else hit.group(0)
+        if not want:
+            return hit.group(0)
+        least = min(math.ceil(FULL * seconds / rep), round(want * RAISED)) if fill else 0
+        reps = min(max(want, least), fits)
+        return f"{hit.group(1)} {mend.number(reps)}" if reps != want else hit.group(0)
     return AIM.sub(said, load)
 
 
 class Set:
     """One item as it's laid out: a movement, counted or timed, on both sides, or on the one the menu allows."""
 
-    def __init__(self, m, item, side, pace):
+    def __init__(self, m, item, side, pace, fill=False):
         self.m, self.side = m, side
         self.sides = 2 if m.sided and not side else 1
         timed = m.measure == "time" or not item.get("reps")
@@ -150,7 +159,7 @@ class Set:
         self.load = str(item.get("load") or "").strip()
         rep = _rep(m, self.load, pace)
         if not self.reps and m.measure != "time":
-            self.load = _reachable(self.load, self.seconds, rep)
+            self.load = _reachable(self.load, self.seconds, rep, fill)
         self.dose = (self.reps * rep if self.reps else self.seconds) * self.sides
         self.dose = math.ceil(self.dose)
 
@@ -411,7 +420,9 @@ def _sets(part, menu, cat, pace, level, areas, done):
             rest = int(item.get("rest") or 0)
             if j == len(items) - 1 and k < rounds and part.get("rest_after"):
                 rest = int(part["rest_after"])
-            out.append({"one": Set(m, item, side, pace), "k": k, "rounds": rounds, "nth": nth, "item": item,
+            # never where a limit asks for lighter work, nor for a beginner, who paces the set by how it feels
+            fill = level != "novice" and not touched and not _easy(str(part.get("name") or ""))
+            out.append({"one": Set(m, item, side, pace, fill), "k": k, "rounds": rounds, "nth": nth, "item": item,
                         "setup": setup_seconds(m, level, nth, touched),
                         "lesson": setup_seconds(m, level, 2 if m.id in before else 1, touched), "rest": rest})
     return out

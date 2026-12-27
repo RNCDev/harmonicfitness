@@ -21,7 +21,7 @@ kill_timeout = 300
   PORT = "8000"
   # the block writers write every script (docs/script-clock-design.md). A secret of the same name wins over this line:
   # `fly secrets set HARMONICFITNESS_BLOCKS=0` goes back to the older writers' room with no deploy, and
-  # HARMONICFITNESS_WRITER=sonnet has Claude Sonnet write in place of Gemini Helium
+  # HARMONICFITNESS_WRITER=helium has Gemini Helium write in place of Claude Sonnet, for about half the cost
   HARMONICFITNESS_BLOCKS = "1"
 
 [processes]

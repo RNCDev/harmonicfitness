@@ -199,6 +199,15 @@ class LaidOutAsBlocks(unittest.TestCase):
         self.assertNotIn("twelve", slow)
         self.assertGreater(label(reps=8, load="three-second lowering")["seconds"], label(reps=8)["seconds"])
 
+    def test_reps_are_raised_to_fill_a_set_but_never_under_a_limit_or_for_a_beginner(self):
+        squat = CAT.movements["air-squat"]
+        item = {"movement": "air-squat", "seconds": 60, "load": "aim for twelve"}
+        self.assertIn("aim for sixteen", skeleton.Set(squat, item, None, 0.75, True).load)   # a third more, no further
+        plan = {"parts": [part(dict(item))]}
+        for the_menu in (menu("experienced", limits=["knee=delicate"]), menu("novice")):
+            work = next(s for s in draft.parse(skeleton.lay_out_blocks(plan, the_menu, CAT, 200)) if s["kind"] == "work")
+            self.assertIn("aim for twelve", work["label"])
+
     def test_work_is_never_settled(self):
         parts = [part(timed("glute-bridge", 45, 40), timed("air-squat", 45, 40), rounds=2)]
         want = natural(parts) + 60

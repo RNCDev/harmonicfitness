@@ -18,6 +18,7 @@ READS = 2      # the times a plan is read against what they asked for
 TRIES = 9      # and the most requests for a plan, code's refusals counted
 PUSHES = 2     # times a plan is sent back for moving them too little
 NEAR = 0.95    # of the level's moving time is near enough
+MAIN = 5 / 6   # of that time, what the main sets hold: a plan met it with 320 s of warm-up and stretches, and 11 of 25 minutes of work (2026-12-27)
 
 
 class Ask(BaseModel):
@@ -92,9 +93,10 @@ def sorted_menu(brief: str, menu: dict) -> str:
 BLOCK = re.compile(r"^@@ (\d+) \| (\w+)[^|]*\| ?(.*)$", re.MULTILINE)
 
 
-def measured(skeleton: str) -> tuple[str, int]:
-    """(the plan as it runs, a line a block, with what code measured of it; the seconds they're moving)."""
-    rows, t, moving, sets, end, rests = [], 0, 0, 0, 0, [0]
+def measured(skeleton: str) -> tuple[str, int, int]:
+    """(the plan as it runs, a line a block, with what code measured of it; the seconds they're moving; those of them in
+    the main sets)."""
+    rows, t, moving, main, sets, end, rests = [], 0, 0, 0, 0, 0, [0]
     for m in BLOCK.finditer(skeleton):
         seconds, kind, label = int(m.group(1)), m.group(2), m.group(3)
         rows.append(f"{t // 60}:{t % 60:02d} {kind} {seconds} s" + (f" | {label}" if label else ""))
@@ -102,12 +104,12 @@ def measured(skeleton: str) -> tuple[str, int]:
         if kind == "work":
             moving += seconds
             if not label.startswith(("Warm-up", "Cool-down")):
-                sets, end = sets + 1, t
+                sets, end, main = sets + 1, t, main + seconds
         elif kind == "rest":
             rests.append(seconds)
-    return ("\n".join(rows) + f"\n\nMeasured by code: {t} s in all; moving for {moving} s ({100 * moving // max(t, 1)} %); {sets} main "
+    return ("\n".join(rows) + f"\n\nMeasured by code: {t} s in all; moving for {moving} s ({100 * moving // max(t, 1)} %), {main} s of it main work; {sets} main "
             f"sets, the last ending at {end // 60}:{end % 60:02d}; longest rest {max(rests)} s, half of the rests "
-            f"{sorted(rests)[len(rests) // 2]} s or less."), moving
+            f"{sorted(rests)[len(rests) // 2]} s or less."), moving, main
 
 
 def unowned(menu: dict, parts: list) -> tuple[list[str], str]:
@@ -190,14 +192,17 @@ async def plan(deps, model, usage, path: str, wanted: list[Ask]) -> tuple[str, P
             if laid.code != 0 or laid.refused:
                 prompt = f"Code couldn't lay that out: {laid.error or laid.output}\nPlan again, changing only what that needs."
                 continue
-            facts, moving = measured(laid.output)
+            facts, moving, main = measured(laid.output)
             best = laid.output, made
-            if aim and moving < int(aim.group(1)) * NEAR and pushes < PUSHES:
+            least = int(aim.group(1)) if aim else 0
+            if pushes < PUSHES and (moving < least * NEAR or 0 < main < least * MAIN * NEAR):   # one with no main sets is a mobility day
                 pushes += 1
-                writers.logline(deps, f"plan sent back: moving {moving} s of {aim.group(1)}")
-                prompt = (f"It fits the clock, but they're moving for only {moving} s and came for at least {aim.group(1)}. Put "
-                          f"{int(aim.group(1)) - moving} s more into the sets and take it from the rests: longer or more sets, pairs back "
-                          f"to back, or one more pair. As it ran:\n{facts}\n\nPlan again.")
+                writers.logline(deps, f"plan sent back: moving {moving} s of {least}, {main} s of it main work")
+                short = max(least - moving, round(least * MAIN) - main)
+                prompt = (f"It fits the clock, but they're moving for {moving} s, {main} s of it in the main sets, and came for at least "
+                          f"{least}, {round(least * MAIN)} of it in the main sets. Put {short} s more into the main sets: sets of up to sixty "
+                          "seconds first, then one more pair of different movements. Take it from the rests, and from a warm-up or cool-down over "
+                          f"its seconds. If they said they're tired or sore today, keep the plan as it was. As it ran:\n{facts}\n\nPlan again.")
                 continue
             if reads == READS:
                 break

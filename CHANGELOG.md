@@ -4,6 +4,24 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-27
+
+On the web app, workouts hold more work and better company, and Claude Sonnet writes them. The first workout on 0.118.0 had 11 minutes of main work in 25, no story for eight minutes, and "smooth" eighteen times.
+
+### Changed
+- **Claude Sonnet 5.6 writes the web app's scripts.** Gemini Helium writes with `HARMONICFITNESS_WRITER=helium`, and steps in when Sonnet doesn't answer. Four 25-minute trial scripts cost 15 to 18 cents each before the voice, against 9 cents for Helium's one on the site.
+- **More of the session is main work.** Code measures the main sets apart from the warm-up and the stretches, and sends back a plan that holds too few. The trials had 12 to 12.5 minutes in 25.
+- **Reps fill their set.** Where a timed set's reps would be done well before its time, code raises them by up to a third. Never for a beginner, or for a movement that touches a limit.
+- **A story in the warm-up,** where the first would come after four minutes. The last one is told in the cool-down, in fewer pieces.
+- **Stories worth retelling.** A contract, a trade or a round-up of reviews is sent back for a better one, and told last if none is found.
+- The coach no longer pads with lines that fit any exercise, or reads your own words back to you.
+
+### Fixed
+- A script could lose every story when the researcher left out the line saying how each ended. It's now taken from the story itself.
+
+### For forks
+- To keep Gemini Helium as the writer, set `HARMONICFITNESS_WRITER=helium`. Nothing in `me/` changes.
+
 ## [0.118.0] - 2026-12-27
 
 On the web app, code now runs the clock and the coach only talks: every go, rest, count and time check lands where it should, and scripts cost about half as much to write.
