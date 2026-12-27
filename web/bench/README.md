@@ -141,6 +141,29 @@ A change to what the writers do can be tried many times before a paid run, with 
 The judge is noisy: a baseline against its own rerun went 1 to 5 over three pairs. Count by pair (both orders
 agreeing), at fifteen pairs or more, and read every safety defect in the script.
 
+## Would they hire the writer?
+
+`panel.py` asks two judges an absolute question of each script, one at a time and alone: a head trainer
+(`judges/trainer.md`: safe for this body, the goal and kit, the coaching, the doses) and a podcast producer
+(`judges/producer.md`: worth hearing, a person who knows this listener, the stories, what's stale). For a writer with two
+scripts or more, the producer also reads them all together (`judges/variety.md`): different shows, or one with the names
+changed? They judge words; how it sounds stays the maintainer's.
+
+```sh
+.venv/bin/python web/bench/panel.py .bench/panel/<round> --prepare new=.bench/out/<label>/1 new=.bench/out/<label>/2 ...
+.venv/bin/python web/bench/panel.py .bench/panel/<round> --tally
+```
+
+- `--prepare` takes `<writer>=<path>`, a run folder or a draft with its brief beside it, segments or blocks. It puts each
+  script in one plain form, numbers them in a shuffled order and writes one self-contained prompt for each judgment:
+  `trainer/01.md`, `producer/01.md`, `variety/A.md`. Give each to a fresh Claude Opus 5.6 subagent: "Read <that file> to
+  its end and do what it says." The key is `<round>.key.json`, beside the folder: never name it to a judge.
+- `--tally` refuses a verdict of the wrong shape or with a quote that isn't in the script, and names it (exit 1): delete
+  it and have that prompt judged again. It prints, for each writer, hires and median score by judge, fixes grouped by
+  cause, every safety fault and the variety verdict. Read each safety fault in the script.
+- `--ask` judges through the Claude Code CLI instead, with no provider bill; what has a verdict is skipped.
+- Invented listeners only: one whose `profile.md` doesn't say so is refused.
+
 ## Results
 
 ### 2026-12-17: one writer from the catalog's sheets (writers.ONE_WRITER, on since 0.105.3), and a pantry

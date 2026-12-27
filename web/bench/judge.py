@@ -18,6 +18,9 @@ wins, ties and losses and its mean score less the baseline's by criterion. Judgm
 
 It measures a preference, with noise: judge a baseline against its own rerun first, and read a difference only
 against that.
+
+For whether a script's writer would be hired at all, one script at a time, by a head trainer and a podcast producer:
+panel.py.
 """
 import argparse
 import asyncio
