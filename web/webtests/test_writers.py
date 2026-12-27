@@ -9,7 +9,7 @@ os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from webapp import agent  # noqa: E402
-from webapp.agent import tools, writers  # noqa: E402
+from webapp.agent import blockwriter, tools, writers  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
@@ -284,13 +284,9 @@ class BlockWriter(unittest.TestCase):
                 "@@ 30 | rest step-up 1 | Rest\n\n@@ 40 | work step-up 1 right | Step-up set 1, 40 seconds, right side only\n\n"
                 "@@ 90 | rest glute-bridge 1 | Rest\n[story] [/story]\n\n@@ 45 | work glute-bridge 1 | Glute bridge\n\n"
                 "@@ 5 | rest | Rest\n\n@@ 30 | talk | Close\n")
-    REPORT = ("Skeleton: 7 segments, 300 s. Word budgets with Coach Mike:\n  #  secs     budget words to write  label\n"
-              "  1    60 130 to 145     0      145  Welcome\n  2    30   50 to 57     0       57  Rest\n"
-              "  3    40   60 to 66     0       66  Step-up\n  4    90 170 to 190     0      190  Rest\n"
-              "  5    45   70 to 78     0       78  Glute bridge  "
-              "(then a closing line of at most 12 words)\n  6     5     0 to 0     0        0  Rest\n"
-              "  7    30   50 to 60     0       60  Close\n")
-    BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Name: Jo\n\n## Today's limits\n- knee, left side\n\n"
+    WORDS = [dict(least=a, most=b, closing=c) for a, b, c in
+             ((130, 145, 0), (50, 57, 0), (60, 66, 12), (170, 190, 0), (70, 78, 12), (0, 0, 0), (50, 60, 0))]
+    BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Name: Jo\n- Level: novice, in their words.\n\n## Today's limits\n- knee, left side\n\n"
              "## Safe menu\n### hinge\n- **glute bridge** (`glute-bridge`): lying; bodyweight.\n\n### Healthy side only\n"
              "Only the named side works.\n- **step-up** (`step-up`): standing, right side only; chair.\n\n"
              "## Equipment notes\nA chair.\n")
@@ -308,6 +304,12 @@ class BlockWriter(unittest.TestCase):
         return bw.Script(blocks=[bw.BlockTalk(number=n, lines=[bw.HostLine(role=r, text=t) for r, t in lines])
                                  for n, lines in said.items()])
 
+    @staticmethod
+    def tale(number, *parts):
+        return blockwriter.Tale(number=number, topic="Space", title=f"Moon dust {number}", source="-", theirs="Space.",
+                                wants="A crew wants clean suits.", against="Dust.", turn="It never came off.",
+                                picture="A grey glove.", parts=list(parts))
+
     def write(self, scripts, checks):
         """blockwriter's draft, with the host's answers and the build's checks given in turn, and what was asked."""
         import asyncio
@@ -318,7 +320,6 @@ class BlockWriter(unittest.TestCase):
         self.addCleanup(shutil.rmtree, home, True)
         deps = tools.Deps(engine_root=ROOT, home=home, keys={}, today="2026-12-26", now="2026-12-26 Saturday 08:00",
                           writers="three", lean=True, brief_coach="Coach Mike")
-        deps.reports[self.PATH] = self.REPORT
         full, _ = tools._mine(deps, self.PATH)
         os.makedirs(os.path.dirname(full))
         for name, text in ((full, self.SKELETON), (full[:-len(".draft.txt")] + ".brief.md", self.BRIEF)):
@@ -328,8 +329,7 @@ class BlockWriter(unittest.TestCase):
 
         async def ask(deps_, who, agent_, model, prompt, usage, level, capabilities=(), history=None, **more):
             asked.append((who, prompt))
-            out = (writers.Stories(stories=[writers.Told(number=1, topic="Space", format="profile", title="Moon dust",
-                                                         source="-", text="It smelled of gunpowder.")])
+            out = (blockwriter.Tales(stories=[self.tale(1, "It smelled of gunpowder.")])
                    if who == "research" else scripts.pop(0))
             return type("R", (), {"output": out, "all_messages": lambda self: []})()
 
@@ -338,14 +338,15 @@ class BlockWriter(unittest.TestCase):
                 code, text = checks.pop(0)
                 return tools.ToolResult(code=code, output=text)
             return tools.ToolResult(code=0, output=self.ABOUT if argv[0] == "movements" else "")
-        with mock.patch.object(writers, "_ask", ask), mock.patch.object(tools, "run", run):
+        with mock.patch.object(writers, "_ask", ask), mock.patch.object(tools, "run", run), \
+                mock.patch.object(tools, "block_words", lambda *a: self.WORDS):
             draft, self.note = asyncio.run(writers.write(deps, None, None, self.PATH))
         return draft, [p for who, p in asked if who == "host"], deps
 
     def test_a_clean_script_is_one_request_that_leaves_the_clock_to_code(self):
         draft, hosts, deps = self.write([self.script()], [(0, self.CLEAN)])
         self.assertEqual(len(hosts), 1)   # a warning is no reason to ask again
-        for said in ("Work, 45 seconds: 70 words at the very least and nearer 78, in 2 full paragraphs; then a closing "
+        for said in ("Work, 45 seconds: 78 words, never under 70: 2 paragraphs of about 39; then a closing "
                      "line of its own, 12 words at most", "glute bridge, set 1 of 1", "It smelled of gunpowder", "Name: Jo"):
             self.assertIn(said, hosts[0])
         for marker in ("[hold", "[count", "[cue", "[reps"):
@@ -384,6 +385,58 @@ class BlockWriter(unittest.TestCase):
         self.assertIn("runs 9.0 s over", built)
         self.assertNotIn("a note", built)
         self.assertNotIn("Once upon a time.", built)
+
+    def test_a_newcomer_learns_a_movement_before_a_story_is_told_over_it(self):
+        def sets(novice):
+            blocks = [blockwriter.Block(n, "work", 45, "", "", s, side, 0, False, 72, 81, 12)
+                      for n, (s, side) in enumerate(((1, ""), (1, ""), (1, "first"), (1, "second"), (2, ""), (2, "")), 1)]
+            return {n for one in blockwriter.places(blocks * 4, novice) for n in one}
+        self.assertFalse(sets(True) & {1, 2, 3})
+        self.assertTrue(sets(True))
+
+    def test_a_story_in_parts_keeps_its_ending_for_the_last(self):
+        told = blockwriter.cast([{2: 50, 4: 50}], [self.tale(1, "They land.", "They come home.")])
+        first, last = (blockwriter._notes(*told[n], ends=4) for n in (2, 4))
+        self.assertNotIn("It never came off", first)
+        self.assertIn("They land.", first)
+        self.assertIn("It never came off", last)
+
+    def test_a_block_returned_twice_keeps_both(self):
+        twice = self.script()
+        twice.blocks.append(blockwriter.BlockTalk(number=1, lines=[blockwriter.HostLine(role="cue", text="Off we go now.")]))
+        draft, _, _ = self.write([twice], [(0, self.CLEAN)])
+        self.assertIn("AI made this, not a person.", draft)
+        self.assertIn("Off we go now.", draft)
+
+    def test_a_bracket_the_build_can_t_read_never_reaches_it(self):
+        for said, kept in (("In. [pause three seconds] Out.", "In. [pause 3s] Out."), ("In [pause 4 seconds] out", "In [pause 4s] out"),
+                           ("In [pause 3s] out", "In [pause 3s] out"), ("In] and [out", "In and out"),
+                           ("In [pause a while] out [bell]", "In out"), ("In [pause 500ms] out", "In [pause 0.5s] out")):
+            self.assertEqual(" ".join(blockwriter.spoken(said).split()), kept)
+
+    def test_a_fix_never_loses_the_safety_words(self):
+        bad = (1, "1 lint issue(s).\n  #  secs words\n  1    60    99   130   145  50.0  55.0  Welcome\n  #1 Welcome: 20s of silence\n")
+        draft, _, _ = self.write([self.script(), self.script(b1=[("cue", "Hello there, Jo.")])], [bad, (0, self.CLEAN)])
+        self.assertIn("[safety]\nAI made this, not a person.\n[/safety]", draft)
+        self.assertIn("Hello there, Jo.", draft)
+
+    def test_a_block_a_few_words_over_loses_a_sentence_and_never_its_safety(self):
+        over = "  #  secs words\n  %d    30    60    50    57  30.0  25.0  Rest\n  #%d Rest: its talk runs 1.0 s over what fits; cut about 3 words\n"
+        said = [("safety", "Mind the left knee here."), ("setup", "Step-up is next."), ("cue", "Take a big breath. Then up onto your feet with me now.")]
+        draft, hosts, _ = self.write([self.script(b2=said)], [(1, "1 lint issue(s).\n" + over % (2, 2)), (0, self.CLEAN)])
+        self.assertEqual(len(hosts), 1)
+        self.assertNotIn("Take a big breath.", draft)
+        for kept in ("Mind the left knee here.", "Step-up is next.", "Then up onto your feet with me now."):
+            self.assertIn(kept, draft)
+
+    def test_the_limits_keep_their_signs_and_lose_the_lines_to_recite(self):
+        brief = ("# B\n\n## Today's limits\n- **low-back delicate**: light loads only.\n  - Opening (say it, in your words): \"A pinch "
+                 "means stop.\"\n  - Stop for today on: pain down the leg.\n\nClinician rules (say them):\n- No lifting past ten kilos.\n")
+        said = blockwriter.limits_of(brief)
+        for kept in ("low-back delicate", "A pinch means stop.", "pain down the leg", "No lifting past ten kilos."):
+            self.assertIn(kept, said)
+        self.assertNotIn('"', said)
+        self.assertEqual(blockwriter.limits_of("# B\n\n## Today's limits\n- No limits today.\n\nClinician rules (x):\n- None given.\n"), "")
 
     def test_a_story_nobody_researched_is_taken_out(self):
         draft, _, _ = self.write([self.script(b5=[("cue", "Lift, and breathe."), ("story", "A tale from nowhere.")])],

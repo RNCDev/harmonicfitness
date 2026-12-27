@@ -15,7 +15,7 @@ import math
 import os
 import re
 import time
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
@@ -195,6 +195,15 @@ HOST = Agent(output_type=Edits, retries=2)
 REVIEW = Agent(output_type=Edits, retries=2)
 
 
+@dataclass(frozen=True)
+class Brief:
+    """Another request to the researcher than the plan's formats: what it's asked, and by whose guide."""
+    agent: Agent
+    guide: str
+    ask: str
+    count: int
+
+
 class NotReady(Exception):
     """write_script can't run on this draft yet: the message says what to do first."""
 
@@ -256,6 +265,7 @@ def guides(engine_root: str) -> dict[str, str]:
                        f"## Keeping them engaged\n{engaged}" + "\n" + bullets(safety, "Never invent facts")
                        + voice(*(h for h in tts if h != "The draft")))
     out["top-up"] = out["research"]
+    out["tales"] = task("tales.md")   # and its researcher's
     out["blocks"] = _read(os.path.join(engine_root, "knowledge", "host.md")).strip()   # a block draft's (blockwriter)
     return {k: COMMAND.sub("", v) for k, v in out.items()}
 
@@ -983,10 +993,11 @@ SPARES = 1
 
 
 async def stories(deps, model, usage, draft: str, minutes: int, search=(),
-                  spots: list[tuple[str, int]] | None = None) -> list[Told]:
+                  spots: list[tuple[str, int]] | None = None, brief_for: "Brief | None" = None) -> list[Told]:
     """The session's stories, in the order told. Started as the brief is saved, it needs nothing from the skeleton,
     so it runs while the agent plans; an item told before is written again, once. `spots` (lean: the skeleton's places,
-    each as (steady or rest, its story's words)): one piece for each, in their order, and one spare."""
+    each as (steady or rest, its story's words)): one piece for each, in their order, and one spare. `brief_for`: a
+    block draft's own request in place of that one (blockwriter)."""
     full, _ = tools._mine(deps, draft)
     brief = _read(full[:-len(".draft.txt")] + ".brief.md") if full else ""
     plain = replace(deps, say=None)
@@ -997,11 +1008,14 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
     research = _home_text(deps, f"workouts/research/daily/{deps.today}.md")
     titles = ToldIndex([*told_titles(plan.output), *checked], deps.today)   # the plan's list, and the last year's
     never = "\n".join(f"- {t}" for t in still_told(titles))
-    count = pieces_for(minutes) if spots is None else len(spots) + SPARES
+    count = brief_for.count if brief_for else pieces_for(minutes) if spots is None else len(spots) + SPARES
+    agent, guide = (brief_for.agent, brief_for.guide) if brief_for else (RESEARCHER, None)
     plan_text = re.sub(r"\n## Restock.*", "", plan.output, flags=re.DOTALL).strip()
     # the plan's told list is the never-again list below, title for title: given twice, it was two thirds of the
     # plan (24,000 of 36,000 characters on a year of stories), sent again with each search (2026-12-17)
     plan_text = re.sub(r"\n## Told before:.*?(?=\n## |\Z)", "", plan_text, flags=re.DOTALL)
+    if brief_for:   # the plan's formats and its mix are the other request's
+        plan_text = re.sub(r"\A.*?(?=\n## Topics due)|\n## Formats.*?(?=\n## |\Z)", "", plan_text, flags=re.DOTALL).strip()
     prompt = (f"Now: {deps.now}.\n\n{brief.split(chr(10) + '## ', 1)[0].strip()}\n\n{_section(brief, 'The listener')}\n\n"
               f"# Their profile\n\n{_home_text(deps, 'profile.md').strip()}\n\n# What they like\n\n"
               f"{_home_text(deps, 'content.md').strip()}\n\n# The content plan\n\n{plan_text}\n\n"
@@ -1011,7 +1025,7 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
               + (f"# Told before: never again\n\nEvery piece they've heard in the last year, and the news of the last few days. None of these comes back, "
                  f"from any angle (the same person, event or record told another way is the same story):\n\n{never}\n\n"
                  if never else "")
-              + (f"# What to write\n\nThe session runs {minutes} minutes, with about {count} places for a piece: some during "
+              + (brief_for.ask if brief_for else f"# What to write\n\nThe session runs {minutes} minutes, with about {count} places for a piece: some during "
               f"steady timed work, while they move, and some in the rests. {count} pieces, each with notes enough for "
               f"about {STORY_WORDS} words once told (anywhere from {STORY_WORDS // 2} to {STORY_WORDS * 4 // 3}), each "
               "marked steady or rest by where it suits (the plan's formats say where each kind lands). The last two are spares, told only if "
@@ -1024,7 +1038,8 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
                  "has two topics or more due and there are three places or more, draw on at least two, taking turns; "
                  "never tell one item twice. "
                  f"Search the web at most {SEARCHES} times in all."))
-    told = await _ask(deps, "research", RESEARCHER, model, prompt, usage, LEVEL["research"], capabilities=search)
+    told = await _ask(deps, "research", agent, model, prompt, usage, LEVEL["research"], capabilities=search,
+                      **({"guide": guide} if guide else {}))
     deps.research_history = told.all_messages()   # what a top-up goes on from, once the skeleton's places are known
     found = {s.number: s for s in told.output.stories}
     repeats = {n: t for n, s in found.items() if (t := retold(s, titles))}
@@ -1041,10 +1056,11 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
         short = len(repeats) if places is None else max(1, places - (len(found) - len(repeats)))
         ask = dict(list(repeats.items())[:short])
         logline(deps, f"research: {len(repeats)} told before, {len(ask)} asked again")
-        again = await _ask(deps, "research", RESEARCHER, model, (
+        again = await _ask(deps, "research", agent, model, (
             "Write these again, whole, each about another item, none of them on the told-before list, and return "
             "only these: " + "; ".join(f"story {n} retells \"{t}\", told before" for n, t in ask.items()) + "."),
-            usage, LEVEL["research"], capabilities=search, history=told.all_messages(), label="research again")
+            usage, LEVEL["research"], capabilities=search, history=told.all_messages(), label="research again",
+            **({"guide": guide} if guide else {}))
         # the second pass is checked as the first was: a retelling there is dropped, never told
         for s in again.output.stories:
             if s.number in ask and (t := retold(s, titles)):

@@ -193,8 +193,10 @@ CONTRACT = [(re.compile(rf"\b{a}\b{after}", re.IGNORECASE), b) for a, after, b i
     (r"(i|you|we|they|it|that|she|he) will", r"(?=\s+[a-z])", r"\1'll"))]
 
 
-# "stay where you are or drop a plate": after one of these the verb ends its clause, and "where you're or" can't
-CLAUSE_FINAL = re.compile(r"\b(where|wherever|how|however|what|whatever|who|as|than)\s+$", re.IGNORECASE)
+# "stay where you are or drop a plate": after one of these the verb ends its clause, and "where you're or" can't be
+# said; nor can "what's good about it's that", where the word before the verb belongs to what comes before it
+CLAUSE_FINAL = re.compile(r"\b(where|wherever|how|however|what|whatever|who|as|than"
+                          r"|about|with|of|for|to|on|in|from|behind)\s+$", re.IGNORECASE)
 NEGATIVE = re.compile(r"not$|^cannot$|^can not$", re.IGNORECASE)
 
 

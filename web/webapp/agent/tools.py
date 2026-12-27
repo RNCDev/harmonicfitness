@@ -631,6 +631,20 @@ def plan_skeleton(deps: Deps, path: str, parts: list[dict]) -> ToolResult:
     return _result(r.code, _mine_text(deps, r.stdout), _mine_text(deps, said))
 
 
+def block_words(deps: Deps, path: str, coach: str) -> list[dict]:
+    """A block draft's blocks as the engine reads them (`skeleton --json`), each with its `least`, `most` and
+    `closing` words at `coach`'s pace. ValueError, with the engine's reason, when it can't."""
+    full, rel = _mine(deps, path)
+    if full is None:
+        raise ValueError(rel)
+    argv = ["skeleton", full, "--json", "--coach", coach]
+    r = engine.run(deps.engine_root, deps.home, argv, extra_env={**_keys(deps, argv), **engine.KINDS},
+                   timeout=TIMEOUT, cancel=deps.cancel)
+    if r.code != 0:
+        raise ValueError(_mine_text(deps, engine.split_kind(r.stderr)[0]).strip() or f"skeleton: exit {r.code}")
+    return json.loads(r.stdout)["blocks"]
+
+
 class LogFields(BaseModel):
     """What log-session takes, carried on the skeleton's write so the site logs the session once it's recorded."""
     format: str = Field(description="the session method, as log-session's --format takes it")

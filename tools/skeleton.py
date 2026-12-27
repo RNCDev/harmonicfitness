@@ -478,11 +478,30 @@ def _word_ranges(segs, name):
     return [(*words, closing) for words, closing in zip(ranges, blocks.closings(segs, voice))]
 
 
+def _read_back(ap, args):
+    """`--json --coach` for a block draft that's laid out already: its blocks, and the words to write for each."""
+    import blocks
+    if not (args.json and args.coach) or args.write:
+        ap.error("--plan is needed, except to read a block draft's words back with --json and --coach")
+    try:
+        with open(args.draft, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as e:
+        raise errors.UsageError(f"the draft couldn't be read: {e}") from None
+    if not blocks.is_blocks(text):
+        raise errors.UsageError("only a block draft's words can be read back; lay this one out with --plan")
+    segs = draft.parse(text)
+    print(json.dumps({"segments": len(segs), "seconds": sum(x["seconds"] for x in segs),
+                      "blocks": _listed(segs, _word_ranges(segs, args.coach))}))
+    return 0
+
+
 def main(argv=None):
     ap = cli.ArgumentParser(prog="harmonicfitness skeleton", allow_abbrev=False,
                             description="Lay out a plan (JSON) as a skeleton draft, from today's menu.")
     ap.add_argument("draft", help="the draft the brief was saved for (me/workouts/<stem>/<stem>.draft.txt)")
-    ap.add_argument("--plan", required=True, help="the plan, a JSON file")
+    ap.add_argument("--plan", help="the plan, a JSON file; without one, a block draft's own blocks are read as they "
+                                   "stand, for --coach's words to write")
     ap.add_argument("--in-work", type=cli.non_negative_int, default=None,
                     help="at least this many story places during timed sets (default: the content plan's In the work "
                          "for the request's length)")
@@ -492,6 +511,8 @@ def main(argv=None):
                                     "coach's pace: with --json as its `least` and `most` (and `words`, the most) "
                                     "and `closing`")
     args = ap.parse_args(argv)
+    if args.plan is None:
+        return _read_back(ap, args)
     try:
         menu = fileio.read_json(draft.menu_path(args.draft), dict)
     except (OSError, ValueError):
