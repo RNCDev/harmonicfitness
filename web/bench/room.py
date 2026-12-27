@@ -274,6 +274,7 @@ def main() -> None:
     name = (fx.get("offer") or {}).get("name") or tools.build_name(path)
     deps = agent.Deps(engine_root=REPO, home=home, keys=dict(run_one.VOICE), today=today,   # a site coach lints only so
                       now=datetime.date.today().strftime("%Y-%m-%d %A") + " 12:00",   # the same in every arm
+                      asked=fx.get("line") or "",   # a block draft's host reads the request itself
                       log=lambda text: room.append({"t": stamp(), "line": text}), writers="three")
     deps.brief_coach = coach
     deps.lean = bool(writers.LEAN)   # the room as the site runs it: its places, --fill and the lean review

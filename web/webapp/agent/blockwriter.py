@@ -561,7 +561,27 @@ def short_items(blocks: list[Block], places: list[list[Block]]) -> int:
     return min(max(sum(b.kind == "rest" and b.set > 1 and b.number not in told for b in blocks), SHORT[0]), SHORT[1])
 
 
-async def _tales(deps, model, usage, path: str, search, blocks: list[Block],
+FACTS = re.compile(r"^- \*\*.+?\*\* \((.+?)\): [^;,]+(?:, ([^;]+))?; (.*?); [a-z][a-z, ]*(?=; flags: |; load on |\.$)", re.MULTILINE)
+
+
+def for_planner(brief: str) -> str:
+    """The brief as the planner is handed it. The saved file keeps everything, for the writers; a planner picks
+    movements and doses by id, so it's spared the muscles, positions and easier and harder names, and how to write a
+    script. Never a side, a flag or a limit's load: those are the plan's safety and its arithmetic."""
+    head, mark, menu = brief.partition("\n## Safe menu")
+    menu, guide, rest = menu.partition("\n## Programming guide")
+    menu = FACTS.sub(lambda m: f"- {m[1]}: " + (f"{m[2]}; " if m[2] else "") + m[3], menu)
+    menu = re.sub(r"(\d+) s before its first set's go", r"setup \1 s", menu)   # the guide says what a setup is
+    menu = re.sub(r"^  (?:Easier|Harder): .*\n|^Coaching notes: .*\n", "", menu, flags=re.MULTILINE)
+    return head + mark + menu + guide + rest.partition("\n## Writing it")[0]
+
+
+def expected(minutes: int) -> tuple[int, int]:
+    """(stories, short items) to look for before the plan says how many places it has: about one in eight minutes."""
+    return min(max(round(minutes / 8), 2), MOST_STORIES), SHORT[1]
+
+
+async def _tales(deps, model, usage, path: str, search, minutes: int,
                  count: int, short: int) -> list[Tale]:
     """The researcher's stories and short items; none when it failed twice, and the session is the coach's talk."""
     left_out = re.search(r"^skip_formats\s*=\s*\[([^\]]*)\]", writers._home_text(deps, "content.md"), re.MULTILINE)
@@ -575,7 +595,6 @@ async def _tales(deps, model, usage, path: str, search, blocks: list[Block],
         "# What to find\n\n" + (f"This session has {count} place{'s' * (count > 1)} for a story: find {count}, not three. " if count != STORIES else "")
         + f"And {short} short items, " + ("of these kinds only: " + ", ".join(k for k in ("on", "news", "fact") if k not in never)) + ". "
         + f"Number everything in one run, the stories first. Search the web at most {writers.SEARCHES} times in all."))
-    minutes = max(1, round(sum(b.seconds for b in blocks) / 60))
     for again in (False, True):
         try:
             found = await writers.stories(deps, model, usage, path, minutes, search, brief_for=ask)
@@ -615,11 +634,15 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     except ValueError as e:
         raise writers.NotReady(f"the skeleton's words couldn't be measured: {e}") from None
     ids = list(dict.fromkeys(b.movement for b in blocks if b.movement))
+    early = deps.content_job if deps.content_for == path else None   # started as the brief was saved (_start_stories)
+    minutes = max(1, round(sum(b.seconds for b in blocks) / 60))
     about, feeds, tales = await asyncio.gather(
         asyncio.to_thread(tools.run, plain, ["movements", "--about", ",".join(ids)]),
-        asyncio.to_thread(tools.run, plain, ["feeds"]), _tales(deps, model, usage, path, search, blocks, max(len(places), 1),
-                                                                        short_items(blocks, places)))
-    stories = [one for one in tales if one.kind == "story"]
+        asyncio.to_thread(tools.run, plain, ["feeds"]),
+        asyncio.wrap_future(early) if early is not None else
+        _tales(deps, model, usage, path, search, minutes, max(len(places), 1), short_items(blocks, places)))
+    stories = [one for one in tales if one.kind == "story"][:max(len(places), 1)]   # what they asked for is the first
+    tales = stories + [one for one in tales if one.kind != "story"]
     if len(stories) < len(places):   # a place with no story to tell had the host make one up: the long rests come first
         ends = places[-1:]   # the one that ends the session first, then the long rests
         places = sorted((ends + sorted((run for run in places if run not in ends), key=lambda run: not run[0].long))[:len(stories)],

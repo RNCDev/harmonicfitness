@@ -24,7 +24,7 @@ from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.usage import RunUsage
 
 from .. import config, later as scheduling, turns
-from . import tools, writers
+from . import blockwriter, tools, writers
 from .tools import Deps, ToolResult
 from .writers import thinking_settings, web_copy
 
@@ -811,6 +811,8 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
         deps.phase = "brief"
         if deps.writers == "three" and result.code == 0:
             _start_stories(ctx, args)
+            if BLOCKS:
+                return result.model_copy(update={"output": blockwriter.for_planner(result.output)})
     elif first == "coaches" and len(rest) > 1 and rest[1] == "audition":
         deps.phase = "audition"
     elif first == "coaches" and len(rest) > 1 and rest[1] in ("make", "keep"):
@@ -831,16 +833,18 @@ def _start_stories(ctx: RunContext[Deps], args: list[str]) -> None:
     laid out, a piece for each of its places in their order (2026-12-16: written before, 17 pieces for 5 places, and
     the host's pick of them kept to one topic and told a quiz's answer before its question)."""
     deps = ctx.deps
-    if deps.lean:
+    clocked = BLOCKS   # a block draft's: how many places barely varies, so it can start
+    if deps.lean and not clocked:
         return
     draft, minutes = tools._flag(args, "--save"), tools._flag(args, "--minutes")
     if not (draft and minutes and minutes.isdigit() and deps.loop is not None) or deps.content_for == draft:
         return
     model = getattr(ctx.model, "wrapped", ctx.model)
     deps.content_for = draft
+    search = [NativeTool(t) for t in native_tools(model)]
     deps.content_job = asyncio.run_coroutine_threadsafe(
-        writers.stories(deps, model, ctx.usage, draft, int(minutes), [NativeTool(t) for t in native_tools(model)]),
-        deps.loop)
+        blockwriter._tales(deps, model, ctx.usage, draft, search, int(minutes), *blockwriter.expected(int(minutes))) if clocked else
+        writers.stories(deps, model, ctx.usage, draft, int(minutes), search), deps.loop)
 
 
 LOG_WITH_SKELETON = ("The session's log is kept: the site logs it once the recording is made. Send no log-session "
