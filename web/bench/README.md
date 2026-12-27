@@ -104,6 +104,19 @@ month, season or weather words a listener's `## Never bring up` rules out) and t
 than the baseline's. Bench Jo, whose rules the clips need, with `HARMONICFITNESS_HOME=docs/demos/listeners/jo`:
 `batch.sh` keeps one prepared copy per home, so Jo's and `me/`'s never share a folder.
 
+## Timing a recording by ear
+
+```sh
+.venv/bin/python web/bench/timing.py <mp3> <build.json> [--json <out.json>]
+```
+
+Hears a finished MP3 with the take check's own recognizer and prints, for every timed set, side, change and rest,
+the seconds planned against the seconds heard from cue to cue, and how long "three" to its cue took. It ends in
+`TIMING: pass` (every timed block within a second, every count within 0.3 s of three seconds) or `TIMING: fail`
+with the blocks that miss; a cue it can't hear is listed as unheard and fails its block. It reads the plan from the
+build record and nothing else, is free, and takes about 45 seconds for 30 minutes. It needs a record of 0.115.0 or
+later. An ordinary draft's record has no blocks, so only its sets are timed, from their labels.
+
 ## The room alone, written by Claude
 
 A change to what the writers do can be tried many times before a paid run, with no provider bill:
