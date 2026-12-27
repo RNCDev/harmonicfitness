@@ -508,7 +508,9 @@ class BlockWriter(unittest.TestCase):
             self.assertEqual(blockwriter.draft_text(blockwriter.paragraphs(said)), kept)
 
     def test_a_story_nobody_researched_is_taken_out(self):
-        draft, _, _ = self.write([self.script()], [(0, self.CLEAN)], tales=False)
+        draft, prompts, _ = self.write([self.script()], [(0, self.CLEAN)], tales=False)
+        self.assertNotIn("a story here", prompts[0])   # nor asked for
+        self.assertIn("a story here", self.write([self.script()], [(0, self.CLEAN)])[1][0])
         self.assertNotIn("Armstrong", draft)
         self.assertIn("Glute bridge next.", draft)
 

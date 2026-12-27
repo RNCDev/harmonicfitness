@@ -266,7 +266,7 @@ def _words(b: Block, story: list[Block]) -> str:
         words = round(sum(x.room for x in story) / 10) * 10
         said += (f": a story here, about {words} words, and {b.most - words} for talk and what's next" if len(story) == 1 else
                  f": a story runs from here through block {story[-1].number}, about {words} words of these, told in pieces as "
-                 "you coach" if b is story[0] else ": the story ends here" if b is story[-1] else ": the story goes on")
+                 "you coach" if b.number == story[0].number else ": the story ends here" if b.number == story[-1].number else ": the story goes on")
     if b.long or b.kind == "talk":
         said += f" +{max(1, round(b.most / SPARE)) if b.long else 1} spare"
     return said + (f", and in `last`, once the clock has said ten seconds are left, up to {b.closing}" if b.closing else "")
@@ -298,7 +298,7 @@ def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str],
                     + (f", {at[after.movement]}" if at.get(after.movement) and after.set < 2 else "") + f" ({after.label})")
             if after.set > 1:
                 what += f"; round {after.set}, they know it: name it, and its weight if it has one" + (
-                    "" if b.number in stories else ", one new thing if there is one, and the rest is company")
+                    "" if b.number in stories else "; the other words are company")
             if after.movement in limited and not warned:
                 what, warned = what + "; the first to load their limit", True
         out[b.number] = f"{b.number} | {name}, {b.seconds} s | {_words(b, stories.get(b.number, []))}" + (f" | {what}" if what else "")
@@ -593,15 +593,17 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         await asyncio.to_thread(tools.write_file, deps, path, marked)
         return marked, read_blocks(marked, await asyncio.to_thread(tools.block_words, deps, path, coach))
     try:
-        numbers = [{b.number for b in run} for run in story_places((await measured(None))[1])]
-        skeleton, blocks = await measured(set().union(*numbers))
+        places = story_places((await measured(None))[1])
+        skeleton, blocks = await measured({b.number for run in places for b in run})
     except ValueError as e:
         raise writers.NotReady(f"the skeleton's words couldn't be measured: {e}") from None
-    places = [[b for b in blocks if b.number in run] for run in numbers]
     ids = list(dict.fromkeys(b.movement for b in blocks if b.movement))
     about, feeds, tales = await asyncio.gather(
         asyncio.to_thread(tools.run, plain, ["movements", "--about", ",".join(ids)]),
         asyncio.to_thread(tools.run, plain, ["feeds"]), _tales(deps, model, usage, path, search, blocks, max(len(places), 1)))
+    if len(tales) < len(places):   # a place with no story to tell had the host make one up: the long rests come first
+        places = sorted(places, key=lambda run: not run[0].long)[:len(tales)]
+        skeleton, blocks = await measured({b.number for run in places for b in run})
     prompt, order, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
                                         feeds.output if feeds.code == 0 else "", tales)
     hosted = await writers._ask(deps, "host", HOST, model, prompt, usage, writers.LEVEL["host"], guide="blocks")
