@@ -24,7 +24,7 @@ from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.usage import RunUsage
 
 from .. import config, later as scheduling, turns
-from . import blockwriter, tools, writers
+from . import blockwriter, planner, tools, writers
 from .tools import Deps, ToolResult
 from .writers import thinking_settings, web_copy
 
@@ -812,6 +812,9 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
         if deps.writers == "three" and result.code == 0:
             _start_stories(ctx, args)
             if BLOCKS:
+                planned = _planned(ctx, args)
+                if planned is not None:
+                    return planned
                 return result.model_copy(update={"output": blockwriter.for_planner(result.output)})
     elif first == "coaches" and len(rest) > 1 and rest[1] == "audition":
         deps.phase = "audition"
@@ -841,10 +844,67 @@ def _start_stories(ctx: RunContext[Deps], args: list[str]) -> None:
         return
     model = getattr(ctx.model, "wrapped", ctx.model)
     deps.content_for = draft
+    if clocked:
+        deps.asks_job = asyncio.run_coroutine_threadsafe(planner.asks(deps, model, ctx.usage, draft), deps.loop)
     search = [NativeTool(replace(t, max_uses=writers.SEARCHES) if clocked else t) for t in native_tools(model)]   # OpenRouter holds it
     deps.content_job = asyncio.run_coroutine_threadsafe(
-        blockwriter._tales(deps, model, ctx.usage, draft, search, int(minutes), *blockwriter.expected(int(minutes))) if clocked else
+        blockwriter._tales(deps, model, ctx.usage, draft, search, int(minutes), *blockwriter.expected(int(minutes)),
+                           deps.asks_job) if clocked else
         writers.stories(deps, model, ctx.usage, draft, int(minutes), search), deps.loop)
+
+
+def _wait(deps: Deps, job: Future):
+    """What `job` on the turn's loop gives; None when Stop or the turn's end cancelled it. This tool's thread waits,
+    looking each second."""
+    while True:
+        try:
+            return job.result(timeout=1)
+        except Waiting:
+            if job.done():   # its own timeout, not this wait's
+                raise
+            if _stopping(deps):
+                job.cancel()
+                return None
+        except CancelledError:
+            return None
+
+
+def _stopping(deps: Deps) -> bool:
+    return deps.ended.is_set() or (deps.cancel is not None and deps.cancel.is_set())
+
+
+PLANNED = "Code planned the session from this brief and what they asked for, so there's nothing to plan or write.\n\n"
+
+
+def _planned(ctx: RunContext[Deps], args: list[str]) -> ToolResult | None:
+    """A block draft's session planned as its brief is saved (planner.py), then laid out, written and built as
+    plan_workout would, all in the brief's own call: the agent never reads the brief. None when no plan came of it,
+    and the agent plans from the brief."""
+    deps, path = ctx.deps, tools._flag(args, "--save")
+    if not (deps.lean and deps.asks_job is not None and deps.loop is not None and path and deps.content_for == path):
+        return None
+    model = getattr(ctx.model, "wrapped", ctx.model)
+
+    async def work():
+        return await planner.plan(deps, model, ctx.usage, path, await asyncio.wrap_future(deps.asks_job))
+    n, got = _begin(deps, "Planning your workout", "plan_workout"), None
+    try:
+        job = deps.room_job = asyncio.run_coroutine_threadsafe(work(), deps.loop)
+        got = _wait(deps, job)
+    finally:
+        _say(deps, "Planning your workout", "plan_workout", 0 if got else 1, n)
+    if got is None:
+        return tools._refuse("stopped") if _stopping(deps) else None
+    skeleton, made = got
+    coach, name = tools._flag(args, "--coach") or deps.brief_coach, tools.build_name(path)
+    deps.balance_held = True   # the plan was read against what they asked for: it isn't held for its mix of sets too
+    deps.planned = path
+    full, _ = tools._mine(deps, path)
+    written = _keep_log(ctx, path, tools.write_file(deps, path, skeleton), coach,
+                        planner.log_fields(writers._read(full[:-len(".draft.txt")] + ".brief.md"), made))
+    deps.phase = "draft"
+    done = _chain(ctx, path, _then_build(ctx, path, written, name, coach), name, coach)
+    return done.model_copy(update={"output": PLANNED + done.output})
 
 
 LOG_WITH_SKELETON = ("The session's log is kept: the site logs it once the recording is made. Send no log-session "
@@ -1011,16 +1071,9 @@ def _chain(ctx: RunContext[Deps], path: object, result: ToolResult, name: str | 
         deps.clips.begin()
     job = deps.room_job = asyncio.run_coroutine_threadsafe(_fill(ctx, path, name, coach), deps.loop)
     tools.show_plan(deps, path)   # the workout's shape, in the chat while the room writes its words
-    while True:   # this tool's thread waits, looking each second for Stop or the turn's end, which cancel the room
-        try:
-            filled = job.result(timeout=1)
-            break
-        except Waiting:
-            if deps.ended.is_set() or (deps.cancel is not None and deps.cancel.is_set()):
-                job.cancel()
-                return tools._refuse("stopped")
-        except CancelledError:
-            return tools._refuse("stopped")
+    filled = _wait(deps, job)
+    if filled is None:
+        return tools._refuse("stopped")
     if filled.refused:   # the room couldn't start (no brief beside the draft, say): its reason, as write_script gives it
         return filled
     return with_writing(deps, filled.model_copy(update={
@@ -1747,6 +1800,8 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
         deps.ended.set()
         if deps.content_job is not None:   # a personal content writer the turn never waited for stops with it
             deps.content_job.cancel()
+        if deps.asks_job is not None:   # as does a block draft's checklist
+            deps.asks_job.cancel()
         if deps.room_job is not None:   # and so does a writers' room a clean skeleton started
             deps.room_job.cancel()
     searches = sum(isinstance(p, NativeToolCallPart) for m in new for p in m.parts) + deps.room_searches

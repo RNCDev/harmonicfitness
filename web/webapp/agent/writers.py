@@ -266,6 +266,8 @@ def guides(engine_root: str) -> dict[str, str]:
                        + voice(*(h for h in tts if h != "The draft")))
     out["top-up"] = out["research"]
     out["find"] = task("find.md")   # and its researcher's
+    planning = sections(_read(os.path.join(engine_root, "knowledge", "planner.md")))   # and its planner's (planner.py)
+    out.update({"asks": planning["Asks"], "plan": planning["Plan"], "check-plan": planning["Check"], "fit": planning["Fit"]})
     out["blocks"] = _read(os.path.join(engine_root, "knowledge", "host.md")).strip()   # a block draft's (blockwriter)
     return {k: COMMAND.sub("", v) for k, v in out.items()}
 
@@ -868,6 +870,23 @@ def base_model(model):
     return model
 
 
+# A block draft's own models, through OpenRouter: one plans and researches, held up by code (planner.py, blockwriter.teller),
+# and one writes every word. The writer is the setting HARMONICFITNESS_WRITER: "helium" unless it says "sonnet". On the
+# same five plans (2026-12-27) Helium wrote a 30-minute script for 6 cents and Sonnet for about 13, Sonnet's the more
+# engaging; the maintainer chose to live with Helium for a while.
+HOSTS = {"helium": "google/gemini-helium", "sonnet": "anthropic/claude-sonnet-5.6"}
+AIDE = "meta/muse-ember-1.1"
+PAUSE = 4   # seconds before a request the service turned away is sent again: a busy model refused two in half a second
+BLOCK_MODELS = {"plan": AIDE, "research": AIDE, "host": HOSTS.get(os.environ.get("HARMONICFITNESS_WRITER", "").strip().lower(), HOSTS["helium"])}
+
+
+def block_model(deps, who: str, model):
+    """The model a block draft's `who` (BLOCK_MODELS) works with; the turn's own where it isn't OpenRouter's (a test's, the
+    bench's CLI) or nothing can make another."""
+    make = getattr(deps, "model_for", None)
+    return make(BLOCK_MODELS[who]) if make is not None and type(base_model(model)).__name__ == "OpenRouterModel" else model
+
+
 def writer_model(deps, who: str, model):
     """The model writer `who` writes with: its own (MODELS), made by the turn (deps.model_for: on the site's key,
     and counted in the job's cost), else `model`, the turn's. A top-up is the researcher's, whose conversation it
@@ -896,8 +915,8 @@ OPENROUTER_REASONING: dict[str, dict] = {
     "LOW": {"effort": "low"},
 }
 # A model that doesn't keep to a budget is sent an effort in its place, at MEDIUM and HIGH: a part of its id, and
-# the effort (Claude Haiku 5.5 thought 11,500 tokens on a budget of 4,000, 2026-12-16). Empty on the site.
-EFFORT: dict[str, str] = {}
+# the effort (Claude Haiku 5.5 thought 11,500 tokens on a budget of 4,000, 2026-12-16).
+EFFORT: dict[str, str] = {"muse-ember": "medium"}
 # The host that serves a model through OpenRouter, by a part of its id: {"qwen": "Alibaba"}, or several by commas.
 # An open-weight model is served by many hosts at different prices and precisions, and the cheapest one answering
 # changes from request to request (Qwen 3.8 Flash's first probe went to a host that refused it as rate-limited,

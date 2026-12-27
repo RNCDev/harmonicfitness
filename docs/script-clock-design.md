@@ -179,6 +179,17 @@ Both run on Opus 5.6 (the maintainer named it for the trainer; the same for the 
 
 They read words and can't hear. The recognizer measures the timing, and how it sounds stays the maintainer's to judge by ear. Fixes go into the guide or the code as general rules, never tuned to one script, and the last check uses listeners not seen before.
 
+## Who plans, researches and writes
+
+Decided 2026-12-27, for a 30-minute script at about 20 cents or less. All of it happens inside the brief's own call, about two minutes in all:
+
+- **What they asked for** becomes a checklist, from their words and their last feedback (Muse Ember).
+- **The plan** (Ember) comes from a menu code has sorted by what each movement trains. Code refuses a weight they don't own and a plan that moves them too little, then a fresh read checks it against the checklist, twice at most.
+- **The research** (Ember) runs beside it, sent back when a story is thin, has no ending, or misses what they asked to hear. If Ember is busy, the site's own model does it.
+- **The words** are Gemini Helium's by default, Claude Sonnet's with `HARMONICFITNESS_WRITER=sonnet`. The one steps in when the other doesn't answer.
+
+Four whole runs on invented listeners cost 10 to 11 cents with Helium and 20 with Sonnet. Sonnet's scripts were the more engaging in the reviews; the maintainer chose to live with Helium first.
+
 ## How we'll know
 
 - The layout knows where it put every cue, so the build record lists each block's planned and actual length, and a build with a timed block more than a second off stops as a fault (counted sets aside).

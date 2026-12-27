@@ -11,6 +11,9 @@
 # what your shell sets wins. OPENROUTER_API_KEY is needed (the site's own key writes and speaks every workout);
 # Clerk's keys (sign-in) and Stripe's test keys (minute packs) are optional: without them the page has its own
 # sign-in form, and Settings shows the minutes but sells none.
+# The coaches speak through the voice service, started here too (port 8001; the local models, from ./harmonicfitness setup).
+# HARMONICFITNESS_BLOCKS=1 web/dev.sh writes with the block writers (webapp/agent/planner.py, blockwriter.py), Gemini Helium's
+# words; HARMONICFITNESS_WRITER=sonnet beside it, Claude Sonnet's.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -18,6 +21,7 @@ WEB="$ROOT/web"
 STATE="$ROOT/.cache/webdev"
 DB="${HARMONICFITNESS_DEV_DB:-harmonicfitness_dev}"
 PORT=8000
+VOICE_PORT=8001
 PY="$ROOT/.venv/bin/python"
 
 say() { printf 'dev: %s\n' "$*"; }
@@ -96,6 +100,13 @@ up() {
     local label="$1" dir="$2"; shift 2
     (cd "$dir" && "$@" 2>&1 | sed -u "s/^/[$label] /") &
   }
+  # the coaches' voice (voiceservice/), on this computer, unless the shell names another: without one nothing records
+  if [ -z "${HARMONICFITNESS_VOICE_URL:-}" ] && [ "${HARMONICFITNESS_SITE_VOICE:-}" != qwen ]; then
+    export HARMONICFITNESS_VOICE_TOKEN="${HARMONICFITNESS_VOICE_TOKEN:-$("$PY" -c 'import secrets; print(secrets.token_urlsafe(32))')}"
+    run voice "$WEB" "$ROOT/.venv/bin/uvicorn" voiceservice.app:create_app --factory --no-access-log \
+      --host 127.0.0.1 --port "$VOICE_PORT"
+    export HARMONICFITNESS_VOICE_URL="http://127.0.0.1:$VOICE_PORT"   # after it starts: it must not see its own address
+  fi
   run web "$WEB" "$ROOT/.venv/bin/uvicorn" webapp.api:create_app_from_env --factory --no-access-log \
     --host 127.0.0.1 --port "$PORT"
   run worker "$WEB" "$PY" -m webapp.worker

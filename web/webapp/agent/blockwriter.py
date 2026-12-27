@@ -13,7 +13,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 from pydantic import BaseModel, Field, computed_field
-from pydantic_ai import Agent
+from pydantic_ai import Agent, ModelRetry, UnexpectedModelBehavior
 
 from . import tools, writers
 
@@ -64,6 +64,8 @@ class Script(BaseModel):
 
 
 HOST = Agent(output_type=Script, retries=2)
+THINKS = "LOW"   # how hard the host does: medium cost Sonnet half as much again, and its scripts read no better (2026-12-27)
+UNTOLD = "the coach's own talk"   # a session's topics in the log code writes, until its stories are told
 TELLER = Agent(output_type=Tales, retries=2)
 
 # a block's second field, as tools/draft.py reads it (BLOCK_SPEC)
@@ -581,9 +583,69 @@ def expected(minutes: int) -> tuple[int, int]:
     return min(max(round(minutes / 8), 2), MOST_STORIES), SHORT[1]
 
 
+WHOLE = 200        # the fewest words of a story's material before it's sent back for more
+AN_ITEM = 90       # and with fewer than this it's a short item, whatever it was called
+ENDING = 6         # the fewest words that say how a story came out
+
+
+class Fit(BaseModel):
+    missing: list[str] = Field(description="each thing they asked to hear that no story or item answers, with the search that "
+                                           "would find it; empty when all are")
+
+
+FIT = Agent(output_type=Fit, retries=2)
+
+
+def teller(deps, model, usage, count: int, wanted=None) -> Agent:
+    """The researcher, its answer held to its shape by code: whole stories, enough of them, each with its ending (a small
+    model told the ending in the material and left the field empty, so every story it found was dropped, 2026-12-27),
+    and, by one fresh read, on what they asked to hear (`wanted`, a future of planner.asks). Sent back twice at most:
+    what's still short then is used as it is."""
+    agent, tries, read = Agent(output_type=Tales, retries=3), [], []
+
+    async def unheard(got: Tales) -> list[str]:
+        try:
+            talk = [a.want for a in await asyncio.wrap_future(wanted) if a.about == "talk"]
+            if not talk:
+                return []
+            found = "\n".join(f"{s.number} ({s.kind}) {s.title}: {s.material[:260]}" for s in got.stories)
+            r = await writers._ask(deps, "research", FIT, model, "What they want to hear:\n" + "\n".join(f"- {x}" for x in talk)
+                                   + f"\n\nWhat was found:\n{found}", usage, "MEDIUM", label="fit", guide="fit")
+            return r.output.missing[:3]
+        except Exception as e:  # noqa: BLE001 - a second look only: without it the stories stand
+            writers.logline(deps, f"research not read back ({type(e).__name__})")
+            return []
+
+    @agent.output_validator
+    async def whole(got: Tales) -> Tales:
+        for s in got.stories:
+            if s.kind == "story" and len(s.material.split()) < AN_ITEM:
+                s.kind = "fact"
+        stories, wrong = [s for s in got.stories if s.kind == "story"], []
+        for s in stories:
+            if len(s.ending.split()) < ENDING:
+                wrong.append(f'story {s.number} "{s.title}": `ending` is empty. Say how it came out, from your results.')
+            if len(s.material.split()) < WHOLE:
+                wrong.append(f'story {s.number} "{s.title}": only {len(s.material.split())} words of material; it needs 250 to 350, '
+                             "with the names, numbers and turns your results give.")
+        if len(stories) < count:
+            wrong.append(f"only {len(stories)} whole stories; this session needs {count}.")
+        if wanted is not None and not read:
+            read.append(True)
+            wrong += [f"they asked to hear this and nothing here answers it: {x}" for x in await unheard(got)]
+        tries.append(len(wrong))
+        if wrong and len(tries) < 3:
+            writers.logline(deps, f"research sent back: {len(wrong)} to put right")
+            raise ModelRetry("Return the whole list again, with these put right (search again only where you need to):\n- "
+                             + "\n- ".join(wrong))
+        return got
+    return agent
+
+
 async def _tales(deps, model, usage, path: str, search, minutes: int,
-                 count: int, short: int) -> list[Tale]:
+                 count: int, short: int, wanted=None) -> list[Tale]:
     """The researcher's stories and short items; none when it failed twice, and the session is the coach's talk."""
+    aide = writers.block_model(deps, "research", model)
     left_out = re.search(r"^skip_formats\s*=\s*\[([^\]]*)\]", writers._home_text(deps, "content.md"), re.MULTILINE)
     never = [kind for kind in ("on", "news") if left_out and f'"{FORMATS[kind]}"' in left_out.group(1)]
     asked = " ".join(deps.asked.split())[:600]
@@ -597,13 +659,17 @@ async def _tales(deps, model, usage, path: str, search, minutes: int,
         + f"Number everything in one run, the stories first. Search the web at most {writers.SEARCHES} times in all."))
     for again in (False, True):
         try:
-            found = await writers.stories(deps, model, usage, path, minutes, search, brief_for=ask)
+            one = model if again else aide   # the turn's own model when the small one couldn't
+            found = await writers.stories(deps, one, usage, path, minutes, search,
+                                          brief_for=replace(ask, agent=teller(deps, one, usage, count, wanted)))
             # a story whose ending the searches didn't give is never started: "my notes don't say" cost a listener's trust
             return [one for one in found if one.kind not in never and (one.kind != "story" or one.ending.strip())]
         except Exception as e:  # noqa: BLE001 - narrowed below, as writers.placed_stories does
-            if not writers.transient(e):
+            if not (writers.transient(e) or isinstance(e, UnexpectedModelBehavior)):
                 raise
             writers.logline(deps, "research failed: " + ("the coach talks instead" if again else "written again"))
+            if not again and aide is model:   # the same service again: give it a moment
+                await asyncio.sleep(writers.PAUSE)
     return []
 
 
@@ -650,14 +716,26 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         skeleton, blocks = await measured({b.number for run in places for b in run})
     prompt, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
                                         feeds.output if feeds.code == 0 else "", tales)
-    hosted = await writers._ask(deps, "host", HOST, model, prompt, usage, writers.LEVEL["host"], guide="blocks")
+    host = writers.block_model(deps, "host", model)
+    try:
+        hosted = await writers._ask(deps, "host", HOST, host, prompt, usage, THINKS, guide="blocks")
+    except Exception as e:  # noqa: BLE001 - narrowed below
+        if host is model or not (writers.transient(e) or isinstance(e, UnexpectedModelBehavior)):
+            raise
+        other = next(m for m in writers.HOSTS.values() if m != writers.BLOCK_MODELS["host"])
+        writers.logline(deps, "the host didn't answer: the other writer")
+        hosted = await writers._ask(deps, "host", HOST, deps.model_for(other), prompt, usage, THINKS, guide="blocks")
 
     names = _names(writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids))
     said = with_gaps(written(blocks, hosted.output.blocks, limits, stories), blocks, names)
-    check = await writers._lint(deps, plain, path, full, name, coach, writers.apply_edits(skeleton, edits(said)), blocks=True)
+    check = await writers._lint(deps, plain, path, full, name, coach, writers.apply_edits(with_places(skeleton, set()), edits(said)),
+                                blocks=True)   # its story marks out first: one left in a block with no words reads as unwritten
     text = writers._read(full)
     told = told_in(text, tales, hosted.output.used)   # one the host left out can still be told another day
     writers.keep_told(deps, path, told)
+    if deps.pending_log and UNTOLD in deps.pending_log:   # code planned it: its topics are what was told
+        topics = ", ".join(dict.fromkeys(t for t in (s.topic.partition(":")[0].strip(" -") for s in tales if s.number in told) if t))
+        deps.pending_log = [topics or x if x == UNTOLD else x for x in deps.pending_log]
     note = (f"The writers' room wrote the words: the host told {len(told)} stories and short items and wrote {len(blocks)} blocks, and "
             + ("by the build's check it passes. " if check.startswith("clean") else "the build says what's left. ")
             + ("The site logs the stories told itself once the recording is made: no `content log` for them."

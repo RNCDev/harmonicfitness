@@ -542,6 +542,13 @@ class BlockWriter(unittest.TestCase):
         self.assertEqual(tools.empty_segments(draft.replace("Lift, and breathe.", ""))[1], 1)
         self.assertTrue(tools.is_skeleton(self.SKELETON))
 
+    def test_a_story_mark_left_in_a_silent_block_never_reads_as_unwritten(self):
+        with_mark = self.SKELETON.replace("@@ 5 | rest | Rest\n", "@@ 5 | rest | Rest\n[story] [/story]\n")
+        self.assertNotEqual(with_mark, self.SKELETON)
+        self.SKELETON = with_mark
+        draft, _, _ = self.write([self.script()], [(0, self.CLEAN)])
+        self.assertEqual(tools.empty_segments(draft)[1], 0)
+
     def test_a_passage_is_spoken_in_one_go(self):
         passage = ("The dust got everywhere, into the seals and the suits and the coffee. When they took their helmets off, "
                    "the whole cabin smelled like a fireworks show had just finished. Nobody had thought to warn them "

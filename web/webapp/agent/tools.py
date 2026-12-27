@@ -153,6 +153,8 @@ class Deps:
     # the personal content writer, started as the brief runs (three writers): its future, and the draft it writes for
     content_job: object = field(default=None, repr=False)
     content_for: str | None = None
+    # what they asked for as a checklist, a future of planner.asks, which a block draft's plan and its research both read
+    asks_job: object = field(default=None, repr=False)
     # a workout for later (0.60.0): the conversation's plan for it (conversations.Conversation.later), what
     # schedule_workout worked out for "Schedule it", whether this is the turn that writes it, and the characters
     # the listener's "Schedule it" approved
