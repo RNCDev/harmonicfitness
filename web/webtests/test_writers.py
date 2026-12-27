@@ -339,7 +339,7 @@ class BlockWriter(unittest.TestCase):
                 return tools.ToolResult(code=code, output=text)
             return tools.ToolResult(code=0, output=self.ABOUT if argv[0] == "movements" else "")
         with mock.patch.object(writers, "_ask", ask), mock.patch.object(tools, "run", run):
-            draft, _ = asyncio.run(writers.write(deps, None, None, self.PATH))
+            draft, self.note = asyncio.run(writers.write(deps, None, None, self.PATH))
         return draft, [p for who, p in asked if who == "host"], deps
 
     def test_a_clean_script_is_one_request_that_leaves_the_clock_to_code(self):
@@ -368,7 +368,7 @@ class BlockWriter(unittest.TestCase):
                "Lasts 5:00, the sum of its blocks\n\nMenu check:\n"
                "  segment \"Welcome\" (line 4): the opening never names the left knee\n\nBalance:\n  stories 9%")
         fix = self.script(b1=[("safety", "Mind the left knee.")], b2=[("cue", "Not asked for.")])
-        draft, hosts, _ = self.write([self.script(), fix], [bad, bad])   # still wrong after it: handed on, not asked again
+        draft, hosts, _ = self.write([self.script(), fix], [bad, bad])   # still wrong after it: not asked again
         self.assertEqual(len(hosts), 2)
         self.assertIn("## Block 1:", hosts[1])
         self.assertIn("never names the left knee", hosts[1])
@@ -378,6 +378,12 @@ class BlockWriter(unittest.TestCase):
         self.assertNotIn("a note", hosts[1])
         self.assertIn("Mind the left knee.", draft)
         self.assertNotIn("Not asked for.", draft)
+        self.assertIn("2 blocks still stop it", self.note)
+        built = agent.lean_result(self.note, tools.ToolResult(code=1, output=bad[1]), draft)   # and the agent sees those alone
+        self.assertIn("never names the left knee", built)
+        self.assertIn("runs 9.0 s over", built)
+        self.assertNotIn("a note", built)
+        self.assertNotIn("Once upon a time.", built)
 
     def test_a_story_nobody_researched_is_taken_out(self):
         draft, _, _ = self.write([self.script(b5=[("cue", "Lift, and breathe."), ("story", "A tale from nowhere.")])],

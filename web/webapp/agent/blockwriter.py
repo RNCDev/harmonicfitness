@@ -49,7 +49,7 @@ LONG_REST = 60    # seconds: a rest this long carries a story whatever is told b
 STORY_MOST = 130  # words: past about a minute, a story leaves a long rest no talk of its own
 PASSAGE = 50      # the most words in a paragraph, which is spoken in one go
 SPARE = 0.6       # and past its words, this share of them again in a long talk or rest, for a coach who talks fast
-BURSTS = 0.7      # a set whose fewest words are under this share of its most is hard or counted: said in bursts
+BURSTS = 0.7      # a set whose fewest words are under this share of its most is hard: said in bursts, as a counted one is
 BREATHS = 0.5     # and one with no fewest is breathing work, whose range leaves out its pauses: this share is plenty
 # a sheet's sentences about the other side, for a movement today's menu allows on one side only
 OTHER_SIDE = re.compile(r"\b(?:each|per|other|both|either|opposite) (?:side|arm|leg)s?\b|\bswitch|\bsides\b", re.IGNORECASE)
@@ -135,7 +135,7 @@ def _words(b: Block) -> str:
     many = -(-b.most // PASSAGE)
     if b.kind == "work" and not b.least:
         said = f"about {round(b.most * BREATHS)} words, the rest in pauses"
-    elif b.kind == "work" and b.least < BURSTS * b.most:
+    elif b.kind == "work" and (b.reps or b.least < BURSTS * b.most):
         said = f"{b.least} to {b.most} words, in short bursts"
     elif not b.least:
         said = f"up to {b.most} words"
@@ -357,8 +357,11 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         check = await writers._lint(deps, plain, path, full, name, coach, writers.apply_edits(text, edits), blocks=True)
         text = writers._read(full)
     writers.keep_told(deps, path, told)
+    left = len(stops(check, text, blocks))
+    ended = (f"{left} block{'s' if left > 1 else ''} still stop{'' if left > 1 else 's'} it. " if left else
+             "it passes. " if check.startswith("clean") else "the build says what's left. ")
     note = (f"The writers' room wrote the words: the host told {len(told)} stories and wrote {len(blocks)} blocks, and "
-            + (f"wrote again the {len(wrong)} the build's check stopped on. " if wrong else "the build's check passed it as written. ")
+            + (f"wrote again the {len(wrong)} the build's check stopped on: {ended}" if wrong else f"by the build's check, {ended}")
             + ("The site logs the stories told itself once the recording is made: no `content log` for them."
                if told else ""))
     return text, note
