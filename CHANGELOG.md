@@ -4,6 +4,16 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.117.3] - 2026-12-27
+
+A movement you repeat or like keeps its injury notes on the web app.
+
+### Fixed
+- On the web app, a movement the menu marks as liked, or as used in a recent session, reaches the writers with its menu line again: its "light only" mark, the one side it may work, and its place in today's limits. The marked lines weren't read, so a repeated movement was written without them. The day's limits themselves, and the build's check of every movement against them, were never affected.
+
+### For forks
+- Nothing to migrate.
+
 ## [0.117.2] - 2026-12-26
 
 The countdown into a set sounds like part of what the coach was saying.
