@@ -16,6 +16,7 @@ In a block draft a sentence joins only one of its own role beside it (join_roles
 import itertools
 import re
 
+import blocks
 import draft
 import retime
 
@@ -81,17 +82,22 @@ JOINED_ROLES = ("cue", "safety", "setup", "after")
 
 def join_roles(seg, fits):
     """A block's paragraphs, each written in its own role's tags, with lone sentences joined to one of the same role
-    beside them; how many were. A talk block is left alone: its breaks are where its spare time goes."""
+    beside them; how many were. A talk block is left alone: its breaks are where its spare time goes. So is a set's
+    last line, said once ten seconds are left: joined to the talk before it, it would end the set early."""
     out, n = [], 0
     if seg["kind"] == "talk":
         return out, n
-    for role, run in itertools.groupby(draft.role_lines(seg), key=lambda line: line[0]):
+    said, last = list(draft.role_lines(seg)), []
+    if seg["kind"] == "work" and not seg["reps"] and seg["seconds"] >= blocks.TIME_LEFT_LEAST and len(said) > 1 \
+            and said[-1][0] == "cue":
+        last = [said.pop()[1]]
+    for role, run in itertools.groupby(said, key=lambda line: line[0]):
         paras = [text for _, text in run]
         if role in JOINED_ROLES:
             paras, joined = join(paras, fits)
             n += joined
         out += paras if role == "cue" else [f"[{role}]\n{text}\n[/{role}]" for text in paras]
-    return out, n
+    return out + last, n
 
 
 def _worse(report):

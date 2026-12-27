@@ -494,7 +494,7 @@ def told_in(text: str, tales: list[Tale]) -> dict[int, Tale]:
 ROW = re.compile(r"^\s*(\d+)\s+\d+\s+\d+(?: to \d+)?\s+\d+")
 HEAD = re.compile(r"^\s*#\s+secs\s")   # and the table's header
 MENU_LINE = re.compile(r'\(line (\d+)\)')
-NAMED = re.compile(r'the script names "([^"]+)"')
+NAMED = re.compile(r'the script names "([^"]+)"|^"([^"]+)" isn\'t in the catalog')
 
 
 def stops(check: str, text: str, blocks: list[Block]) -> dict[int, list[str]]:
@@ -523,7 +523,7 @@ def stops(check: str, text: str, blocks: list[Block]) -> dict[int, list[str]]:
         if at:
             where = [sum(1 for s in starts if s <= int(at.group(1)))]
         elif named:
-            where = [n for n, seg in enumerate(segs, 1) if named.group(1).lower() in "\n".join(seg[3]).lower()]
+            where = [n for n, seg in enumerate(segs, 1) if (named.group(1) or named.group(2)).lower() in "\n".join(seg[3]).lower()]
         else:
             where = [row]
         for n in where:

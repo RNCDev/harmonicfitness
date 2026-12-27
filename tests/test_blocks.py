@@ -993,6 +993,10 @@ class Checked(unittest.TestCase):
             ("extra", "Breathe out now."), ("cue", "Eyes on the floor."), ("story", "It was dark."),
             ("story", "It was late.")])
 
+    def test_a_set_s_last_line_is_never_joined_to_the_talk_before_it(self):
+        body = ["Slow and steady. Long and tall.", "Lower it down."]
+        self.assertEqual(rejoin.join_roles(block(60, WORK, *body), lambda clip: True), (body, 0))
+
 
 class Built(unittest.TestCase):
     """./harmonicfitness build on a block draft, up to the recording."""

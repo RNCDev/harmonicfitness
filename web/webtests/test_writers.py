@@ -485,6 +485,11 @@ class BlockWriter(unittest.TestCase):
                 for said in ("An AI made", "Chest pain or feeling faint", "left knee", "catch"):
                     self.assertIn(said, draft)
 
+    def test_a_name_the_catalog_lacks_is_put_to_the_block_that_says_it(self):
+        check = "1 menu issue(s).\n  #  secs words\n\nMenu check:\n  \"lunge\" isn't in the catalog, so it can't be on today's menu\n"
+        text = "clock: blocks\n\n@@ 60 | talk | Welcome\nHello.\n\n@@ 30 | talk | Close\nNever lunge at a dumbbell.\n"
+        self.assertEqual(list(blockwriter.stops(check, text, [])), [2])
+
     def test_a_story_or_a_spare_never_stands_for_the_welcome_s_safety(self):
         told = [("story", "Collins had chest pain."), ("extra", self.AI), ("", "Sharp pain means stop.")]
         self.assertEqual(len(blockwriter.unsaid(told, [])), 2)
