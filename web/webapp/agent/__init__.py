@@ -24,7 +24,7 @@ from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.usage import RunUsage
 
 from .. import config, later as scheduling, turns
-from . import blockwriter, tools, writers
+from . import tools, writers
 from .tools import Deps, ToolResult
 from .writers import thinking_settings, web_copy
 
@@ -1077,13 +1077,10 @@ def lean_result(note: str, built: ToolResult, text: str) -> str:
     without its table, and only the segments they name, as written, for one edit_segments."""
     if built.code == 0:
         return note + "\n\nThe build passed it and priced it: the Record card shows the listener the plan and the price."
-    wrong = blockwriter.stops(built.output, text, []) if tools.is_block_draft(text) else {}
-    if wrong:   # a block draft's report is mostly notes on its quiet, which nobody is asked to act on
-        return (note + f"\n\n### the build (exit {built.code}): what stops it\n"
-                + "\n".join(f"- block {n}: {said}" for n in sorted(wrong) for said in wrong[n])
-                + "\n\n### those blocks, as written (the rest passed)\n" + writers.only_segments(text, sorted(wrong)))
-    named = writers.named_segments(built.output, text)
-    return (note + f"\n\n### the build (exit {built.code}): what's left\n" + writers.without_table(built.output)
+    named, report = writers.named_segments(built.output, text), writers.without_table(built.output)
+    if tools.is_block_draft(text):   # its warnings are notes nobody is asked to act on
+        report = "\n".join(line for line in report.split("\n") if not line.lstrip().startswith("warning:"))
+    return (note + f"\n\n### the build (exit {built.code}): what's left\n" + report
             + ("\n\n### the segments it names, as written (the rest passed)\n" + writers.only_segments(text, named)
                if named else ""))
 

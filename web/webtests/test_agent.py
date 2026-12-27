@@ -862,6 +862,22 @@ class Lean(DraftCase):
                 self.assertNotIn(line, out)
         self.assertIn("Marmalade", self.filled(False)[0])   # off, the draft comes back as before
 
+    def test_lean_result_of_a_stopped_block_draft(self):
+        """A build that stops hands the agent the issue and the block it names, not a crash or the whole table."""
+        text = ("movements: air-squat\nclock: blocks\n\n@@ 30 | talk | Welcome\nMarmalade welcome.\n\n"
+                "@@ 18 | rest air-squat 1 | Rest\nTangerine words.\n")
+        report = ("1 issue(s). Fix and rerun. Nothing exported.\n  #  secs words least  most close  talk  room  label\n"
+                  "  1    30     2     0    70     0   1.0  29.7  Welcome\n"
+                  "  2    18    56    24    35     0  16.1  14.7  Rest\n"
+                  "  #2 Rest: its talk runs 2.3 s over what fits; cut about 8 words\n"
+                  "  warning: #1 Welcome: more quiet than suits it\n")
+        out = agent.lean_result("The room wrote it.", tools.ToolResult(code=1, output=report), text)
+        self.assertIn("cut about 8 words", out)
+        self.assertIn("Tangerine", out)
+        self.assertNotIn("Marmalade", out)
+        self.assertNotIn("14.7", out)
+        self.assertNotIn("more quiet", out)
+
     def test_the_brief_is_a_stub_once_a_plan_is_laid_out(self):
         import types
         from pydantic_ai.messages import ModelRequest

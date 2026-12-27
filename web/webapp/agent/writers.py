@@ -1363,8 +1363,9 @@ LINE_ISSUE = re.compile(r"^\s*line (\d+): |\(line (\d+)\)", re.MULTILINE)   # th
 SEGMENT_ISSUE = re.compile(r"^\s+#(\d+) ", re.MULTILINE)   # "  #4 Rest: 12s of silence ...", never a Fill: line
 FILL_SHORT = re.compile(r"^Fill: #(\d+)[^\n]*?: about (\d+) more words", re.MULTILINE)
 FILL_LONG = re.compile(r"^Fill: the script runs long: cut about (\d+) words", re.MULTILINE)
-# a row of the build's table ("  3    60   120   130   58.2   95%  Squats"), and its header
-REPORT_ROW = re.compile(r"^\s*\d+\s+\d+\s+\d+\s+\d+\s+[\d.]+\s+\d+%\s|^\s*#\s+secs\s")
+# a row of the build's table ("  3    60   120   130   58.2   95%  Squats"), a block draft's
+# ("  3    45    92    72    81    12  30.2  39.2  Squats"), and either's header
+REPORT_ROW = re.compile(r"^\s*\d+\s+\d+\s+\d+\s+\d+\s+(?:[\d.]+\s+\d+%|\d+\s+\d+\s+[\d.]+\s+[\d.]+)\s|^\s*#\s+secs\s")
 
 
 def named_segments(check: str, text: str) -> list[int]:
