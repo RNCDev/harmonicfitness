@@ -55,6 +55,8 @@ CHECKED_DAYS = 365  # how far back the web app's writers' room checks a story ag
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9'-]*$")   # one of an item's key words: what the story said, for the repeat check
 MAX_KEYS = 80
+MAX_NAMES = 6    # a story's fingerprint: who or what it's about (names), what happened (a sentence) and when
+MAX_SAID = 300   # the most characters of each
 NO_TOPIC = "-"      # a told item tied to no topic (a puzzle, a callback from the log)
 RESEARCH = ("news", "evergreen", "either", "none")
 FITS = ("steady", "rest", "close")   # where a format lands: during steady work, in a rest, at the close
@@ -333,8 +335,8 @@ def plan_facts(minutes: int, today: datetime.date, r: Recipe = None, profile=Non
     upcoming shows they want to hear about); due [{topic, note, last_told (a date or null), spare}]; formats
     [{id, name, group, what, words, research, across, fits, tell, ends, avoid}] and skipped [ids]; recent_days,
     lasting_days and told_recent [{date, topic, format, title}] (news told in the first, the rest in the second);
-    told_checked [{title, keys, date, format, news, source}] (told in the last CHECKED_DAYS: news is whether its
-    format is found on the day); reserve [{slug, title, topic, format, source,
+    told_checked [{title, keys, date, format, news, source, who, what, when}] (told in the last CHECKED_DAYS: news is
+    whether its format is found on the day; who, what and when are its fingerprint, empty for one told before 0.120.0); reserve [{slug, title, topic, format, source,
     good_until, path}]; restock [{topic, note, more}]; threads [{id, date, topic, kind, what}] (left open by
     earlier sessions); unreadable [{slug, good_until, path}] (stock left out until its Good until line is a date or evergreen)."""
     r = r or recipe()
@@ -368,7 +370,7 @@ def plan_facts(minutes: int, today: datetime.date, r: Recipe = None, profile=Non
         "told_recent": [{"date": i["date"], "topic": item_topic(i) or None, "format": item_format(i) or None,
                          "title": i["title"]} for i in items if listed(i)],
         "told_checked": [{"title": i["title"], "keys": _keys(i), "date": i["date"], "format": item_format(i) or None,
-                          "news": item_format(i) in news, "source": i.get("source") or None}
+                          "news": item_format(i) in news, "source": i.get("source") or None, **fingerprint(i)}
                          for i in items if i["date"] >= checked],
         "reserve": [{"slug": p.slug, "title": p.title, "topic": p.topic, "format": p.format, "source": p.source,
                      "good_until": p.good_until, "path": paths.show(p.path)} for p in pieces],
@@ -377,6 +379,48 @@ def plan_facts(minutes: int, today: datetime.date, r: Recipe = None, profile=Non
         "unreadable": [{"slug": p.slug, "good_until": p.bad_until, "path": paths.show(p.path)}
                        for p in unreadable(items=items)],
     }
+
+
+def fingerprint(item: dict) -> dict:
+    """A told item's {who, what, when}: the names it's about, what happened in a sentence, and when; empty where it has
+    none (told before 0.120.0, or written by hand)."""
+    who = item.get("who")
+    return {"who": [w for w in who if isinstance(w, str)] if isinstance(who, list) else [],
+            **{k: item[k] if isinstance(item.get(k), str) else "" for k in ("what", "when")}}
+
+
+def _printed(who: str, what: str, when: str) -> dict:
+    """The fingerprint fields given (who: names parted by ;), for a told item; ValueError when one runs too long."""
+    names = list(dict.fromkeys(w.strip() for w in who.split(";") if w.strip()))
+    if len(names) > MAX_NAMES or any(len(x) > MAX_SAID for x in (*names, what, when)):
+        raise ValueError(f"a story's who is at most {MAX_NAMES} names parted by ;, and each field {MAX_SAID} characters")
+    return {k: v for k, v in (("who", names), ("what", what.strip()), ("when", when.strip())) if v}
+
+
+def describe(path: str, told_path=None) -> int:
+    """Give told items the fingerprints in the JSON file at `path` ([{date, title, who: [names], what, when}]), for items
+    that have none, and remove that file; how many were given one. No other field of an item changes."""
+    rows = fileio.read_json(path, list)
+    new = {}
+    for r in rows:
+        if isinstance(r, dict) and isinstance(r.get("who"), list) and all(isinstance(w, str) for w in r["who"]):
+            try:
+                new[(r.get("date"), r.get("title"))] = _printed("; ".join(w.replace(";", ",") for w in r["who"]),
+                                                               str(r.get("what") or ""), str(r.get("when") or ""))
+            except ValueError:
+                continue   # one that runs too long is left for next time
+    told_path, done = told_path or paths.TOLD, 0
+    with locks.file_lock(told_path):
+        items = list(fileio.read_jsonl(told_path))
+        for i in items:
+            got = new.get((i.get("date"), i.get("title")))
+            if got and got.get("who") and not i.get("who"):
+                i.update(got)
+                done += 1
+        if done:
+            fileio.atomic_write(told_path, "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items))
+    os.remove(path)
+    return done
 
 
 def _keys(item: dict) -> list:
@@ -478,15 +522,15 @@ def _named(topic: str, known: dict) -> str:
 
 
 def parse_item(text: str, date: str, r: Recipe, profile=None) -> dict:
-    """"topic | format | title [| source [| stock slug [| key words]]]" as a record item; ValueError says what's
-    wrong. The key words (lowercase, by spaces) are what the story said, which the web app's repeat check matches a
-    reworded retelling by.
+    """"topic | format | title [| source [| stock slug [| key words [| who [| what [| when]]]]]]" as a record item;
+    ValueError says what's wrong. Who (names parted by ;), what happened (a sentence) and when are its fingerprint, which
+    the web app's repeat check compares; the key words (lowercase, by spaces) are from before it, and may be left empty.
     The topic must be one of the listener's (any case), or - for an item tied to none, or the rotation would
     never see it told; the format, one of knowledge/content.toml's (its id or name)."""
     parts = [p.strip() for p in text.split("|")]
     if len(parts) < 3 or not all(parts[:3]):
         raise ValueError(f"'{text}': expected 'topic | format | title [| source [| stock slug [| key words]]]'")
-    if len(parts) > 6:
+    if len(parts) > 9:
         raise ValueError(f"'{text}': too many fields (a title can't hold a |)")
     topic, fmt, title = parts[:3]
     fid = format_id(r, fmt)
@@ -513,6 +557,10 @@ def parse_item(text: str, date: str, r: Recipe, profile=None) -> dict:
         if len(keys) > MAX_KEYS or not all(KEY_RE.match(k) for k in keys):
             raise ValueError(f"'{text}': key words should be at most {MAX_KEYS} lowercase words, by spaces")
         item["keys"] = keys
+    try:
+        item.update(_printed(*(parts[6:] + [""] * 3)[:3]))
+    except ValueError as e:
+        raise ValueError(f"'{text}': {e}") from None
     return item
 
 
@@ -709,14 +757,17 @@ def main(argv=None):
     p.add_argument("--json", action="store_true",
                    help="the same plan as one JSON object: minutes, topics, spares, serial, in_work, mix, venues (name, note, learned), taste (name, note, parent), due (topic, note, "
                         "last_told, spare), formats (id, name, group, what, words, research, across, fits, tell, ends, avoid), skipped, "
-                        "recent_days, lasting_days, told_recent, told_checked (title, keys: told in the last year), reserve, restock, threads (id, date, topic, kind, what), "
+                        "recent_days, lasting_days, told_recent, told_checked (title, keys, who, what, when: told in the last year), reserve, restock, threads (id, date, topic, kind, what), "
                         "unreadable (slug, good_until, path)")
     lg = sub.add_parser("log", help="record the items a session told")
     lg.add_argument("--date", required=True, help="the session's date, YYYY-MM-DD")
     lg.add_argument("--item", action="append", required=True,
-                    help='"topic | format | title [| source [| stock slug [| key words]]]", once per item; topic - for none')
+                    help='"topic | format | title [| source [| stock slug [| key words [| who [| what happened [| when]]]]]]", once per '
+                         'item; topic - for none, who as names parted by ;')
     lg.add_argument("--draft", help="the session's draft: ties the items to its build, so deleting the workout "
                                     "takes them back")
+    ds = sub.add_parser("describe", help="give told items the fingerprints in a JSON file (the web app's, for those told before)")
+    ds.add_argument("--from", dest="source", required=True, help="the file: [{date, title, who, what, when}]; removed once read")
     th = sub.add_parser("thread", help="open or close a thread a later session picks up")
     th.add_argument("--date", required=True, help="the session's date, YYYY-MM-DD")
     act = th.add_mutually_exclusive_group(required=True)
@@ -748,6 +799,8 @@ def main(argv=None):
             print(f"harmonicfitness content: {e}", file=sys.stderr)
             return cli.USAGE
         print(f"Recorded {len(new)} item(s) in {paths.show(paths.TOLD)}.")
+    elif args.cmd == "describe":
+        print(f"Described {describe(args.source)} told item(s) in {paths.show(paths.TOLD)}.")
     elif args.cmd == "thread":
         prof = context.profile() if os.path.exists(paths.PROFILE) else None
         try:

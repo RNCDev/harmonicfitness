@@ -4,6 +4,23 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.120.0] - 2026-12-27
+
+### Changed
+- **The web app knows a story by who it's about, what happened and when,** in place of the words it used. A story is skipped only when it's the same article, the same title, or the same happening: another story about the same person, team or place is new, and so is one the check is unsure of. Stories you've already heard are filled in over your next few workouts.
+- **Gemini Helium writes the web app's scripts,** for less than half of what Claude Sonnet cost, with instructions to talk the way people talk, and code says "we are" as "we're" where it doesn't. Sonnet steps in when it doesn't answer.
+- **The research no longer brings the same kind of story over and over:** no two of one shape in a session, and a team you follow means that team.
+
+### Fixed
+- **A story keeps its opening line** (web app). When a short rest was too full, the line that named the person could be cut and the story went on about "she".
+- **A short item cut from a script is no longer recorded as told,** so it can come up another day.
+
+### Added
+- `./harmonicfitness content log --item` takes three more optional fields: who, what happened and when.
+
+### For forks
+- To keep Claude Sonnet as the writer, set `HARMONICFITNESS_WRITER=sonnet`. Nothing in `me/` needs changing.
+
 ## [0.119.1] - 2026-12-27
 
 ### Fixed

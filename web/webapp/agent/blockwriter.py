@@ -13,7 +13,7 @@ import unicodedata
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, model_validator
 from pydantic_ai import Agent, ModelRetry, UnexpectedModelBehavior
 
 from . import tools, writers
@@ -23,7 +23,7 @@ from . import tools, writers
 FORMATS = {"story": "profile", "on": "whats_on", "news": "quick_hit", "fact": "profile"}
 
 
-class Tale(BaseModel):
+class Tale(writers.About, BaseModel):
     """One story's raw material, or a short item, in the shape writers.stories and the told log read."""
     number: int = Field(description="its number, from 1")
     title: str = Field(description="a short title, for the log")
@@ -36,6 +36,14 @@ class Tale(BaseModel):
                                                 "ruled, what the fix was) and what followed; empty if your results don't say it, or for a short item")
     kind: Literal["story", "on", "news", "fact"] = Field(default="story", description="a story, or which short item: on (near them), news or fact")
     happened: str = Field(default="", description="for news, the day it happened, YYYY-MM-DD, as the source gives it; empty otherwise")
+    about: str = Field(default="", description=writers.ABOUT)
+
+    @model_validator(mode="after")
+    def _kind_from_topic(self):
+        """A short item with its kind put in its topic, as a small model may: the log refuses a topic that isn't theirs."""
+        if self.topic.strip().lower() in KINDS:
+            self.kind, self.topic = self.topic.strip().lower(), "-"
+        return self
 
     @computed_field
     @property
@@ -413,6 +421,33 @@ READABLE = set("\u2019\u2018\u201c\u201d\u2014\u2013\u00e9")   # what the build 
 TITLES = {"Dr.": "Doctor", "Mr.": "Mister", "Mrs.": "Missus"}   # "Dr." stops the build
 
 
+# the long forms nobody says aloud, as people say them. The host is asked for these and one script in three came without
+# (2026-12-27). Never where the sentence ends or turns on the long form ("what it is", "as strong as you are"), nor in a quote
+PRONOUNS = {"am": "'m", "are": "'re", "is": "'s", "will": "'ll"}
+SHORT_NOT = {"cannot": "can't", "can not": "can't", "will not": "won't"}
+LONG_IS = re.compile(r"\b(?:(I) (am|will)|(we|you|they) (are|will)|(it|that|here|there|she|he) (is)|(it|she|he) (will))(?= [a-z])", re.IGNORECASE)
+ASKS = re.compile(r"\b(?:how|what|whatever|where|wherever|who|whoever|than|as)(?: [\w']+){0,2} $", re.IGNORECASE)   # "how far you are from"
+LONG_NOT = re.compile(r"\b(cannot|can not|will not|(?:do|does|did|is|are|was|were|has|have|had|could|would|should) not)(?= [a-z])", re.IGNORECASE)
+LET_US = re.compile(r"((?:^|[.!?,]\s+|\bso |\band |\bnow )[Ll]et) us(?= (?!know\b)[a-z])", re.MULTILINE)
+QUOTED = re.compile(r'("[^"]*")')
+
+
+def contracted(text: str) -> str:
+    """The words with their long forms said the way people say them, whatever is in quotes left as it was said."""
+    def is_(m) -> str:
+        if ASKS.search(m.string[:m.start()]):
+            return m.group(0)
+        who, verb = (x for x in m.groups() if x)
+        return who + PRONOUNS[verb.lower()]
+
+    def not_(m) -> str:
+        said = m.group(1)
+        short = SHORT_NOT.get(said.lower()) or said.lower().replace(" not", "n't")
+        return said[0] + short[1:]
+    return "".join(part if part.startswith('"') and len(part) > 1 else LONG_IS.sub(is_, LONG_NOT.sub(not_, LET_US.sub(r"\1's", part)))
+                   for part in QUOTED.split(text))
+
+
 def spoken(text: str) -> str:
     """The host's words with each pause as the build reads it ("[pause three seconds]" is [pause 3s]), any other
     bracket gone (one it can't read fails the whole draft, and names no block to fix), and letters a voice trips on
@@ -528,12 +563,12 @@ def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tal
         b = known.get(t.number)
         if b is None or b.kind == "change" or not b.most:   # code's own block: anything said there is one line too many
             continue
-        said = [("" if role == "setup" else role, para) for role, para in paragraphs(t.text)]
+        said = [("" if role == "setup" else role, para) for role, para in paragraphs(contracted(t.text))]
         said = [x for x in with_safety(said, limits, b.number == 1) if tales or x[0] != "story"]
         # a rest ends on what's next, which is never what gives way when it runs over
         if b.kind == "rest" and b.movement and [role for role, _ in said if role != "extra"][1:] and not said[-1][0]:
             said[-1] = ("setup", said[-1][1])
-        last = " ".join(para for _, para in paragraphs(t.last))   # one paragraph of its own, after the time check
+        last = " ".join(para for _, para in paragraphs(contracted(t.last)))   # one paragraph of its own, after the time check
         said += [("", last)] if last and (not said or said[-1][1] != last) else []
         out[b.number] = [*out.get(b.number, []), *(x for x in said if x not in out.get(b.number, []))]
     for n, said in out.items():
@@ -542,6 +577,14 @@ def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tal
         if b.kind == "rest" and b.movement and said and not said[-1][0] and \
                 sum(len(para.split()) for role, para in said if role != "extra") > b.most:
             said[-1] = ("setup", said[-1][1])
+    # a rest too full for its story's opening line hands it to the set that goes on with the story: cut to fit, it left
+    # "she" with no name (2026-12-27)
+    for b, after in zip(blocks, blocks[1:]):
+        said, then = out.get(b.number, []), out.get(after.number, [])
+        if b.kind == "rest" and after.kind == "work" and any(r == "story" for r, _ in said) and then and then[0][0] == "story" \
+                and sum(len(para.split()) for role, para in said if role != "extra") > b.most:
+            out[after.number] = [x for x in said if x[0] == "story"] + then
+            out[b.number] = [x for x in said if x[0] != "story"]
     return out
 
 
@@ -565,13 +608,14 @@ def read_back(text: str) -> dict[int, Said]:
 
 
 def told_in(text: str, tales: list[Tale], used: list[int]) -> dict[int, Tale]:
-    """What the script tells: what the host says it used, and a story it didn't name whose own names are in the script,
-    since one told in passing counts as told. A word that only ever opens a sentence of the material is no name."""
+    """What the script tells: what the host says it used, but for a short item with none of its names left in the script
+    (the check cuts one from a rest that's too full), and a story it didn't name whose own names are in the script, since one told
+    in passing counts as told. A word that only ever opens a sentence of the material is no name."""
     def names(s: str) -> set[str]:
         return set(re.findall(r"(?<=[a-z,;:] )[A-Z][a-z]{3,}", spoken(s)))
     said = set(re.findall(r"\b[A-Z][a-z]{3,}", " ".join(para for block in read_back(text).values() for _, para in block)))
     return {one.number: one for one in tales
-            if one.number in used
+            if one.number in used and (one.kind == "story" or not names(one.material) or said & names(one.material))
             or one.kind == "story" and len(said & names(one.material).difference(*(names(x.material) for x in tales if x is not one))) >= 2}
 
 

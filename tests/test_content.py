@@ -1,4 +1,5 @@
 """The topics, the formats, the record of what's been told, the stock and trending (tools/content.py)."""
+import json
 import os
 import sys
 import tempfile
@@ -74,6 +75,21 @@ class Record(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_a_told_storys_fingerprint_is_kept_and_an_older_ones_added_once(self):
+        """Who, what and when are how the site knows a story it told (0.120.0). Describing an older item changes no other
+        field, never replaces a fingerprint it has, and keeps every other line."""
+        content.log("2026-10-23", ["- | profile | A mask | https://x | | | Ada Quill; The Kites | She wore a mask. | 1959",
+                                   "- | profile | An old one"], path=self.told, profile=profile())
+        first, old = content.told(self.told)
+        self.assertEqual(content.fingerprint(first), {"who": ["Ada Quill", "The Kites"], "what": "She wore a mask.", "when": "1959"})
+        self.assertEqual(content.fingerprint(old), {"who": [], "what": "", "when": ""})
+        rows = os.path.join(self.tmp.name, "rows.json")
+        write(rows, json.dumps([{"date": "2026-10-23", "title": t, "who": ["Bo Reed"], "what": "He won.", "when": ""}
+                                for t in ("A mask", "An old one", "Never told")] + ["junk"]))
+        self.assertEqual(content.describe(rows, self.told), 1)
+        self.assertFalse(os.path.exists(rows))
+        self.assertEqual(content.told(self.told), [first, {**old, "who": ["Bo Reed"], "what": "He won."}])
+
     def test_log_checks_every_item_before_writing(self):
         p = profile("- History\n- Kraken\n")
         with self.assertRaises(ValueError):
@@ -87,7 +103,7 @@ class Record(unittest.TestCase):
         self.assertEqual(content.parse_item("Anything | quiz | Q", "2026-10-23", content.recipe(), profile())["topic"],
                          "Anything")   # with no topics at all, any topic is taken
         r = content.recipe()
-        for bad in ("Kraken | quiz", "Kraken |  | t", "a | quiz | c | d | e | f | g", "x | history | t",
+        for bad in ("Kraken | quiz", "Kraken |  | t", "a | quiz | c | d | e | f | g | h | i | j", "Kraken | quiz | t | | | | " + "x" * 400, "x | history | t",
                     "Kraken | quiz | t | | Bad Slug", "Kraken | quiz | t | | | Key Words"):
             with self.assertRaises(ValueError, msg=bad):
                 content.parse_item(bad, "2026-10-23", r)

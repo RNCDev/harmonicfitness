@@ -12,8 +12,8 @@
 # Clerk's keys (sign-in) and Stripe's test keys (minute packs) are optional: without them the page has its own
 # sign-in form, and Settings shows the minutes but sells none.
 # The coaches speak through the voice service, started here too (port 8001; the local models, from ./harmonicfitness setup).
-# It writes as the site does, with the block writers in Claude Sonnet's words: HARMONICFITNESS_WRITER=helium web/dev.sh has
-# Gemini Helium write, HARMONICFITNESS_BLOCKS=0 the older writers' room.
+# It writes as the site does, with the block writers in Gemini Helium's words: HARMONICFITNESS_WRITER=sonnet web/dev.sh has
+# Claude Sonnet write, HARMONICFITNESS_BLOCKS=0 the older writers' room.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

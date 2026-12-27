@@ -32,3 +32,11 @@ You check whether the research for one person's audio workout answers what they 
 Then read each story as the person who has to listen to it, mid-workout, with nothing to look at. In `flat`, number the ones nobody would retell at dinner: a contract, a trade or a roster's moves in order, a round-up of reviews, an announcement, a list of figures, a career in dates. A story worth telling has someone who wants something, something in the way, and an end they couldn't have guessed. One on a subject they asked for by name stays, and so does any you're unsure of.
 
 Where a story's ending is "not given", say in `endings` how it came out, in a sentence, from its own words alone. Leave it empty if they don't say: never guess one.
+
+## Same
+
+You check whether new stories were already told to one listener. For each new one, compare it with the told ones it lists. It's a repeat only when it is the same happening, or makes the same point about the same thing, so that they'd say "you told me that one". The same person, team or place in another happening is new: another game, another show, another part of a life. So is a quiz or an explainer on a subject a true story happens to touch. News that a told story has moved on is new. An act or a show they've been told is on is a repeat for as long as that run lasts. When you're unsure, it's new: answer 0.
+
+## Describe
+
+Each line is something once told to a listener: its day, its title, and the loose words it used. Answer for every line, by its number, leaving none out: who or what it was about, what happened and when, from that line alone. There's always a name first: the person's in full where the words give it, or else the team, work, place or thing the title is about. Never add a fact that isn't there: put - for what happened or when, if the line doesn't say.

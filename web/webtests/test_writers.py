@@ -119,99 +119,90 @@ class Stock(unittest.TestCase):
 class Retold(unittest.TestCase):
     """A story told before doesn't come back: the Plante mask story, logged twice by title alone, came back a third
     time told from another angle, and the researcher's second pass was never checked (2026-11-30)."""
-    TOLD = [{"title": "Jacques Plante introduces the goalie face mask", "keys": []}]
+    TOLD = [{"title": "Jacques Plante introduces the goalie face mask", "date": "2026-11-02", "format": "history",
+             "who": ["Jacques Plante"], "what": "A goalie cut by a shot came back wearing a mask.", "when": "1959"}]
 
-    def story(self, n, title, text):
-        return writers.Told(number=n, topic="USA Hockey", format="profile", title=title, source="-", text=text)
+    def story(self, n, title, text="-", **k):
+        return writers.Told(**{"number": n, "topic": "USA Hockey", "format": "profile", "title": title, "source": "-",
+                               "text": text, **k})
 
-    def test_a_retelling_from_another_angle_is_caught(self):
-        again = self.story(1, "The night a goalie refused to go back out", (
-            "Why it's theirs: a lifelong hockey fan who follows the Devils and USA Hockey, and loves the old stories "
-            "about how the game changed, the ones told between periods by the broadcasters, about the nights that "
-            "changed what players wear and how they play.\nNovember 1959, the Rangers game: Andy Bathgate's "
-            "backhand cut him.\n"
-            "Jacques Plante came back only wearing his own fiberglass face mask; goalie masks were banned."))
-        self.assertEqual(writers.retold(again, self.TOLD), self.TOLD[0]["title"])
-        new = self.story(2, "BepiColombo reaches Mercury", "The probe entered orbit after nine flybys.")
-        self.assertIsNone(writers.retold(new, self.TOLD))
+    def check(self, stories, told, verdicts=(), today="2026-12-27"):
+        """(what retellings finds, the prompts its model was sent), the model answering `verdicts`."""
+        asked = []
 
-    def test_the_listeners_interests_named_are_no_match(self):
-        """A story's why-it's-theirs line names the listener's interests, which every story on that topic shares: a
-        told title made of those words isn't matched by them, only by the story's own facts."""
-        told = [{"title": "The Devils' hockey stories", "keys": []}]
-        new = self.story(3, "A rookie's first shutout", (
-            "Why it's theirs: a lifelong hockey fan who follows the Devils and USA Hockey, and loves the old stories.\n"
-            "Martin Brodeur, nineteen ninety-two, a first win in net against Boston."))
-        self.assertIsNone(writers.retold(new, told))
-        self.assertNotIn("devil", writers.story_keys(new.title, new.text))   # nor logged as its key words
-        again = self.story(4, "Back on the ice", new.text + "\nThe Devils' old hockey stories, told again.")
-        self.assertEqual(writers.retold(again, told), told[0]["title"])   # in its facts, it's a match
-        one = self.story(5, "The mask", "Why it's theirs: a hockey fan. Jacques Plante put on his goalie face mask.")
-        self.assertEqual(writers.retold(one, self.TOLD), self.TOLD[0]["title"])   # notes in one line: read whole
+        async def ask(deps, who, agent, model, prompt, *a, **k):
+            asked.append(prompt)
+            if isinstance(verdicts, Exception):
+                raise verdicts
+            return SimpleNamespace(output=writers.Verdicts(stories=[writers.Verdict(number=n, repeats=r) for n, r in verdicts]))
+        deps = tools.Deps(engine_root=ROOT, home=ROOT, keys={}, today=today, now=today + " 08:00")
+        with mock.patch.object(writers, "_ask", ask):
+            return asyncio.run(writers.retellings(deps, None, None, stories, writers.ToldIndex(told, today))), asked
 
-    def test_news_of_a_new_event_is_no_retelling(self):
-        """News about the same team, venue or squad is a new story when the event is new: matched by its words only
-        against news told in the last few days (2026-12-17: every story dropped as retold on the real folder was a new
-        game, show or roster). The same article is a repeat whenever it was told; a lasting piece is matched as
-        before, and "Beat 1" is no match for "Beat 2"."""
-        told = [{"title": "Sixers three straight wins, host the Bucks", "keys": [], "date": "2026-12-05",
-                 "format": "quick_hit", "news": True,
-                 "source": "https://www.inquirer.com/sixers/sixers-bucks-preview-20261205.html"},
-                {"title": "The First Mask on the Ice (Beat 1)", "keys": [], "date": "2026-11-20", "format": "serial",
-                 "news": False}]
-        index = writers.ToldIndex(told, "2026-12-17")
-        game = writers.Told(number=1, topic="Sixers", format="roundup", title="Sixers host the Mavericks tonight",
-                            source="https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/phi/schedule",
-                            text="Three straight wins before; tonight they host Dallas at home.")
-        self.assertIsNone(writers.retold(game, index))
-        self.assertEqual(writers.retold(game, writers.ToldIndex(told, "2026-12-06")), told[0]["title"])   # days on
-        same = game.model_copy(update={"title": "A preview", "text": "Dallas.", "source": told[0]["source"] + "/"})
-        self.assertEqual(writers.retold(same, index), told[0]["title"])   # the same article, months on
-        beat = writers.Told(number=2, topic="Deep tech", format="serial", title="Carson's new faces (Beat 2)",
-                            source="-", text="The first camp of the year on the ice in Carson.")
-        self.assertIsNone(writers.retold(beat, index))
-        self.assertEqual(writers.article("https://philadelphia.heliumcomedy.com/calendar?month=12"), "")
-        self.assertEqual(writers.article("https://killingtonight.com/philadelphia"), "")
-        # a feed's tracking parameters name no page: told with them or without, it's the one article
-        self.assertEqual(writers.article("https://www.phillyvoice.com/mummers-route-2027/?utm_source=pv-rss&utm_medium=rss"),
-                         writers.article("https://phillyvoice.com/mummers-route-2027/"))
-        self.assertEqual(writers.still_told(index), ["The First Mask on the Ice (Beat 1)"])   # old news is no repeat
+    def test_the_same_article_or_title_is_a_repeat_with_no_model(self):
+        """Settled by code. A venue's page and a news title come round, so for those the page never counts and the title
+        only in its first days."""
+        page = "https://library.example.org/calendar/speakers-2026"
+        told = [{"title": "Kites slump", "date": "2026-12-20", "format": "quick_hit", "news": True,
+                 "source": "https://www.example.com/kites-recap-1220/"},
+                {"title": "Space talk", "date": "2026-12-26", "format": "whats_on", "news": True, "source": page}]
+        got, asked = self.check([self.story(1, "Another day", source=told[0]["source"].rstrip("/")),
+                                 self.story(2, "The Space Talk!"), self.story(3, "Kites slump"),
+                                 self.story(4, "Ruth Okafor speaks", source=page)], told)
+        self.assertEqual((got, asked), ({1: "Kites slump", 2: "Space talk"}, []))
 
-    def test_a_game_played_since_the_last_one_was_told_is_new(self):
-        """News of an event later than the day an item was told is a new story (2026-12-26), unless its facts are
-        nearly the same (the day given can be the article's); without such a day the words decide as before, and the
-        same article or title is still a repeat."""
-        link = "https://www.phillyvoice.com/sixers-rockets-recap-122326/"
-        keys = ["sixer", "embiid", "maxey", "points", "rebound", "lead"]
-        told = [{"title": "Sixers Slump Against Houston", "keys": keys, "date": "2026-12-24", "format": "quick_hit",
-                 "news": True, "source": link}]
-        index = writers.ToldIndex(told, "2026-12-26")
-        game = writers.Told(number=6, topic="Sixers", format="quick_hit", title="Sixers Roll on Christmas Day",
-                            source="-", text="Embiid and Maxey led in points and rebounds.", happened="2026-12-25")
-        self.assertIsNone(writers.retold(game, index))
-        for change in ({"happened": ""}, {"happened": "Christmas"}, {"happened": "2026-12-23"},
-                       {"happened": "2026-12-24"}, {"happened": "2027-01-10"}, {"source": link},
-                       {"title": told[0]["title"]}, {"text": "Embiid, Maxey: points, rebounds, lead. Sixers."}):
-            self.assertEqual(writers.retold(game.model_copy(update=change), index), told[0]["title"], change)
+    def test_shared_words_alone_never_make_a_repeat(self):
+        """2026-12-27: a player's story was dropped for sharing "team" and "year" with a year-end round-up."""
+        told = [{"title": "The team's year in review", "who": ["The Kites"], "what": "The team ended the year third.",
+                 "date": "2026-12-20", "format": "roundup"}]
+        got, asked = self.check([self.story(1, "Ada Quill's long year", "The team kept her on for a year.", about="Ada Quill")], told)
+        self.assertEqual((got, asked), ({}, []))
 
-    def test_a_new_act_at_the_same_venue_is_no_retelling(self):
-        """An event near them is matched by who's on, never by its venue or the calendar page it was found on
-        (2026-12-27: a comedian and a library talk were dropped as told). The same act is still a repeat."""
-        page = "https://library.example.org/calendar/type/speakers-and-lectures"
-        keys = ["comedy", "club", "street", "saturday", "december", "headlining", "sets", "laugh"]
-        told = [{"title": "Ann Marlowe at The Cellar", "keys": ["marlowe", *keys], "date": "2026-12-26",
-                 "format": "whats_on", "news": True, "source": "https://cellar.example.com/events"},
-                {"title": "Frontiers in Space at Central Library", "keys": [], "date": "2026-12-04",
-                 "format": "whats_on", "news": True, "source": page}]
-        index = writers.ToldIndex(told, "2026-12-27")
+    def test_a_shared_name_is_put_to_the_model_and_its_answer_stands(self):
+        """The same person can be in another story: the model compares what happened. A name given in part, or only in the
+        story's words with its fingerprint left empty, is still compared; one never compared can't be called a repeat."""
+        again = self.story(1, "The night he refused", "Then Jacques Plante came back in a mask.")
+        other = self.story(2, "Plante knits", about="Plante | -")
+        new = self.story(3, "Mercury", about="BepiColombo")
+        got, asked = self.check([again, other, new], self.TOLD, [(1, 1), (2, 0), (3, 1), (9, 1), (2, 7)])
+        self.assertEqual((got, len(asked)), ({1: self.TOLD[0]["title"]}, 1))
+        self.assertNotIn("Mercury", asked[0])
 
-        def event(title, text="-", source="-"):
-            return writers.Told(number=1, topic="-", format="whats_on", title=title, source=source, text=text)
-        said = "At the comedy club on the street, headlining Saturday in December: two sets, after Ann Marlowe's. Laugh."
-        self.assertIsNone(writers.retold(event("Bo Tennant at The Cellar", said), index))
-        self.assertIsNone(writers.retold(event("Ruth Okafor at Central Library", "A talk.", page), index))
-        self.assertEqual(writers.retold(event("What's On: Ann Marlowe Tonight", "Late."), index), told[0]["title"])
-        self.assertEqual(writers.retold(event("Frontiers in Space", "A talk.", page), index), told[1]["title"])
+    def test_a_team_told_often_never_hides_the_storys_own_person(self):
+        old = {"title": "Quill's long night", "date": "2026-10-20", "who": ["Ada Quill"]}
+        told = [old, *({"title": f"Kites game {n}", "date": f"2026-12-{n}", "who": ["The Kites"]} for n in range(10, 24))]
+        near = writers.near(self.story(1, "One night", about="Ada Quill; The Kites | 1959"), writers.ToldIndex(told))
+        self.assertEqual((near[0]["title"], len(near)), (old["title"], writers.NEAR))
+
+    def test_a_check_that_fails_drops_nothing(self):
+        got, asked = self.check([self.story(1, "Plante's mask", about="Jacques Plante")], self.TOLD, RuntimeError("no"))
+        self.assertEqual((got, len(asked)), ({}, 1))
+
+    def test_old_news_is_off_the_never_again_list(self):
+        told = [{"title": "Kites slump", "date": "2026-12-05", "news": True}, {"title": "The mask", "date": "2026-11-20"}]
+        self.assertEqual(writers.still_told(writers.ToldIndex(told, "2026-12-17")), ["The mask"])
+        self.assertEqual(writers.article("https://club.example.com/calendar?month=12"), "")
+        self.assertEqual(writers.article("https://www.example.com/route-2027/?utm_source=rss"),
+                         writers.article("https://example.com/route-2027/"))
+
+    def test_an_older_item_is_described_once_and_a_failure_keeps_it(self):
+        told = [dict(self.TOLD[0]), {"title": "An old one", "date": "2026-11-01", "keys": ["reed"]}]
+        saved = []
+
+        async def ask(*a, **k):
+            return SimpleNamespace(output=writers.Prints(items=[
+                writers.Print(number=1, about="Bo Reed | He won. | -"), writers.Print(number=8, about="No one")]))
+
+        async def broken(*a, **k):
+            raise RuntimeError("no")
+        deps = tools.Deps(engine_root=ROOT, home=ROOT, keys={}, today="2026-12-27", now="2026-12-27 08:00")
+        with mock.patch.object(writers, "_save_prints", lambda d, rows: saved.extend(rows)):
+            with mock.patch.object(writers, "_ask", broken):
+                self.assertEqual(asyncio.run(writers.described(deps, None, None, told)), told)
+            with mock.patch.object(writers, "_ask", ask):
+                asyncio.run(writers.described(deps, None, None, told))
+                self.assertEqual(asyncio.run(writers.described(deps, None, None, told))[1]["who"], ["Bo Reed"])
+        self.assertEqual(saved, [{"date": "2026-11-01", "title": "An old one", "who": ["Bo Reed"], "what": "He won.", "when": ""}])
 
     def test_a_told_list_that_cant_be_read_is_logged(self):
         """With no told list from content plan --json, the stories are checked against the plan's list alone, and
@@ -250,7 +241,8 @@ class Retold(unittest.TestCase):
 
             def all_messages(self):
                 return []
-        answers = iter([Answer(first), Answer(second)])
+        same = SimpleNamespace(output=writers.Verdicts(stories=[writers.Verdict(number=1, repeats=1)]))
+        answers = iter([Answer(first), same, Answer(second), same])
 
         async def ask(*a, **k):
             return next(answers)
@@ -592,6 +584,36 @@ class BlockWriter(unittest.TestCase):
             got = asyncio.run(writers.stories(deps, None, None, "me/x.draft.txt", 20, brief_for=writers.Brief(
                 agent=blockwriter.TELLER, guide="find", ask="", count=3)))
         self.assertEqual(([s.title for s in got], len(asked)), (["Moon dust"], 1))
+
+    def test_a_storys_opening_line_is_never_cut_from_a_full_rest(self):
+        """The writer named her in an 18-second rest, the check cut that line to fit, and the set went on about "she"
+        (2026-12-27): a rest too full gives its story's line to the set that goes on with it."""
+        rest = blockwriter.Block(1, "rest", 18, "Rest", "goblet-squat", 2, "", 0, 5, 12)
+        work = blockwriter.Block(2, "work", 45, "Squat", "goblet-squat", 2, "", 0, 60, 90)
+        opening = "[story]\nAda Quill spent seventeen years on one idea.\n[/story]\n\nSquats next, {}."
+        for setup, moved in (("set two, with the forty pound bell", True), ("set two", False)):
+            said = blockwriter.written([rest, work], [
+                blockwriter.BlockTalk(number=1, text=opening.format(setup)),
+                blockwriter.BlockTalk(number=2, text="[story]\nShe never gave up.\n[/story]")], [], [mock.Mock()])
+            self.assertEqual(["Ada" in para for _, para in said[2]], [True, False] if moved else [False], setup)
+            self.assertEqual(any("Ada" in para for _, para in said[1]), not moved)
+
+    def test_long_forms_are_said_as_people_say_them(self):
+        """Never where it would change what's said: a sentence's end, a quote, or "he let us go"."""
+        for long, short in (("I am Ada. We are here, and it is not far.", "I'm Ada. We're here, and it isn't far."),
+                            ("Let us begin. Do not rush; you will not need to.", "Let's begin. Don't rush; you won't need to."),
+                            ("He cannot stay.", "He can't stay.")):
+            self.assertEqual(blockwriter.contracted(long), short)
+        for same in ("Stay where you are.", "That's what it is about.", "He let us go home.", 'She said "I am not done" and ran.',
+                     "As strong as you are today.", "See how far you are from it.", "Whatever it is that hurts.", "Let us know."):
+            self.assertEqual(blockwriter.contracted(same), same)
+
+    def test_an_item_cut_from_the_script_isnt_logged_as_told(self):
+        talk, chip = (blockwriter.Tale(number=n, topic=k, title=k, source="-", material=m) for n, k, m in (
+            (1, "on", "A talk at Marlowe House on Thursday."), (2, "news", "A new chip, the Vanguard, is due.")))
+        self.assertEqual((talk.kind, talk.topic, chip.kind), ("on", "-", "news"))   # a kind given as its topic
+        script = "clock: blocks\n\n@@ 20 | rest | Rest\nThere's a chip coming called Vanguard.\n"
+        self.assertEqual(list(blockwriter.told_in(script, [talk, chip], [1, 2])), [2])
 
     def test_a_block_that_needs_no_words_holds_nothing_back(self):
         draft, _, _ = self.write([self.script()], [(0, self.CLEAN)])
