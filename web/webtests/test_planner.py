@@ -2,12 +2,17 @@
 import asyncio
 import os
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
-from webapp.agent import planner, tools, writers  # noqa: E402
+from pydantic_ai.exceptions import ModelHTTPError  # noqa: E402
+from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart  # noqa: E402
+
+from webapp import agent  # noqa: E402
+from webapp.agent import blockwriter, planner, tools, writers  # noqa: E402
 
 BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Level: experienced, in their words.\n\n"
          "## Safe menu\n### squat\n"
@@ -47,7 +52,7 @@ class Planner(unittest.TestCase):
         self.assertIn("don't own a 75", prompts[1][1])
 
     def test_with_no_plan_the_agent_plans(self):
-        got, _ = self.plan([planner.UnexpectedModelBehavior("no answer")])
+        got, _ = self.plan([writers.UnexpectedModelBehavior("no answer")])
         self.assertIsNone(got)
 
     def test_sorting_the_menu_loses_no_movement_side_or_rule(self):
@@ -57,7 +62,65 @@ class Planner(unittest.TestCase):
             self.assertEqual(page.count(once), 1, once)
 
 
+class Asked(unittest.TestCase):
+    """What those who plan and write are told the listener asked for."""
+    def test_the_request_outlives_the_check_in(self):
+        first = "30 min strength, heavy goblet squats"
+        self.assertEqual(agent.what_they_asked([first, "a", "b", "c", "no pain today"]), f"{first} / b / c / no pain today")
+        self.assertTrue(agent.what_they_asked([first + " x" * 900, "make it shorter"]).endswith("/ make it shorter"))
+        self.assertEqual(agent.what_they_asked([None, " "]), "")
+
+    def test_a_change_is_planned_from_the_session_they_have(self):
+        with tempfile.TemporaryDirectory() as home:
+            os.makedirs(os.path.join(home, "workouts", "x"))
+            with open(os.path.join(home, "workouts", "x", "x.draft.txt"), "w", encoding="utf-8") as f:
+                f.write(SKELETON)
+            history = [ModelResponse(parts=[ToolCallPart("run", {"args": ["brief", "--save", "me/workouts/x/x.draft.txt"]})])]
+            deps = tools.Deps(engine_root=".", home=home, keys={}, today="2026-12-27", now="", earlier=agent.earlier_draft(history))
+            self.assertIn("work 60 s | Goblet squat", planner.before(deps))
+
+    def test_the_next_request_sees_the_script_and_not_a_stub(self):
+        """The brief's own call plans, writes and prices: a stub in its place would hide the price from the agent."""
+        path = "me/workouts/x/x.draft.txt"
+        with tempfile.TemporaryDirectory() as home:
+            deps = tools.Deps(engine_root=".", home=home, keys={}, today="2026-12-27", now="", lean=True, content_for=path)
+            deps.asks_job, deps.loop = mock.Mock(), mock.Mock()
+            ctx = mock.Mock(deps=deps)
+            made = planner.Plan(thinking="", format="strength", parts=[part("70 lb")])
+            ok = tools.ToolResult(code=0, output="priced")
+            with mock.patch.object(agent.asyncio, "run_coroutine_threadsafe", lambda job, loop: job.close()), \
+                    mock.patch.object(agent, "_wait", lambda *a: (SKELETON, made)), mock.patch.object(agent, "_keep_log", lambda *a: ok), \
+                    mock.patch.object(planner, "log_fields", lambda *a: None), mock.patch.object(agent, "_then_build", lambda *a: ok), \
+                    mock.patch.object(agent, "_chain", lambda *a: ok), mock.patch.object(writers, "_read", lambda *a: BRIEF):
+                got = agent._planned(ctx, ["brief", "--save", path])
+        said = [ModelResponse(parts=[ToolCallPart("run", {"args": ["brief", "--save", path]}, tool_call_id="1")]),
+                ModelRequest(parts=[ToolReturnPart("run", got, tool_call_id="1")])]
+        self.assertIn("priced", agent.stub_brief(ctx, said)[1].parts[0].content.output)
+
+    def test_no_brief_follows_a_recording(self):
+        """It would pay for a plan, a researcher and a writer again, for a workout already made."""
+        deps = tools.Deps(engine_root=".", home=".", keys={}, today="2026-12-27", now="", recorded="me/workouts/x/x.draft.txt")
+        self.assertTrue(tools.run(deps, ["brief", "--save", "me/workouts/y/y.draft.txt"]).refused)
+
+
 class BlockModels(unittest.TestCase):
+    def test_another_model_takes_over_but_never_past_a_refused_key(self):
+        def failed(code):
+            return ModelHTTPError(status_code=code, model_name="m", body={"message": "quota"})
+        for code, theirs in ((404, True), (403, True), (429, True), (401, False), (402, False)):
+            with self.subTest(code=code):
+                self.assertEqual(writers.stands_in(failed(code), "other", "own"), theirs)
+        self.assertFalse(writers.stands_in(failed(404), "own", "own"))
+
+    def test_a_story_left_out_is_not_logged_as_told(self):
+        tale = blockwriter.Tale(number=1, topic="-", title="T", source="-", material="When it rained, nobody came. After that, They left "
+                                "for Boston with Marlowe.")
+        def told(line, used=()):
+            return list(blockwriter.told_in(f"clock: blocks\n@@ 60 | talk | Welcome\n{line}\n", [tale], list(used)))
+        self.assertEqual(told("When you wake. After that, They say hello."), [])
+        self.assertEqual(told("So Marlowe went to Boston."), [1])
+        self.assertEqual(told("Hello.", [1]), [1])
+
     def test_a_model_that_isnt_openrouters_stays_the_turns_own(self):
         """A test's or the bench's own model never starts paid requests to another."""
         deps = type("D", (), {"model_for": staticmethod(lambda x: self.fail("another model was made"))})()

@@ -10,7 +10,7 @@ import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent, UnexpectedModelBehavior
+from pydantic_ai import Agent
 
 from . import blockwriter, tools, writers
 
@@ -132,6 +132,20 @@ def last_time(brief: str) -> str:
     return "\n".join(re.findall(r"^- (?:Latest feedback|Last session|Last loads).*$", brief, re.MULTILINE))
 
 
+def before(deps) -> str:
+    """The session this conversation already has, as it runs, for a request to change it: planned from nothing, "swap
+    the squats" came back as another workout. "" with none. Read before the new skeleton can take its place."""
+    full, _ = tools._mine(deps, deps.earlier) if deps.earlier else (None, "")
+    try:
+        text = writers._read(full) if full else ""
+    except OSError:
+        return ""
+    if not re.search(r"^clock: blocks", text, re.MULTILINE):
+        return ""
+    return ("# The session they already have\nIf they're asking to change it, change only what they asked, and what that needs, and keep "
+            f"every other movement, set, weight and order. If they want another session, leave it.\n{measured(text)[0]}\n\n")
+
+
 def _brief(deps, path: str) -> str:
     full, _ = tools._mine(deps, path)
     return writers._read(full[:-len(".draft.txt")] + ".brief.md")
@@ -151,25 +165,25 @@ async def _asked(deps, who: str, agent: Agent, model, prompt: str, usage, histor
 async def asks(deps, model, usage, path: str) -> list[Ask]:
     """What they want of this session, from their words today and their feedback on the last; none when that failed."""
     brief = _brief(deps, path)
-    said = " ".join(deps.asked.split())[:600]
+    said = deps.asked
     try:
         got = await _asked(deps, "asks", ASKER, writers.block_model(deps, "plan", model), usage=usage, prompt=(
-            f"What they typed today: \"{said}\"\n\n{last_time(brief)}\n\nTheir limits:\n{blockwriter.limits_of(brief) or 'None today.'}"))
+            f"What they typed today: \"{said}\"\n\n{before(deps)}{last_time(brief)}\n\nTheir limits:\n{blockwriter.limits_of(brief) or 'None today.'}"))
         return got.output.asks
     except Exception as e:  # noqa: BLE001 - narrowed below
-        if not (writers.transient(e) or isinstance(e, UnexpectedModelBehavior)):
+        if not writers.stands_in(e, writers.block_model(deps, "plan", model), model):
             raise
         return []
 
 
 async def plan(deps, model, usage, path: str, wanted: list[Ask]) -> tuple[str, Plan] | None:
     """(the skeleton, its plan), or None when no plan could be laid out and the agent plans instead."""
-    model, brief = writers.block_model(deps, "plan", model), _brief(deps, path)
+    own, model, brief = model, writers.block_model(deps, "plan", model), _brief(deps, path)
     page, limits = sorted_menu(brief), blockwriter.limits_of(brief) or "None today."
     todo = "\n".join(f"- {a.want} (done when: {a.test})" for a in wanted if a.about == "plan")
-    said = f"# What they typed\n\"{' '.join(deps.asked.split())[:600]}\"\n\n# What they asked for\n{todo or '- What they typed.'}\n\n"
+    said = f"# What they typed\n\"{deps.asked}\"\n\n# What they asked for\n{todo or '- What they typed.'}\n\n"
     aim = re.search(r"they're moving for (\d+) to", brief)
-    prompt, history, best, reads, pushes = said + page + "\n\nPlan the session.", None, None, 0, 0
+    prompt, history, best, reads, pushes = said + before(deps) + page + "\n\nPlan the session.", None, None, 0, 0
     try:
         for _ in range(TRIES):
             got = await _asked(deps, "plan", PLANNER, model, prompt, usage, history)
@@ -206,7 +220,7 @@ async def plan(deps, model, usage, path: str, wanted: list[Ask]) -> tuple[str, P
                       + "\n".join(f"- {m.want}: {m.why} Change: {m.change}" for m in misses[:4]) + f"\n\nAs it ran:\n{facts}\n\nPlan again. "
                       "Make each change that holds up against the menu and the clock, and keep the rest as it was.")
     except Exception as e:  # noqa: BLE001 - a plan already laid out is used; with none, the agent plans
-        if not (writers.transient(e) or isinstance(e, UnexpectedModelBehavior)):
+        if not writers.stands_in(e, model, own):
             raise
         writers.logline(deps, f"planning stopped ({type(e).__name__})")
     return best

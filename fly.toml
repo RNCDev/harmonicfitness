@@ -19,6 +19,10 @@ kill_timeout = 300
 
 [env]
   PORT = "8000"
+  # the block writers write every script (docs/script-clock-design.md). A secret of the same name wins over this line:
+  # `fly secrets set HARMONICFITNESS_BLOCKS=0` goes back to the older writers' room with no deploy, and
+  # HARMONICFITNESS_WRITER=sonnet has Claude Sonnet write in place of Gemini Helium
+  HARMONICFITNESS_BLOCKS = "1"
 
 [processes]
   web = "env HARMONICFITNESS_ROLE=web sh /app/web/entrypoint.sh"

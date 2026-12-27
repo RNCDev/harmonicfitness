@@ -823,6 +823,16 @@ class Recorded(unittest.TestCase):
         self.assertGreater(len(self.words()), 1)
         self.assertLessEqual(sum(map(len, self.asked)), priced)
 
+    def test_a_line_said_again_shorter_fits_the_approved_figure(self):
+        """The lint prices a margin for it: without one, a slow voice stopped a recording once nearly all of it was paid for."""
+        import tts_build
+        text = self.QUIET.replace(say(35), say(30, "welcome")[:-1] + ". " + say(11, "welcome")[:-1] + ".")
+        report = tts_build.Report([], False, 150.0, voice=dict(self.voice, backend="cloud"))
+        report.price(counts.block_speech(draft.parse(text), self.voice), None, counts.AGAIN)
+        self.slower, self.slow = 0.8, ("welcome",)
+        self.render(text, max_chars=report.sent)
+        self.assertLessEqual(sum(map(len, self.asked)), report.sent)
+
     def test_takes_made_again_count_toward_the_allowance_too(self):
         priced = sum(map(len, set(counts.block_speech(draft.parse(self.QUIET), self.voice))))
         self.run_together = dict.fromkeys(counts.TAKES.values(), 3)

@@ -108,7 +108,8 @@ def _movement(cat, menu, word):
     return m if m is not None and m.id in _menu_ids(menu) else None
 
 
-AIM = re.compile(r"\b(aim for|target of) (\d+|[a-z]+(?:-[a-z]+)?)\b", re.IGNORECASE)
+AIM = re.compile(r"\b(aim for|target of) (\d+|[a-z]+(?:-[a-z]+)?)\b"
+                 r"(?![ -]*(?:lbs?|pounds?|kgs?|kilos?|percent|%|sec\w*|s|min\w*)\b)", re.IGNORECASE)   # reps, never a weight or a time
 LOWERED = re.compile(r"\b(\d+|[a-z]+)[- ]seconds? (?:lowering|down|negative|eccentric)", re.IGNORECASE)
 
 

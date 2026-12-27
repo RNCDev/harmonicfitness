@@ -155,29 +155,8 @@ A new draft format makes this a minor release. `me/` needs no migration. How blo
 Each step ends with a comparison by ear against today's audio, and stops if it sounds worse.
 
 1. **The clock.** Blocks, countdowns and layout from real clip lengths, tried on one recent 30-minute workout with its wording kept as close as possible. Both versions are spoken by the same current coach on this computer, which is free. Countdown samples in the Qwen voice cost a few cents and are asked for first.
-2. **The host.** The new guide and whole stories, on the web app's path, behind a switch. Both judges review its scripts for several invented listeners, across levels, goals and limits, before the maintainer listens.
-3. **One process.** The workout skill moves over, both judges review scripts written on a computer as well, the switch goes, and the old prompts and repair steps are deleted. The old layout follows one release later.
-
-## The two judges
-
-Two AI judges review the scripts the new process writes. **[decided]** They are part of the maintainer's bench, never a step in a listener's workout, so they add nothing to its cost or wait.
-
-| | The head trainer | The podcast producer |
-|---|---|---|
-| Who | An expert trainer and clinician who hires and fires trainers at the world's best gyms | Hires and fires podcast entertainers |
-| Asks | Is it safe for this body? Does it deliver the goal, format and kit? Is the coaching right, and right for this level and set? Are the doses and rests sound? | Would I keep listening? Does the host sound like a person who knows me? Do the stories land, whole and well placed? What is stale, repeated or robotic? |
-| Is given | The request, limits, kit, level, plan, script, and each block's length | The listener's interests, the research notes and the script |
-
-Both run on Opus 5.6 (the maintainer named it for the trainer; the same for the producer is a **[call]**). How they work **[call]**:
-
-- Each reads alone, without the other's verdict or this design.
-- Each gets a new script and today's script for the same request, unlabelled. A fresh judge reads the pair in the other order, since order can sway a verdict.
-- Each answers hire or fire for both scripts, which one it prefers, and the three things that most need fixing, each with the line quoted.
-- They first judge pairs of today's scripts against each other, to show how much their verdicts vary by chance.
-- **The trainer has a veto:** a safety fault, once confirmed in the script, fails the version whatever the scores.
-- A version passes when neither judge would fire it and, across the set, neither prefers today's scripts by more than that chance variation.
-
-They read words and can't hear. The recognizer measures the timing, and how it sounds stays the maintainer's to judge by ear. Fixes go into the guide or the code as general rules, never tuned to one script, and the last check uses listeners not seen before.
+2. **The host.** The new guide and whole stories, on the web app's path, behind a switch. The maintainer lives with it for a few workouts.
+3. **One process.** The workout skill moves over, the switch goes, and the old prompts and repair steps are deleted. The old layout follows one release later.
 
 ## Who plans, researches and writes
 

@@ -153,6 +153,8 @@ class Deps:
     # the personal content writer, started as the brief runs (three writers): its future, and the draft it writes for
     content_job: object = field(default=None, repr=False)
     content_for: str | None = None
+    requested: str = ""   # the request the site took itself from the first screen (webapp.frompage), before any turn
+    earlier: str | None = None   # the draft an earlier turn of the conversation planned (agent.earlier_draft)
     # what they asked for as a checklist, a future of planner.asks, which a block draft's plan and its research both read
     asks_job: object = field(default=None, repr=False)
     # a workout for later (0.60.0): the conversation's plan for it (conversations.Conversation.later), what
@@ -332,6 +334,8 @@ def run(deps: Deps, args: list[str]) -> ToolResult:
         if coach and not named:   # the engine's own default may be a coach that doesn't speak here
             args = args + ["--coach", coach]
     if command == "build" and deps.recorded:
+        return _refuse(AFTER_RECORDING)
+    if command == "brief" and deps.recorded:
         return _refuse(AFTER_RECORDING)
     if command == "brief" and deps.stopped:
         return _refuse(ONLY_REWORD)

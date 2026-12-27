@@ -246,6 +246,11 @@ def takes_of(voice):
     return list(TAKES.values()) if source_of(voice) == "spoken" else []
 
 
+# The share of a block draft's speech a recording may have to say over: a paragraph that lost a sentence because the voice
+# ran slower than its pace (mend.fit), a count taken again. Without it a slow voice stopped a recording nearly done.
+AGAIN = 0.1
+
+
 def block_speech(segments, voice):
     """Every text recording a block draft may have spoken: its lines, each extra included, the time checks, and one take
     of each count. The lint's price and the render's allowance both count these, so what was approved covers it all."""

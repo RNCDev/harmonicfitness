@@ -49,7 +49,8 @@ BLOCK_DRAFT = (
     "Paragraphs have a blank line between them, fifty words at most each. Tags go round whole paragraphs and are closed: "
     "`[safety]` and `[setup]` are never cut, `[story]` holds a story, `[extra]` is heard only if there's time. "
     "`[pause 3s]` is the only other mark. Keep all that a `[safety]` paragraph says. Numbers and units in words: no digits, "
-    "symbols, dashes or ellipses.\n</section>")
+    "symbols, dashes or ellipses.\nTo change the workout itself (a movement, its length, its order, how hard it is), run `brief` again, with "
+    "what changed in its flags: code plans it from the one they have, changing what they asked.\n</section>")
 SETUP = (".claude/skills/setup/SKILL.md",)
 COACH = (".claude/skills/coach/SKILL.md",)
 SETUP_WORDS = re.compile(r"\b(set(ting)? me up|set ?up|get(ting)? started|my profile|onboard)\b", re.IGNORECASE)
@@ -190,7 +191,9 @@ def skill_text(engine_root: str, setup: bool = False, coach: bool = False, write
         if writers == "three" and rel in SKILL:
             text = room_skill(text)
         parts.append(f"<file path=\"{rel}\">\n{text}\n</file>")
-    if writing and BLOCKS:
+    if writing and BLOCKS:   # and the older form's, for a script written in it before and changed now
+        with open(os.path.join(engine_root, "knowledge/tts-rules.md"), encoding="utf-8") as f:
+            parts.append("<section name=\"A draft with no `clock: blocks` line\">\n" + skeleton_rules(web_copy(f.read())) + "\n</section>")
         parts.append(BLOCK_DRAFT)
     if not setup and photos:   # the setup skill's photo rules, which its whole text carries when it comes
         # its own tag, not the skill's path: a listener who is set up never gets the setup skill itself
@@ -842,6 +845,8 @@ def _start_stories(ctx: RunContext[Deps], args: list[str]) -> None:
     draft, minutes = tools._flag(args, "--save"), tools._flag(args, "--minutes")
     if not (draft and minutes and minutes.isdigit() and deps.loop is not None) or deps.content_for == draft:
         return
+    if clocked and not (draft.endswith(".draft.txt") and tools.build_name(draft)):
+        return   # the agent plans it: code reads the brief and the build's name from the draft's own
     model = getattr(ctx.model, "wrapped", ctx.model)
     deps.content_for = draft
     if clocked:
@@ -860,8 +865,8 @@ def _wait(deps: Deps, job: Future):
         try:
             return job.result(timeout=1)
         except Waiting:
-            if job.done():   # its own timeout, not this wait's
-                raise
+            if job.done():   # it ended as the wait did, or its own timeout was raised
+                return job.result()
             if _stopping(deps):
                 job.cancel()
                 return None
@@ -898,7 +903,7 @@ def _planned(ctx: RunContext[Deps], args: list[str]) -> ToolResult | None:
     skeleton, made = got
     coach, name = tools._flag(args, "--coach") or deps.brief_coach, tools.build_name(path)
     deps.balance_held = True   # the plan was read against what they asked for: it isn't held for its mix of sets too
-    deps.planned = path
+    # not deps.planned: that puts a stub in the place of this call's result (stub_brief), which here is the script's
     full, _ = tools._mine(deps, path)
     written = _keep_log(ctx, path, tools.write_file(deps, path, skeleton), coach,
                         planner.log_fields(writers._read(full[:-len(".draft.txt")] + ".brief.md"), made))
@@ -1562,6 +1567,32 @@ def listener_lines(prompt: str | None, history=None) -> list[str]:
     return [*said, prompt or ""]
 
 
+def earlier_draft(history) -> str | None:
+    """The draft a brief was last saved for earlier in the conversation."""
+    found = None
+    for m in history or ():
+        for part in getattr(m, "parts", ()):
+            if type(part).__name__ == "ToolCallPart" and part.tool_name == "run":
+                try:
+                    args = part.args_as_dict().get("args")
+                except ValueError:
+                    continue
+                if isinstance(args, list) and "brief" in args[:2]:
+                    found = tools._flag([str(x) for x in args], "--save") or found
+    return found
+
+
+def what_they_asked(lines: list[str]) -> str:
+    """The request and what they've said since, for those who plan, research and write: the first line that asks for a
+    workout, or the first of all, then the last three. Each is cut, never the whole, so the newest is always there."""
+    said = [" ".join(x.split()) for x in lines if x and x.strip()]
+    if not said:
+        return ""
+    first = next((i for i, x in enumerate(said) if intent(x) == "workout"), 0)
+    kept = [first, *(i for i in range(max(first + 1, len(said) - 3), len(said)))]
+    return " / ".join(said[i][:400 if i == first else 240] for i in kept)
+
+
 def planner_search(deps: Deps, model, lines: list[str]) -> list:
     """The agent's own web search for a turn. None in a lean workout turn: the researcher searches for its stories,
     and OpenRouter ignores the cache mark on a Gemini request that carries web search, so each request paid full
@@ -1730,8 +1761,10 @@ def run_turn(model, deps: Deps, history_json: str | None, prompt: str | None,
     deps.wants = wants(deps, prompt, history)
     deps.drafted = any(type(part).__name__ == "ToolCallPart" and part.tool_name in DRAFTING
                        for m in history or () for part in getattr(m, "parts", ()))
+    deps.earlier = earlier_draft(history) if BLOCKS else None   # code plans in the brief's own call, so that's its sign
+    deps.drafted = deps.drafted or deps.earlier is not None
     asked = listener_lines(prompt, history)
-    deps.asked = " / ".join(x.strip() for x in asked[-3:] if x.strip())   # the request, and their answers to its questions
+    deps.asked = what_they_asked(([deps.requested] if deps.requested else []) + (asked[:-1] if deps.scheduled_run else asked))
     search = planner_search(deps, model, asked)
     if context:
         prompt = f"{context}\n\n---\n\n{LISTENER_SAYS}{prompt}"

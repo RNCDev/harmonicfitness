@@ -920,14 +920,18 @@ def block_sides(cat: catalog.Catalog, on_menu: dict, segments) -> List[str]:
         if seg["kind"] == "rest":
             ahead = next((x["movement"] for x in segments[i + 1:] if x["kind"] == "work"), "")
         theirs = _short_names(cat.movements[ahead]) if ahead in cat.movements else set()
+        carried = None   # a talk block's: the one-sided movement named last, which the sentences after it are about
         for role, line in draft.role_lines(seg):
             text = remaining_idioms(draft.PAUSE_RE.sub(" ", line))
             for sentence in filter(str.strip, SENTENCE.split(addressed([text]) if role == "story" else text)):
                 named = {mid for mid, _, _ in mentions(cat, sentence)} - {UNLISTED}
+                if named and role != "story":
+                    carried = next((mid for mid in one_sided if mid in named), None)
                 for mid in one_sided:
                     short = "|".join(map(re.escape, _short_names(cat.movements[mid]) - theirs))
                     if not (mid in named or not named and (
                             mid == ahead and seg["kind"] != "talk" and role != "after"
+                            or mid == carried and seg["kind"] == "talk" and role != "story"
                             or short and re.search(rf"\b(?:{short})(?:e?s)?\b", sentence, re.IGNORECASE))):
                         continue
                     if _turns(cat, sentence, on_menu[mid]["side"], role == "story"):

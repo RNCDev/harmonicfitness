@@ -101,10 +101,10 @@ The catalog's format goes from 3 to 4. Workouts already made keep their saved me
 ## Risks
 
 - **A wrong answer is one word in a long file.** The checker catches every answer looser than the rule, and the review command shows them side by side.
-- **An AI drafting swaps and lines can sound right and be wrong.** Nothing drafted is used until it has been reviewed. The trainer judge from the script work can read drafts first, but doesn't approve them.
+- **An AI drafting swaps and lines can sound right and be wrong.** Nothing drafted is used until it has been reviewed.
 - **The file grows,** by roughly 8 to 12 lines an exercise. That's an estimate. The answers stay beside the exercise they're about, which is the point.
 
 ## Decided
 
 1. **[asked]** The answers are stored, and the scores stay as their evidence (option B).
-2. **[asked]** The maintainer reviews the swaps. The adapted lines go to them in the same batches **[call]**. The AI trainer judge reads the drafts first and approves nothing.
+2. **[asked]** The maintainer reviews the swaps. The adapted lines go to them in the same batches **[call]**.

@@ -18,6 +18,7 @@ LINT_HEADROOM (more with an estimated pace), and the silence limit is BED_MAX_SI
 With a voice, each segment's spoken length is predicted from that coach's pace (voices.py) and checked
 against its planned seconds; without one, word count against `wpm` is the rough fallback.
 """
+import math
 import os
 import re
 import sys
@@ -252,12 +253,15 @@ class Report:
         n = sum(len(r.clip_issues) + len(r.line_issues) + (bool(r.flag) and self.strict) for r in self.rows)
         return n + int(self.total_off) + len(self.notes)
 
-    def price(self, texts, max_chars=None):
+    def price(self, texts, max_chars=None, again=0.0):
         """For a voice a service speaks: the characters of every different text in `texts`, all a recording may send,
-        which is the figure the listener approves and the build's allowance is held to; over `max_chars` is an issue."""
+        which is the figure the listener approves and the build's allowance is held to; over `max_chars` is an issue.
+        `again` is the share more a recording may have to say over (its longest line at least), priced here so the
+        allowance covers it."""
         if self.voice.get("backend") not in ("cloud", "remote"):
             return
-        self.sent = sum(len(t) for t in set(texts) if t)
+        sizes = [len(t) for t in set(texts) if t]
+        self.sent = sum(sizes) + (max(math.ceil(sum(sizes) * again), max(sizes, default=0)) if again else 0)
         if max_chars and self.sent > max_chars:
             self.notes.append(f"  the script speaks {self.sent:,} characters; this build may send at most "
                               f"{max_chars:,} (--max-chars)")

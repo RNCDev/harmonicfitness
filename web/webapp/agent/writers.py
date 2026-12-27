@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass, replace
 
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent
+from pydantic_ai import Agent, UnexpectedModelBehavior
 from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError
 from pydantic_ai.messages import NativeToolCallPart, RetryPromptPart
 
@@ -81,12 +81,12 @@ PATIENCE = {"research": 160, "trainer": 110, "host": 150, "review": 80, "top-up"
 # researcher thinks at LOW (0.58.0): at MEDIUM it took 78 to 160 s, ran past its patience in five of fifteen timed
 # 15-minute runs and held the room up a median 110 s; at LOW it took 17 to 27 s, with six sourced stories every run.
 # The host stays at MEDIUM: at LOW its scripts ran long, with silences. Asked again at LOW on five recorded 20-minute
-# prompts (2026-11-22, web/bench/host.py) it thought nothing and a blind read found it level, but its drafts landed
+# prompts (2026-11-22) it thought nothing and a blind read found it level, but its drafts landed
 # 9% off plan on average against MEDIUM's 6%. MEDIUM's 4,000-token budget isn't held: 2 of 15 paid runs thought
 # 18,500 and 27,000 tokens (9 and 12.5 cents for the host, against its usual 2 to 4).
 LEVEL = {"research": "LOW", "trainer": "MEDIUM", "host": "MEDIUM", "review": "LOW"}
 # A writer's own model, by its OpenRouter id, where it isn't the turn's: {"research": "anthropic/claude-haiku-5.5"}.
-# Empty until the bench's blind judging finds a cheaper model level for a writer (web/bench/README.md): Gemini 3.8
+# Empty until the bench's blind judging finds a cheaper model level for a writer: Gemini 3.8
 # Flash cost about eight times Claude Haiku 5.5's and GPT-6 Luna's token rates on 2026-12-16, and a search 0.7 cents
 # against their 1. A top-up goes on from the researcher's conversation, so it is always the researcher's model.
 MODELS: dict[str, str] = {}
@@ -96,7 +96,7 @@ REVIEWS = 3   # the review's rounds at most: the first reads the whole script, e
 # 2026-12-16). With RETIME the room's check places them by code first (build --retime, tools/retime.py): made true
 # with a fixed hold where the segment has the room, taken out where not, no other word changed. The check then reads
 # the draft as rewritten, and so does the review, when one is still needed: a quarter less review a script, about
-# one script in five with none, and judged level with the reviewed scripts (web/bench/README.md, 2026-12-16).
+# one script in five with none, and judged level with the reviewed scripts (2026-12-16).
 RETIME = True
 # A movement's short name ("push-ups" for its incline push-ups, "deadlifts" for its kettlebell deadlifts) is a
 # movement of its own the menu gate refuses, and the review was paid to fix it and often didn't (6 of 32 scripts
@@ -119,14 +119,11 @@ LEAN = True
 # One writer from facts (on since 0.105.3): no trainer call. Code hands the host each segment's catalog sheet
 # (`sheets`), and the host's instructions carry the coaching guidance and the safety rules (onewriter.md), with the
 # listener's kit in its prompt; the review, when the check sends one, reads the same sheets. On the bench
-# (2026-12-17, web/bench/README.md) against the trainer's notes on 18 settings: judged 24 to 12, then 23 to 13 after
+# (2026-12-17) against the trainer's notes on 18 settings: judged 24 to 12, then 23 to 13 after
 # the judges' faults went into onewriter.md, with fewer safety slips (4 and 7 against 12 and 11); the room cost 4.0
 # and 4.6 cents against 9.4 and took about 60 s against 153. Off, the room asks the trainer as before (the bench's
 # control).
 ONE_WRITER = True
-# Bench only, off (2026-12-17, design B): a lean room fills its places from the listener's stock first, by code
-# (pantry.pick), and researches only the places the stock can't fill.
-PANTRY = False
 LEAN_REVIEWS = 2   # the review's rounds at most in the lean harness; what's left goes to the agent
 # code's skeleton puts a count at each set's go and rest, and the rules' "[hold 5s] between two cues of timed work"
 # had the host time every set itself: a hold between each cue, "Halfway." alone between two, sets 20 % long, and
@@ -887,6 +884,15 @@ def block_model(deps, who: str, model):
     return make(BLOCK_MODELS[who]) if make is not None and type(base_model(model)).__name__ == "OpenRouterModel" else model
 
 
+def stands_in(e: BaseException, model, own) -> bool:
+    """Whether another model should do what `model` failed at: any refusal of its own (withdrawn, a prompt it won't
+    take, its host's limit), a failure to answer or an answer of the wrong shape. Not the site's key refused or out of
+    credit, which every model shares, and with only the turn's `own` model, just what passes (transient)."""
+    if transient(e) or isinstance(e, UnexpectedModelBehavior):
+        return True
+    return model is not own and isinstance(e, ModelHTTPError) and e.status_code not in (401, 402)
+
+
 def writer_model(deps, who: str, model):
     """The model writer `who` writes with: its own (MODELS), made by the turn (deps.model_for: on the site's key,
     and counted in the job's cost), else `model`, the turn's. A top-up is the researcher's, whose conversation it
@@ -922,6 +928,8 @@ EFFORT: dict[str, str] = {"muse-ember": "medium"}
 # changes from request to request (Qwen 3.8 Flash's first probe went to a host that refused it as rate-limited,
 # 2026-12-16), so a writer moved to one names its host and takes no other. Empty on the site.
 ROUTE: dict[str, str] = {}
+# A writer reads the listener's limits and who they are, so its request goes only to hosts that don't keep or train on it.
+PRIVATE = {"data_collection": "deny"}
 
 
 def thinking_settings(model, level: str | None) -> dict | None:
@@ -962,9 +970,9 @@ def _thinking(model, level: str) -> dict | None:
     name = str(getattr(base, "model_name", ""))
     hosts = next((h for part, h in ROUTE.items() if part in name), None) if type(base).__name__ == "OpenRouterModel" else None
     if not hosts:
-        return settings
+        return {**settings, "openrouter_provider": dict(PRIVATE)} if type(base).__name__ == "OpenRouterModel" else settings
     only = [h.strip() for h in hosts.split(",") if h.strip()]
-    return {**(settings or {}), "openrouter_provider": {"only": only, "allow_fallbacks": False}}
+    return {**(settings or {}), "openrouter_provider": {**PRIVATE, "only": only, "allow_fallbacks": False}}
 
 
 async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: str, capabilities=(), history=None,
@@ -1165,18 +1173,6 @@ async def placed_stories(deps, model, usage, path: str, search, segs: list, rest
                                       f"waited for {time.monotonic() - waited:.1f}s"))
         except Exception:  # noqa: BLE001 - the early run failed: write them now instead
             logline(deps, "research: the early run failed, written now")
-    stocked: list[Told] = []
-    if got is None and PANTRY and lean:
-        from . import pantry   # noqa: PLC0415 - bench only; pantry imports this module
-        stocked = await asyncio.to_thread(pantry.pick, deps, wanted)
-        logline(deps, f"pantry: {len(stocked)} of {len(wanted)} places from the stock")
-        if len(stocked) >= len(wanted):
-            return stocked
-        wanted_now = wanted[len(stocked):]
-        more = await stories(deps, model, usage, path, minutes, search, spots=wanted_now)
-        for s in more:
-            s.number += len(stocked)
-        return stocked + more
     if got is None:
         try:   # lean: written now, for the skeleton's own places
             got = await stories(deps, model, usage, path, minutes, search, spots=wanted)
@@ -1355,7 +1351,7 @@ def keep_told(deps, path: str, placed: dict) -> None:
     key words, which a reworded retelling is caught by later (an empty stock slug before them)."""
     deps.told = {"draft": path, "items": [
         " | ".join(f.replace("|", "/") for f in (s.topic, s.format, s.title, s.source))
-        + f" | {getattr(deps, 'pantry_used', {}).get(s.title, '')} | "
+        + " |  | "
         + " ".join(story_keys(s.title, s.text)) for _, s in sorted(placed.items())]}
 
 

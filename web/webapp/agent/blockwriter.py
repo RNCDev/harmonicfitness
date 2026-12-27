@@ -60,7 +60,7 @@ class BlockTalk(BaseModel):
 
 class Script(BaseModel):
     blocks: list[BlockTalk]
-    used: list[int] = Field(default=[], description="the numbers of the short items said")
+    used: list[int] = Field(default=[], description="the numbers of the stories told and the short items said")
 
 
 HOST = Agent(output_type=Script, retries=2)
@@ -547,13 +547,13 @@ def read_back(text: str) -> dict[int, Said]:
 
 
 def told_in(text: str, tales: list[Tale], used: list[int]) -> dict[int, Tale]:
-    """What the script tells: a story by the names only its own material has, since which to use was the host's call and
-    one used in passing counts as told; a short item, too small for that, by the host's word (`used`)."""
+    """What the script tells: what the host says it used, and a story it didn't name whose own names are in the script,
+    since one told in passing counts as told. A word that only ever opens a sentence of the material is no name."""
     def names(s: str) -> set[str]:
-        return set(re.findall(r"\b[A-Z][a-z]{3,}", spoken(s)))
-    said = names(" ".join(para for block in read_back(text).values() for _, para in block))
+        return set(re.findall(r"(?<=[a-z,;:] )[A-Z][a-z]{3,}", spoken(s)))
+    said = set(re.findall(r"\b[A-Z][a-z]{3,}", " ".join(para for block in read_back(text).values() for _, para in block)))
     return {one.number: one for one in tales
-            if one.kind != "story" and one.number in used
+            if one.number in used
             or one.kind == "story" and len(said & names(one.material).difference(*(names(x.material) for x in tales if x is not one))) >= 2}
 
 
@@ -648,7 +648,7 @@ async def _tales(deps, model, usage, path: str, search, minutes: int,
     aide = writers.block_model(deps, "research", model)
     left_out = re.search(r"^skip_formats\s*=\s*\[([^\]]*)\]", writers._home_text(deps, "content.md"), re.MULTILINE)
     never = [kind for kind in ("on", "news") if left_out and f'"{FORMATS[kind]}"' in left_out.group(1)]
-    asked = " ".join(deps.asked.split())[:600]
+    asked = deps.asked
     ask = writers.Brief(agent=TELLER, guide="find", count=count + 2, ask=(   # one a place: a repeat is written again
         (f"# What they asked for today, in their words\n\n\"{asked}\"\n\nIf that names something to hear (a story, a subject, a kind of news), "
          "it comes before everything below: search for it first, and again another way if the first search misses. Bring it as story 1, on "
@@ -658,14 +658,14 @@ async def _tales(deps, model, usage, path: str, search, minutes: int,
         + f"And {short} short items, " + ("of these kinds only: " + ", ".join(k for k in ("on", "news", "fact") if k not in never)) + ". "
         + f"Number everything in one run, the stories first. Search the web at most {writers.SEARCHES} times in all."))
     for again in (False, True):
+        one = model if again else aide   # the turn's own model when the small one couldn't
         try:
-            one = model if again else aide   # the turn's own model when the small one couldn't
             found = await writers.stories(deps, one, usage, path, minutes, search,
                                           brief_for=replace(ask, agent=teller(deps, one, usage, count, wanted)))
             # a story whose ending the searches didn't give is never started: "my notes don't say" cost a listener's trust
             return [one for one in found if one.kind not in never and (one.kind != "story" or one.ending.strip())]
         except Exception as e:  # noqa: BLE001 - narrowed below, as writers.placed_stories does
-            if not (writers.transient(e) or isinstance(e, UnexpectedModelBehavior)):
+            if not writers.stands_in(e, one, model):
                 raise
             writers.logline(deps, "research failed: " + ("the coach talks instead" if again else "written again"))
             if not again and aide is model:   # the same service again: give it a moment
@@ -709,6 +709,8 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         _tales(deps, model, usage, path, search, minutes, max(len(places), 1), short_items(blocks, places)))
     stories = [one for one in tales if one.kind == "story"][:max(len(places), 1)]   # what they asked for is the first
     tales = stories + [one for one in tales if one.kind != "story"]
+    for n, one in enumerate(tales, 1):   # a second search numbers its own from 1: the host names each by its number (`used`)
+        one.number = n
     if len(stories) < len(places):   # a place with no story to tell had the host make one up: the long rests come first
         ends = places[-1:]   # the one that ends the session first, then the long rests
         places = sorted((ends + sorted((run for run in places if run not in ends), key=lambda run: not run[0].long))[:len(stories)],
@@ -720,7 +722,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     try:
         hosted = await writers._ask(deps, "host", HOST, host, prompt, usage, THINKS, guide="blocks")
     except Exception as e:  # noqa: BLE001 - narrowed below
-        if host is model or not (writers.transient(e) or isinstance(e, UnexpectedModelBehavior)):
+        if host is model or not writers.stands_in(e, host, model):
             raise
         other = next(m for m in writers.HOSTS.values() if m != writers.BLOCK_MODELS["host"])
         writers.logline(deps, "the host didn't answer: the other writer")
@@ -754,7 +756,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
     order = running_order(blocks, _names(menu), _positions(menu), loaded, places, level)
     return "\n\n".join(filter(None, (
         f"Now: {deps.now}.",
-        f"What they asked for today, in their words: \"{' '.join(deps.asked.split())[:600]}\"\nIf they asked for something to hear and the "
+        f"What they asked for today, in their words: \"{deps.asked}\"\nIf they asked for something to hear and the "
         "material has it, it gets the longest place, whatever else is left out." if deps.asked else "",
         brief.split("\n", 1)[0].lstrip("# ").strip() + ".",
         PRAISE.sub(r"\1", PLANNERS.sub("", writers._section(brief, "The listener"))),
@@ -768,7 +770,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
         "## Their kit (nothing else is there)\n" + (loads.group(0) + "\n" if loads else "")
         + writers._section(writers.coach_brief(brief, ids), "Equipment notes").partition("\n")[2],
         "# Movement notes\n" + notes(about, menu, one_side(blocks), level),
-        "# Material\n" + ("\n\n".join(f"## {s.title}\n{s.text}" for s in tales if s.kind == "story") or "None today: tell no stories, and talk."),
+        "# Material\n" + ("\n\n".join(f"## {s.number}. {s.title}\n{s.text}" for s in tales if s.kind == "story") or "None today: tell no stories, and talk."),
         "\n".join(["# Short items", *(f"- {s.number} ({KINDS[s.kind]}): {s.text}" for s in tales if s.kind != "story")])
         if any(s.kind != "story" for s in tales) else "",
         "# Running order\n" + "\n".join(order.values())))), todays_limits(limits)

@@ -480,7 +480,7 @@ def lint_blocks(segments, voice, opts):
     report = tts_build.Report(rows, False, tts_build.sample_wpm(voice, rate), voice, rate, exact, blocks=True,
                               predicted=sum(seg["seconds"] for seg in segments), total_tolerance=opts.tolerance,
                               talking=share)
-    report.price(counts.block_speech(segments, voice), opts.max_chars)
+    report.price(counts.block_speech(segments, voice), opts.max_chars, counts.AGAIN)
     return report
 
 

@@ -4,6 +4,35 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-27
+
+On the web app, code now runs the clock and the coach only talks: every go, rest, count and time check lands where it should, and scripts cost about half as much to write.
+
+### Added
+- **A new way to write a workout** on the web app (`docs/script-clock-design.md`). A script is a row of blocks of a fixed length. Code places every cue, countdown, side change and quiet moment, and the coach's words go between them. A rest is counted from "rest" to the next "go", with the set-up inside it.
+- **The plan is made and checked by code's side** as soon as today's safe moves are known. A small model lists what you asked for and plans from a sorted menu. Code refuses a weight you don't own and a plan that moves you too little, and a second read checks it against your request.
+- **More to listen to in the rests:** news, what's on near you and odd facts, with whole stories that always have their ending. What you ask to hear about is looked for first.
+- **The coach remembers last time:** a movement you did before is set beside what you did then.
+- **Coaching that suits your level.** Experienced listeners get the name, the weight, the reps and one cue, and move for more of the session.
+- `web/dev.sh` starts the voice service too, so a workout can be recorded on your own computer.
+
+### Changed
+- The web app's scripts are planned and researched by Muse Ember 1.1 and written by Gemini Helium, all through OpenRouter. Claude Sonnet 5.6 can write instead (`HARMONICFITNESS_WRITER=sonnet`), and steps in when Helium doesn't answer. A 30-minute script came to 10 or 11 cents in three trial runs with Helium, and 20 in one with Sonnet.
+- Writers' requests go only to hosts that don't keep or train on them.
+- Safety is said once in the opening, in the coach's own words. Code adds any part of it the writer missed.
+- Asking to change a workout ("swap the squats", "make it shorter") starts from the one you have.
+- The check-in no longer asks how you're coming in today when your request already says.
+- A countdown is spoken in one go, on a one-second beat, in place of separately recorded words.
+- The price of a script includes a tenth more characters, for lines a slower voice makes the recording say again.
+
+### Removed
+- The writing bench and its judges (`web/bench/`). They're in git at v0.117.3.
+
+### For forks
+- Nothing to migrate. Scripts written before this still record as they did.
+- The new writing is switched on in `fly.toml` (`HARMONICFITNESS_BLOCKS = "1"`). A Fly secret of the same name set to `0` goes back to the older writers' room.
+- Workouts made on a computer with Claude Code or Codex are written as before.
+
 ## [0.117.3] - 2026-12-27
 
 A movement you repeat or like keeps its injury notes on the web app.

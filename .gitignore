@@ -24,7 +24,7 @@ __pycache__/
 /.env
 /.env.sync*
 
-# the script-writing bench (web/bench/): each run holds a copy of the listener's files
+# bench runs: each holds a copy of the listener's files
 .bench/
 
 # The stock coaches' 45-second samples live on the media bucket (coaches/samples.json lists them;

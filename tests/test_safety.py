@@ -683,6 +683,35 @@ class BlockDrafts(unittest.TestCase):
         self.assertTrue(sides(ROW, "right", "right"))
         self.assertTrue(self.check(self.DONE, ("change reverse-lunge 1", "Switch", ""), self.LUNGES))
 
+    def test_talk_is_held_to_the_side_of_the_movement_it_named(self):
+        named = "The single arm row comes first, on the right. "
+        self.held(True, ("Do ten on each side.", "Then the left arm does ten as well."),
+                  lambda line: self.check(("talk", "Learn the moves", named + line), self.DONE))
+        self.held(False, ("The left arm rests.", "Then the reverse lunge, ten on each side."),
+                  lambda line: self.check(("talk", "Learn the moves", named + line), self.DONE))
+
+    def test_the_welcome_never_loses_its_safety_to_the_clock(self):
+        """Whatever paragraph the writer put it in, tagged or not."""
+        import mend
+        said = ["An AI made this one.", "We go easy on your left shoulder today.", "Sharp pain means stop.",
+                "What a fine morning it is out there."]
+        cuts = [s for _, _, s in mend._cuts([["cue", " ".join(said)]], True)]
+        self.assertEqual(cuts, [3])
+
+    def test_a_limit_with_no_side_is_said_with_care_or_not_at_all(self):
+        import mend
+        rec = {"request": {"limits": ["low-back=delicate"]}}
+        safe = [["safety", mend.MADE_BY], ["safety", mend.WHEN_TO_STOP]]
+        for line, owed in (("It's good to bring the gang back.", 1), ("We keep it light on your low back.", 0)):
+            with self.subTest(line=line):
+                self.assertEqual(len(mend._owed([*safe, ["cue", line]], rec)), owed)
+
+    def test_reps_are_lowered_and_a_weight_never_is(self):
+        import skeleton
+        self.assertNotIn("forty", skeleton._reachable("20 lb, aim for forty", 40, 2.25))
+        for load in ("aim for 70 lb pair", "20 lb, aim for forty seconds"):
+            self.assertEqual(skeleton._reachable(load, 40, 2.25), load)
+
     def test_an_off_menu_movement_is_refused_in_any_role(self):
         self.held(True, ("Ten burpees.", "[setup] Ten burpees. [/setup]", "[extra] Ten burpees. [/extra]",
                          "[story] Now you do ten burpees. [/story]"), self.after_it)

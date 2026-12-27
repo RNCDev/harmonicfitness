@@ -1,5 +1,5 @@
 """The language models a script can be written with, never retried. The site writes with OpenRouter
-(webapp.hosted.SERVICE) on its own key; the others are kept for the writing bench (web/bench/).
+(webapp.hosted.SERVICE) on its own key; the others are kept for trying another maker's models directly.
 
 PROVIDERS imports no SDK; only model_for and explain do. Nothing here is retried once it may have reached a paid
 service."""

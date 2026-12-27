@@ -12,8 +12,8 @@
 # Clerk's keys (sign-in) and Stripe's test keys (minute packs) are optional: without them the page has its own
 # sign-in form, and Settings shows the minutes but sells none.
 # The coaches speak through the voice service, started here too (port 8001; the local models, from ./harmonicfitness setup).
-# HARMONICFITNESS_BLOCKS=1 web/dev.sh writes with the block writers (webapp/agent/planner.py, blockwriter.py), Gemini Helium's
-# words; HARMONICFITNESS_WRITER=sonnet beside it, Claude Sonnet's.
+# It writes as the site does, with the block writers in Gemini Helium's words: HARMONICFITNESS_WRITER=sonnet web/dev.sh has
+# Claude Sonnet write, HARMONICFITNESS_BLOCKS=0 the older writers' room.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -74,6 +74,7 @@ up() {
   fi
   [ -n "${OPENROUTER_API_KEY:-}" ] || die "no OPENROUTER_API_KEY: add OPENROUTER_API_KEY=<the site's key> to $ROOT/.env (the site's own key writes and speaks every workout)."
   export DATABASE_URL="postgresql://localhost/$DB"
+  export HARMONICFITNESS_BLOCKS="${HARMONICFITNESS_BLOCKS:-1}"   # as fly.toml has it
   export HARMONICFITNESS_BASE_URL="http://localhost:$PORT"
   export HARMONICFITNESS_MASTER_KEY="$(cat "$STATE/master_key")"
 

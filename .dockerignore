@@ -21,4 +21,3 @@ web/webtests
 **/.DS_Store
 web/client/dist
 **/.bench
-web/bench

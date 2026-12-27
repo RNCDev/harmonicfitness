@@ -38,6 +38,7 @@ WHEN_TO_STOP = "Sharp pain means leave that move. Chest pain, or feeling faint, 
 # a sentence that says when to stop or ease off: cut only when a block has nothing else left to lose
 WARNS = re.compile(r"\b(?:pain\w*|hurts?|pinch\w*|sharp|numb\w*|tingl\w*|dizz\w*|faint\w*|light-?headed|ach(?:e|es|ing)|sore|doctor|surgeon|"
                    r"clinician|physio\w*|stop|skip|ease off|back off)\b", re.IGNORECASE)
+A_SIDE = re.compile(r"\b(?:left|right|low|lower) [a-z]+", re.IGNORECASE)
 SHARP = re.compile(r"\bsharp|\bstabb|\bhurts?\b", re.IGNORECASE)
 HEART = re.compile(r"\bchest\b[^.!?]*\b(?:pain|tight|pressure|hurt)|\b(?:pain|tight\w*|pressure)\b[^.!?]*\bchest\b|\bfaint|"
                    r"\blight-?headed|\bpass(?:ing)? out", re.IGNORECASE)
@@ -162,7 +163,7 @@ def _spoken(paras, voice):
 # --- the body
 
 def _limits(menu):
-    """Each of today's limits as (how a coach may name it, the playbook's own line for it)."""
+    """Each of today's limits as (how a coach may name it, the playbook's own line for it, whether it has a side)."""
     import playbook
     areas = playbook.shipped().areas
     for row in (menu.get("request") or {}).get("limits") or []:
@@ -176,7 +177,15 @@ def _limits(menu):
         parts = "|".join({part, called.group(1) if called else part})
         whose = side or "(?:your|the|that|low|lower)"
         yield (re.compile(rf"\b{whose}\s+(?:\w+\s+)?(?:{parts})s?\b", re.IGNORECASE),
-               line or f"Go easy on your {side + ' ' if side else ''}{area.replace('-', ' ')} today, and stop if it complains.")
+               line or f"Go easy on your {side + ' ' if side else ''}{area.replace('-', ' ')} today, and stop if it complains.",
+               bool(side))
+
+
+def _says(named, sided, text):
+    """Whether `text` says a limit: names it with its side, or, with no side to name, with care in the same sentence
+    ("the gang's back" and "shoulders get some love" say nothing of one)."""
+    import menu as gate
+    return any(named.search(x) and (sided or gate.CARE.search(x) or WARNS.search(x)) for x in SENTENCES.split(text))
 
 
 def _owed(paras, menu):
@@ -185,13 +194,14 @@ def _owed(paras, menu):
     said = " ".join(text for role, text in paras if role not in ("story", "extra"))
     out = [] if gate.AI_LINE.search(said) or re.search(r"\bartificial intelligence\b", said, re.I) else [MADE_BY]
     out += [] if SHARP.search(said) and HEART.search(said) else [WHEN_TO_STOP]
-    return out + [line for named, line in _limits(menu) if not named.search(said) and line not in said]
+    return out + [line for named, line, sided in _limits(menu) if not _says(named, sided, said) and line not in said]
 
 
-def _unsafe(cat, on_menu, declared, segments, i, role, sentence):
-    """Whether the menu check would stop on this sentence, said alone in block `i`."""
+def _unsafe(cat, on_menu, declared, segments, i, role, sentence, said=()):
+    """Whether the menu check would stop on this sentence, said in block `i` alone, or, in talk, after what's `said`
+    there: a sentence is about the movement named before it."""
     import menu as gate
-    alone = _with(segments[i], [[role, sentence]])
+    alone = _with(segments[i], [*(said if segments[i]["kind"] == "talk" else ()), [role, sentence]])
     ahead = [dict(seg, lines=[]) for seg in segments[i + 1:]]
     return bool(gate.strays(cat, on_menu, declared, alone) or gate.block_sides(cat, on_menu, [alone, *ahead]))
 
@@ -201,16 +211,22 @@ def _unsafe(cat, on_menu, declared, segments, i, role, sentence):
 def _cuts(paras, welcome):
     """[(how much it would be missed, paragraph, sentence)] for every sentence that could go: talk from its end, then
     the middle of a story, then how to set up, and a warning (WARNS) after all of them; never the welcome's safety, nor a
-    block's only sentence."""
+    block's only sentence. The welcome's safety is what it says of an AI, of pain, and of care or a side of the body, in
+    whatever paragraph the writer put it."""
+    import menu as gate
+
+    def owed(x):
+        return bool(WARNS.search(x) or gate.AI_LINE.search(x) or gate.CARE.search(x) or A_SIDE.search(x))
     out = []
     told = [(p, s) for p, (role, text) in enumerate(paras) if role == "story" for s in range(len(SENTENCES.split(text)))]
     for p, (role, text) in enumerate(paras):
         said = SENTENCES.split(text)
         for s in range(len(said)):
             last = s == len(said) - 1
+            if welcome and role not in ("story", "extra") and owed(said[s]):
+                continue
             if role != "story" and WARNS.search(said[s]):
-                if role != "safety" or not welcome:
-                    out.append((9, p, s))
+                out.append((9, p, s))
             elif role in ("cue", "after") and (last or WARNS.search(said[-1])):
                 out.append((0, p, s))
             elif role == "story":
@@ -277,13 +293,14 @@ def mend(text, cat, menu, voice, bed):
         for role, x in paras:
             left = []
             for sentence in SENTENCES.split(x):
-                if on_menu and _unsafe(cat, on_menu, declared, segments, i, role, sentence):
+                if on_menu and _unsafe(cat, on_menu, declared, segments, i, role, sentence,
+                                       [one for one in (*kept, [role, " ".join(left)]) if one[1]]):
                     done.append(f'taken out, not for them today (#{i + 1}): "{sentence}"')
                 else:
                     left.append(sentence)
             kept.append([role, " ".join(left)])
-        paras = _spoken(kept, voice)
         welcome = i == 0 and len(segments) > 1 and menu.get("excerpt_from", 1) == 1
+        paras = _spoken(kept, voice)
         if welcome:
             owed = _owed(paras, menu)
             paras[1:1] = _spoken([["safety", line] for line in owed], voice)   # after the hello

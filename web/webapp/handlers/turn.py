@@ -455,6 +455,7 @@ def _run(ctx: Ctx, conv: conversations.Conversation, inputs: TurnInputs):
             except Exception as e:  # noqa: BLE001 - without it the model reads step 1 itself
                 log.failure(f"job {ctx.job_id} prefetch failed", e)
         if picked:
+            deps.requested = str(conv.lines[0].get("text") or "")
             said = agent.answered_before(str(conv.lines[0].get("text")), str(conv.lines[1].get("text")))
             context = f"{context}\n\n{said}" if context else said
         if ctx.args.get("photos") and not kit:   # sent, but swept before the turn began (an hour in the queue)

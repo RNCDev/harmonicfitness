@@ -15,8 +15,8 @@ go? Before changing the writing harness we need to answer that for real workouts
 - **One voice total per job:** the voice service's busy seconds times its list price, from the `builds.jsonl` lines
   the job's renders added. This is an estimate.
 - **OpenRouter's own daily count** (`provider_spend`), which the books compared with the jobs' rows.
-- **The bench** (`web/bench/`) logs every request with who asked, the phase, tokens and cost. This happens only for
-  bench runs.
+- **A writing bench** (`web/bench/`, removed in 0.118.0) logged every request with who asked, the phase, tokens and
+  cost, only for its own runs.
 
 What that couldn't tell us:
 
@@ -54,9 +54,9 @@ holds:
 Each `builds.jsonl` line a job's renders add (an MP3 or a failed render) becomes a `voice` item, with its `build_id`,
 `busy_s` and estimated `usd`.
 
-`who` is carried by a context variable (`costs.WHO`) that `writers._ask` and the enricher set, as the bench's own
-does. `phase` is read from the turn's state when the request is made. The fields are named after pydantic-ai's usage
-fields, the shape the bench's `requests.jsonl` keeps, so production and bench numbers line up.
+`who` is carried by a context variable (`costs.WHO`) that `writers._ask` and the enricher set.
+`phase` is read from the turn's state when the request is made. The fields are named after pydantic-ai's usage
+fields.
 
 The items hold numbers, model names and ids only, never a prompt or a listener's words. They are kept when an account
 is deleted, as sales and costs are.
