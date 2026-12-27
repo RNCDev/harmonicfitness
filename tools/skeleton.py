@@ -20,6 +20,7 @@ import functools
 import json
 import math
 import os
+import re
 import statistics
 import sys
 
@@ -53,6 +54,8 @@ BLOCK_STRETCH = (("talk", 0.5), ("rest", 0.5))   # work, a change and a method's
 # first gave two listeners a ninety-second welcome and goodbye (2026-12-27)
 BLOCK_GROW = (("rest", 0.2), ("talk", 0.5), ("rest", 0.2))
 CHANGE = 5          # seconds from "switch" to "go", unless the item's `change` asks for more; a method's least rest
+TAUGHT_IN = 15      # a method's rest this long teaches the next move in it, a little longer the first time round: stopping
+#                     to teach a whole loop first took 160 of one listener's 1,200 seconds (2026-12-27)
 BLOCK_STORY = 30    # timed work this long can carry a story
 REST_STORY = 20     # and so can a rest with this much beyond its setup
 # no movement in more than this many working sets (a warm-up's or cool-down's rehearsal of it aside): listeners
@@ -102,6 +105,32 @@ def _movement(cat, menu, word):
     return m if m is not None and m.id in _menu_ids(menu) else None
 
 
+AIM = re.compile(r"\b(aim for|target of) (\d+|[a-z]+(?:-[a-z]+)?)\b", re.IGNORECASE)
+LOWERED = re.compile(r"\b(\d+|[a-z]+)[- ]seconds? (?:lowering|down|negative|eccentric)", re.IGNORECASE)
+
+
+def _count(word):
+    """A whole number to a hundred, in figures or words, or None."""
+    import mend
+    return int(word) if word.isdigit() else next((n for n in range(1, 100) if mend.number(n) == word.lower()), None)
+
+
+def _rep(m, load, pace):
+    """A rep's seconds at today's load: the catalog's, and what a slower lowering adds past the second it holds."""
+    slow = LOWERED.search(load)
+    return max(m.seconds_per_rep, 1) * pace + max((slow and _count(slow.group(1)) or 1) - 1, 0)
+
+
+def _reachable(load, seconds, rep):
+    """`load` with its reps to aim for no more than its set has time for: twelve slow presses in forty seconds sent a
+    lifter past the clock (2026-12-27). Lowered here, never sent back to be planned again."""
+    def said(hit):
+        import mend
+        want, fits = _count(hit.group(2)), max(int(seconds / rep), 1)
+        return f"{hit.group(1)} {mend.number(fits)}" if want and want > fits else hit.group(0)
+    return AIM.sub(said, load)
+
+
 class Set:
     """One item as it's laid out: a movement, counted or timed, on both sides, or on the one the menu allows."""
 
@@ -114,7 +143,11 @@ class Set:
         else:
             self.seconds = int(item.get("seconds") or m.hold_seconds or 30)
         self.reps = None if timed else int(item["reps"])
-        self.dose = (self.reps * max(m.seconds_per_rep, 1) * pace if self.reps else self.seconds) * self.sides
+        self.load = str(item.get("load") or "").strip()
+        rep = _rep(m, self.load, pace)
+        if not self.reps and m.measure != "time":
+            self.load = _reachable(self.load, self.seconds, rep)
+        self.dose = (self.reps * rep if self.reps else self.seconds) * self.sides
         self.dose = math.ceil(self.dose)
 
     def label_dose(self):
@@ -176,10 +209,10 @@ def _easy(name):
     return any(w in name.lower() for w in ("warm", "cool"))
 
 
-def _label(part, one, k, rounds, load):
+def _label(part, one, k, rounds):
     """A set's label: its movement first, its round or its warm-up's name, its dose and its load."""
     title = one.m.name[:1].upper() + one.m.name[1:]
-    load = str(load or "").strip()
+    load = one.load
     if _easy(part):
         return f"{part}: {title}, {one.label_dose()}"
     return (f"{title} set {k}, " if rounds > 1 else f"{title}, ") + one.label_dose() \
@@ -221,7 +254,7 @@ def _segments(plan, menu, cat, pace, in_work=0):
             for j, item in enumerate(items):
                 m = _movement(cat, menu, item["movement"])
                 one = Set(m, item, _menu_side(menu, m.id), pace)
-                label = _label(name, one, k, rounds, item.get("load"))
+                label = _label(name, one, k, rounds)
                 rows.append(["easy" if easy else "work", one.work_seconds(), label, one])
                 rest = int(item.get("rest") or 0)
                 if j == len(items) - 1 and k < rounds and p.get("rest_after"):
@@ -364,7 +397,7 @@ def _sets(part, menu, cat, pace, level, areas, done):
     the rest the plan puts after it."""
     rounds = max(int(part.get("rounds") or 1), 1)
     items = part.get("items") or []
-    out = []
+    out, before = [], set(done)   # what an earlier part, the warm-up say, has taught already
     for k in range(1, rounds + 1):
         for j, item in enumerate(items):
             m = _movement(cat, menu, item["movement"])
@@ -376,7 +409,7 @@ def _sets(part, menu, cat, pace, level, areas, done):
                 rest = int(part["rest_after"])
             out.append({"one": Set(m, item, side, pace), "k": k, "rounds": rounds, "nth": nth, "item": item,
                         "setup": setup_seconds(m, level, nth, touched),
-                        "lesson": setup_seconds(m, level, 1, touched), "rest": rest})
+                        "lesson": setup_seconds(m, level, 2 if m.id in before else 1, touched), "rest": rest})
     return out
 
 
@@ -399,7 +432,7 @@ def _work(part, s):
     """A set's blocks: its work, or for two sides equal work each with the change between."""
     one, nth = s["one"], s["nth"]
     per = math.ceil(one.dose / one.sides)
-    label = _label(part, one, s["k"], s["rounds"], s["item"].get("load"))
+    label = _label(part, one, s["k"], s["rounds"])
     reps = f" reps={one.reps}" if one.reps else ""
     facts = {"nth": nth, "story": not one.reps and not _easy(part)}   # a warm-up or cool-down carries none, as now
 
@@ -417,7 +450,7 @@ def _work(part, s):
 def _blocks(plan, menu, cat, level, pace):
     """The plan's blocks before settling. A rest leads into the set after it, so it lasts the longer of the rest the
     plan put after the set before and that set's setup. A fixed part's own rests are its method's dose, kept as
-    planned; where one is too short to set its next movement up, the whole loop is taught before it starts."""
+    planned; where one is under TAUGHT_IN seconds, the whole loop is taught before it starts, and a longer one grows only to set up what's next."""
     parts = _checked(plan, menu, cat)
     areas = {str(v).partition("=")[0] for v in (menu.get("request") or {}).get("limits") or []}
     out = [_talk("Welcome", OPENING, OPENING_LEAST)]
@@ -433,7 +466,7 @@ def _blocks(plan, menu, cat, level, pace):
             raise ShortRest(f"{name} is fixed, so each rest between its sets is kept as written, and the one after "
                             f"{short['one'].m.name} is {short['rest']} seconds. Give every item its `rest` (and "
                             f"`rest_after` where it ends a round), {CHANGE} seconds or more, or take `fixed` off.")
-        lesson = fixed and any(a["rest"] < b["setup"] for a, b in zip(sets, sets[1:]))
+        lesson = fixed and any(a["rest"] < min(b["setup"], TAUGHT_IN) for a, b in zip(sets, sets[1:]))
         if lesson:
             teach = transition + sum({s["one"].m.id: s["lesson"] for s in sets}.values())
             secs = max(teach, owed)
@@ -442,7 +475,7 @@ def _blocks(plan, menu, cat, level, pace):
             out.append(_talk("Transition", transition, 0))
         for i, s in enumerate(sets):
             if fixed and i:
-                out.append(_rest(owed, s, dose=True))
+                out.append(_rest(owed if lesson else max(owed, s["setup"]), s, dose=True))
             elif not lesson:
                 out.append(_rest(max(owed, s["setup"]), s))
             out += _work(name, s)

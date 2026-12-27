@@ -189,6 +189,16 @@ class LaidOutAsBlocks(unittest.TestCase):
             ("work", "air-squat"), ("rest", ""), ("talk", "")])
         self.assertGreaterEqual(segs[3]["seconds"], 30)   # the rest planned after the set before it
 
+    def test_reps_to_aim_for_fit_the_set(self):
+        def label(**item):
+            parts = [part(dict(movement="air-squat", **item))]
+            return next(s for s in lay(parts, natural(parts)) if s["kind"] == "work")
+        self.assertIn("aim for ten", label(seconds=45, load="aim for ten")["label"])
+        slow = label(seconds=40, load="20 lb, three-second lowering, aim for twelve")["label"]
+        self.assertIn("three-second lowering, aim for ", slow)
+        self.assertNotIn("twelve", slow)
+        self.assertGreater(label(reps=8, load="three-second lowering")["seconds"], label(reps=8)["seconds"])
+
     def test_work_is_never_settled(self):
         parts = [part(timed("glute-bridge", 45, 40), timed("air-squat", 45, 40), rounds=2)]
         want = natural(parts) + 60
@@ -239,6 +249,12 @@ class LaidOutAsBlocks(unittest.TestCase):
         self.assertNotIn("Learn the moves", [s["label"] for s in segs])
         between = [s for s in kinds(segs, "rest") if s["movement"] == "air-squat"]
         self.assertEqual([s["seconds"] for s in between], [80])
+
+    def test_a_method_s_rest_long_enough_teaches_the_next_move_itself(self):
+        parts = [part(timed("glute-bridge", 40, 20), timed("air-squat", 40, 20), name="Intervals", rounds=2, fixed=True)]
+        segs = lay(parts, natural(parts), "experienced")
+        self.assertNotIn("Learn the moves", [s["label"] for s in segs])
+        self.assertTrue(all(s["seconds"] >= 20 for s in kinds(segs, "rest")[1:] if s["movement"]))   # the first leads in
 
     def test_no_two_work_blocks_are_ever_adjacent(self):
         """Every set has a "rest" to "go" or a change before it, whatever rests the plan leaves out: a layout that

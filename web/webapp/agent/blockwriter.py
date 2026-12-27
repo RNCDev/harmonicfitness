@@ -305,7 +305,8 @@ def since_last(brief: str, blocks: list[Block], names: dict[str, str]) -> str:
     return "\n".join(["## Since last time", *(kept or ["- No main movement is kept: today's are new."]),
                       "They've trained with you before. Early in the welcome, say what you remember: what they told you afterwards and "
                       "what you've done about it, and what moves up today. Only what's written here: you don't know how their sets "
-                      "went unless they said. Don't teach a kept movement again."])
+                      "went unless they said. Don't teach a kept movement again, and don't define words like rep, set or a part of the body: "
+                      "they've had those."])
 
 
 # how much of the room between a steady set's fewest and most words is asked for, where no story fills it: with all of it,
@@ -565,7 +566,12 @@ async def _tales(deps, model, usage, path: str, search, blocks: list[Block],
     """The researcher's stories and short items; none when it failed twice, and the session is the coach's talk."""
     left_out = re.search(r"^skip_formats\s*=\s*\[([^\]]*)\]", writers._home_text(deps, "content.md"), re.MULTILINE)
     never = [kind for kind in ("on", "news") if left_out and f'"{FORMATS[kind]}"' in left_out.group(1)]
+    asked = " ".join(deps.asked.split())[:600]
     ask = writers.Brief(agent=TELLER, guide="find", count=count + 2, ask=(   # one a place: a repeat is written again
+        (f"# What they asked for today, in their words\n\n\"{asked}\"\n\nIf that names something to hear (a story, a subject, a kind of news), "
+         "it comes before everything below: search for it first, and again another way if the first search misses. Bring it as story 1, on "
+         "that subject and not a neighbor of it (a Tudor story happens in Tudor times), and a spare on it too. Something small they asked "
+         "for (an artist, a result) is a short item, with the name or the number that makes it worth hearing.\n\n" if asked else "") +
         "# What to find\n\n" + (f"This session has {count} place{'s' * (count > 1)} for a story: find {count}, not three. " if count != STORIES else "")
         + f"And {short} short items, " + ("of these kinds only: " + ", ".join(k for k in ("on", "news", "fact") if k not in never)) + ". "
         + f"Number everything in one run, the stories first. Search the web at most {writers.SEARCHES} times in all."))
@@ -647,7 +653,8 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
     order = running_order(blocks, _names(menu), _positions(menu), loaded, places, level)
     return "\n\n".join(filter(None, (
         f"Now: {deps.now}.",
-        f"What they asked for today, in their words: \"{' '.join(deps.asked.split())[:600]}\"" if deps.asked else "",
+        f"What they asked for today, in their words: \"{' '.join(deps.asked.split())[:600]}\"\nIf they asked for something to hear and the "
+        "material has it, it gets the longest place, whatever else is left out." if deps.asked else "",
         brief.split("\n", 1)[0].lstrip("# ").strip() + ".",
         PRAISE.sub(r"\1", PLANNERS.sub("", writers._section(brief, "The listener"))),
         about_them(deps),

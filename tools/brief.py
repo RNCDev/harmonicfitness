@@ -477,7 +477,7 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
                 f"menu gives before its go, its second {later['second']} s, a third or later {later['third']} s; a "
                 "longer rest you plan is kept. Where a part's rests are the method's dose (a Tabata, a sprint's "
                 "ratio), give the part `\"fixed\": true`: they are kept as planned, and code "
-                "teaches every movement in one go before the loop when they are too short for it. An ordinary circuit isn't "
+                "teaches every movement in one go before the loop when they are under 15 s. An ordinary circuit isn't "
                 "fixed: its first round's rests stretch to teach each movement just before its go. Write each item's `rest` in "
                 f"such a part, {skeleton.CHANGE} s or more: none is filled in for you.",
                 "The main work comes first in the time: a warm-up movement costs its setup as well as its work, so two or "

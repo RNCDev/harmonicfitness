@@ -25,7 +25,7 @@ LEVEL_SAID = {
     "advanced": "I know my way around and want to be pushed.",
 }
 LEVEL_EXPLAINING = {
-    "novice": "walk them through every setup, step by step in plain words, and say what any gym term means",
+    "novice": "walk them through every setup, step by step in plain words, and say what a gym term means the first time, unless their background or their feedback says they know it",
     "experienced": "the whole setup the first time a movement appears, then the target and one point a set",
     "advanced": "name the movement and give the one cue that matters; no lesson, even the first time",
 }
