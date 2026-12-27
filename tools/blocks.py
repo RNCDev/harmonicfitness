@@ -390,63 +390,60 @@ def unwritten(seg, most):
     return not said or bool(EMPTY_ROLE.search("\n".join(line for _, line in seg["lines"])))
 
 
-# what a host says that code says itself: a cue alone, and a count down to one
+# what a host says that code says itself, each a whole sentence: a cue, a count down to one, or a time left
 _CUE = r"(?:(?:and|now|then|ok|okay|so) )*(?:go|rest|switch(?: sides)?)(?: now)?"
-CUE = re.compile(rf"\s*{_CUE}\s*[.!?]*\s*", re.IGNORECASE)
-COUNTDOWN = re.compile(rf"\b(?:(?:five|four|three|two|one)[,.\s]+){{2,}}{_CUE}\b[.!?]*", re.IGNORECASE)
-READY = re.compile(r"\b(?:get )?ready\W+(?:set\W+)?(?=(?:and )?go\b)", re.IGNORECASE)   # its cue gone, a word on its own
+CUE = re.compile(rf"\s*{_CUE}\s*[.!]*\s*", re.IGNORECASE)
+COUNTDOWN = rf"\s*(?:(?:five|four|three|two|one)[,.\s]+){{2,}}{_CUE}\s*[.!]+\s*"
 
 
-def _tidied(text, in_work):
-    """(a stretch of a host's words without its lone cues and its times, what was taken out): a sentence that says
-    nothing else, or its own clause at one end of a longer one. A time woven into its sentence stays."""
+@functools.cache
+def _patterns():
+    """(one sentence, or a countdown into its cue; one that code says for itself, and nothing more)."""
     import retime
     import tts_build
-    taken = []
+    time = (r"(?:(?:and|now|just|only|about|that['’]s|you['’]re|there['’]s) )*"
+            rf"(?:{tts_build.TIME_LEFT.pattern}|half ?way(?: there| through)?)(?: now)?")
+    return (re.compile(rf"{COUNTDOWN}|{retime.SENTENCE.pattern}", re.IGNORECASE),
+            re.compile(rf"{COUNTDOWN}|\s*(?:{_CUE}|{time})\s*[.!]+\s*", re.IGNORECASE))
 
-    def cut(match):
-        taken.append(" ".join(match.group(0).split()))
-        return ""
-    out = []
-    for sentence in retime.SENTENCE.findall(READY.sub("", COUNTDOWN.sub(cut, text))):
-        core = sentence.strip()
-        if CUE.fullmatch(core):
-            taken.append(core)
-            continue
-        clauses = re.split(r"\s*[,;:]\s+", core.rstrip(".!? "))
-        for end in (-1, 0):
-            if len(clauses) > 1 and CUE.fullmatch(clauses[end]):
-                taken.append(clauses.pop(end))
-                core = ", ".join(clauses)
-                core = core[:1].upper() + core[1:] + (re.search(r"[.!?]*$", sentence.strip()).group(0) or ".")
-        said = tts_build.host_time(core, alone=in_work)
-        kept = retime._without(core, said) if said else None
-        if kept is not None:
-            taken.append(said)
-            core = kept.strip()
-        if core:
-            out.append(core)
-    return " ".join(out), taken
+
+def _tidied(text, begun):
+    """(a stretch of a host's words without the sentences code says itself, those sentences). `begun`: it carries on a
+    sentence, or answers a question ("Any pain? Rest."), so its first sentence is only the end of one. Every sentence
+    kept is kept word for word."""
+    import tts_build
+    sentence, codes = _patterns()
+    kept, taken = [], []
+    for said in (m.group(0) for m in sentence.finditer(text)):
+        (kept if begun or not codes.fullmatch(said) else taken).append(said)
+        begun = not said.rstrip().endswith((".", "!"))
+    left = "".join(kept)
+    if re.search(r"\w", left) and tts_build.short_clip(left):   # one word on its own is worse than a cue said twice
+        return text, []
+    return left, [" ".join(said.split()) for said in taken]
 
 
 def tidy(text):
-    """(a block draft's text without what code says for itself, a line on what was taken out or ""): a host's lone cue
-    ("And rest."), a countdown and a time said as left ("Ten seconds left."), as build --retime takes one out of an
-    ordinary draft. Never a word of a story or a safety line; a paragraph with nothing to take out stays as written."""
+    """(a block draft's text without what code says for itself, a line on what was taken out or ""): a sentence that
+    is only a cue ("And rest."), a countdown into one or a time left ("Ten seconds left."). A sentence that says more
+    stays word for word, since a cue heard twice is a small fault and a changed instruction isn't. Never a word of a
+    story or a safety line."""
     import retime
     head, segs = retime._split(text)
     taken = []
-    for n, (parsed, seg) in enumerate(zip(draft.parse(text), segs), 1):
-        role, paras = "", []
+    for n, seg in enumerate(segs, 1):
+        role, paras, last = "", [], ""
         for para in re.split(r"\n[ \t]*\n", "\n".join(seg["lines"])):
             pieces, cut = [], []
             for piece in re.split(r"(\[[^\]]*\])", para):   # talk, then a tag or a pause, in turn
                 tag = draft.ROLE_TAG_RE.fullmatch(piece)
                 if tag:
                     role = "" if tag.group(1) else tag.group(2).lower()
-                elif role not in ("story", "safety") and re.search(r"\w", piece) and not piece.startswith("["):
-                    piece, gone = _tidied(piece, parsed["kind"] == "work")
-                    cut += gone
+                elif re.search(r"\w", piece) and not piece.startswith("["):
+                    begun, last = bool(last) and not last.endswith((".", "!")), piece.rstrip()
+                    if role not in ("story", "safety"):
+                        piece, gone = _tidied(piece, begun)
+                        cut += gone
                 pieces.append(piece)
             if cut:
                 para = " ".join(x.strip() for x in pieces if x.strip())
@@ -463,8 +460,9 @@ def check(segments, voice, bed):
     """(issues, notes) for a parsed block draft in `voice`, each (block number, text). Issues: talk that doesn't fit its
     block with every cue said, a silence over half as long again as the limit wherever it falls once every extra that
     helps is used (`bed`: the pulse bed is on), a setup for no movement, and any line, an extra included, that a voice
-    can't read. A silence between the limit and that is a note. The silences are read a little fast, as an ordinary
-    draft's are (tts_build.MEASURED_FAST), and only once every block has its words."""
+    can't read. A silence between the limit and that is a note, and so is a cue or a countdown inside a longer sentence,
+    which tidy() leaves. The silences are read a little fast, as an ordinary draft's are (tts_build.MEASURED_FAST), and
+    only once every block has its words."""
     import tts_build
     length, a_second, rate, exact = _pace(voice)
     limit = draft.max_silence(bed)
@@ -480,12 +478,13 @@ def check(segments, voice, bed):
                            "(\"rest <movement id> <set number>\")"))
         for line in written:
             for text in (text for text, _ in draft.spans(line.text) if text):
-                out += [(n, x) for x in (tts_build.long_clip(text, voice, rate), tts_build.short_clip(text)) if x]
+                out += [(n, x) for x in [tts_build.long_clip(text, voice, rate)] if x]
+                (notes if CUE.fullmatch(text) else out).extend((n, x) for x in [tts_build.short_clip(text)] if x)
             if line.role == "story":
                 continue
             run = tts_build.written_countdown(draft.PAUSE_RE.sub(" ", line.text))
             if run:
-                out.append((n, f"{where}: \"{run}\" counts down, which code does into each cue; take it out"))
+                notes.append((n, f"{where}: \"{run}\" counts down, which code does into each cue; take it out"))
         out += [(n, issue) for lineno, line in seg["lines"] for issue in tts_build.lint_line(lineno, line)]
     if any(map(unwritten, segments, word_limits(segments, voice))):
         return out, notes

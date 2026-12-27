@@ -858,25 +858,30 @@ class Checked(unittest.TestCase):
         self.assertTrue(self.work(*lines, spec="rest", seconds=20))
 
     def test_what_code_says_itself_is_taken_out(self):
-        """A host's lone cue, a countdown and a time said as left; never a word of a story or a safety line."""
-        def tidy(line, spec=WORK):
-            got = blocks.tidy(f"{HEAD}@@ 40 | {spec} | It\n{line}\n\nLong and tall.\n")[0]
+        """Only a whole sentence that is a cue, a countdown into one or a time left; any other stays word for word, and
+        a cue inside one never stops the build."""
+        def tidy(line):
+            got = blocks.tidy(f"{HEAD}@@ 40 | {WORK} | It\n{line}\n\nLong and tall.\n")[0]
             return [(x.role, x.text) for x in blocks.lines(draft.parse(got)[0])][:-1]
-        for said, left in (("Ten seconds left now.", ""), ("That's halfway.", ""), ("Thirty seconds to go.", ""),
-                           ("Fifteen left. Breathe out.", "Breathe out."), ("Halfway there, keep that long back tall.", "Keep that long back tall."),
-                           ("Last minute, strong.", ""), ("Half the time is gone.", ""), ("Five seconds.", ""),
-                           ("Ready? Go.", ""), ("And rest.", ""), ("Squeeze it, and rest.", "Squeeze it."), ("Switch.", ""),
-                           ("Up you come. [pause 1s] Go.", "Up you come. [pause 1s]"), ("Three, two, one, go.", "")):
+        for said, left in (("Go.", ""), ("And rest.", ""), ("Switch sides.", ""), ("Three, two, one, go.", ""),
+                           ("Three. Two. One. Go.", ""), ("Ten seconds left.", ""), ("Thirty seconds to go.", ""),
+                           ("Halfway.", ""), ("That's halfway.", ""), ("Breathe out. Ten seconds left now.", "Breathe out."),
+                           ("Up you come. [pause 1s] Go.", "Up you come. [pause 1s]")):
             with self.subTest(said=said):
                 self.assertEqual(tidy(said), [("cue", left)] if left else [])
                 self.assertEqual(tidy(tag("extra", said)), [("extra", left)] if left else [])
-        for said in ("Rest your hands on your hips.", "Go easy here.", "If anything pinches, stop.", "Hold it for ten seconds.",
-                     "Lower for three seconds.", "Lower halfway down, then stand.", "Ten left, ten right.", "Two left in the tank.",
-                     tag("story", "The rowers had ten seconds left. Go."), tag("safety", "Ten seconds left. And rest.")):
+        for said in ("If your knee aches, rest.", "If anything hurts, switch.", "If it pinches, [pause 1s] rest.",
+                     "Any pain? Rest.", "When you're ready, go as deep as feels good.", "Get ready, go slow on this one.",
+                     "Rest [pause 1s] your hands on your hips.", "Squeeze it, and rest.", "Lower slowly, five seconds.",
+                     "Lower in five seconds.", "Lower slowly. Five seconds.", "Halfway there, keep that long back tall.",
+                     "If it hurts, three, two, one, rest.", "Breathe. Go.",
+                     tag("story", "The rowers had one shot. Go. Ten seconds left."),
+                     tag("safety", "Mind that knee. And rest. Ten seconds left.")):
             with self.subTest(said=said):
                 text = f"{HEAD}@@ 40 | {WORK} | It\n{said}\n"
                 self.assertEqual(blocks.tidy(text), (text, ""))
-        self.assertEqual(tidy("Lunges next. Forty seconds.", REST), [("cue", "Lunges next. Forty seconds.")])   # a dose
+                if "[story]" not in said:
+                    self.assertEqual(self.work(said, say(45), tag("extra", say(12))), [])
 
     def test_every_line_can_be_read_an_unused_extra_too(self):
         for line in ("Do 3 more.", "Ten lbs each.", "Breathe & lift.", "Wait... and lift.", "Breathe.", say(60)):
@@ -959,7 +964,7 @@ class Built(unittest.TestCase):
     def test_a_cue_the_host_says_is_taken_out_of_the_draft(self):
         code, out, after = self.build(self.TEXT.replace("Bring it home,", "Ten seconds left. Bring it home,"))
         self.assertEqual(code, 0, out)
-        self.assertIn('"Ten seconds left" (#3)', out)
+        self.assertIn('"Ten seconds left." (#3)', out)
         self.assertNotIn("Ten seconds left", after)
 
     def test_an_issue_stops_it(self):

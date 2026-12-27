@@ -419,18 +419,6 @@ TIME_LEFT = re.compile(r"\b(?:(?:last|final) (?P<a>" + _NUM + r") seconds?|(?P<b
                        re.IGNORECASE)
 TIME_DONE = re.compile(r"\b(?P<a>" + _NUM + r") seconds? (?:down|done|gone|in|behind you)(?=\s*(?:[,.!;:]|$|now\b|"
                        r"already\b|and\b))", re.IGNORECASE)
-# times said some other way, for host_time alone
-TIME_AWAY = re.compile(r"\b(?:in (?:about |just )?(?P<a>" + _NUM + r") seconds?|" + _NUM + r" more minutes?|"
-                       r"few (?:more seconds?|seconds? (?:left|to go))|half a minute (?:left|to go)|"
-                       r"half ?way through (?:(?:the|this|that|your) )?(?:set|one|interval|minute|hold|effort|side|round))\b",
-                       re.IGNORECASE)
-TIME_BARE = re.compile(   # "fifteen left", "ten to go", never "ten left, ten right", "ten left leg" or what's in the tank
-    r"\b(?P<a>" + _NUM + r") (?:(?:more )?to go\b|left\b(?! (?:in|arms?|legs?|sides?|hands?|foot|feet|knees?)\b)"
-    r"(?!\W+(?:\w+ ){0,2}right\b))", re.IGNORECASE)
-TIME_SHARE = re.compile(r"\b(?:(?:last|final) minute|half (?:of )?(?:the|your|that|this) (?:time|set|interval|work|minute)"
-                        r"(?: is|'s|’s)? (?:gone|done|down|over|left|to go|behind you))\b", re.IGNORECASE)
-TIME_ALONE = re.compile(r"(?:^|[.,;:!?])\s*(?P<said>(?:(?:and|just|only|about) )*(?P<a>" + _NUM + r") seconds(?: now)?)"
-                        r"\s*(?=$|[.,;:!?])", re.IGNORECASE)
 HALFWAY = re.compile(r"\bhalf ?way\b(?! through (?!(?:the |this )?(?:set|one|interval|minute|hold|effort)\b))"
                      r"(?! (?:through|done with) )", re.IGNORECASE)
 STARTS_WORK = re.compile(r"\[(?:count\s+\d+\s+|cue\s+)(?:go|switch(?:\s+sides)?)\s*\]|^\W*(?:and\s+)?(?:go|switch"
@@ -448,21 +436,6 @@ def _number(word):
     for w in word:
         total += (_TENS.index(w) + 2) * 10 if w in _TENS else _UNITS.index(w) + 1
     return total
-
-
-def host_time(text, alone=False):
-    """The first time a block draft's line says ("ten seconds left", "halfway"), or None. There code says the time where
-    it's true (blocks.tidy takes the host's out). A tempo ("three seconds down", "in two seconds") and a
-    place on the way ("halfway down") are neither. `alone`: a clause of only seconds ("five seconds.") is one too, as it
-    is in work, where it can't be the dose of a set still to come."""
-    for rx in (TIME_LEFT, TIME_DONE, TIME_AWAY, TIME_BARE, TIME_SHARE, HALFWAY, *([TIME_ALONE] if alone else [])):
-        for m in rx.finditer(text):
-            if rx in (TIME_DONE, TIME_AWAY, TIME_BARE, TIME_ALONE) and m["a"] and _number(m["a"]) < 5:
-                continue
-            if rx is HALFWAY and re.match(r"\s+(?:up|down|between|to|across|out|back|along)\b", text[m.end():], re.I):
-                continue
-            return m["said"] if rx is TIME_ALONE else m.group(0)
-    return None
 
 
 def _anchor(text):
