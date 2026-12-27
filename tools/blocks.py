@@ -37,6 +37,7 @@ ROOM = 0.05                 # a quiet is filled to this much under the silence l
 BREATH = 2.0                # the longest break between a talk block's paragraphs, once its quiet has nowhere better
 CALM = 0.5                  # in a set, quiet past this share of the silence limit (about four seconds) is too much
 WORTH_ADDING = 5            # a block this many words short is told so; fewer isn't worth a note
+MAY_LOSE = 1                # the cues a block may lose at the check; a recording, too late to reword, may lose more
 LEAST_WORDS = 3             # a limit under this is no line at all: the block is left to the cue and the count
 # Words a second in real blocks, as a share of the pace sample's (tts_build.sample_wpm), which is quick, light talk: 44
 # blocks of a thirty-minute script (2026-12-26). Coaching ran 0.81 to 1.02, middle 0.91; a block with a story, full of
@@ -572,7 +573,7 @@ def tidy(text):
 
 def check(segments, voice, bed):
     """(issues, notes) for a parsed block draft in `voice`, each (block number, text). Issues: talk that doesn't fit
-    its block once cues are left out as a recording would leave them (place), a silence over half as long again as
+    its block with one cue left out at most (MAY_LOSE), a silence over half as long again as
     the limit wherever it falls once every extra that helps is used (`bed`: the pulse bed is on), a setup for no
     movement, and any line, an extra included, that a voice can't read. A silence between the limit and that is a
     note, and so is a cue or a countdown inside a longer sentence, which tidy() leaves, a cue that would be left
@@ -586,14 +587,13 @@ def check(segments, voice, bed):
         where = f"  #{n} {seg['label']}"
         written = lines(seg)
         left_out = sum(len(line.text.split()) for line in one.dropped)
-        if one.over:
-            more = max(math.ceil(one.over * _own_pace(one, pace.a_second)), 1)
-            out.append((n, f"{where}: its talk runs {one.over:.1f} s over what fits"
-                           + (" even with its later cues left out" if left_out else "")
-                           + f"; cut about {more + left_out} words"))
+        if one.over or len(one.dropped) > MAY_LOSE:
+            more = math.ceil(one.over * _own_pace(one, pace.a_second))
+            over = one.over + sum(_said(line.text, pace.length).seconds for line in one.dropped)
+            out.append((n, f"{where}: its talk runs {over:.1f} s over what fits; cut about "
+                           f"{max(more + left_out, 1)} words"))
         elif left_out:
-            notes.append((n, f"{where}: a little too full, so {len(one.dropped)} cue(s) of {left_out} words would be "
-                             "left out"))
+            notes.append((n, f"{where}: a little too full, so a cue of {left_out} words would be left out"))
         if seg["kind"] == "rest" and not seg["movement"] and any(line.role == "setup" for line in written):
             out.append((n, f"{where}: a [setup] in a rest that names no movement; name the one it leads into "
                            "(\"rest <movement id> <set number>\")"))

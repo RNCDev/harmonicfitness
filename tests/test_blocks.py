@@ -897,6 +897,13 @@ class Checked(unittest.TestCase):
                         self.assertNotIn("left out", "".join(text for _, text in self.notes))
         others = [block(20, WORK), block(45, WORK + " reps=9"), block(60, "work belly-breathing 1"), A_REST]
         self.assertEqual(blocks.closings(others, self.VOICE), [0] * 4)
+        # past the range one cue may give way, and no more, though a recording would leave out what it must
+        self.assertEqual(self.work(*[say(24)] * 4), [])
+        for cues in (5, 12):
+            self.assertEqual(place(block(40, WORK, *[say(24)] * cues)).over, 0)
+            found = self.work(*[say(24)] * cues)
+            self.assertEqual([n for n, _ in found], [2])
+            self.assertIn(f"about {24 * (cues - 3)} words", found[0][1])
 
     def test_too_little_talk_is_a_note(self):
         """And what to cut is counted in the block's own words, however long they are."""
