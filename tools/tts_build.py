@@ -201,6 +201,7 @@ class Row:
     empty: bool = False   # still to be written: no words yet, or for a block the place for a line still waiting
     extra: int = 0        # a block's words in [extra] lines, said only where there's quiet to fill (not in `words`)
     least: int = 0        # the fewest words a block wants (`guide` is the most), 0 where quiet is right
+    closing: int = 0      # and the most of one short line after a set's time check, over and above those; 0 for none
     room: Optional[float] = None   # the seconds a block has for talk (`spoken` is what its lines take)
 
     @property
@@ -744,7 +745,8 @@ def unfinished_report(report):
            "pauses, chimes and reps):", f"{'#':>3} {'secs':>5} {'budget':>{wide}} {'words':>5} {'to write':>8}  label"]
     for r in report.rows:
         budget = f"{r.least} to {r.guide}" if report.blocks else r.guide
-        out.append(f"{r.index:>3} {r.seconds:>5} {budget:>{wide}} {r.words:>5} {max(r.guide - r.words, 0):>8}  {r.label}")
+        out.append(f"{r.index:>3} {r.seconds:>5} {budget:>{wide}} {r.words:>5} {max(r.guide - r.words, 0):>8}  {r.label}"
+                   + (f"  (then a closing line of at most {r.closing} words)" if r.closing else ""))
         out += r.reps
         out += r.clip_issues + r.line_issues if r.words else r.rep_issues
     left = sum(max(r.guide - r.words, 0) for r in report.rows)
@@ -773,11 +775,13 @@ def words_to_plan(report):
 
 
 def block_report(report):
-    """A block draft's report: each block's words, the fewest and most it wants, its predicted seconds of talk against
+    """A block draft's report: each block's words, the fewest and most it wants and the most of a
+    closing line over and above them, its predicted seconds of talk against
     the room for it, and what's wrong with it."""
-    out = [f"{'#':>3} {'secs':>5} {'words':>5} {'least':>5} {'most':>5} {'talk':>5} {'room':>5}  label"]
+    out = [f"{'#':>3} {'secs':>5} {'words':>5} {'least':>5} {'most':>5} {'close':>5} {'talk':>5} {'room':>5}  label"]
     for r in report.rows:
-        out.append(f"{r.index:>3} {r.seconds:>5} {r.words:>5} {r.least:>5} {r.guide:>5} {r.spoken:>5.1f} {r.room:>5.1f}"
+        out.append(f"{r.index:>3} {r.seconds:>5} {r.words:>5} {r.least:>5} {r.guide:>5} {r.closing:>5} {r.spoken:>5.1f} "
+                   f"{r.room:>5.1f}"
                    f"  {r.label}"
                    + (f"  (and {r.extra} in extras)" if r.extra else ""))
         out += r.clip_issues + [SOFT + x.lstrip() for x in r.soft] + r.line_issues

@@ -521,6 +521,8 @@ class Placed(unittest.TestCase):
         for role in ("story", "setup", "safety"):
             for talk in (30, 53):
                 self.assertEqual(after(say(talk, "one"), tag(role, say(8, "two"))), [], role)
+            full = place(block(40, WORK, say(68, "one"), tag(role, say(8, "two"))))   # not even to fit
+            self.assertGreater(full.over, 0)
         self.assertEqual(after(say(30, "one"), say(8, "two"), movement="belly-breathing"), [])
 
     def test_a_pause_is_kept_and_counts_as_quiet(self):
@@ -872,10 +874,29 @@ class Checked(unittest.TestCase):
         self.assertEqual(self.work(say(45)), [])
         for spec in (WORK, WORK + " reps=10"):
             with self.subTest(spec=spec):
-                self.assertEqual([n for n, _ in self.work(say(52), say(51), spec=spec)], [2])
+                self.assertEqual([n for n, _ in self.work(say(52), tag("safety", say(51)), spec=spec)], [2])
                 self.assertTrue(self.work(say(20), spec=spec))
-        self.assertTrue(self.work(*[say(24)] * 4))   # it would fit with a cue left out, which only a real voice may ask for
+        self.assertEqual(self.work(*[say(24)] * 4), [])   # it fits with a cue left out, as a recording would leave it
+        self.assertIn("left out", "".join(text for n, text in self.notes if n == 2))
+        self.assertTrue(self.work(say(24), tag("safety", say(24)), tag("story", say(24)), tag("setup", say(24))))
         self.assertEqual(self.work(say(24), tag("extra", say(12)), tag("extra", say(12))), [])   # every extra is counted
+
+    def test_words_written_to_the_range_always_pass(self):
+        """A set's `most` in even lines and its closing line, in coaching of the usual weight, with nothing left out."""
+        a_second = 0.91 * blocks._pace(self.VOICE).a_second
+        with mock.patch.object(voices, "clip_seconds", lambda text, v, rate=None:
+                               len(text.split()) / a_second if text.startswith("even") else length(text)):
+            for seconds in (30, 45, 60, 90):
+                segs = [A_TALK, block(seconds, WORK), A_REST]
+                (_, most), closing = blocks.word_ranges(segs, self.VOICE)[1], blocks.closings(segs, self.VOICE)[1]
+                self.assertGreater(closing, 0)
+                for parts in range(max(2, math.ceil(most / 40)), max(2, most // 14) + 1):
+                    with self.subTest(seconds=seconds, parts=parts):
+                        even = [say(most // parts + (k < most % parts), "even") for k in range(parts)]
+                        self.assertEqual(self.work(*even, say(closing, "even"), seconds=seconds), [])
+                        self.assertNotIn("left out", "".join(text for _, text in self.notes))
+        others = [block(20, WORK), block(45, WORK + " reps=9"), block(60, "work belly-breathing 1"), A_REST]
+        self.assertEqual(blocks.closings(others, self.VOICE), [0] * 4)
 
     def test_too_little_talk_is_a_note(self):
         """And what to cut is counted in the block's own words, however long they are."""
@@ -1047,6 +1068,7 @@ class WordLimits(unittest.TestCase):
         self.assertEqual(code, 0)
         rows = json.loads(out)["blocks"]
         self.assertTrue(all(row["words"] == row["most"] > 0 and row["least"] <= row["most"] for row in rows))
+        self.assertEqual([row["closing"] > 0 for row in rows], [row["kind"] == "work" for row in rows])
         self.assertGreater(rows[0]["words"], min(row["words"] for row in rows))
 
     def test_no_pace_no_words(self):

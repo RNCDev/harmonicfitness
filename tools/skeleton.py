@@ -449,20 +449,21 @@ def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, i
 
 
 def _listed(segs, words=None):
-    """A block draft's segments as --json gives them, each with the `least` and `most` words to write for it when
-    `words` holds them (`words` is the most, as before)."""
+    """A block draft's segments as --json gives them, each with the `least` and `most` words to write for it and the
+    most of a `closing` line over and above them, when `words` holds them (`words` is the most, as before)."""
     rows = [{"n": n, "kind": s["kind"], "movement": s["movement"], "set": s["set"], "side": s["side"],
              "seconds": s["seconds"], "story": any("[story]" in line for _, line in s["lines"])}
             for n, s in enumerate(segs, 1)]
-    return rows if words is None else [dict(row, words=most, least=least, most=most)
-                                           for row, (least, most) in zip(rows, words)]
+    return rows if words is None else [dict(row, words=most, least=least, most=most, closing=closing)
+                                           for row, (least, most, closing) in zip(rows, words)]
 
 
 def _word_ranges(segs, name):
-    """Each block's (least, most) words at coach `name`'s own pace. A made web coach's estimate, from its sample, counts as its
+    """Each block's (least, most, closing) words at coach `name`'s own pace. A made web coach's estimate, from its sample, counts as its
     pace, as in a build; one not made yet has none, and is refused as anywhere else. A local coach not measured yet
     is refused too (exit 3), since a limit from the other coaches' pace would be a guess."""
     import blocks
+    import build
     import coachpick
     import context
     import personas
@@ -473,7 +474,8 @@ def _word_ranges(segs, name):
         raise errors.CoachError(f"{coach.name}'s speaking rate hasn't been measured yet, so how many words fit each "
                                 "block would be a guess. Build the smoke test with them first, or leave --coach out.",
                                 exit_code=errors.UNMEASURED)
-    return blocks.word_ranges(segs, voice)
+    ranges = blocks.word_ranges(segs, voice, build.profile_bed())
+    return [(*words, closing) for words, closing in zip(ranges, blocks.closings(segs, voice))]
 
 
 def main(argv=None):
@@ -487,7 +489,8 @@ def main(argv=None):
     ap.add_argument("--write", action="store_true", help="write the skeleton to the draft, as well as print it")
     ap.add_argument("--json", action="store_true", help="print the same facts as one object")
     ap.add_argument("--coach", help="give each block of a block draft the least and most words to write for it at this "
-                                    "coach's pace: with --json as its `least` and `most` (and `words`, the most)")
+                                    "coach's pace: with --json as its `least` and `most` (and `words`, the most) "
+                                    "and `closing`")
     args = ap.parse_args(argv)
     try:
         menu = fileio.read_json(draft.menu_path(args.draft), dict)
@@ -521,8 +524,9 @@ def main(argv=None):
         print(text, end="")
         if words:
             print(f"\nWords to write for each block with {args.coach} (0 to 0: none needed):")
-            for n, (seg, (least, most)) in enumerate(zip(segs, words), 1):
-                print(f"{n:>3} {least:>4} to {most:<4} {seg['label']}")
+            for n, (seg, (least, most, closing)) in enumerate(zip(segs, words), 1):
+                print(f"{n:>3} {least:>4} to {most:<4} {seg['label']}"
+                      + (f"  (then a closing line of at most {closing})" if closing else ""))
     return 0
 
 

@@ -465,12 +465,13 @@ def lint_blocks(segments, voice, opts):
     rate, exact = pace(voice)
     rows = []
     talk, share = blocks.talking(segments, voice, profile_bed())
-    for n, (seg, (least, most), (spoken, room)) in enumerate(
-            zip(segments, blocks.word_ranges(segments, voice), talk), 1):
+    ranges, closings = blocks.word_ranges(segments, voice, profile_bed()), blocks.closings(segments, voice)
+    for n, (seg, (least, most), closing, (spoken, room)) in enumerate(zip(segments, ranges, closings, talk), 1):
         words = {extra: tts_build.word_count([(0, line.text) for line in blocks.lines(seg)
                                               if (line.role == "extra") == extra]) for extra in (False, True)}
         rows.append(tts_build.Row(n, seg["label"], seg["seconds"], words[False], most, extra=words[True],
-                                  empty=blocks.unwritten(seg, least), least=least, spoken=spoken, room=room))
+                                  empty=blocks.unwritten(seg, least), least=least, closing=closing,
+                                  spoken=spoken, room=room))
     issues, notes = blocks.check(segments, voice, profile_bed())
     for n, issue in issues:
         rows[n - 1].clip_issues.append(issue)
