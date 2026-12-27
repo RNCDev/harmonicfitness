@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import unittest
+from dataclasses import replace
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -429,39 +430,37 @@ class BlockWriter(unittest.TestCase):
             self.assertEqual(blockwriter.unsaid(new, [calf]), [])
             self.assertTrue(blockwriter.lost(had, new, [calf]), gone)
         self.assertFalse(blockwriter.lost(had, [("", "Hello."), *had], [calf]))
+        fuller = [("", self.AI + " Your left calf stays light. Sharp pain, chest pain or feeling faint: stop.")]
+        self.assertFalse(blockwriter.lost(had[1:], fuller, [calf]))   # it supplies the AI line, in fewer sentences
 
     def test_a_limit_s_signs_may_be_put_any_way(self):
         said = [("", "I'm an AI, and an AI made this session. Sharp pain means you leave that move. Chest pain means get help."),
                 ("", "Your right arm rests today. Any pain there means stop that move. If it's still worse after a rest, we're done.")]
         self.assertEqual(blockwriter.unsaid(said, [blockwriter.Limit("right", ("shoulder", "arm"))]), [])
 
-    def test_no_long_stretch_goes_without_a_story_and_no_counted_or_hard_set_has_one(self):
-        rows = [("talk", 90, "", 0, "", 0, ""), ("rest", 30, "march", 1, "", 0, ""), ("work", 45, "march", 1, "", 0, "easy")]
-        for r in (1, 2, 3):   # three rounds of four, a long rest between them
-            for move, work, reps in (("squat", "steady", 0), ("press", "steady", 10), ("climber", "hard", 0), ("lunge", "steady", 0)):
-                rows += [("rest", 92 if r > 1 and move == "squat" else 40, move, r, "", 0, ""), ("work", 75, move, r, "", reps, work)]
-        rows += [("rest", 30, "stretch", 1, "", 0, ""), ("work", 60, "stretch", 1, "first", 0, "easy"),
-                 ("work", 60, "stretch", 1, "second", 0, "easy"), ("talk", 90, "", 0, "", 0, "")]
-        blocks = [blockwriter.Block(n, kind, secs, "", move, r, side, reps, 40, 60, 0, work)
-                  for n, (kind, secs, move, r, side, reps, work) in enumerate(rows, 1)]
-        for novice in (False, True):
-            places, since, longest = blockwriter.story_places(blocks, novice), 0, []
-            for b in blocks:
-                if b.number in places:
-                    self.assertFalse(b.reps or b.work == "hard" or b.kind == "talk")
-                    longest.append(since)
-                    since = 0
-                else:
-                    since += b.seconds
-            longest.append(since)
-            self.assertLessEqual(max(longest[1:] if novice else longest), blockwriter.STORY_GAP)
-            self.assertLessEqual(len(places), blockwriter.MOST_STORIES)
+    def test_every_story_has_the_room_and_no_counted_or_hard_set_has_one(self):
+        rows = [("talk", 90, "", 0, "", 0, "", 200), ("rest", 30, "march", 1, "", 0, "", 55), ("work", 45, "march", 1, "", 0, "easy", 70)]
+        for r in (1, 2, 3):   # three rounds of five, a long rest between them
+            for move, work, reps in (("squat", "steady", 0), ("press", "steady", 10), ("climber", "hard", 0), ("lunge", "steady", 0),
+                                     ("bridge", "steady", 0)):
+                long = r > 1 and move == "squat"
+                rows += [("rest", 92 if long else 40, move, r, "", 0, "", 180 if long else 60), ("work", 60, move, r, "", reps, work, 75)]
+        rows += [("rest", 30, "stretch", 1, "", 0, "", 55), ("work", 60, "stretch", 1, "", 0, "easy", 75), ("talk", 90, "", 0, "", 0, "", 200)]
+        blocks = [blockwriter.Block(n, kind, secs, "", move, r, side, reps, 40, most, 0, work)
+                  for n, (kind, secs, move, r, side, reps, work, most) in enumerate(rows, 1)]
+        places = blockwriter.story_places(blocks)
+        self.assertEqual([[b.kind for b in run] for run in places], [["rest"], ["rest"], ["rest", "work", "rest"]])
+        for run in places:
+            self.assertGreaterEqual(sum(b.room for b in run), blockwriter.STORY_ROOM)
+            self.assertFalse(any(b.reps or b.work == "hard" or b.set < 2 for b in run))
+        short = [replace(b, most=min(b.most, 50)) for b in blocks]
+        self.assertEqual(blockwriter.story_places(short), [])   # a gap, sooner than a squeezed story
 
     def test_a_set_s_last_line_comes_after_all_else_it_says(self):
         script = self.script()
-        script.blocks[4].last = "Lower it down."
+        script.blocks[4].last = "Lower it down. " + "And stay there with me a moment longer than you would like to, breathing."
         draft, _, _ = self.write([script], [(0, self.CLEAN)])
-        self.assertIn("Lift, and breathe.\n\nLower it down.\n", draft)
+        self.assertIn("Lift, and breathe.\n\n" + script.blocks[4].last + "\n", draft)   # whole, a long one too
 
     def test_code_leaves_a_block_draft_s_own_speech_alone(self):
         said = "@@ 60 | {}Welcome\nThe box here is your chair, and that is how hard it is by then.\n"

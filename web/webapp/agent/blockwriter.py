@@ -64,11 +64,11 @@ SPEC = re.compile(r"(?P<kind>talk|rest|work|change)"
                   r"(?: (?P<set>[1-9]\d*))?(?: (?P<side>left|right|first|second))?(?: reps=(?P<reps>[1-9]\d*))?")
 STORIES = 3        # the stories find.md asks for
 MOST_STORIES = 5   # and the most a session has places for
-STORY_GAP = 420    # seconds: about the longest stretch without a story
-IN_A_SET = 35      # seconds: the shortest set a story is told in
+STORY_ROOM = 120   # words: with less than this a story is squeezed into a summary, so it isn't asked for
+STORY_GAP = 420    # seconds without a story before one is looked for between the long rests
+APART = 75         # and the least between two
 LONG_REST = 60     # seconds: a rest this long carries a story
-STORY_SHARE = 0.7  # the share of a rest's words its story takes, the rest being talk and the way into what's next
-SET_SHARE = 0.8    # and of a set's
+SHARE = {"rest": 0.7, "work": 0.8}   # of a block's words, its story's: the rest set up what's next, or coach
 # paragraphs past a long rest's words, for a coach who talks fast: one for this many of its words, and one in the welcome
 # and the goodbye. None in a short rest: a host counts a spare in the block's words, and most of its talk went unheard
 SPARE = 80
@@ -106,80 +106,83 @@ class Block:
     most: int
     closing: int = 0   # and the most of one short last line over and above them, for a set's last seconds; 0 for none
     work: str = ""     # how a set is worked, as the engine says: easy, steady, hard or breathing
-    story: bool = False   # a place for one
 
     @property
     def long(self) -> bool:
         return self.kind == "rest" and self.seconds >= LONG_REST
 
+    @property
+    def room(self) -> float:
+        """The words it has for a story, once it's marked as holding one."""
+        return self.most * SHARE.get(self.kind, 0)
+
 
 def read_blocks(skeleton: str, words: list[dict]) -> list[Block]:
     """A block skeleton's blocks, with each one's room in words as the engine gives it (tools.block_words)."""
     out = []
-    for n, (_, marker, seconds, body) in enumerate(writers.split(skeleton)[1], 1):
+    for n, (_, marker, seconds, _) in enumerate(writers.split(skeleton)[1], 1):
         spec, _, label = marker.partition("|")
         m = SPEC.fullmatch(" ".join(spec.split()))
         if not m or n > len(words):
             raise writers.NotReady(f"the skeleton's block {n} couldn't be read: {marker.strip()}")
         out.append(Block(n, m["kind"], seconds, label.strip(), m["movement"] or "", int(m["set"] or 0), m["side"] or "",
                          int(m["reps"] or 0),
-                         *(int(words[n - 1][k]) for k in ("least", "most", "closing")), words[n - 1].get("work", ""), any("[story]" in x for x in body)))
+                         *(int(words[n - 1][k]) for k in ("least", "most", "closing")), words[n - 1].get("work", "")))
     return out
 
 
-def story_places(blocks: list[Block], novice: bool) -> set[int]:
-    """The blocks that carry a story: every long rest, then an easy place in each stretch over about STORY_GAP without
-    one, at most MOST_STORIES in all. A novice's first round, all teaching, isn't counted. Never a counted or hard set."""
+def _run(blocks: list[Block], first: Block) -> list[Block]:
+    """The blocks a story starting in this rest is told over, none where it has no room: the rest alone, or with the
+    steady set after it and the rest after that, all in a later round, since a first one is for teaching."""
+    out: list[Block] = []
+    for b in blocks[first.number - 1:]:
+        if b.kind == "change":
+            continue
+        if out and (min(first.set, b.set) < 2 or b.long or b.reps or b.kind == "work" and b.work not in ("easy", "steady")):
+            return []
+        out.append(b)
+        if sum(x.room for x in out) >= STORY_ROOM:
+            return out
+        if b.kind == "rest" and b is not first:
+            return []
+    return []
+
+
+def story_places(blocks: list[Block]) -> list[list[Block]]:
+    """Where the stories go, each the blocks it's told over: the long rests, then one in each stretch over STORY_GAP that
+    has a place, at most MOST_STORIES. A stretch with none goes without: a gap is better than a squeezed story."""
     starts = dict(zip((b.number for b in blocks), itertools.accumulate((b.seconds for b in blocks), initial=0)))
-    end, last = sum(b.seconds for b in blocks), blocks[-1].number
-    begin = next((starts[b.number] for b in blocks if b.set > 1), 0) if novice else 0
-    longs = [b.number for b in blocks if b.long and b.number != last]
-    if len(longs) > MOST_STORIES:
-        longs = [longs[round(i * (len(longs) - 1) / (MOST_STORIES - 1))] for i in range(MOST_STORIES)]
-    out = set(longs)
+    runs = [run for b in blocks if b.kind == "rest" and (run := _run(blocks, b))]
+    out = [run for run in runs if run[0].long]
+    if len(out) > MOST_STORIES:
+        out = [out[round(i * (len(out) - 1) / (MOST_STORIES - 1))] for i in range(MOST_STORIES)]
 
-    def rank(b: Block) -> int | None:
-        """How good a place: one already taught and easy, a later round's steady set, an easy one taught just before
-        it, a rest that sets up nothing new, any rest. None where there's never a story."""
-        if b.kind == "rest" and b.movement:
-            return 3 if b.set > 1 else 4
-        if b.kind != "work" or b.reps or b.work not in ("easy", "steady") or b.seconds < IN_A_SET:
-            return None
-        known = b.set > 1 or b.side == "second"
-        return (0 if known else 2) if b.work == "easy" else 1 if known and b.set > 1 else None
+    def span(run: list[Block]) -> tuple[int, int]:
+        return starts[run[0].number], starts[run[-1].number] + run[-1].seconds
 
-    def pick(a: int, z: int) -> int | None:
-        """The best place between two moments, no further than STORY_GAP from the first."""
-        found = []
-        for b in blocks:
-            at, how = starts[b.number], rank(b)
-            if how is not None and b.number not in out and a <= at < z and at - a <= STORY_GAP:
-                left = max(z - at - b.seconds - STORY_GAP, 0) // 60   # whole minutes too long, still, after it
-                off = abs((a + z) / 2 - at)   # from the middle, so two never sit side by side
-                found.append(((how > 2, left, off // 120, how, -(b.seconds // 10), off), b.number))
-        return min(found)[1] if found else None
+    def between() -> list[Block] | None:
+        """The run that best halves the first stretch that needs one and has one."""
+        told = [(0, 0), *map(span, out), (sum(b.seconds for b in blocks),) * 2]
+        for (_, a), (z, _) in zip(told, told[1:]):
+            fits = [run for run in runs if a + APART <= span(run)[0] and span(run)[1] <= z - APART]
+            if z - a > STORY_GAP and fits:
+                return min(fits, key=lambda run: max(span(run)[0] - a, z - span(run)[1]))
+        return None
 
-    while len(out) < MOST_STORIES:
-        told = sorted(out)
-        froms = [begin, *(starts[n] + blocks[n - 1].seconds for n in told)]
-        for a, z in zip(froms, [*(starts[n] for n in told), end]):
-            if z - a > STORY_GAP and (n := pick(a, z)):
-                out.add(n)
-                break
-        else:
-            break
+    while len(out) < MOST_STORIES and (run := between()):
+        out = sorted([*out, run], key=span)
     return out
 
 
-def with_places(skeleton: str, places: set[int]) -> str:
-    """The skeleton with a story's mark in those blocks and nowhere else. A mark changes a block's room in words, so
-    one the host isn't told of would have it write to the wrong number."""
+def with_places(skeleton: str, places: set[int] | None) -> str:
+    """The skeleton with a story's mark in those blocks and nowhere else, or in every one (None). A mark changes a
+    block's room in words, so one the host isn't told of would have it write to the wrong number."""
     out, n = [], 0
     for line in writers.PLACE.sub("", skeleton).split("\n"):
         out.append(line)
         if writers.SEGMENT.match(line):
             n += 1
-            if n in places:
+            if places is None or n in places:
                 out.append("[story] [/story]")
     return "\n".join(out)
 
@@ -246,29 +249,34 @@ def about_them(deps) -> str:
     return "## About them, in their own words\n" + "\n".join(lines) if lines else ""
 
 
-def _words(b: Block) -> str:
-    """How much to write for a block: one number, near the most it holds, since a host given a range writes to its low end."""
+def _words(b: Block, story: list[Block]) -> str:
+    """How much to write for a block: one number, near the most it holds, since a host given a range writes to its low
+    end. `story`: the blocks of the one it's part of."""
     if b.work == "breathing":
         words = round(b.most * BREATHS)
         pauses = max(2, round((b.seconds - 8 - words / 2.5) * 0.75 / 4))   # what the words, about 2.5 a second, leave
         return f"slow breathing: about {words} words in short lines, with {pauses} [pause 4s] in all between them"
-    if b.kind == "work" and b.least and not b.story and (b.reps or b.least < BURSTS * b.most):
+    if b.kind == "work" and b.least and (b.reps or b.least < BURSTS * b.most):
         said = f"{b.least}-{b.most} words, in short bursts"
     elif not b.least:
         said = f"up to {b.most} words"
     else:
         said = f"{b.most} words"
-    if b.story:
-        story = round(b.most * (SET_SHARE if b.kind == "work" else STORY_SHARE) / 10) * 10
-        said += f": a story here, about {story} words, and {b.most - story} " + ("to coach by" if b.kind == "work" else "for talk and what's next")
+    if story:
+        words = round(sum(x.room for x in story) / 10) * 10
+        said += (f": a story here, about {words} words, and {b.most - words} for talk and what's next" if len(story) == 1 else
+                 f": a story runs from here through block {story[-1].number}, about {words} words of these, told in pieces as "
+                 "you coach" if b is story[0] else ": the story ends here" if b is story[-1] else ": the story goes on")
     if b.long or b.kind == "talk":
         said += f" +{max(1, round(b.most / SPARE)) if b.long else 1} spare"
     return said + (f", and in `last`, once the clock has said ten seconds are left, up to {b.closing}" if b.closing else "")
 
 
-def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str]) -> dict[int, str]:
+def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str],
+                  places: list[list[Block]]) -> dict[int, str]:
     """The session a line a block, as the host reads it: when, how much to write, and what's happening."""
     sets, out, warned = {}, {}, False
+    stories = {b.number: run for run in places for b in run}
     for b in blocks:
         sets[b.movement] = max(sets.get(b.movement, 0), b.set)
     for b in blocks:
@@ -287,12 +295,13 @@ def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str])
         elif b.kind == "rest" and after:
             what = (f"then: {names.get(after.movement, after.movement)}, set {after.set} of {sets[after.movement]}"
                     + (f", {after.side} side" if after.side else "")
-                    + (f", {at[after.movement]}" if at.get(after.movement) else "") + f" ({after.label})")
+                    + (f", {at[after.movement]}" if at.get(after.movement) and after.set < 2 else "") + f" ({after.label})")
             if after.set > 1:
-                what += f"; round {after.set}, they know it"
+                what += f"; round {after.set}, they know it: name it, and its weight if it has one" + (
+                    "" if b.number in stories else ", one new thing if there is one, and the rest is company")
             if after.movement in limited and not warned:
                 what, warned = what + "; the first to load their limit", True
-        out[b.number] = f"{b.number} | {name}, {b.seconds} s | {_words(b)}" + (f" | {what}" if what else "")
+        out[b.number] = f"{b.number} | {name}, {b.seconds} s | {_words(b, stories.get(b.number, []))}" + (f" | {what}" if what else "")
     return out
 
 
@@ -424,10 +433,12 @@ def unsaid(said: Said, limits: list[Limit]) -> list[str]:
 
 
 def lost(had: Said, new: Said, limits: list[Limit]) -> bool:
-    """Whether a fixed welcome says less for safety than the one it would replace: a false alarm only keeps the old one."""
+    """Whether a fixed welcome says less for safety than the one it would replace: a false alarm only keeps the old one.
+    One that supplies what the old one lacked may put the rest in fewer sentences."""
     def warnings(said: Said) -> int:
         return sum(bool(WARNS.search(s)) for s in SENTENCES.split(_heard(said)))
-    return not set(unsaid(new, limits)) <= set(unsaid(had, limits)) or warnings(new) < warnings(had)
+    owed, before = set(unsaid(new, limits)), set(unsaid(had, limits))
+    return not owed <= before or owed == before and warnings(new) < warnings(had)
 
 
 def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
@@ -441,16 +452,6 @@ def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
     return [("safety" if safe(role, para) else role, para) for role, para in said]
 
 
-def _last(text: str, b: Block) -> list[str]:
-    """A set's last line as a paragraph of its own, no longer than the seconds after the time check hold."""
-    line = " ".join(para for _, para in paragraphs(text))
-    if b.closing:
-        words = 0
-        fits = [s for s in SENTENCES.split(line) if (words := words + len(s.split())) <= 1.25 * b.closing]
-        line = " ".join(fits)
-    return [line] if line else []
-
-
 def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tales: list[Tale]) -> dict[int, Said]:
     """The host's blocks as paragraphs with their roles. A block returned twice is both, in turn, since either may hold
     the safety words; with nothing researched, a story told anyway came from nowhere and is taken out."""
@@ -461,7 +462,8 @@ def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tal
             continue
         said = [("" if role == "setup" else role, para) for role, para in paragraphs(t.text)]
         said = [x for x in with_safety(said, limits, b.number == 1) if tales or x[0] != "story"]
-        said += [("", x) for x in _last(t.last, b) if not said or said[-1][1] != x]
+        last = " ".join(para for _, para in paragraphs(t.last))   # one paragraph of its own, after the time check
+        said += [("", last)] if last and (not said or said[-1][1] != last) else []
         out[b.number] = [*out.get(b.number, []), *(x for x in said if x not in out.get(b.number, []))]
     for n, said in out.items():
         b = known[n]
@@ -543,7 +545,7 @@ def fix_prompt(wrong: dict[int, list[str]], text: str, order: dict[int, str], bl
     def stands(n: int) -> str:
         now = re.sub(r"\[/?(?:safety|setup)\]\n?", "", "\n".join(segs[n - 1][3])).strip()
         rest, _, last = now.rpartition("\n\n")
-        if rest and blocks[n - 1].closing and len(last.split()) <= 1.25 * blocks[n - 1].closing and "[" not in last:
+        if rest and blocks[n - 1].closing and len(last.split()) <= 2 * blocks[n - 1].closing and "[" not in last:
             return f"{rest}\nIts `last`: {last}"
         return now or "(nothing)"
     parts = [f"{order[n]}\nWhat's wrong:\n" + "\n".join(f"- {x}" for x in said) + f"\nAs it stands:\n{stands(n)}"
@@ -553,9 +555,9 @@ def fix_prompt(wrong: dict[int, list[str]], text: str, order: dict[int, str], bl
             "only these blocks.\n\n" + "\n\n".join(parts))
 
 
-async def _tales(deps, model, usage, path: str, search, blocks: list[Block]) -> list[Tale]:
+async def _tales(deps, model, usage, path: str, search, blocks: list[Block],
+                 count: int) -> list[Tale]:
     """The researcher's stories; none when it failed twice, and the session is the coach's talk."""
-    count = max(sum(b.story for b in blocks), 1)
     ask = writers.Brief(agent=TELLER, guide="find", count=count + 2, ask=(   # one a place: a repeat is written again
         "# What to find\n\n" + (f"This session has {count} place{'s' * (count > 1)} for a story: find {count}, not three. " if count != STORIES else "")
         + f"Search the web at most {writers.SEARCHES} times in all."))
@@ -584,21 +586,23 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         brief = writers._read(full[:-len(".draft.txt")] + ".brief.md")
     except OSError:
         raise writers.NotReady("no brief beside this draft: run brief with --save for it first") from None
-    skeleton, places = writers._read(full), set()
+    skeleton = writers._read(full)
+
+    async def measured(where: set[int] | None) -> tuple[str, list[Block]]:
+        marked = with_places(skeleton, where)
+        await asyncio.to_thread(tools.write_file, deps, path, marked)
+        return marked, read_blocks(marked, await asyncio.to_thread(tools.block_words, deps, path, coach))
     try:
-        for marked in (False, True):   # what the blocks are says where the stories go, and those change their words
-            skeleton = with_places(skeleton, places)
-            await asyncio.to_thread(tools.write_file, deps, path, skeleton)
-            blocks = read_blocks(skeleton, await asyncio.to_thread(tools.block_words, deps, path, coach))
-            if not marked:
-                places = story_places(blocks, level_of(brief) == "novice")
+        numbers = [{b.number for b in run} for run in story_places((await measured(None))[1])]
+        skeleton, blocks = await measured(set().union(*numbers))
     except ValueError as e:
         raise writers.NotReady(f"the skeleton's words couldn't be measured: {e}") from None
+    places = [[b for b in blocks if b.number in run] for run in numbers]
     ids = list(dict.fromkeys(b.movement for b in blocks if b.movement))
     about, feeds, tales = await asyncio.gather(
         asyncio.to_thread(tools.run, plain, ["movements", "--about", ",".join(ids)]),
-        asyncio.to_thread(tools.run, plain, ["feeds"]), _tales(deps, model, usage, path, search, blocks))
-    prompt, order, limits = host_prompt(deps, brief, blocks, ids, about.output,
+        asyncio.to_thread(tools.run, plain, ["feeds"]), _tales(deps, model, usage, path, search, blocks, max(len(places), 1)))
+    prompt, order, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
                                         feeds.output if feeds.code == 0 else "", tales)
     hosted = await writers._ask(deps, "host", HOST, model, prompt, usage, writers.LEVEL["host"], guide="blocks")
 
@@ -638,7 +642,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     return text, note
 
 
-def host_prompt(deps, brief: str, blocks: list[Block], ids: list[str], about: str, feeds: str,
+def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]], ids: list[str], about: str, feeds: str,
                 tales: list[Tale]) -> tuple[str, dict[int, str], list[Limit]]:
     """(the one page the host writes from, its running order by block, today's limits)."""
     level = level_of(brief)
@@ -646,7 +650,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], ids: list[str], about: st
     menu = writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids)
     loaded = {m.group(2) for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m and LIMITED.search(m.string)} - set(one_side(blocks))
     loads = re.search(r"^- Loads on hand: [^\n]*", brief, re.MULTILINE)
-    order = running_order(blocks, _names(menu), _positions(menu), loaded)
+    order = running_order(blocks, _names(menu), _positions(menu), loaded, places)
     return "\n\n".join(filter(None, (
         f"Now: {deps.now}.",
         brief.split("\n", 1)[0].lstrip("# ").strip() + ".",

@@ -99,8 +99,7 @@ The same rules hold for work, rest and talk blocks. No timed block runs over to 
 
 ## Stories
 
-- A story is told whole in one block, or as beats that each stand alone (a serial, a quiz answered later).
-- In a two-sided set one side carries the story and the other gets coaching and company. It replaces telling half on each side. **[call]**
+- A story is told whole: in one long rest, or over a later round's rest, the steady set after it and the next rest. It has room for about 130 words or it isn't asked for.
 - Places are chosen by code from the block lengths, as now: steady timed sets and longer rests, never hard efforts or counted sets.
 - About half the words stay the aim. The build reports the share; it stops nothing.
 
