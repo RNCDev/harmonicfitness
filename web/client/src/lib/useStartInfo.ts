@@ -8,7 +8,7 @@ import { optimistic } from "./useAction";
 /** The request's defaults when the server can't say more. */
 const NO_START: StartInfo = { coaches: [], kits: [], minutes: 25, limits: [], last: null, setup_quick: false };
 
-/** Asked at once, and again whenever `reload` is called; only the latest ask is used. If it can't be had, the
+/** Asked at once, again whenever `reload` is called, and when an open page is come back to; only the latest ask is used. If it can't be had, the
  * request still comes, with plain defaults, and `error` says why: a screen that lists coaches shows it with Try
  * again. */
 export function useStartInfo() {
@@ -25,6 +25,17 @@ export function useStartInfo() {
       setError(plainError(e, SAID.coaches));
     });
   }, [again]);
+  // A page left open is asked again, quietly, when the listener comes back to it: the site may have changed since (the
+  // voice its coaches speak with, a new coach). A failure leaves what's shown.
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== "visible") return;
+      const n = ++asked.current;
+      api.start().then((s) => { if (asked.current === n) { setStart(s); setError(null); } }, () => {});
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
   const reload = useCallback(() => setAgain((n) => n + 1), []);
 
   // The coach, chosen on the Coaches page or in the request: switched at once in both, then saved (the server keeps

@@ -4,6 +4,11 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.121.1] - 2026-12-27
+
+### Fixed
+- **A web app page left open names the voice the coaches speak with now.** It kept the old name until it was reloaded; it now checks each time you come back to it.
+
 ## [0.121.0] - 2026-12-27
 
 ### Added
