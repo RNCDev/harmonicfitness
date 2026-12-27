@@ -1,12 +1,11 @@
-"""Each stock local coach in the web app's other voice (their persona's [site] table: a Qwen voice through OpenRouter):
-the 45-second sample its Coaches page plays, and the pace the lint times scripts by there (maintainer only; not a
+"""Each stock local coach in one of the web app's voices (their persona's [site.<voice>] table, through OpenRouter): the 45-second sample its Coaches page plays, and the pace the lint times scripts by there (maintainer only; not a
 listener command).
 
-  .venv/bin/python tools/coachmaker/site_voice.py              (all eight: about 200 lines, under two minutes, 4 cents)
-  .venv/bin/python tools/coachmaker/site_voice.py russell      (some)
+  .venv/bin/python tools/coachmaker/site_voice.py heygen           (all ten: about 250 lines, 12 cents; qwen, 5 cents)
+  .venv/bin/python tools/coachmaker/site_voice.py qwen russell     (some)
   .venv/bin/python tools/coachmaker/upload_samples.py russell  (then: puts the sample on the media bucket)
 
-It takes OPENROUTER_API_KEY from the environment. Writes coaches/<coach>/sample-qwen.mp3 (git-ignored) and adds the
+It takes OPENROUTER_API_KEY from the environment. Writes coaches/<coach>/sample-<voice>.mp3 (git-ignored) and adds the
 measured rate to the coach's pace.json, beside Phonon's, from the sample's lines, the smoke test's and the pace
 sample's (sample.py's MEASURE_DRAFTS), with a count said in words timed for the lint's beat.
 """
@@ -16,7 +15,8 @@ import sys
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 
-os.environ["HARMONICFITNESS_WEB"], os.environ["HARMONICFITNESS_SITE_VOICE"] = "1", "qwen"   # speak as the site does
+VOICE = sys.argv[1] if len(sys.argv) > 1 else ""
+os.environ["HARMONICFITNESS_WEB"], os.environ["HARMONICFITNESS_SITE_VOICE"] = "1", VOICE   # speak as the site does
 os.environ.setdefault("HARMONICFITNESS_HOME", "/nonexistent")
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tools", "coachmaker")]
@@ -25,6 +25,7 @@ import coachsample  # noqa: E402
 import counts  # noqa: E402
 import draft  # noqa: E402
 import fileio  # noqa: E402
+import paths  # noqa: E402
 import personas  # noqa: E402
 import render  # noqa: E402
 import sample  # noqa: E402
@@ -49,7 +50,7 @@ def make(slug, name):
         raw = dict(zip(lines + [count], pool.map(lambda t: say(t, 0), lines + [count])))
     clips = {t: render.level(raw[t]) for t in own}
     pcm, _, _ = render.assemble(segs, lambda t: clips[t], bell=render.chime(), tail=render.end_tone())
-    render.encode(bytes(pcm), os.path.join(folder, "sample-qwen.mp3"), f"{name} sample")
+    render.encode(bytes(pcm), os.path.join(folder, f"sample-{VOICE}.mp3"), f"{name} sample")
     weight, seconds = sample.measure({t: raw[t] for t in lines})
     path = os.path.join(folder, "pace.json")
     with open(path, encoding="utf-8") as f:
@@ -63,6 +64,8 @@ def make(slug, name):
 
 
 def main(argv):
+    if VOICE not in paths.SITE_VOICES:
+        sys.exit(f"name the voice first: {' or '.join(paths.SITE_VOICES)}")
     with open(os.path.join(ROOT, "coaches", "roster.toml"), "rb") as f:
         for c in tomllib.load(f)["coach"]:
             if not argv or c["slug"] in argv:
@@ -71,4 +74,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(sys.argv[2:]))

@@ -16,5 +16,16 @@
    "pieces": 4,
    "seconds": 2.91
   }
+ },
+ "f8e8e00e118b|openrouter|heygen/heygen-voice-1-turbo": {
+  "name": "Coach Tina",
+  "weight": 2181.5,
+  "seconds": 154.827,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.296
+  }
  }
 }

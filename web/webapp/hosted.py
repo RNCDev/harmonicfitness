@@ -2,9 +2,10 @@
 pay in minutes (webapp.minutes). The web app runs no other way since 0.88.0: listeners never add keys. What that
 fixes is here: the writing service, the voice service and which coaches it speaks.
 
-The coaches are the eight stock local ones, spoken in one of two ways (VOICES; config.Settings.voice says which): by
-Phonon on the site's own Fly machine (web/voiceservice, since 0.96.0), or, with HARMONICFITNESS_SITE_VOICE=qwen, by
-Qwen-Audio on Alibaba Cloud, through the site's own OpenRouter key. The pages name the one that speaks. A minute is
+The coaches are the ten stock local ones, spoken in one of three ways (VOICES; config.Settings.voice says which): with
+HARMONICFITNESS_SITE_VOICE=heygen, by HeyGen Voice, and by Qwen-Audio when HeyGen fails a recording (BACKUP); with
+qwen, by Qwen-Audio on Alibaba Cloud alone, both through the site's own OpenRouter key; or by Phonon on the site's own
+Fly machine (web/voiceservice, since 0.96.0). The pages name the one that speaks. A minute is
 sold against that voice's cost, so no other voice records here (agent.tools._record refuses it), and with neither set
 the site records nothing."""
 from typing import NamedTuple
@@ -13,7 +14,7 @@ SERVICE = "openrouter"             # the one provider that writes
 KEY_VAR = "OPENROUTER_API_KEY"     # how the engine is handed the site's key (never a listener's)
 URL_VAR = "HARMONICFITNESS_VOICE_URL"      # how the engine is handed the voice service's address
 TOKEN_VAR = "HARMONICFITNESS_VOICE_TOKEN"  # and its token (scrubbed from what the engine prints, as the key is)
-SITE_VOICE_VAR = "HARMONICFITNESS_SITE_VOICE"   # how the engine is told the coaches speak with Qwen's voices
+SITE_VOICE_VAR = "HARMONICFITNESS_SITE_VOICE"   # how the engine is told which of ROUTED's voices the coaches speak with
 VOICE_ROUTE = "voice-service"      # the route a build on the voice service prices and records under (tools/records.py)
 
 
@@ -28,9 +29,15 @@ class Voice(NamedTuple):
 
 VOICES = {
     "phonon": Voice(VOICE_ROUTE, None, "Phonon", "https://huggingface.co/gradium/phonon-31m-en"),
+    "heygen": Voice(SERVICE, "heygen/heygen-voice-1-turbo", "HeyGen Voice Turbo",
+                    "https://openrouter.ai/heygen/heygen-voice-1-turbo"),
     "qwen": Voice(SERVICE, "qwen/qwen-audio-3.1-tts-flash", "Qwen-Audio 3.1 TTS Flash",
                   "https://openrouter.ai/qwen/qwen-audio-3.1-tts-flash"),
 }
+ROUTED = ("heygen", "qwen")        # the voices that speak through the site's OpenRouter key
+# Who records a workout, whole, when the first voice failed it: never two voices in one workout (agent.tools._record).
+# It costs less than the first, so a price the listener approved still holds
+BACKUP = {"heygen": "qwen"}
 DEFAULT = "coach-mike-local"       # the site's coach when a listener has chosen none, or chose one no longer here
 CHARS_A_MINUTE = 650               # about what a minute of a workout speaks: a length, when no plan gives one
 
@@ -41,7 +48,7 @@ UNAVAILABLE = ("Recording isn't available on this site just now: " + DOWN + " Te
                "write no workout until it is.")
 
 
-# The coaches the site spoke before the Phonon coaches (0.96.0), and the two retired since, each with its match among the eight: the same
+# The coaches the site spoke before the Phonon coaches (0.96.0), and the two retired since, each with its match among today's: the same
 # gender, then the closest energy and tone (migration 028 moves a saved choice by this same table). A log or a coach
 # used last that names one of these finds its match here, so the listener keeps the coach the site moved them to,
 # rather than the default. The old local coaches' folders follow their new coach (their names are its aliases).
@@ -113,11 +120,11 @@ def speaks(coach: dict, voiced: str = "phonon") -> bool:
 def coaches(listed: list, voiced: str = "phonon") -> list[dict]:
     """The site's coaches, of a listing's, the default (DEFAULT) first: each marked as speaking here (the site
     speaks them), whatever the listing said of this computer, by the voice it speaks with, named. None when the site
-    has no voice. Every stock coach has a sample on the media bucket in Phonon's voice; in Qwen's, once it's there."""
+    has no voice. Every stock coach has a sample on the media bucket in Phonon's voice; in the others, once it's there."""
     v = VOICES.get(voiced)
     rows = [{**c, "speaks_here": True, "default": c.get("slug") == DEFAULT, "service": v.service,
              "service_name": v.name, "service_url": v.page,
-             "sample": voiced != "qwen" or bool(c.get("site_sample"))}
+             "sample": voiced == "phonon" or voiced in (c.get("site_samples") or [])}
             for c in listed if v and isinstance(c, dict) and speaks(c, voiced)]
     return sorted(rows, key=lambda c: not c["default"])
 

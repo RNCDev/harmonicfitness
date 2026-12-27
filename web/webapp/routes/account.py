@@ -12,7 +12,7 @@ from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, StringConstraints, model_validator
 
-from .. import APP_NAME, accounts, clerk, computers, level, prefs, refusals, start, store
+from .. import APP_NAME, accounts, clerk, computers, hosted, level, prefs, refusals, start, store
 from ..refusals import Refusal
 from .logs import workout_call
 from .state import COOKIE, POST, St, Synced, User, confirming, is_admin, read, tx
@@ -49,15 +49,16 @@ class LevelBody(BaseModel):
 
 def stock_sample_url(engine_root: str, slug: str, voiced: str = "phonon") -> str | None:
     """A stock coach's sample on the media bucket, from coaches/samples.json (tools/media.py writes it), or None.
-    Only an https:// address counts. The sample is always in the voice the site speaks with (`voiced`): on Qwen's, a
-    coach whose Qwen sample isn't there yet has none."""
+    Only an https:// address counts. The sample is always in the voice the site speaks with (`voiced`): on HeyGen's
+    or Qwen's, a coach whose sample in it isn't there yet has none."""
     try:
         data = json.loads(Path(engine_root, "coaches", "samples.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     url = str(data.get("url") or "").rstrip("/")
-    listed, name = ("site_samples", "sample-qwen.mp3") if voiced == "qwen" else ("samples", "sample.mp3")
-    if slug not in (data.get(listed) or {}) or not url.startswith("https://"):
+    listed, name = (data.get("samples"), "sample.mp3") if voiced not in hosted.ROUTED else (
+        (data.get("site_samples") or {}).get(voiced), f"sample-{voiced}.mp3")
+    if slug not in (listed or {}) or not url.startswith("https://"):
         return None
     return f"{url}/coaches/{slug}/{name}"
 
@@ -124,7 +125,7 @@ def coach_sample(st: St, uk: User, slug: str, request: Request):
         tag = f'"own-{version:x}-{len(body):x}"'
     else:
         path = Path(st.settings.engine_root, "coaches", slug, "sample.mp3")
-        if st.settings.voice == "qwen" or not path.is_file():   # a stock coach's sample is on the media bucket, listed in coaches/samples.json
+        if st.settings.voice in hosted.ROUTED or not path.is_file():   # a stock coach's sample is on the media bucket, listed in coaches/samples.json
             url = stock_sample_url(st.settings.engine_root, slug, st.settings.voice)
             if url is None:
                 raise HTTPException(404, "no sample for this coach")

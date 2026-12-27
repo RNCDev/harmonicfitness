@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from webapp import engine, folder, hosted, minutes
+from webapp import engine, folder, hosted, log, minutes
 
 from .drafttext import (  # noqa: F401 - reached as tools.<name> across the agent and its tests
     _adds_up, _clips, _contract_words, _go_note, _request_seconds, _retime, _split_line, _split_note, _words,
@@ -883,13 +883,22 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
             deps.clips.ready(deps.cancel)
         if not _one_recording(deps.cancel, extend):
             return _result(engine.STOPPED, "", "stopped\n")
+        def build(voice: dict) -> tuple[engine.Result, str | None]:
+            r = engine.run(deps.engine_root, deps.home, argv, extra_env={**deps.keys, **engine.KINDS, **voice},
+                           timeout=timeout, cancel=deps.cancel)
+            said, kind = engine.split_kind(r.stderr)
+            return r._replace(stderr=said), kind
         try:
-            r = engine.run(deps.engine_root, deps.home, argv, extra_env={**deps.keys, **engine.KINDS}, timeout=timeout,
-                           cancel=deps.cancel)
+            r, kind = build({})
+            backup = hosted.BACKUP.get(deps.voiced)
+            # the first voice failed (its outage, or a line it refuses): the whole workout again in the coach's other
+            # voice, under the same approval. A build out of time isn't: the turn has no second build's time to give
+            if backup and r.code not in (engine.TIMED_OUT, engine.STOPPED) and (kind == RENDER_STOPPED or _voice_down(r)):
+                log.event(f"voice: {deps.voiced} failed a recording, so {backup} records it", "warning")
+                extend()
+                r, kind = build({hosted.SITE_VOICE_VAR: backup})
         finally:
             RECORDING.release()
-        said, kind = engine.split_kind(r.stderr)
-        r = r._replace(stderr=said)
         if r.code in MADE_MP3:
             deps.recorded = draft   # the agent's run tool saves it (deps.checkpoint) once its steps are said
             deps.stopped = None
@@ -927,7 +936,7 @@ def _record(deps: Deps, args: list[str], argv: list[str]) -> ToolResult:
         return _result(priced.code or 1, priced.stdout, priced.stderr)
     usd = float(cost.get("usd") or 0) + (float(cost.get("design_usd") or 0) if cost.get("pending_design") else 0)
     # the site's money rule: a minute is sold against the cost of the voice the site speaks with, so no other records
-    # here. Its price is the engine's estimate (tools/cost.py): characters on Qwen, machine time on the voice service
+    # here. Its price is the engine's estimate (tools/cost.py): characters on HeyGen or Qwen, machine time on the voice service
     if not hosted.priced_here(cost, deps.voiced):
         return _refuse(hosted_coach(deps, coach)[1] or f"{coach} doesn't speak on this site: use one of its coaches "
                                                        "(coaches list)")

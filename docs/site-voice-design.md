@@ -1,4 +1,33 @@
-# Two voices: Phonon on a listener's computer, Qwen on the site
+# The site's voices: HeyGen, with Qwen behind it, and Phonon on a listener's computer
+
+**Since 0.121.0 (2026-12-27):** HeyGen Voice 1 Turbo is the site's first voice. The maintainer ranked it best and Qwen
+last in a blind 90-second test (Simba 3.5 between them). Qwen stays as the backup for a recording HeyGen fails, and as a
+switch (`HARMONICFITNESS_SITE_VOICE`). The coaches are ten again.
+
+| Coach | HeyGen voice | Qwen voice |
+|---|---|---|
+| Amy | Jocelyn | Ava |
+| Zoey | Felicity (English) | Abby |
+| Tina | Meredith | Donna |
+| Harper | Noelle | Annie |
+| Paige | Sabrina | Betty |
+| Danny | Jonah | Brian |
+| Chris | Vincent | Andy |
+| Mike | Weston | David |
+| Russell | Simon | Eric (English) |
+| Ollie | Ewan (English) | Luca (English) |
+
+- **Cost:** $4 a million characters, about 8 cents a 30-minute workout, against about 3 for Qwen.
+- **Pace:** HeyGen speaks 13.7 to 14.9 weighted characters a second, up to a fifth faster than Qwen. A block script is
+  refitted to the voice that records it, so a backup recording may lose a sentence or two.
+- **Speed:** about 550 lines in a minute, twelve or so at once, with no refusal.
+- **Open:** whether HeyGen's terms cover a paid app that buys through OpenRouter, and how long a script is kept. Its
+  terms let it train on paid customers' content unless they opt out; every request asks OpenRouter for hosts that don't
+  (`data_collection: deny`), and HeyGen is allowed under that. It isn't on OpenRouter's zero-retention list.
+
+What follows is the design Qwen was built to, as it stood.
+
+## Phonon on a listener's computer, Qwen on the site
 
 **Status:** 2026-12-25. Steps 1a to 3 are released in 0.116.0 with the switch off, so the site still speaks Phonon.
 Step 4, turning it on, is next.
@@ -98,7 +127,7 @@ has listened. To change one: `site_voice` in `coaches/roster.toml`, then `tools/
 
 - **`coaches/roster.toml` and each `persona.md`:** a `[site]` table with `service`, `voice_id`, `model`. A coach without
   one doesn't speak on the site. The coachmaker writes it, as it writes the rest.
-- **`tools/paths.py`:** `SITE_QWEN`, read only in web mode. On a listener's computer it is ignored.
+- **`tools/paths.py`:** `SITE_QWEN` (`SITE_VOICE` since 0.121.0), read only in web mode. On a listener's computer it is ignored.
 - **`tools/personas.py`, `_local`:** the one place the choice is made. It turns a local coach into the `remote` voice
   today; it will return a web voice from `[site]` when the site's voice is Qwen. That voice keeps the coach's slug, has
   no recorded counts (so counts are said in words) and has a cache key of its own.

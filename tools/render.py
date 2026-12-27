@@ -446,7 +446,7 @@ def within_allowance(voice, chars, max_chars=None, before=0):
         return
     import context
     ceiling = context.cloud_max_chars(context.profile()) if os.path.exists(paths.PROFILE) else context.CLOUD_MAX_CHARS
-    if paths.SITE_QWEN and max_chars:   # the site: what the listener approved is the limit, as on its voice service
+    if paths.SITE_VOICE and max_chars:   # the site: what the listener approved is the limit, as on its voice service
         ceiling = max(ceiling, max_chars + 1)
     if max_chars and max_chars < ceiling:
         if before + chars > max_chars:

@@ -16,5 +16,16 @@
    "pieces": 4,
    "seconds": 3.017
   }
+ },
+ "f4000f18f4ac|openrouter|heygen/heygen-voice-1-turbo": {
+  "name": "Coach Zoey",
+  "weight": 2181.5,
+  "seconds": 156.182,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.388
+  }
  }
 }

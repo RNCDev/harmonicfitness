@@ -681,8 +681,9 @@ class HostedWorker(unittest.TestCase):
                                                                    voice_token=""), conn=None, uk=None)
         self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site"})   # no connection: nothing read
         ctx.settings.voice_url, ctx.settings.voice_token = "http://voice.flycast", "voice-token-0123456789"
-        ctx.settings.voice = "qwen"   # the voice service isn't handed over while Qwen speaks
-        self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site", hosted.SITE_VOICE_VAR: "qwen"})
+        for voice in hosted.ROUTED:   # the voice service isn't handed over while one of these speaks
+            ctx.settings.voice = voice
+            self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site", hosted.SITE_VOICE_VAR: voice})
         ctx.settings.voice = "phonon"
         self.assertEqual(worker.Ctx.key_env(ctx), {"OPENROUTER_API_KEY": "sk-or-site",
                                                    hosted.URL_VAR: "http://voice.flycast",
@@ -856,20 +857,46 @@ class HostedAgent(unittest.TestCase):
         self.assertIsNone(hosted.find(rows, "Coach Luke"))
 
     def test_on_qwen_the_pages_name_qwen_and_only_its_price_is_offered(self):
-        rows = [dict(r, site_sample=r["slug"] == hosted.DEFAULT) for r in self.ROWS]
+        rows = [dict(r, site_samples=["qwen"] if r["slug"] == hosted.DEFAULT else ["heygen"]) for r in self.ROWS]
         listed = hosted.coaches(rows, "qwen")
         self.assertEqual({(c["service_name"], c["service_url"]) for c in listed},
                          {("Qwen-Audio 3.1 TTS Flash", "https://openrouter.ai/qwen/qwen-audio-3.1-tts-flash")})
         self.assertEqual([c["sample"] for c in listed], [True, False])   # never Phonon's sample under Qwen's name
         qwen = {"service": "openrouter", "model": hosted.VOICES["qwen"].model, "chars": 12000, "usd": 0.019}
         for cost, voiced, offered in ((qwen, "qwen", True), (self.WEB, "qwen", False), (self.REMOTE, "qwen", False),
-                                      (qwen, "phonon", False)):
+                                      (qwen, "phonon", False), (qwen, "heygen", False)):
             with self.subTest(cost=cost["model"], voiced=voiced):
                 deps = self.deps(voiced)
                 patch, _ = self.engine(cost=cost)
                 with patch:
                     tools.run(deps, [*self.BUILD, "Coach Mike"])
                 self.assertEqual(deps.offer is not None, offered)
+
+    def test_a_recording_the_first_voice_fails_is_made_once_whole_by_its_backup(self):
+        """HeyGen down, or refusing a line: one more build, in Qwen's voice, under the same approval and its character
+        limit. Stopped, out of time or made: no second build, so nothing is paid for twice. Qwen has no backup."""
+        from webapp import enginelib
+        errors, = enginelib.modules(test_api.ROOT, "errors")
+        down = tools.engine.Result(1, "", f"{errors.VoiceServiceError('it did not answer twice')}\n")
+        refused = tools.engine.Result(1, "", f"a line was refused\nkind: {tools.RENDER_STOPPED}\n")
+        made = tools.engine.Result(0, "made", "")
+        for name, voiced, answers, voices, recorded in (
+                ("down", "heygen", [down, made], [None, "qwen"], True),
+                ("a refused line", "heygen", [refused, made], [None, "qwen"], True),
+                ("both down", "heygen", [down, down], [None, "qwen"], False),
+                ("made", "heygen", [made], [None], True),
+                ("stopped", "heygen", [tools.engine.Result(tools.engine.STOPPED, "", "")], [None], False),
+                ("out of time", "heygen", [tools.engine.Result(tools.engine.TIMED_OUT, "", "")], [None], False),
+                ("qwen down", "qwen", [down], [None], False)):
+            with self.subTest(name):
+                deps = self.deps(voiced)
+                deps.approved = {"draft": "me/workouts/a/a.draft.txt", "coach": "Coach Mike", "chars": 3000}
+                deps.hosted_rows = hosted.coaches(self.ROWS, voiced)
+                with mock.patch.object(tools.engine, "run", side_effect=answers) as ran:
+                    r = tools.run(deps, [*self.BUILD, "Coach Mike"])
+                self.assertEqual([c.kwargs["extra_env"].get(hosted.SITE_VOICE_VAR) for c in ran.call_args_list], voices)
+                self.assertTrue(all(c.args[2][-2:] == ["--max-chars", "3000"] for c in ran.call_args_list))
+                self.assertEqual((bool(deps.recorded), hosted.DOWN in r.error), (recorded, not recorded and name != "stopped"))
 
     def test_no_voice_service_means_no_recording_offered(self):
         self.assertEqual(hosted.coaches(self.ROWS, voiced=""), [])

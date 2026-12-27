@@ -22,7 +22,7 @@ WINDOWS = (7, 30, 90, 0)   # the screen's ranges in days; 0 is everything
 # OpenRouter spend, so OpenRouter's own count for those days is set against the writing and the voice together.
 VOICE_ON_FLY = datetime.date(2026, 11, 29)
 # Since then a voice item says itself which it was: the voice service's names its machine seconds (busy_s), and one with
-# none was spoken through OpenRouter (Qwen's voices, HARMONICFITNESS_SITE_VOICE), so is in OpenRouter's count.
+# none was spoken through OpenRouter (HeyGen's or Qwen's voices, HARMONICFITNESS_SITE_VOICE), so is in OpenRouter's count.
 ROUTED_VOICE = """select (at at time zone 'utc')::date, sum(usd) from cost_items
     where kind = 'voice' and busy_s is null and at >= %s group by 1"""
 # The day the books began counting what turns and recordings cost (0.87.0): from it, a day with no cost rows cost

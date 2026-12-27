@@ -18,10 +18,12 @@ WEB = os.environ.get("HARMONICFITNESS_WEB") == "1"   # the HarmonicFitness web c
 # The voice service a stock local coach speaks through instead of this computer's engine (the site's private one on
 # Fly, tools/voiceclient.py), or None: with it unset, a local coach renders here, as it always has.
 VOICE_URL = (os.environ.get("HARMONICFITNESS_VOICE_URL") or "").strip().rstrip("/") or None
-# The site's other way to speak, and the switch between the two: with HARMONICFITNESS_SITE_VOICE=qwen, on the site only
-# (WEB), each stock local coach speaks with the web voice its persona's [site] table names (personas._local), whatever
-# VOICE_URL says. On a listener's own computer it does nothing: there a local coach is always Phonon.
-SITE_QWEN = WEB and (os.environ.get("HARMONICFITNESS_SITE_VOICE") or "").strip().lower() == "qwen"
+# Which web voice speaks the stock local coaches on the site: HARMONICFITNESS_SITE_VOICE, "heygen" (its first) or
+# "qwen" (its backup), each coach's own in their persona's [site.<name>] table (personas._local), whatever VOICE_URL
+# says; "" for neither. On a listener's own computer it does nothing: there a local coach is always Phonon.
+SITE_VOICES = ("heygen", "qwen")
+_site = (os.environ.get("HARMONICFITNESS_SITE_VOICE") or "").strip().lower()
+SITE_VOICE = _site if WEB and _site in SITE_VOICES else ""
 
 
 def find_home(root, env):
@@ -88,7 +90,7 @@ LOGS = os.path.join(WORKOUTS, ".logs")                # each build's render log,
 # one record per rendered MP3, and a "failed" one per web render that sent text and then stopped
 BUILDS = os.path.join(LOGS, "builds.jsonl")
 
-# The stock coaches the engine ships: eight local, thirty-three web (coaches/<slug>/). HARMONICFITNESS_SHIPPED is test-only.
+# The stock coaches the engine ships: ten local, thirty-three web (coaches/<slug>/). HARMONICFITNESS_SHIPPED is test-only.
 SHIPPED = os.path.abspath(os.environ.get("HARMONICFITNESS_SHIPPED") or os.path.join(ROOT, "coaches"))
 PERSONAS = os.path.join(HOME, "coaches")   # the listener's own coaches, coaches/<slug>/ (personas/ before 0.15.0; migrate renames it)
 

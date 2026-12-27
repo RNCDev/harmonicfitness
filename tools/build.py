@@ -395,7 +395,7 @@ def resolve_voice(opts):
     import context
     coach = coachpick.coach(opts.coach)
     if coach is None:
-        raise errors.CoachError("No coach found: the eight local coaches ship in coaches/ (git pull), and a web coach "
+        raise errors.CoachError("No coach found: the ten local coaches ship in coaches/ (git pull), and a web coach "
                                 "comes from the coach skill.")
     # a lint sends nothing, so a web coach's lint runs at its pace without the service's key (a writer checking a
     # draft on a computer without the key was refused, 2026-11-02)

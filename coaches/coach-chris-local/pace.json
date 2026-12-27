@@ -16,5 +16,16 @@
    "pieces": 4,
    "seconds": 2.792
   }
+ },
+ "ec80e2befa43|openrouter|heygen/heygen-voice-1-turbo": {
+  "name": "Coach Chris",
+  "weight": 2182.5,
+  "seconds": 146.726,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.333
+  }
  }
 }

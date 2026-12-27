@@ -4,6 +4,20 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.121.0] - 2026-12-27
+
+### Added
+- **Two new coaches, ten in all.** Coach Paige is cheerful and lively; Coach Ollie is bright and quick, with a dry sense of humor. On your own computer they speak with the voices Jess and Jake had.
+
+### Changed
+- **The web app's coaches have new voices,** from HeyGen, chosen by ear. Zoey and Ollie are English there; the others are American. The Coaches page plays each one. A 30-minute workout costs the site about 8 cents to speak, up from about 3.
+- **If HeyGen can't record a workout, Qwen's voices do,** the whole workout over, so it never changes voice partway. It takes no more of your minutes.
+- Before your first recording in these voices, the page says where your script goes: to HeyGen through OpenRouter, or to Alibaba Cloud when HeyGen isn't answering. Requests go only to services that say they don't train on them.
+
+### For forks
+- `HARMONICFITNESS_SITE_VOICE` now takes `heygen`, `qwen` or `phonon`, and `fly.toml` sets `heygen`. A Fly secret of that name wins: remove one you set before, or keep it to stay on that voice.
+- A coach's `[site]` table is now one table a voice, `[site.heygen]` and `[site.qwen]`, and `site_voice` in `coaches/roster.toml` is now `heygen` and `qwen`. `site_samples` in `coaches/samples.json` is listed by voice. Nothing in `me/` needs changing.
+
 ## [0.120.0] - 2026-12-27
 
 ### Changed

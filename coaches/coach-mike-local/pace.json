@@ -16,5 +16,16 @@
    "pieces": 4,
    "seconds": 3.33
   }
+ },
+ "cd1814faf1e5|openrouter|heygen/heygen-voice-1-turbo": {
+  "name": "Coach Mike",
+  "weight": 2181.5,
+  "seconds": 150.732,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.654
+  }
  }
 }

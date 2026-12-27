@@ -590,14 +590,20 @@ def _web_voice(p, service, model, voice_id, style, key):
         key=key).as_dict()
 
 
+def site_table(p):
+    """Coach `p`'s [site.<name>] table for the web voice the site speaks with (paths.SITE_VOICE); {} without one."""
+    table = p.table("site").get(paths.SITE_VOICE)
+    return table if isinstance(table, dict) else {}
+
+
 def site_voice(p):
-    """The voice dict of stock local coach `p` on the site when it speaks through a web service (paths.SITE_QWEN): the
-    voice, model and service its persona's [site] table names. The coach stays the same one everywhere else (the
-    list, the log, their character); a coach with no [site] voice stops, never speaks with another's."""
-    site = p.table("site")
+    """The voice dict of stock local coach `p` on the site when it speaks through a web service (paths.SITE_VOICE): the
+    voice, model and service its persona's [site.<that name>] table names. The coach stays the same one everywhere else (the
+    list, the log, their character); a coach with no such voice stops, never speaks with another's."""
+    site = site_table(p)
     service, model, voice_id = site.get("service"), site.get("model"), site.get("voice_id")
     if service not in services() or not model or not VOICE_ID.fullmatch(str(voice_id or "")):
-        raise errors.CoachError(f"{p.name} has no voice for the site ([site] in {paths.show(p.path)}: service, model "
+        raise errors.CoachError(f"{p.name} has no voice for the site ([site.{paths.SITE_VOICE}] in {paths.show(p.path)}: service, model "
                                 "and voice_id, from coaches/roster.toml).")
     key = hashlib.sha256(f"{service}|{voice_id}|{model}".encode()).hexdigest()[:12]
     return _web_voice(p, service, model, voice_id, "", key)

@@ -105,6 +105,14 @@
    "bytes": 569738,
    "sha256": "ed88d6d27a4a477a6c91e2a8392d1ddb11d8e465d922537050b31398e8e43802"
   },
+  "coach-ollie-local": {
+   "bytes": 569739,
+   "sha256": "d5eaa88ebcc864016318a0388b5ca89a892269a711314577a6298a9132d03e54"
+  },
+  "coach-paige-local": {
+   "bytes": 569739,
+   "sha256": "159ae7513817ddb85c038c824a22c36e038c3229277e1dbc39167dad8be5fc7f"
+  },
   "coach-paul-openrouter": {
    "bytes": 569737,
    "sha256": "c652b2eb2c9ece1770d7329ec076273806bf050707aeecfc7626f2ffc1a53fcd"
@@ -155,37 +163,89 @@
   }
  },
  "site_samples": {
-  "coach-amy-local": {
-   "bytes": 569736,
-   "sha256": "3ddfec58870e5541e8dd0e9595476da72dd8361a0b1818ededf0d594ab55ade4"
+  "heygen": {
+   "coach-amy-local": {
+    "bytes": 569737,
+    "sha256": "77abc5fb220ff00229b417c72e925a18613c463ce77b46206fe5eeb67b2d7cfb"
+   },
+   "coach-chris-local": {
+    "bytes": 569739,
+    "sha256": "f1b1deca8bc993816611e968573f7210d094131b5cdd16024a70646d4be0e8cf"
+   },
+   "coach-danny-local": {
+    "bytes": 569739,
+    "sha256": "bc76132215a7150cae7e10a425b743b7026bf0cdf0c170eda660d5ff5a04ca92"
+   },
+   "coach-harper-local": {
+    "bytes": 569740,
+    "sha256": "45b58291b4d708c5f495f7b0f33b045b5154f05d87993fd3981bca9f7774530f"
+   },
+   "coach-mike-local": {
+    "bytes": 569738,
+    "sha256": "1204fe602b941a5147cdca9e75c7c802de1ecedb72cd7f93e3af3c0795b2c921"
+   },
+   "coach-ollie-local": {
+    "bytes": 569739,
+    "sha256": "69222102481f1cef368161248acd6899d3a4c789d74cf2fb215dc0399569b4cc"
+   },
+   "coach-paige-local": {
+    "bytes": 569739,
+    "sha256": "036de37db2b6ac3a2f455e38e61be5f3651f229d8c444d465523f779f71331d5"
+   },
+   "coach-russell-local": {
+    "bytes": 569741,
+    "sha256": "526e9ad99c80a2d0b68306a325de4131acfdd26806b925d64b3f10cf88d872c6"
+   },
+   "coach-tina-local": {
+    "bytes": 569738,
+    "sha256": "aea7747b201689bf4f8020163392db85189836a95eb20e220da034eea7bf8795"
+   },
+   "coach-zoey-local": {
+    "bytes": 569738,
+    "sha256": "01848215ddff7eb97de2099e64f1769942dff7d616672feadad72b8e2afc7440"
+   }
   },
-  "coach-chris-local": {
-   "bytes": 569738,
-   "sha256": "6edc227774f9ac443edca61c68d7a773c328c1099e3032079c0bd3f2e19d8192"
-  },
-  "coach-danny-local": {
-   "bytes": 569738,
-   "sha256": "c7c7873f734eeb54a0269cbd61f1bc683ff2f81285f1c7a74f3d5558d93fdd21"
-  },
-  "coach-harper-local": {
-   "bytes": 569739,
-   "sha256": "78fa98ebe078cd8817dd80ddf8fbe9b6ec0ffc449ecbd485b2d7990c8a8bdb81"
-  },
-  "coach-mike-local": {
-   "bytes": 569737,
-   "sha256": "336190e345560834c61372a528cb099577cf9af22deea3f0f1b9b39f7b7a7243"
-  },
-  "coach-russell-local": {
-   "bytes": 569740,
-   "sha256": "5f74b164d677090446065444a973d0d2edbc12941b4a0de705509998bc1fdbb1"
-  },
-  "coach-tina-local": {
-   "bytes": 569737,
-   "sha256": "fce5db636d71726a91dfa5ca7005053fd28d30612e3157b96ef2e98a65656eb3"
-  },
-  "coach-zoey-local": {
-   "bytes": 569737,
-   "sha256": "e43182f518e5c1e0f735389d639484735f059837730dbe5a021507922112bf07"
+  "qwen": {
+   "coach-amy-local": {
+    "bytes": 569736,
+    "sha256": "3ddfec58870e5541e8dd0e9595476da72dd8361a0b1818ededf0d594ab55ade4"
+   },
+   "coach-chris-local": {
+    "bytes": 569738,
+    "sha256": "6edc227774f9ac443edca61c68d7a773c328c1099e3032079c0bd3f2e19d8192"
+   },
+   "coach-danny-local": {
+    "bytes": 569738,
+    "sha256": "c7c7873f734eeb54a0269cbd61f1bc683ff2f81285f1c7a74f3d5558d93fdd21"
+   },
+   "coach-harper-local": {
+    "bytes": 569739,
+    "sha256": "78fa98ebe078cd8817dd80ddf8fbe9b6ec0ffc449ecbd485b2d7990c8a8bdb81"
+   },
+   "coach-mike-local": {
+    "bytes": 569737,
+    "sha256": "336190e345560834c61372a528cb099577cf9af22deea3f0f1b9b39f7b7a7243"
+   },
+   "coach-russell-local": {
+    "bytes": 569740,
+    "sha256": "5f74b164d677090446065444a973d0d2edbc12941b4a0de705509998bc1fdbb1"
+   },
+   "coach-tina-local": {
+    "bytes": 569737,
+    "sha256": "fce5db636d71726a91dfa5ca7005053fd28d30612e3157b96ef2e98a65656eb3"
+   },
+   "coach-zoey-local": {
+    "bytes": 569737,
+    "sha256": "e43182f518e5c1e0f735389d639484735f059837730dbe5a021507922112bf07"
+   },
+   "coach-ollie-local": {
+    "bytes": 569739,
+    "sha256": "b8af249605cabccb89d8ed2f9bb36c17fd5a7ebd7d91f23d562e930d7644d060"
+   },
+   "coach-paige-local": {
+    "bytes": 569739,
+    "sha256": "397701e33e4f73febe6cffc2aacfd083150f8528e267332c1669da180ab36fc9"
+   }
   }
  }
 }

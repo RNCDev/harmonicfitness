@@ -1,6 +1,6 @@
 """Each shipped coach's persona.md, from coaches/roster.toml (maintainer only; not a listener command).
 
-  .venv/bin/python tools/coachmaker/persona.py            (all ten)
+  .venv/bin/python tools/coachmaker/persona.py            (all)
 
 The roster is the one source: name, gender, aliases (the old stock names each answers to), the Phonon voice_id,
 [voice] (who, sound, energy) and [character] (how the coach talks, what the script writer follows). Edit the
@@ -16,7 +16,8 @@ import store  # noqa: E402
 import fileio  # noqa: E402
 import voices  # noqa: E402
 
-SITE = ("openrouter", "qwen/qwen-audio-3.1-tts-flash")   # what every coach's site_voice is a voice of
+# what each of a coach's voices on the web app is a voice of, by the roster's field for it
+SITE = {"heygen": ("openrouter", "heygen/heygen-voice-1-turbo"), "qwen": ("openrouter", "qwen/qwen-audio-3.1-tts-flash")}
 ROSTER = os.path.join(ROOT, "coaches", "roster.toml")
 
 
@@ -31,11 +32,12 @@ def text(c):
     lines = ["+++", f"schema = {store.PERSONA_SCHEMA}", 'kind = "local"', f"name = {q(c['name'])}",
              f"aliases = {q(c.get('aliases', []))}", f"gender = {q(c['gender'])}",
              f"description = {q(description)}", "",
-             "# One of the eight coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).",
+             "# One of the ten coaches HarmonicFitness ships (coaches/roster.toml makes this file: edit there).",
              "[local]", 'engine = "phonon"', f"voice_id = {q(c['voice_id'])}",
              f"slow = {float(c.get('slow', voices.SLOW))!r}", "",
-             "# The same coach on the web app, when it speaks through OpenRouter (paths.SITE_QWEN).",
-             "[site]", f"service = {q(SITE[0])}", f"model = {q(SITE[1])}", f"voice_id = {q(c['site_voice'])}", "",
+             "# The same coach on the web app, by the voice the site speaks with (paths.SITE_VOICE).",
+             *(line for name, (service, model) in SITE.items() for line in (
+                 f"[site.{name}]", f"service = {q(service)}", f"model = {q(model)}", f"voice_id = {q(c[name])}", "")),
              "[voice]", *(f"{k} = {q(c[k])}" for k in ("who", "sound", "energy")), "",
              "[character]", *(f"{k} = {q(v)}" for k, v in c["character"].items()), "+++", ""]
     return "\n".join(lines)

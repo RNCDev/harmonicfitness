@@ -478,7 +478,7 @@ def _pace(voice):
     import voices
     rate, exact = voices.pace(voice)
     slow, fast = 1.0, tts_build.MEASURED_FAST if exact else tts_build.ESTIMATED_FAST
-    seed = voices._seed_file(voice) if voice["engine"] == "phonon" or "qwen" in voice["model"] else None
+    seed = voices._seed_file(voice) if voice["engine"] == "phonon" or voice["model"].startswith(("heygen/", "qwen/")) else None
     if exact and seed and voices.pace(voice, seed)[0] == rate:
         slow, fast = SHIPPED_SLOW, SHIPPED_FAST
     return _Pace(rate, lambda text: voices.clip_seconds(text, voice, rate / slow),

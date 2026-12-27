@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Mapping
 
-from . import log, spend
+from . import hosted, log, spend
 
 ROLES = ("web", "worker")
 WRITERS = ("one", "three")   # who writes a script's words: the agent, in passes, or the writers' room
@@ -40,8 +40,9 @@ class Settings:
     # Unset, the site records nothing (hosted.coaches is empty) and says so
     voice_url: str = ""
     voice_token: str = field(default="", repr=False)
-    # Which voice speaks the site's coaches: "" the voice service above; "qwen" Qwen-Audio through the site's own
-    # OpenRouter key, whatever the two settings above say (they stay set, so going back is this one setting)
+    # Which voice speaks the site's coaches: "" the voice service above; "heygen" (HeyGen Voice, and Qwen-Audio for a
+    # recording HeyGen fails) or "qwen" (Qwen-Audio alone), both through the site's own OpenRouter key, whatever the two
+    # settings above say (they stay set, so going back is this one setting)
     site_voice: str = ""
     # The admin screen (0.87.0): the account ids (never usernames, which can be taken again) that may open it
     admins: tuple[str, ...] = ()
@@ -51,7 +52,7 @@ class Settings:
 
     @property
     def voice(self) -> str:
-        """The voice every recording is made with: "qwen", "phonon" (the voice service), or "" when there's none, and
+        """The voice every recording is made with: "heygen", "qwen", "phonon" (the voice service), or "" when there's none, and
         the site records nothing. webapp.hosted.VOICES says what each is."""
         return self.site_voice or ("phonon" if self.voice_url and self.voice_token else "")
 
@@ -122,13 +123,13 @@ def _voice(env: Mapping[str, str]) -> tuple[str, str]:
 
 
 def _site_voice(env: Mapping[str, str]) -> str:
-    """HARMONICFITNESS_SITE_VOICE: "qwen", or unset (or "phonon") for the voice service. Anything else is said in the
+    """HARMONICFITNESS_SITE_VOICE: "heygen" or "qwen", or unset (or "phonon") for the voice service. Anything else is said in the
     log and read as unset, so a typo never changes who the listeners' scripts are sent to."""
     wanted = env.get("HARMONICFITNESS_SITE_VOICE", "").strip().lower()
-    if wanted not in ("", "phonon", "qwen"):
-        log.event("config: HARMONICFITNESS_SITE_VOICE is 'qwen' or 'phonon'; it's neither, so the site speaks through its "
+    if wanted not in ("", "phonon", *hosted.ROUTED):
+        log.event("config: HARMONICFITNESS_SITE_VOICE is 'heygen', 'qwen' or 'phonon'; it's none of them, so the site speaks through its "
                   "voice service", "warning")
-    return "qwen" if wanted == "qwen" else ""
+    return wanted if wanted in hosted.ROUTED else ""
 
 
 def load(env: Mapping[str, str]) -> Settings:

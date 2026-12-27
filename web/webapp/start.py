@@ -332,7 +332,7 @@ def gather(engine_root: str, files: dict[str, bytes], chosen: tuple[str, str] | 
         home = os.path.join(tmp, "me")
         os.mkdir(home)
         folder.materialize(hosted.engine_files({**folder.seed(engine_root), **files}), home)
-        env = {hosted.SITE_VOICE_VAR: "qwen"} if voiced == "qwen" else {}
+        env = {hosted.SITE_VOICE_VAR: voiced} if voiced in hosted.ROUTED else {}
         with ThreadPoolExecutor(max_workers=2) as pool:
             sent = pool.submit(engine.run, engine_root, home, ["get", "web-builds", "--json"], extra_env=env,
                                timeout=READ_TIMEOUT)

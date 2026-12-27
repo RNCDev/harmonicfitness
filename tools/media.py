@@ -48,14 +48,15 @@ def has_sample(slug, m=None):
     return slug in (m or manifest())["samples"]
 
 
-def has_site_sample(slug, m=None):
-    """Whether a local coach's sample in the site's web voice (their persona's [site]) is on the bucket, beside
-    sample.mp3 as sample-qwen.mp3 (samples.json's `site_samples`)."""
-    return slug in (m or manifest()).get("site_samples", {})
+def site_samples(slug, m=None):
+    """The site's web voices (paths.SITE_VOICES) a local coach has a sample in on the bucket, beside sample.mp3 as
+    sample-<voice>.mp3 (samples.json's `site_samples`, by voice)."""
+    listed = (m or manifest()).get("site_samples", {})
+    return [v for v in paths.SITE_VOICES if slug in listed.get(v, {})]
 
 
-def site_sample_key(slug):
-    return f"coaches/{slug}/sample-qwen.mp3"
+def site_sample_key(slug, voice):
+    return f"coaches/{slug}/sample-{voice}.mp3"
 
 
 def sample_url(slug, m=None):

@@ -1,6 +1,6 @@
 """Voices: how long a coach will speak, the local model it renders with, and its download.
 
-A local coach (tools/personas.py) is one of the eight shipped in coaches/, speaking from its Phonon voice file; a
+A local coach (tools/personas.py) is one of the ten shipped in coaches/, speaking from its Phonon voice file; a
 voice here is that coach on one engine, as the dict render.py takes.
 
 Phonon and the cloud voices decide a clip's length as they speak, so the prediction is the voice's
@@ -42,8 +42,8 @@ VOICE_BUSY_SHARE = 0.21
 SLOW = 0.4      # the default [local] slow: how much slower than its natural pace a coach speaks
 # Where each voice family's countdown words come from (counts.words_pcm): "recorded", the coach's own cues/ clips, or
 # "spoken", one take of "Three, two, one, go." split into its words. By a voice dict's engine; a family not listed, and
-# a voice with no cues/, is spoken. Phonon: spoken, picked by ear (2026-12-26). OpenRouter (the site's Qwen voice,
-# which has no recorded counts): PROVISIONAL, not yet picked by ear.
+# a voice with no cues/, is spoken. Phonon: spoken, picked by ear (2026-12-26). OpenRouter (the site's web voices,
+# which have no recorded counts): PROVISIONAL, not yet picked by ear.
 COUNT_SOURCE = {"phonon": "spoken", "openrouter": "spoken"}
 # The local model each engine renders with, pinned to the revision tested; part of every pace and clip key.
 LOCAL_MODELS = {"phonon": (PHONON_REPO, PHONON_REVISION)}

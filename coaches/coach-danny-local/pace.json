@@ -16,5 +16,16 @@
    "pieces": 4,
    "seconds": 2.719
   }
+ },
+ "46ccdc502191|openrouter|heygen/heygen-voice-1-turbo": {
+  "name": "Coach Danny",
+  "weight": 2182.5,
+  "seconds": 147.006,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.32
+  }
  }
 }

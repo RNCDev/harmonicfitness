@@ -111,12 +111,12 @@ class Ctx:
 
     def key_env(self) -> dict[str, str]:
         """The engine's keys for a job's extra_env: the site's own OpenRouter key, which writes, and its voice service's
-        address and token, which speak (when it has one), or, when the site speaks with Qwen's voices on that same key,
+        address and token, which speak (when it has one), or, when the site speaks with HeyGen's or Qwen's voices on that same key,
         the setting that says so; and nothing else. engine.run scrubs each from what the
         engine prints, as the engine's own redact does the token."""
         env = {hosted.KEY_VAR: self.settings.openrouter_key}
-        if self.settings.voice == "qwen":
-            env[hosted.SITE_VOICE_VAR] = "qwen"
+        if self.settings.voice in hosted.ROUTED:
+            env[hosted.SITE_VOICE_VAR] = self.settings.voice
         elif self.settings.voice == "phonon":
             env.update({hosted.URL_VAR: self.settings.voice_url, hosted.TOKEN_VAR: self.settings.voice_token})
         return env

@@ -102,7 +102,7 @@ up() {
     (cd "$dir" && "$@" 2>&1 | sed -u "s/^/[$label] /") &
   }
   # the coaches' voice (voiceservice/), on this computer, unless the shell names another: without one nothing records
-  if [ -z "${HARMONICFITNESS_VOICE_URL:-}" ] && [ "${HARMONICFITNESS_SITE_VOICE:-}" != qwen ]; then
+  if [ -z "${HARMONICFITNESS_VOICE_URL:-}" ] && [ "${HARMONICFITNESS_SITE_VOICE:-phonon}" = phonon ]; then
     export HARMONICFITNESS_VOICE_TOKEN="${HARMONICFITNESS_VOICE_TOKEN:-$("$PY" -c 'import secrets; print(secrets.token_urlsafe(32))')}"
     run voice "$WEB" "$ROOT/.venv/bin/uvicorn" voiceservice.app:create_app --factory --no-access-log \
       --host 127.0.0.1 --port "$VOICE_PORT"

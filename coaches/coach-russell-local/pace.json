@@ -16,5 +16,16 @@
    "pieces": 4,
    "seconds": 3.051
   }
+ },
+ "197381e63332|openrouter|heygen/heygen-voice-1-turbo": {
+  "name": "Coach Russell",
+  "weight": 2184.5,
+  "seconds": 151.271,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.476
+  }
  }
 }

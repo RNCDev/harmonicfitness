@@ -52,14 +52,14 @@ def roster():
 
 
 class ShippedCoaches(unittest.TestCase):
-    """The real coaches/ folder: eight local coaches made by tools/coachmaker/, three web coaches to make, and eighteen
+    """The real coaches/ folder: ten local coaches made by tools/coachmaker/, three web coaches to make, and eighteen
     ready-made web coaches on OpenRouter and Gemini."""
 
     def test_every_local_coach_is_complete(self):
-        """Each of the roster's eight: its persona (from the roster, tools/coachmaker/persona.py) on Phonon with the
+        """Each of the roster's ten: its persona (from the roster, tools/coachmaker/persona.py) on Phonon with the
         roster's voice, and that voice's file as the roster's SHA-256 names it."""
         coaches = roster()["coach"]
-        self.assertEqual(len(coaches), 8)
+        self.assertEqual(len(coaches), 10)
         for c in coaches:
             folder = os.path.join(REAL, f"coach-{c['slug']}-local")
             with self.subTest(coach=c["slug"]):

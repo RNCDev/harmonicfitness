@@ -97,11 +97,11 @@ AFTER_WORDS = re.compile(r"(?P<words>[^\s\[\]][^\[\]]*?)\s*(?P<count>" + draft.C
 
 
 def inlined(segments, voice):
-    """`segments` as the site's Qwen voice speaks them (paths.SITE_QWEN): a count said in words goes in one request with
+    """`segments` as the site's web voices speak them (paths.SITE_VOICE): a count said in words goes in one request with
     the words before it in its line, since a request starts its intonation from nothing and "Three, two, one, go." sent
     alone sounded like another recording (by ear, 2026-12-26). What follows the count stays its own clip, as written.
     The draft and the lint keep the marker; any other voice's segments come back as they are."""
-    if not (paths.SITE_QWEN and voice and voice.get("backend") == "cloud"):
+    if not (paths.SITE_VOICE and voice and voice.get("backend") == "cloud"):
         return segments
 
     def said(m):

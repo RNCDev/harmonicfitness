@@ -23,6 +23,10 @@ kill_timeout = 300
   # `fly secrets set HARMONICFITNESS_BLOCKS=0` goes back to the older writers' room with no deploy, and
   # HARMONICFITNESS_WRITER=sonnet has Claude Sonnet write in place of Gemini Helium, for more than twice the cost
   HARMONICFITNESS_BLOCKS = "1"
+  # who speaks the coaches: "heygen" (and Qwen for a recording HeyGen fails), "qwen", or "phonon" (the voice service
+  # below). A secret of the same name wins over this line, so `fly secrets set HARMONICFITNESS_SITE_VOICE=qwen` switches
+  # with no deploy, and `fly secrets unset HARMONICFITNESS_SITE_VOICE` goes back
+  HARMONICFITNESS_SITE_VOICE = "heygen"
 
 [processes]
   web = "env HARMONICFITNESS_ROLE=web sh /app/web/entrypoint.sh"

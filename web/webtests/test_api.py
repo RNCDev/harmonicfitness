@@ -421,7 +421,8 @@ class RetiredCoaches(ApiCase):
         from pathlib import Path
         root = Path(__file__).resolve().parents[2]
         roster = tomllib.loads((root / "coaches" / "roster.toml").read_text(encoding="utf-8"))
-        eight = {f"coach-{c['slug']}-local": c["gender"] for c in roster["coach"]}
+        eight = {f"coach-{c['slug']}-local": c["gender"] for c in roster["coach"]
+                 if c["slug"] not in ("paige", "ollie")}   # who came after these ran
         block = [c for c in roster["web_coach"] if c.get("voice") in {
             "Iapetus", "Algenib", "Sadachbia", "Umbriel", "Orus", "Schedar", "Sulafat", "Laomedeia", "Gacrux",
             "Erinome", "Vindemiatrix", "Kore"}]
@@ -1395,3 +1396,8 @@ class CoachSamples(ApiCase):
                     json.dump({"url": url, "samples": {"coach-x": {}}}, f)
                 self.assertEqual(routes.account.stock_sample_url(d, "coach-x"), want)
             self.assertIsNone(routes.account.stock_sample_url(d, "coach-y"))
+            with open(path, "w", encoding="utf-8") as f:   # each of the site's voices has its own, never another's
+                json.dump({"url": "https://m.example", "samples": {"coach-x": {}}, "site_samples": {"heygen": {"coach-x": {}}}}, f)
+            self.assertEqual(routes.account.stock_sample_url(d, "coach-x", "heygen"),
+                             "https://m.example/coaches/coach-x/sample-heygen.mp3")
+            self.assertIsNone(routes.account.stock_sample_url(d, "coach-x", "qwen"))

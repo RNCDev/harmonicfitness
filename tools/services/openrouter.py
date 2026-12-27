@@ -5,7 +5,7 @@ in someone's own ElevenLabs or Fish account.
 Speech: POST /api/v1/audio/speech {model, input, voice, response_format}, Bearer key; the answer is
 the audio itself (an error is JSON under `error`). MP3 is asked for where a model sends it, because OpenRouter
 doesn't say those models' PCM rate (cloud.audio_pcm reads it through ffmpeg); Google's Gemini models send only
-raw PCM, whose rate the reply's Content-Type names (audio/pcm;rate=24000;channels=1).
+raw PCM (HeyGen's too), whose rate the reply's Content-Type names (audio/pcm;rate=24000;channels=1).
 Voices: ElevenLabs' stock voices (elevenlabs/eleven-v4-turbo, the default since 0.46.2 at half the price, and
 eleven-v4), Microsoft's English MAI-Voice voices (microsoft/mai-voice-2.1), from OpenRouter's model list on
 2026-10-31, and Google's Gemini voices (google/gemini-3.8-flash-lite-tts, 2026-11-21: the hosted site's, about
@@ -31,11 +31,15 @@ SPEECH = "/api/v1/audio/speech"
 ELEVEN = ("elevenlabs/eleven-v4-turbo", "elevenlabs/eleven-v4")   # the first speaks a voice whose coach names no model
 MAI = ("microsoft/mai-voice-2.1",)
 GEMINI = ("google/gemini-3.8-flash-lite-tts",)
-QWEN = ("qwen/qwen-audio-3.1-tts-flash",)   # the site's voices for the stock local coaches (personas' [site]); never offered
+# The site's voices for the stock local coaches (personas' [site] tables): HeyGen's first, Qwen's its backup. Never
+# offered to a listener designing a coach.
+HEYGEN = ("heygen/heygen-voice-1-turbo",)
+QWEN = ("qwen/qwen-audio-3.1-tts-flash",)
+SITE = ("heygen/", "qwen/")
 # Seconds between requests' starts, by model, however many are out at once. Alibaba Cloud, the one host of Qwen's
 # speech, takes 180 requests a minute from an account; at two a second 2,000 workout lines met no 429 (2026-12-25).
 PACED = {"qwen/": 0.5}
-PCM_ONLY = ("google/",)   # models whose speech comes only as raw PCM, its rate named in the Content-Type
+PCM_ONLY = ("google/", "heygen/")   # models whose speech comes only as raw PCM, its rate named in the Content-Type
 
 # name: (gender, accent, age, sound words), from each voice's listing; the audition settles it by ear.
 VOICES = {
@@ -65,12 +69,18 @@ VOICES = {
         ("Erinome", "f", "middle", "clear"), ("Vindemiatrix", "f", "middle", "gentle"),
         ("Pulcherrima", "m", "middle", "forward"), ("Kore", "f", "middle", "firm"), ("Aoede", "f", "young", "breezy"),
         ("Autonoe", "f", "young", "bright"))},
-    # the eight the site's coaches speak with, by ear and by measured pitch (docs/site-voice-design.md)
+    # the ten the site's coaches speak with, picked by the maintainer's ear (docs/site-voice-design.md)
+    "heygen": {name: (g, acc, "middle", "") for name, g, acc in (
+        ("weston", "m", "us"), ("jonah", "m", "us"), ("vincent", "m", "us"), ("simon", "m", "us"), ("ewan", "m", "gb"),
+        ("jocelyn", "f", "us"), ("felicity", "f", "gb"), ("meredith", "f", "us"), ("noelle", "f", "us"),
+        ("sabrina", "f", "us"))},
+    # and with when Qwen speaks, by ear and by measured pitch
     "qwen": {f"{name}_v3.1": (g, acc, "middle", "") for name, g, acc in (
-        ("Brian", "m", "us"), ("David", "m", "us"), ("Andy", "m", "us"), ("Eric", "m", "gb"),
-        ("Ava", "f", "us"), ("Abby", "f", "us"), ("Annie", "f", "us"), ("Donna", "f", "us"))},
+        ("Brian", "m", "us"), ("David", "m", "us"), ("Andy", "m", "us"), ("Eric", "m", "gb"), ("Luca", "m", "gb"),
+        ("Ava", "f", "us"), ("Abby", "f", "us"), ("Annie", "f", "us"), ("Donna", "f", "us"),
+        ("Betty", "f", "us"))},
 }
-FAMILY_MODELS = {"elevenlabs": ELEVEN, "mai": MAI, "gemini": GEMINI, "qwen": QWEN}
+FAMILY_MODELS = {"elevenlabs": ELEVEN, "mai": MAI, "gemini": GEMINI, "heygen": HEYGEN, "qwen": QWEN}
 
 _WORDS = {
     "f": r"\b(woman|female|she|her|girl|lady)\b", "m": r"\b(man|male|he|his|guy)\b",
@@ -100,7 +110,7 @@ def voice_gender(voice_id):
 
 # who makes each model's voices, for the web app's "OpenRouter, powered by ..."
 MAKERS = {"elevenlabs/": "ElevenLabs", "microsoft/": "Microsoft MAI", "google/": "Google Gemini",
-          "qwen/": "Alibaba Qwen"}
+          "heygen/": "HeyGen", "qwen/": "Alibaba Qwen"}
 
 
 def powered_by(model):
@@ -181,7 +191,10 @@ def _pace(model):
 def _speak(voice_id, model, text):
     _pace(model)
     fmt = "pcm" if str(model).startswith(PCM_ONLY) else "mp3"
-    body = json.dumps({"model": model, "input": text, "voice": voice_id, "response_format": fmt}).encode()
+    ask = {"model": model, "input": text, "voice": voice_id, "response_format": fmt}
+    if str(model).startswith(SITE):   # listeners' scripts: only a host that says it doesn't train on them
+        ask["provider"] = {"data_collection": "deny"}
+    body = json.dumps(ask).encode()
     _, headers, data = cloud.request("POST", cloud.base_url(SERVICE) + SPEECH, _headers(), body, timeout=120,
                                      service=SERVICE, billed=True)
     return cloud.trim(cloud.audio_pcm(data, _rate(headers) if fmt == "pcm" else cloud.SR, service=SERVICE,

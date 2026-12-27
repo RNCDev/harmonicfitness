@@ -14,8 +14,8 @@ class Route(test_api.ApiCase):
 
 
 class Gallery(unittest.TestCase):
-    def test_the_coaches_page_lists_the_eight_with_samples(self):
-        """What the Coaches page offers is the eight stock local coaches, each with a sample on the media bucket."""
+    def test_the_coaches_page_lists_the_ten_with_samples(self):
+        """What the Coaches page offers is the ten stock local coaches, each with a sample on the media bucket."""
         import tomllib
         from pathlib import Path
         from webapp import hosted
@@ -28,7 +28,7 @@ class Gallery(unittest.TestCase):
                   "service": "openrouter", "model": "google/gemini-3.8-flash-lite-tts"} for c in roster["web_coach"]]
         listed = hosted.coaches(rows)
         self.assertEqual(sorted(c["slug"] for c in listed), sorted(r["slug"] for r in rows if r["kind"] == "local"))
-        self.assertEqual(len(listed), 8)
+        self.assertEqual(len(listed), 10)
         for c in listed:
             self.assertTrue(account.stock_sample_url(str(root), c["slug"]), c["slug"])
             self.assertTrue(c["sample"], c["slug"])   # the page offers it to play

@@ -1,0 +1,31 @@
+{
+ "e395eee766f6|phonon|gradium/phonon-31m-en": {
+  "name": "Coach Paige",
+  "weight": 2165.7,
+  "seconds": 175.945,
+  "source": "the approved 45-second sample, with the smoke test's and the pace sample's lines spoken only to measure it (tools/coachmaker/sample.py)",
+  "shipped": true
+ },
+ "826d63e3f4d0|openrouter|qwen/qwen-audio-3.1-tts-flash": {
+  "name": "Coach Paige",
+  "weight": 2182.5,
+  "seconds": 184.197,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 3.024
+  }
+ },
+ "d6804f08ed45|openrouter|heygen/heygen-voice-1-turbo": {
+  "name": "Coach Paige",
+  "weight": 2182.5,
+  "seconds": 153.503,
+  "source": "the 45-second sample's, the smoke test's and the pace sample's lines (tools/coachmaker/site_voice.py)",
+  "shipped": true,
+  "beat": {
+   "pieces": 4,
+   "seconds": 2.558
+  }
+ }
+}
