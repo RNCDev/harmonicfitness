@@ -1,5 +1,5 @@
-"""The worked examples in knowledge/script.md keep to the rules the build checks: each one lints clean, its story
-tags close, and its spoken text holds nothing a voice can't read."""
+"""The guides scripts are written by. The worked examples in knowledge/script.md keep to the rules the build checks:
+each one lints clean, its story tags close, and its spoken text holds nothing a voice can't read."""
 import os
 import re
 import sys
@@ -39,6 +39,20 @@ class WorkedExamples(unittest.TestCase):
                 for seg in segs:
                     self.assertEqual(draft.story_split(seg)[2], [])
                 self.assertEqual(repeats.seen_claims(text), [])
+
+
+class HostGuide(unittest.TestCase):
+    def test_the_host_guide_keeps_the_safety_rules(self):
+        """The guide a block draft is written by (knowledge/host.md) stays short, and keeps what protects the listener."""
+        with open(os.path.join(ROOT, "knowledge", "host.md"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertLessEqual(len(text.split()), 900)
+        said = " ".join(text.lower().split())
+        for rule in ("made by ai", "good judgment", "sharp pain", "chest pain", "feeling faint", "side and body part",
+                     "clinician's rule", "one side only", "the other side rests", "facts are its notes' facts, exactly",
+                     "no view of them"):
+            with self.subTest(rule=rule):
+                self.assertIn(rule, said)
 
 
 if __name__ == "__main__":
