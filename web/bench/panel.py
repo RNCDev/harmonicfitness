@@ -439,8 +439,9 @@ def _in(quote, said):
     return bool(words.strip()) and any(words in one for one in said)
 
 
-def problems(v, said):
-    """What's wrong with a verdict; none, and each fix's block is set to where its quote is said."""
+def problems(v, said, judge):
+    """What's wrong with a verdict; none, and each fix's block is set to where its quote is said. Safety is the trainer's
+    to answer: a producer's fix that leaves it out isn't one."""
     if not isinstance(v, dict) or set(v) != {"verdict", "score", "why", "best", "fixes"}:
         return ["it needs exactly verdict, score, why, best and fixes"]
     out = []
@@ -458,6 +459,8 @@ def problems(v, said):
     if not isinstance(fixes, list) or len(fixes) > 3 or (not fixes and v["verdict"] == "fire"):
         return out + ["fixes must be a list of at most three, and a fire needs one"]
     for f in fixes:
+        if judge == "producer" and isinstance(f, dict):
+            f.setdefault("safety", False)
         if not isinstance(f, dict) or set(f) != {"block", "quote", "problem", "fix", "safety"} \
                 or type(f["block"]) is not int or type(f["safety"]) is not bool \
                 or not all(isinstance(f[k], str) and f[k].strip() for k in ("quote", "problem", "fix")):
@@ -527,7 +530,7 @@ def tally(folder, key_path):
 
     for n, who in sorted(key["scripts"].items()):
         for judge in JUDGES:
-            v = verdict(judge, n, problems, said[n])
+            v = verdict(judge, n, lambda v, words, judge=judge: problems(v, words, judge), said[n])
             if v:
                 rows.append((who["writer"], judge, n, who["path"], v))
     for letter, who in sorted(key["writers"].items()):
