@@ -193,18 +193,19 @@ CONTRACT = [(re.compile(rf"\b{a}\b{after}", re.IGNORECASE), b) for a, after, b i
     (r"(i|you|we|they|it|that|she|he) will", r"(?=\s+[a-z])", r"\1'll"))]
 
 
-# "stay where you are or drop a plate": after one of these the verb ends its clause, and "where you're or" can't be
-# said; nor can "what's good about it's that", where the word before the verb belongs to what comes before it
-CLAUSE_FINAL = re.compile(r"\b(where|wherever|how|however|what|whatever|who|as|than"
-                          r"|about|with|of|for|to|on|in|from|behind)\s+$", re.IGNORECASE)
+# "stay where you are or drop a plate": after one of these the verb ends its clause, and "where you're or" can't
+CLAUSE_FINAL = re.compile(r"\b(where|wherever|how|however|what|whatever|who|as|than)\s+$", re.IGNORECASE)
+# nor can "what's good about it's that": left alone too, in a block draft only while those are on trial
+PREPOSITION = re.compile(r"\b(about|with|of|for|to|on|in|from|behind)\s+$", re.IGNORECASE)
 NEGATIVE = re.compile(r"not$|^cannot$|^can not$", re.IGNORECASE)
 
 
-def _contract_words(text: str) -> tuple[str, int]:
+def _contract_words(text: str, blocks: bool = False) -> tuple[str, int]:
     n = 0
     for pattern, short in CONTRACT:
         def swap(m, short=short):
-            if not NEGATIVE.search(m.group(0)) and CLAUSE_FINAL.search(m.string[max(0, m.start() - 12):m.start()]):
+            before = m.string[max(0, m.start() - 12):m.start()]
+            if not NEGATIVE.search(m.group(0)) and (CLAUSE_FINAL.search(before) or blocks and PREPOSITION.search(before)):
                 return m.group(0)
             out = m.expand(short)
             return out[0].upper() + out[1:] if m.group(0)[0].isupper() else out
@@ -240,13 +241,14 @@ def contract(text: str) -> tuple[str, int]:
     """A draft with its stiff forms contracted ("let us" to "let's", "that is one" to "that's one") in its spoken
     lines, never the movements: or @@ lines nor inside a marker; and how many."""
     out, n = [], 0
+    blocks = bool(re.search(r"^clock:\s*blocks\s*$", text, re.MULTILINE))
     for line in text.split("\n"):
         if line.startswith(("@@", "movements:")):
             out.append(line)
             continue
         pieces = re.split(r"(\[[^\]]*\])", line)
         for i in range(0, len(pieces), 2):
-            pieces[i], k = _contract_words(pieces[i])
+            pieces[i], k = _contract_words(pieces[i], blocks)
             n += k
         out.append("".join(pieces))
     return "\n".join(out), n
