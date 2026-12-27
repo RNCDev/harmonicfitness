@@ -265,7 +265,7 @@ def guides(engine_root: str) -> dict[str, str]:
                        f"## Keeping them engaged\n{engaged}" + "\n" + bullets(safety, "Never invent facts")
                        + voice(*(h for h in tts if h != "The draft")))
     out["top-up"] = out["research"]
-    out["tales"] = task("tales.md")   # and its researcher's
+    out["find"] = task("find.md")   # and its researcher's
     out["blocks"] = _read(os.path.join(engine_root, "knowledge", "host.md")).strip()   # a block draft's (blockwriter)
     return {k: COMMAND.sub("", v) for k, v in out.items()}
 

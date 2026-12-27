@@ -1,71 +1,52 @@
 """The writers' room for a block draft (docs/script-clock-design.md), which writers.write hands over by its header: code
-runs the clock, the host only talks. Code chooses where a few stories go and what each set still has to teach; the
-researcher finds the stories (tales.md); then one host request, by knowledge/host.md, writes the whole session, each
-paragraph with its role; code puts the paragraphs into the draft and the build checks it. A clean script is done. What
-stops the build goes back to the host once, those blocks alone with the check's own words, and what is still wrong
-after that is handed on as any draft with issues is. The check's warnings never cause a request."""
+runs the clock, the host only talks. One research request finds a few true stories as rich raw material (find.md); one
+host request, by knowledge/host.md and a single page (the listener, the movements, the material, a running order of a
+line a block), writes the whole session; code turns it into the draft and the build checks it. A clean script is done.
+What stops the build, or a welcome short of its safety words, goes back to the host once, those blocks alone, and what
+is still wrong after that is handed on as any draft with issues is. The check's warnings never cause a request."""
 import asyncio
 import itertools
-import random
 import re
+import unicodedata
 from dataclasses import dataclass, replace
-from typing import Literal
 
-from pydantic import BaseModel, Field, computed_field, field_validator
+from pydantic import BaseModel, Field, computed_field
 from pydantic_ai import Agent
 
 from . import tools, writers
 
 
-class HostLine(BaseModel):
-    role: Literal["safety", "setup", "cue", "story"] = Field(
-        description="setup: how to get into the movement coming next. story: from the block's story notes. "
-                    "safety: the welcome's safety words, and a limit's reminder wherever it's said. cue: all other talk")
-    text: str = Field(description="one paragraph as it is spoken, no tags")
-
-    @field_validator("role", mode="before")
-    @classmethod
-    def _older(cls, role):
-        """The draft's other roles, no longer asked for: talk like any other."""
-        return "cue" if role in ("after", "extra") else role
-
-
-class BlockTalk(BaseModel):
-    number: int = Field(description="the block's number in the plan")
-    lines: list[HostLine]
-    spare: list[str] = Field(default=[], description="only where the plan asks for spare paragraphs: talk past the "
-                             "block's words, heard just before its last paragraph if there's quiet left")
-
-
 class Tale(BaseModel):
-    """One story's notes, in the shape a story has."""
-    number: int = Field(description="its number in the request")
-    topic: str = Field(description="its topic as the plan names it, or - for none")
+    """One story's raw material, in the shape writers.stories and the told log read."""
+    number: int = Field(description="its number, from 1")
     title: str = Field(description="a short title, for the log")
-    source: str = Field(description="a link, or the sheet it came from")
-    theirs: str = Field(description="why this listener would care")
-    wants: str = Field(description="who it's about and what they wanted (a puzzle: what it asks)")
-    against: str = Field(description="what stood in the way (a puzzle: what makes it hard)")
-    turn: str = Field(description="what changed, and how it ended (a puzzle: the answer and why)")
-    picture: str = Field(description="the one thing to picture, as the source has it")
-    parts: list[str] = Field(min_length=1, description="what happens in each of its places, in order, as short lines "
-                             "of fact: one entry for a story told whole, else one for each part")
-    happened: str = Field(default="", description="for news, the day the event itself happened, YYYY-MM-DD, else empty")
+    topic: str = Field(description="its topic as their list names it, or - for none")
+    source: str = Field(description="the source addresses")
+    material: str = Field(description="250 to 350 words of plain factual sentences, in time order")
+    surprise: str = Field(description="the surprise, and what mustn't be given away before it; empty if there's none")
 
     @computed_field
     @property
     def format(self) -> str:
-        return "serial" if len(self.parts) > 1 else "profile"
+        return "profile"
 
     @computed_field
     @property
     def text(self) -> str:
-        return "\n".join((f"Why it's theirs: {self.theirs}", f"Wanted: {self.wants}", f"In the way: {self.against}",
-                          *self.parts, f"To picture: {self.picture}", f"How it ends: {self.turn}"))
+        return self.material + (f"\nThe surprise: {self.surprise}" if self.surprise else "")
+
+    @property
+    def happened(self) -> str:   # only news has a day (writers.retold)
+        return ""
 
 
 class Tales(BaseModel):
     stories: list[Tale]
+
+
+class BlockTalk(BaseModel):
+    number: int = Field(description="the block's number in the running order")
+    text: str = Field(description="everything said in it")
 
 
 class Script(BaseModel):
@@ -79,44 +60,30 @@ TELLER = Agent(output_type=Tales, retries=2)
 SPEC = re.compile(r"(?P<kind>talk|rest|work|change)"
                   r"(?: (?!(?:left|right|first|second)(?: |$))(?P<movement>(?=[^ =]*[a-z])[^ =]+))?"
                   r"(?: (?P<set>[1-9]\d*))?(?: (?P<side>left|right|first|second))?(?: reps=(?P<reps>[1-9]\d*))?")
-CUES = 18         # words a set keeps for its cues before a story, and a rest for a breath before one
-LESSON = 30       # and the words a movement's first setup takes, and a later one's
-AGAIN = 12
-SHORT_REST = 30   # seconds: a rest this long is asked for a spare paragraph, against a silence at its end
-LONG_REST = 60    # seconds: a rest this long carries a story whatever is told beside it
-STORY_MOST = 150  # words: past about a minute, a story leaves a long rest no talk of its own
-WHOLE = 75        # words: about the least a story is told whole in
-PART = 40         # and the least of a part of one
-TOLD = 0.8        # a story's words are longer than coaching's: the share of a block's words that fit when it holds one
-ROOM_TO_TEACH = 90   # seconds: a newcomer's first set this long can teach the movement and tell a story after it
-TRIM = 12         # words: a block over by no more than this loses a sentence rather than asking the host again
-PASSAGE = 50      # the most words in a paragraph, which is spoken in one go
-SPARE = 0.5       # and past its words, this share of them again in a long talk or rest, for a coach who talks fast
-SPARE_WORDS = 40  # in paragraphs of about this many
-BURSTS = 0.7      # a set whose fewest words are under this share of its most is hard: said in bursts, as a counted one is
-BREATHS = 0.5     # and one with no fewest is breathing work, whose range leaves out its pauses: this share is plenty
+STORIES = 3        # the stories find.md asks for: more only where there are more long rests
+LONG_REST = 60     # seconds: a rest this long carries a story
+STORY_SHARE = 0.7  # the share of a long rest's words its story takes, the rest being talk and the way into what's next
+# paragraphs past a long rest's words, for a coach who talks fast: one for this many of its words, and one in the welcome
+# and the goodbye. None in a short rest: a host counts a spare in the block's words, and most of its talk went unheard
+SPARE = 80
+PASSAGE = 50       # the most words in a paragraph, which is spoken in one go
+BURSTS = 0.7       # a set whose fewest words are under this share of its most is hard: said in bursts, as a counted one is
+BREATHS = 0.4      # breathing work's words, as a share of what would fill it: pauses take most of the rest
 # a sheet's sentences about the other side, for a movement today's menu allows on one side only
 OTHER_SIDE = re.compile(r"\b(?:each|per|other|both|either|opposite) (?:side|arm|leg)s?\b|\bswitch|\bsides\b", re.IGNORECASE)
 # what the plan was made from, not what it holds: a host shown these promises a finisher the session hasn't got
 PLANNERS = re.compile(r"^- (?:Preferred format|Usual length|Time of day):.*\n?", re.MULTILINE)
+# a first session here isn't a first session ever: a host told only the one greeted two years of training as a start
+FIRST = ("this is the first one, so welcome them to it",
+         "their first session here, whatever training they've done before (above)")
 # the check-in's own lists, which the brief keeps for the chat: a host shown them recites them
 CHECK_IN = re.compile(r"^(?:Red flags|Emergencies), for the check-in\b.*\n?", re.MULTILINE)
 # and its headings that hold nothing, or hand over a line ready to be recited
 NO_RULES = re.compile(r"^Clinician rules\b.*\n- None given\.\n?", re.MULTILINE)
-RECITED = re.compile(r'^(  - )(?:Opening \([^)]*\)|Say): "([^"\n]*)"', re.MULTILINE)
+RECITED = re.compile(r'^(  - )(?:Opening \([^)]*\)|Say(, [^:\n]*)?): "([^"\n]*)"', re.MULTILINE)
 NO_LIMITS = re.compile(r"^- No limits today\.", re.MULTILINE)
 PRAISE = re.compile(r"^(  In this coach's own words.*?) \(\"[^)\n]*\"\)", re.MULTILINE)   # sample praise, said back word for word
 SENTENCES = re.compile(r"(?<=[.!?])\s+")
-
-
-# what a short rest can open on, dealt out by code, a different deal each session: left to itself a host opens every
-# one on the set that just ended
-OPENERS = ("the next move itself: what it's for, or what's good or awkward about it",
-           "something from the thread, or a thought of your own that isn't about training",
-           "getting them where they need to be, straight off",
-           "a question they can answer in their head",
-           "what's still ahead ({at} of {of} minutes are done)",
-           "something they like, taken up as you would with a friend")
 
 
 @dataclass(frozen=True)
@@ -129,110 +96,39 @@ class Block:
     set: int
     side: str
     reps: int
-    story: bool     # the skeleton marks a place for one here
     least: int      # words to write, at the coach's pace
     most: int
     closing: int = 0   # and the most of one short last line over and above them, for a set's last seconds; 0 for none
+
+    @property
+    def long(self) -> bool:
+        return self.kind == "rest" and self.seconds >= LONG_REST
 
 
 def read_blocks(skeleton: str, words: list[dict]) -> list[Block]:
     """A block skeleton's blocks, with each one's room in words as the engine gives it (tools.block_words)."""
     out = []
-    for n, (_, marker, seconds, body) in enumerate(writers.split(skeleton)[1], 1):
+    for n, (_, marker, seconds, _) in enumerate(writers.split(skeleton)[1], 1):
         spec, _, label = marker.partition("|")
         m = SPEC.fullmatch(" ".join(spec.split()))
         if not m or n > len(words):
             raise writers.NotReady(f"the skeleton's block {n} couldn't be read: {marker.strip()}")
         out.append(Block(n, m["kind"], seconds, label.strip(), m["movement"] or "", int(m["set"] or 0), m["side"] or "",
-                         int(m["reps"] or 0), bool(writers.PLACE.search("\n".join(body))),
+                         int(m["reps"] or 0),
                          *(int(words[n - 1][k]) for k in ("least", "most", "closing"))))
     return out
 
 
-def _story_words(b: Block, novice: bool) -> int:
-    """How long a story block `b` could carry beside its own talk; 0 where none belongs: counted and hard work, a
-    breathing set, a short rest (the coach's), and a newcomer's first go at a movement, which is for learning it."""
-    if b.kind == "rest":
-        own = CUES + (LESSON if b.set == 1 else AGAIN) if b.seconds >= LONG_REST else b.most
-    elif b.kind != "work" or b.reps or not b.least or b.least < BURSTS * b.most or \
-            (novice and b.set == 1 and b.side != "second" and b.seconds < ROOM_TO_TEACH):
-        return 0
-    else:
-        own = CUES
-    return max(0, min(round(b.most * TOLD) - own, STORY_MOST))
-
-
-def _spread(those: list, n: int) -> list:
-    """`n` of `those`, evenly through the session, the last among them."""
-    return [those[(i + 1) * len(those) // n - 1] for i in range(n)] if 0 < n < len(those) else those[:max(n, 0)]
-
-
-def places(blocks: list[Block], novice: bool, parts: bool = True) -> list[dict[int, int]]:
-    """Where the session's stories go, each as {block: its words there}, in the order they start: a few, about one for
-    every six minutes, told whole where there's room, and (`parts`) one or two in two or three parts across the sets
-    between those. Every other place is the host's own talk. A set told in halves takes its part on the second side,
-    once the movement is going."""
-    minutes = sum(b.seconds for b in blocks) / 60
-    most = max(1, round(minutes / 6))
-    fits = {b.number: w for b in blocks if (w := _story_words(b, novice)) >= PART}
-    whole = [{n: fits[n]} for n in _spread([n for n, w in fits.items() if w >= WHOLE], most)]
-    taken = {n for one in whole for n in one}
-    runs: list[list[int]] = [[]]
-    for b in blocks:   # the sets between two whole stories, where a story in parts can run
-        if b.number in taken:
-            runs.append([])
-        elif b.kind == "work" and b.number in fits and b.side != "first":
-            runs[-1].append(b.number)
-    again = [[n for n in run if blocks[n - 1].set > 1] for run in runs]   # a set they know already, where there are enough
-    runs = [late if len(late) > 1 else run for late, run in zip(again, runs)]
-    serials = sorted((run for run in runs if len(run) > 1), key=lambda run: (-min(len(run), 3), -run[0]))
-    room = min(most - len(whole), max(1, round(minutes / 15))) if parts else 0
-    told = whole + [{n: fits[n] for n in _spread(run, 3)} for run in serials[:max(room, 0)]]
-    return sorted(told, key=min)
-
-
-def ask_for(told: list[dict[int, int]], blocks: list[Block]) -> str:
-    """What the researcher is asked for: each story, its places and their words, and one spare."""
-    lines = []
-    for i, one in enumerate(told, 1):
-        words, work = round(sum(one.values()) / len(one)), blocks[min(one) - 1].kind == "work"
-        where = "while they move" if work else "in a rest"
-        lines.append(f"{i}. " + (f"in {len(one)} parts, each {where}, about {words} words a part once told" if len(one) > 1
-                                 else f"whole, {where}, about {words} words once told"))
-    return ("# What to write\n\nThe stories, in the order they start:\n\n" + "\n".join(lines)
-            + f"\n\nOne for each, numbered as they are, then one spare, number {len(told) + 1}, told whole in about 100 "
-              f"words if another is dropped. Search the web at most {writers.SEARCHES} times in all.")
-
-
-def cast(told: list[dict[int, int]], found: list[Tale]) -> dict[int, tuple[Tale, int, int]]:
-    """{block: (its story, which part of it, of how many)}. A story dropped as told before gives a whole one's place to
-    the spare; notes that came in fewer parts than asked fill the last of its places, so it ends where it should."""
-    own = {s.number: s for s in found}
-    spare = [s for s in found if s.number > len(told)]
-    out = {}
-    for i, one in enumerate(told, 1):
-        story = own.get(i) or (spare.pop(0) if spare and len(one) == 1 else None)
-        if story is None:
-            continue
-        where = sorted(one)[-len(story.parts):]
-        if len(where) < len(story.parts):   # more parts than places: the last place takes what's left
-            story = story.model_copy(update={"parts": [*story.parts[:len(where) - 1],
-                                                       "\n".join(story.parts[len(where) - 1:])]})
-        out.update({n: (story, k, len(where)) for k, n in enumerate(where, 1)})
-    return out
-
-
-def _notes(story: Tale, part: int, of: int, ends: int) -> str:
-    """What the host tells from in one place. The ending is given where it's told, and nowhere before."""
-    if of == 1:
-        return (f"Its story, whole: {story.title}.\n  Who, and what they want: {story.wants}\n  In the way: {story.against}\n"
-                f"  What happens: {story.parts[0]}\n  To picture: {story.picture}\n  How it ends: {story.turn}")
-    head = f"Its story, part {part} of {of}: {story.title}.\n"
-    if part == 1:
-        head += (f"  Who, and what they want: {story.wants}\n  In the way: {story.against}\n"
-                 f"  To picture: {story.picture}\n")
-    return head + f"  What happens in this part: {story.parts[part - 1]}\n" + (
-        f"  How it ends: {story.turn}" if part == of else f"  Leave it open: it ends in block {ends}.")
+def with_places(skeleton: str) -> str:
+    """The skeleton with a story's mark in its long rests and nowhere else. A mark changes a block's room in words, so
+    one the host isn't told of would have it write to the wrong number."""
+    out = []
+    for line in writers.PLACE.sub("", skeleton).split("\n"):
+        out.append(line)
+        m = writers.SEGMENT.match(line)
+        if m and int(m.group(1)) >= LONG_REST and m.group(2).startswith("rest"):
+            out.append("[story] [/story]")
+    return "\n".join(out)
 
 
 def one_side(blocks: list[Block]) -> dict[str, str]:
@@ -240,60 +136,27 @@ def one_side(blocks: list[Block]) -> dict[str, str]:
     return {b.movement: b.side for b in blocks if b.kind == "work" and b.side in ("left", "right")}
 
 
-def sheets(about: str, menu: str, sides: dict[str, str]) -> dict[str, str]:
-    """Each planned movement's catalog sheet (`movements --about`) and its line on today's menu, by id."""
-    found = {writers._plain(m.group(1)): m for m in writers.ABOUT_HEAD.finditer(about)}
-    starts = sorted(m.start() for m in found.values()) + [len(about)]
-    out = {}
+def notes(about: str, menu: str, sides: dict[str, str], level: str) -> str:
+    """The planned movements' catalog notes (`movements --about`), once each, with what today's menu says of them. An
+    expert's leave out what a rep is and where it's felt."""
+    found = {writers._plain(m.group(1)): m.end() for m in writers.ABOUT_HEAD.finditer(about)}
+    keep = ("Setup", "Cues", "Faults") if level == "advanced" else ("Setup", "Rep", "Cues", "Feel", "Faults")
+    out = []
     for entry in filter(None, map(writers.MENU_ENTRY.match, menu.split("\n"))):
         name, one = entry.group(1), entry.group(2)
-        m = found.get(writers._plain(name))
-        text = about[m.start():next(s for s in starts if s > m.start())].strip("\n") if m else f"  {name}"
-        text += "\n    Menu: " + entry.string.split("): ", 1)[-1]
+        sheet = re.match(r"(?:\n    .*)*", about[found.get(writers._plain(name), len(about)):]).group(0)
+        said = [m.group(2) for m in re.finditer(r"^    ([A-Z]\w+): (.+)$", sheet, re.MULTILINE) if m.group(1) in keep]
         if one in sides:
-            text = "\n".join(" ".join(s for s in SENTENCES.split(ln) if not OTHER_SIDE.search(s)) if ln.startswith("    ")
-                             else re.sub(r", one side at a time", "", ln) for ln in text.split("\n"))
-            text += f"\n    Today: the {sides[one]} side only."
-        out[one] = text
-    return out
+            side = sides[one]
+            said = [" ".join(s for s in SENTENCES.split(text) if not OTHER_SIDE.search(s)) for text in said]
+            said.append(f"Today: the {side} side only; the {'left' if side == 'right' else 'right'} one rests, for their limit.")
+        elif LIMITED.search(entry.string):
+            said.append("This one touches today's limit.")
+        out.append(f"- {name}: " + " ".join(filter(None, said)))
+    return "\n".join(out)
 
 
-def lessons(sheet: str, level: str) -> tuple[list[str], list[str], list[str]]:
-    """A movement's sheet as (what the way in needs, what its first set needs, what later sets can each bring, one at a
-    time), sized to the listener's level. The one correction a first set gets is the likeliest, or the one that says
-    when to stop."""
-    line = {m.group(1): m.group(2) for m in re.finditer(r"^    ([A-Z]\w+): (.+)$", sheet, re.MULTILINE)}
-    faults = SENTENCES.split(line["Faults"]) if "Faults" in line else []
-    faults.sort(key=lambda s: not re.search(r"dizz|faint|numb|\bpain\b", s, re.IGNORECASE))
-    cues = SENTENCES.split(line["Cues"]) if "Cues" in line else []
-    setup, rep, feel = (f"{k}: {line[k]}" if k in line else "" for k in ("Setup", "Rep", "Feel"))
-    if level == "novice":
-        way, first, later = [setup, rep], ["Cues: " + " ".join(cues), feel, *faults[:1]], faults[1:]
-    elif level == "advanced":
-        way, first, later = [setup], cues[:1], [*cues[1:], *faults[:1], feel, *faults[1:]]
-    else:
-        way, first, later = [setup], ["Cues: " + " ".join(cues[:2]), *faults[:1]], [*cues[2:], feel, *faults[1:]]
-    return ([x for x in [*way, *(f"{k}: {line[k]}" for k in ("Menu", "Today") if k in line)] if x],
-            [x for x in first if x.strip() not in ("", "Cues:")], [x for x in later if x])
-
-
-def _words(b: Block) -> str:
-    """How much to write for a block, as the host is told it: near the most, but in hard work and breathing."""
-    if b.kind == "work" and not b.least:
-        said = f"about {round(b.most * BREATHS)} words, the rest in pauses"
-    elif b.kind == "work" and (b.reps or b.least < BURSTS * b.most):
-        said = f"{b.least} to {b.most} words, in short bursts"
-    elif not b.least:
-        said = f"up to {b.most} words"
-    else:
-        many = -(-b.most // PASSAGE)
-        said = f"{b.most} words, never under {b.least}: {many} paragraph{'s' if many > 1 else ''} of about {round(b.most / many)}"
-        if b.kind == "rest" and SHORT_REST <= b.seconds < LONG_REST:
-            said += "; and past those, one `spare` paragraph of about 25"
-        elif b.kind != "work" and b.seconds >= LONG_REST:
-            said += (f"; and past those, {max(2, round(b.most * SPARE / SPARE_WORDS))} `spare` paragraphs of about "
-                     f"{SPARE_WORDS} words")
-    return said + (f"; then a closing line of its own, {b.closing} words at most" if b.closing else "")
+LIMITED = re.compile(r"load on today's limits: [^;.]*[1-9]")   # the menu's note on a movement that touches one (tools/brief.py)
 
 
 def _names(menu: str) -> dict[str, str]:
@@ -310,117 +173,88 @@ def limits_of(brief: str) -> str:
     """Today's limits as the host needs them: the facts, with no line to recite, no list that's the check-in's, and no
     section at all where nothing is limited."""
     text = NO_RULES.sub("", CHECK_IN.sub("", writers._section(brief, "Today's limits")))
-    text = RECITED.sub(r"\1What they need to know, in your own words: \2", text)
+    text = RECITED.sub(r"\1What they need to know\2, in your own words: \3", text)
     text = text.replace("the one short reminder", "the one reminder")   # how long is the coach's to judge
     body = NO_LIMITS.sub("", text).partition("\n")[2].strip()
     return re.sub(r"\n{3,}", "\n\n", text).strip() if body else ""
 
 
-def openers(blocks: list[Block], told, seed: str) -> dict[int, str]:
-    """What each short rest without a story opens on, by block: every one of OPENERS before any comes again."""
-    dice, deck, out = random.Random(seed), [], {}
-    of = round(sum(b.seconds for b in blocks) / 60)
-    for b in blocks:
-        if b.kind == "rest" and b.least and b.seconds < LONG_REST and b.number not in told:
-            if not deck:
-                last = next(reversed(out.values()), None)
-                deck = dice.sample(OPENERS, len(OPENERS))
-                if deck[-1] == last:
-                    deck.reverse()
-            out[b.number] = deck.pop()
-    return {n: said.format(at=round(sum(b.seconds for b in blocks[:n - 1]) / 60), of=of) for n, said in out.items()}
+def about_them(deps) -> str:
+    """The listener's own lines on who they are and how they want to be talked to, and the note on their kit: the host
+    has only the brief's level otherwise. Lines still blank or a template's hint are left out."""
+    who, training = writers._home_text(deps, "profile.md"), writers._home_text(deps, "training.md")
+    lines = [m.group(0) for part, heads in ((writers._section(who, "Basics"), "Training background[^:\\n]*|Goals[^:\\n]*"),
+                                            (who, "Delivery wanted"), (writers._section(training, "Equipment kits"), "Notes"))
+             for m in re.finditer(rf"^- (?:{heads}): *[^\s\[].*$", part, re.MULTILINE)]
+    return "## About them, in their own words\n" + "\n".join(lines) if lines else ""
 
 
-def plan(blocks: list[Block], names: dict, at: dict, sheet: dict, room: dict[int, int], told: dict, level: str,
-         pushed: bool, opens: dict[int, str]) -> str:
-    """The whole session as the host reads it, a block at a time in the order it's heard, each with only what it
-    still has to teach."""
-    sets, ends = {}, {}
+def _words(b: Block) -> str:
+    """How much to write for a block: one number, near the most it holds, since a host given a range writes to its low end."""
+    if b.kind == "work" and not b.least:
+        words = round(b.most * BREATHS)
+        pauses = max(2, round((b.seconds - 8 - words / 2.5) * 0.75 / 4))   # what the words, about 2.5 a second, leave
+        return f"slow breathing: about {words} words in short lines, with {pauses} [pause 4s] in all between them"
+    if b.kind == "work" and (b.reps or b.least < BURSTS * b.most):
+        said = f"{b.least}-{b.most} words, in short bursts"
+    elif not b.least:
+        said = f"up to {b.most} words"
+    else:
+        said = f"{b.most} words"
+    if b.long:
+        story = round(b.most * STORY_SHARE / 10) * 10
+        said += f", LONG: about {story} for a story, {b.most - story} for talk and what's next"
+    if b.long or b.kind == "talk":
+        said += f" +{max(1, round(b.most / SPARE)) if b.long else 1} spare"
+    return said + (f", then a last line of its own, up to {b.closing}" if b.closing else "")
+
+
+def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str]) -> dict[int, str]:
+    """The session a line a block, as the host reads it: when, how much to write, and what's happening."""
+    sets, out, warned = {}, {}, False
     for b in blocks:
         sets[b.movement] = max(sets.get(b.movement, 0), b.set)
-    for n, (story, _, _) in told.items():
-        ends[story.title] = max(n, ends.get(story.title, 0))
-    limited = next((b.number for b in blocks if b.kind == "work" and "load on today's limits" in sheet.get(b.movement, "")), 0)
-    taught = {one: lessons(text, level) for one, text in sheet.items()}
-    shown: set[str] = set()
-
-    def which(b: Block) -> str:
-        return (f"{names.get(b.movement, b.movement)}, set {b.set} of {sets[b.movement]}"
-                + (f", {b.side} side" if b.side else ""))
-
-    def way_in(movement: str) -> list[str]:
-        if movement in shown or movement not in taught:
-            return []
-        shown.add(movement)
-        return ["\n".join([f"The way into the {names.get(movement, movement)}:"] + [f"  {x}" for x in taught[movement][0]])]
-
-    def new(movement: str) -> list[str]:
-        """The next thing nobody has told them about a movement they know."""
-        later = taught.get(movement, ([], [], []))[2]
-        return [f"Not said yet, if it helps: {later.pop(0)}"] if later else []
-    out = []
     for b in blocks:
-        before = next((x for x in reversed(blocks[:b.number - 1]) if x.kind == "work"), None)
-        after = next((x for x in blocks[b.number:] if x.kind == "work"), None)
         if b.kind == "change" or not b.most:
-            out.append(f"## Block {b.number}. {b.label}, {b.seconds} seconds. Code's alone: write nothing for it.")
+            out[b.number] = f"{b.number} | clock: {b.label.lower()}"
             continue
-        part = [f"## Block {b.number}. {b.kind.capitalize()}, {b.seconds} seconds: {_words(b)}"]
-        if b.kind == "work":
-            part.append(f"The set: {which(b)}. In the plan: {b.label}.")
-            if b.reps:
-                part.append(f"Counted: {b.reps} reps in about {b.seconds} seconds, {b.seconds / b.reps:.1f} a rep. That's "
-                            "its tempo: a slower one doesn't fit.")
-            part += way_in(b.movement)
-            if b.set == 1 and b.side != "second":
-                part += [f"For this set: {x}" for x in taught.get(b.movement, ([], [], []))[1]]
-            elif b.number not in told and (b.side == "second" or b.set == 1):
-                part += new(b.movement)
-            if b.number == limited:
-                part.append("The first set that loads their limit: the reminder goes here or in the rest before, "
-                            "as `safety`.")
-            if pushed and b.set == sets[b.movement] > 1 and b.side != "second":
-                part.append("Their last of these, and they asked to be pushed (unless a limit touches it): ask for something the others didn't"
-                            + (", inside the same tempo." if b.reps else ", such as a pause, a slower way down or a rep more."))
-        else:
-            first, last = b.number == 1, b.number == len(blocks)
-            if first:
-                part.append("The welcome. It holds the safety words.")
-            elif last:
-                part.append("The close.")
-            elif b.kind == "talk":
-                part.append(b.label + ".")
-            if before and not first:
-                part.append(f"Where they are now: {at.get(before.movement, 'where the last set left them')}, "
-                            f"from the {names.get(before.movement, before.movement)}.")
-            if b.kind == "talk" and not last and b.label.startswith("Learn"):   # every move of the part, taught at once
-                ahead = itertools.takewhile(lambda x: x.kind != "talk", blocks[b.number:])
-                for one in dict.fromkeys(x.movement for x in ahead if x.movement):
-                    part += way_in(one)
-            elif after and not last:
-                part.append(f"What's next: {which(after)}, {at.get(after.movement, '')}".rstrip(", ")
-                            + (f" ({after.label})" if b.kind == "rest" else "") + ".")
-                if b.kind == "rest":
-                    part += way_in(b.movement) or new(b.movement)
-                if b.number in opens:
-                    part.append(f"It opens on {opens[b.number]}.")
-        if b.number in told:
-            story, k, of = told[b.number]
-            part.append(f"Of its words about {room[b.number]} are a story, and {b.most - room[b.number]} your own beside it"
-                        + (": a cue to start them off, and a way back out of it" if b.kind == "work" else "") + ". " + _notes(story, k, of, ends[story.title]))
-        out.append("\n".join(part))
-    return "\n\n".join(out)
+        what, after = b.label, next((x for x in blocks[b.number:] if x.kind == "work"), None)
+        name = b.kind.capitalize()
+        if b.number == 1 or b.number == len(blocks):
+            name, what = ("Welcome", "") if b.number == 1 else ("Goodbye", "")
+        elif b.kind == "talk":   # every move of the part, taught at once
+            ahead = itertools.takewhile(lambda x: x.kind != "talk", blocks[b.number:])
+            what += ": " + ", ".join(dict.fromkeys(names.get(x.movement, x.movement) for x in ahead if x.movement))
+        elif b.kind == "work" and b.reps:
+            what += f" ({b.reps} reps in {b.seconds} s, {b.seconds / b.reps:.1f} s each)"
+        elif b.kind == "rest" and after:
+            what = (f"then: {names.get(after.movement, after.movement)}, set {after.set} of {sets[after.movement]}"
+                    + (f", {after.side} side" if after.side else "")
+                    + (f", {at[after.movement]}" if at.get(after.movement) else "") + f" ({after.label})")
+            if after.set > 1:
+                what += f"; round {after.set}, they know it"
+            if after.movement in limited and not warned:
+                what, warned = what + "; the first to load their limit", True
+        out[b.number] = f"{b.number} | {name}, {b.seconds} s | {_words(b)}" + (f" | {what}" if what else "")
+    return out
 
+
+# --- the host's words, as draft text
 
 MARK = re.compile(r"\[([^\[\]]*)\]")
 PAUSE = re.compile(r"\s*pause(?: for)?\s+(\d+(?:\.\d+)?|[a-z]+)\s*(ms|milliseconds?|s|secs?|seconds?)?\s*", re.IGNORECASE)
 COUNTS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-SAFETY = re.compile(r"\[safety\].*?\[/safety\]", re.IGNORECASE | re.DOTALL)
+ROLE = re.compile(r"\[\s*(/?)\s*(story|extra|safety|setup)\s*\]", re.IGNORECASE)   # the last two are code's own
+LETTERS = str.maketrans({"\u00f8": "o", "\u00d8": "O", "\u0142": "l", "\u0141": "L", "\u00df": "ss", "\u00e6": "ae",
+                         "\u00c6": "Ae", "\u0153": "oe", "\u0152": "Oe", "\u0111": "d", "\u0110": "D", "\u0131": "i",
+                         "\u00f0": "d", "\u00d0": "D", "\u00fe": "th", "\u00de": "Th", "\u00a0": " ", "\u2011": "-"})
+READABLE = set("\u2019\u2018\u201c\u201d\u2014\u2013\u00e9")   # what the build allows past plain letters (tts_build.ALLOWED_NON_ASCII)
 
 
 def spoken(text: str) -> str:
-    """The host's words with each pause as the build reads it ("[pause three seconds]" is [pause 3s]) and any other
-    bracket gone: one it can't read fails the whole draft, and names no block to fix."""
+    """The host's words with each pause as the build reads it ("[pause three seconds]" is [pause 3s]), any other
+    bracket gone (one it can't read fails the whole draft, and names no block to fix), and letters a voice trips on
+    written plainly ("Erd\u0151s" is Erdos)."""
     def mark(m) -> str:
         p = PAUSE.fullmatch(m.group(1))
         if not p:
@@ -429,60 +263,187 @@ def spoken(text: str) -> str:
         n = COUNTS.index(said) + 1 if said in COUNTS else float(said) if said[0].isdigit() else 0
         n = min(n / 1000 if unit.startswith("m") else n, 10)
         return f"\0pause {n:g}s\1" if n else " "
+    text = "".join(c if ord(c) < 128 or c in READABLE else
+                   "".join(x for x in unicodedata.normalize("NFKD", c) if ord(x) < 128) for c in text.translate(LETTERS))
+    text = re.sub(r"\.{3,}", ",", re.sub(r"\.{3,}(?=\s*$)", ".", re.sub(r"[*_#`]", "", text), flags=re.MULTILINE))
     return re.sub(r"[\[\]]", " ", MARK.sub(mark, text)).replace("\0", "[").replace("\1", "]")
 
 
-def joined(talk: list[BlockTalk]) -> list[BlockTalk]:
-    """One entry a block: one the host returned twice is both, in turn, since either may hold the safety words."""
-    out: dict[int, BlockTalk] = {}
-    for t in talk:
-        had = out.get(t.number)
-        out[t.number] = t if had is None else BlockTalk(
-            number=t.number, lines=[*had.lines, *(x for x in t.lines if x not in had.lines)],
-            spare=[*had.spare, *(x for x in t.spare if x not in had.spare)])
-    return list(out.values())
+def _in_one_go(para: str) -> list[str]:
+    """A paragraph too long to speak in one go, as two or more, parted at the sentence nearest its middle."""
+    said = SENTENCES.split(para)
+    if len(para.split()) <= PASSAGE or len(said) < 2:
+        return [para]
+    half = [len(" ".join(said[:i]).split()) for i in range(1, len(said))]
+    cut = 1 + min(range(len(half)), key=lambda i: abs(half[i] - len(para.split()) / 2))
+    return _in_one_go(" ".join(said[:cut])) + _in_one_go(" ".join(said[cut:]))
 
 
-def keeping_safety(edits: list[writers.Edited], text: str) -> list[writers.Edited]:
-    """A fix's blocks, each with the safety words it stood with when it came back with none."""
-    segs, out = writers.split(text)[1], []
-    for e in edits:
-        had = SAFETY.findall("\n".join(segs[e.number - 1][3]))
-        if had and not SAFETY.search(e.text):
-            e = e.model_copy(update={"text": "\n\n".join([*had, e.text])})
-        out.append(e)
+def _no_lone_word(para: str) -> str:
+    """A paragraph with no pause beside a word on its own, which a voice garbles."""
+    para = re.sub(r"(^|\] )(\S+) \[pause [^\]]*\] ", r"\1\2 ", para)
+    return re.sub(r" \[pause [^\]]*\] (\S+)$", r" \1", para)
+
+
+Said = list[tuple[str, str]]   # a block's paragraphs, each with its role: "" is plain talk
+
+
+def paragraphs(text: str) -> Said:
+    """A block's text, the host's or a draft's own, as paragraphs with their roles. A tag left open ends with the block."""
+    out, stack, at = [], [], 0
+    for m in [*ROLE.finditer(text), None]:
+        role = stack[-1] if stack else ""
+        for para in re.split(r"\n\s*\n", spoken(text[at:m.start() if m else len(text)])):
+            para = " ".join(" ".join(ln for ln in para.split("\n") if not ln.lstrip().startswith("@@")).split())
+            if re.search(r"\w", para):
+                out += [(role, _no_lone_word(p)) for p in _in_one_go(para)]
+        if m:
+            at = m.end()
+            if not m.group(1):
+                stack.append(m.group(2).lower())
+            elif stack:
+                stack.pop()
     return out
 
 
-def written(blocks: list[Block], talk: list[BlockTalk], told: dict) -> tuple[list[writers.Edited], list[int]]:
-    """The host's blocks as draft text, each run of paragraphs of one role in that role's tags; and the blocks where a
-    story was told that nobody researched, taken out."""
-    known, out, unasked = {b.number: b for b in blocks}, [], []
-    for t in joined(talk):
+def draft_text(said: Said) -> str:
+    """Paragraphs as the draft has them, each run of one role in its tags."""
+    parts = []
+    for role, run in itertools.groupby(said, key=lambda x: x[0]):
+        text = "\n\n".join(para for _, para in run)
+        parts.append(f"[{role}]\n{text}\n[/{role}]" if role else text)
+    return "\n\n".join(parts)
+
+
+# --- safety: found in the host's own words, so the host marks nothing
+
+STOP_SIGN = re.compile(r"\b(?:pains?|painful|hurts?|pinch\w*|numb(?:ness)?|tingl\w*|dizz\w*|faint\w*|light-?headed|surgeon|doctor|"
+                       r"clinician|physio\w*)\b", re.IGNORECASE)
+MADE_BY_AI = re.compile(r"(?<![A-Za-z])(?:AI|A\.? ?I\b)(?![A-Za-z])|\b[Aa]rtificial [Ii]ntelligence\b")
+SHARP = re.compile(r"\bsharp|\bstabb|\bhurts?\b", re.IGNORECASE)
+HEART = re.compile(r"\bchest\b[^.!?]*\b(?:pain|tight|pressure|hurt)|\b(?:pain|tight\w*|pressure)\b[^.!?]*\bchest\b|\bfaint|"
+                   r"\blight-?headed|\bpass(?:ing)? out", re.IGNORECASE)
+LIMIT = re.compile(r"^- \*\*([a-z-]+) [a-z-]+(?:, (left|right) side)?\*\*:.*(?:\n  .*)*", re.MULTILINE)
+SIGNS = re.compile(r"^  - Stop (?:that movement|for today) on: (.+?)\.?$", re.MULTILINE)
+# a sign's words that don't tell it from another
+VAGUE = set("a an and any as at back by comes deep down during each for front in inside into it little of on or out outside "
+            "movement new pain rep rest session set sharp short side started sudden than that that's the through to under up when with you you're".split())
+
+
+@dataclass(frozen=True)
+class Limit:
+    """One of today's limits: how the coach may name it, and its own signs to stop."""
+    side: str
+    parts: tuple[str, ...]   # "shoulder", and what the brief's opening calls it ("arm")
+    signs: tuple[str, ...]
+
+    def named(self, text: str) -> bool:
+        parts = "|".join(map(re.escape, self.parts))
+        return bool(re.search(rf"\b{self.side or '(?:your|the|that|low|lower)'}\s+(?:\w+\s+)?(?:{parts})\b", text, re.IGNORECASE))
+
+    def warned(self, sign: str, text: str) -> bool:
+        """Whether `text` gives this sign, in any words close to it."""
+        own = [w for w in re.findall(r"[a-z']+", sign.lower()) if w not in VAGUE and w not in self.parts and w != self.side]
+        if own:
+            return bool(re.search(r"\b(?:" + "|".join(re.escape(w[:5]) for w in own) + ")", text, re.IGNORECASE))
+        return any(re.search(r"\b(?:pain|hurt|ache)", s, re.IGNORECASE)
+                   and re.search("|".join((r"\bthere\b", *self.parts)), s, re.IGNORECASE) for s in SENTENCES.split(text))
+
+
+def todays_limits(limits: str) -> list[Limit]:
+    """The limits in the brief's own section (limits_of)."""
+    out = []
+    for m in LIMIT.finditer(limits):
+        area, side = m.group(1).split("-")[-1], m.group(2) or ""
+        called = re.search(rf"\b{side} ([a-z]+)", m.group(0).partition("in your own words: ")[2]) if side else None
+        out.append(Limit(side, tuple(dict.fromkeys([area, *([called.group(1)] if called else [])])),
+                         tuple(x.strip() for line in SIGNS.findall(m.group(0)) for x in line.split(";"))))
+    return out
+
+
+def unsaid(said: Said, limits: list[Limit]) -> list[str]:
+    """What the welcome still owes the listener's safety. A story, or a spare that may never be heard, says none of it."""
+    text = " ".join(para for role, para in said if role not in ("story", "extra"))
+    out = [why for rx, why in ((MADE_BY_AI, "that an AI made this session, not a human trainer"),
+                               (SHARP, "that sharp pain means leave that move"),
+                               (HEART, "that chest pain or feeling faint means stop and get help")) if not rx.search(text)]
+    for one in limits:
+        name = f"{one.side} {one.parts[0]}".strip()
+        if not one.named(text):
+            out.append(f"today's limit, by its name: the {name}")
+        out += [f"a sign to stop for the {name}: {sign}" for sign in one.signs if not one.warned(sign, text)]
+    return out
+
+
+def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
+    """The paragraphs that hold safety words marked so, which code never cuts, drops or lets a fix replace. In the
+    welcome a spare one is always heard too."""
+    def safe(role: str, para: str) -> bool:
+        if role == "story" or role == "extra" and not welcome:
+            return False
+        return bool(STOP_SIGN.search(para) or welcome and (MADE_BY_AI.search(para) or HEART.search(para))
+                    or any((one.side or welcome) and one.named(para) for one in limits))
+    return [("safety" if safe(role, para) else role, para) for role, para in said]
+
+
+def keeping_safety(had: Said, new: Said, limits: list[Limit], welcome: bool) -> Said:
+    """A fix's block with every safety paragraph it stood with, word for word and where it was, whatever came back. Of
+    the fix's own safety words, only the sentences that add what the welcome was asked for are kept."""
+    stood = [para for role, para in had if role == "safety"]
+    owed = set(unsaid(had, limits)) if welcome else set()
+    out: Said = []
+    for role, para in new:
+        if role != "safety" or para in stood or not stood:
+            out.append((role, para))
+            continue
+        for s in SENTENCES.split(para):
+            left = owed & set(unsaid([*had, (role, s)], limits))
+            if left != owed:
+                owed = left
+                out.append((role, s))
+    for i, (role, para) in enumerate(had):
+        if role == "safety" and (role, para) not in out:
+            out.insert(min(i, len(out)), (role, para))
+    return out
+
+
+def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tales: list[Tale]) -> dict[int, Said]:
+    """The host's blocks as paragraphs with their roles. A block returned twice is both, in turn, since either may hold
+    the safety words; with nothing researched, a story told anyway came from nowhere and is taken out."""
+    known, out = {b.number: b for b in blocks}, {}
+    for t in talk:
         b = known.get(t.number)
         if b is None or b.kind == "change" or not b.most:   # code's own block: anything said there is one line too many
             continue
-        lines = []
-        for line in t.lines:
-            role = "cue" if line.role == "setup" and (b.kind == "work" or b.kind == "rest" and not b.movement) else line.role
-            if role == "story" and b.number not in told:
-                unasked.append(b.number)
-                continue
-            for para in re.split(r"\n\s*\n", spoken(line.text)):
-                para = " ".join(ln for ln in para.split("\n") if not ln.lstrip().startswith("@@"))
-                if re.search(r"\w", para):
-                    lines.append((role, " ".join(para.split())))
-        if t.spare and b.kind != "work":   # before the last paragraph, which leads on to what's next or says goodbye
-            at = max(len(lines) - 1, 0)
-            while at and lines[at][0] == lines[at - 1][0] == "setup":
-                at -= 1
-            lines[at:at] = [("extra", " ".join(spoken(x).split())) for x in t.spare if re.search(r"\w", x)]
-        parts = []
-        for role, run in itertools.groupby(lines, key=lambda x: x[0]):
-            text = "\n\n".join(para for _, para in run)
-            parts.append(text if role == "cue" else f"[{role}]\n{text}\n[/{role}]")
-        out.append(writers.Edited(number=b.number, text="\n\n".join(parts)))
-    return out, sorted(set(unasked))
+        said = [("" if role == "setup" else role, para) for role, para in paragraphs(t.text)]
+        said = [x for x in with_safety(said, limits, b.number == 1) if tales or x[0] != "story"]
+        out[b.number] = [*out.get(b.number, []), *(x for x in said if x not in out.get(b.number, []))]
+    for n, said in out.items():
+        b = known[n]
+        # a rest too full for its words loses a line of plain talk: never the last, which sets up what's next
+        if b.kind == "rest" and b.movement and said and not said[-1][0] and \
+                sum(len(para.split()) for role, para in said if role != "extra") > b.most:
+            said[-1] = ("setup", said[-1][1])
+    return out
+
+
+def edits(said: dict[int, Said]) -> list[writers.Edited]:
+    return [writers.Edited(number=n, text=draft_text(x)) for n, x in said.items()]
+
+
+def read_back(text: str) -> dict[int, Said]:
+    """A draft's blocks as paragraphs with their roles."""
+    return {n: paragraphs("\n".join(body)) for n, (_, _, _, body) in enumerate(writers.split(text)[1], 1)}
+
+
+def told_in(text: str, tales: list[Tale]) -> dict[int, Tale]:
+    """The stories the script tells, by the names only their own material has: which to use was the host's call, and one
+    used in passing counts as told."""
+    def names(s: str) -> set[str]:
+        return set(re.findall(r"\b[A-Z][a-z]{3,}", spoken(s)))
+    said = names(" ".join(para for block in read_back(text).values() for _, para in block))
+    return {one.number: one for one in tales
+            if len(said & names(one.material).difference(*(names(x.material) for x in tales if x is not one))) >= 2}
 
 
 ROW = re.compile(r"^\s*(\d+)\s+\d+\s+\d+(?: to \d+)?\s+\d+")
@@ -529,71 +490,25 @@ def stops(check: str, text: str, blocks: list[Block]) -> dict[int, list[str]]:
     return found
 
 
-OVER = re.compile(r"cut about (\d+) words")
-
-
-def trimmed(wrong: dict[int, list[str]], text: str) -> str:
-    """The draft with a sentence of plain talk taken out of each block that only runs a few words over, the shortest
-    that makes the room, so it costs no request. Safety, a setup and a story are never cut."""
+def fix_prompt(wrong: dict[int, list[str]], text: str, order: dict[int, str]) -> str:
+    """The one fix: what the welcome's safety still owes first, then each block that stops the build, with the check's
+    words for it and the block as it stands."""
     segs = writers.split(text)[1]
-    lines, at = text.split("\n"), [i for i, line in enumerate(text.split("\n")) if writers.SEGMENT.match(line)]
-    for n, said in wrong.items():
-        m = OVER.search(said[0]) if len(said) == 1 else None
-        if not m or int(m.group(1)) > TRIM or n == 1 or n == len(segs):
-            continue
-        rows, tag, found = range(at[n - 1] + 1, at[n]), False, []
-        for i in rows:
-            if re.match(r"\s*\[/?[a-z]+\]\s*$", lines[i]):
-                tag = "/" not in lines[i]
-            elif not tag and "[" not in lines[i]:
-                found += [(len(x.split()), i, x) for x in SENTENCES.split(lines[i]) if len(x.split()) >= int(m.group(1))]
-        if found and min(found)[0] <= int(m.group(1)) + TRIM and sum(bool(re.search(r"\w", lines[i])) for i in rows) > 1:
-            _, i, x = min(found)
-            lines[i] = " ".join(lines[i].replace(x, "", 1).split())
-    return "\n".join(lines)
+    parts = [f"{order[n]}\nWhat's wrong:\n" + "\n".join(f"- {x}" for x in said) + "\nAs it stands:\n"
+             + (re.sub(r"\[/?(?:safety|setup)\]\n?", "", "\n".join(segs[n - 1][3])).strip() or "(nothing)")
+             for n, said in sorted(wrong.items())]
+    return ("These blocks can't be used yet; the rest of the script is fine. Write each of them again, whole, putting "
+            "right what's wrong and keeping the rest of it as it is, what it says about safety word for word. Return "
+            "only these blocks.\n\n" + "\n\n".join(parts))
 
 
-def fix_prompt(wrong: dict[int, list[str]], text: str, blocks: list[Block]) -> str:
-    """The one fix: the blocks that stop the build, the check's words for each, and each as it stands."""
-    segs, known = writers.split(text)[1], {b.number: b for b in blocks}
-    parts = []
-    for n, said in sorted(wrong.items()):
-        b = known[n]
-        parts.append(f"## Block {n}: {_words(b)}\nThe check says:\n" + "\n".join(f"- {x}" for x in said)
-                     + "\nAs it stands:\n" + ("\n".join(segs[n - 1][3]).strip() or "(nothing)"))
-    return ("The build stops on these blocks; the rest of the script passed. Write each of them again, whole, putting "
-            "right what the check says and keeping the rest of it as it is, its story's facts included. Return only "
-            "these blocks.\n\n" + "\n\n".join(parts))
-
-
-async def _lay_places(deps, path: str, skeleton: str, coach: str, novice: bool, parts: bool):
-    """(the skeleton with a mark in each block that will hold a story and in no other, its blocks with their room in
-    words, the stories' places). A story's mark changes a block's room, so the engine is asked again once they're in."""
-    async def read(text: str) -> list[Block]:
-        await asyncio.to_thread(tools.write_file, deps, path, text)
-        try:
-            return read_blocks(text, await asyncio.to_thread(tools.block_words, deps, path, coach))
-        except ValueError as e:
-            raise writers.NotReady(f"the skeleton's words couldn't be measured: {e}") from None
-    bare = writers.PLACE.sub("", skeleton)
-    blocks = await read(bare)
-    chosen = places(blocks, novice, parts)
-    if not chosen:
-        return bare, blocks, chosen
-    marked, n = [], 0
-    for line in bare.split("\n"):
-        marked.append(line)
-        if writers.SEGMENT.match(line):
-            n += 1
-            if any(n in one for one in chosen):
-                marked.append("[story] [/story]")
-    text = "\n".join(marked)
-    return text, await read(text), chosen
-
-
-async def _tales(deps, model, usage, path: str, search, chosen: list, blocks: list[Block]) -> list[Tale]:
-    """The researcher's stories for those places; none when it failed twice, and the session is the coach's talk."""
-    ask = writers.Brief(agent=TELLER, guide="tales", ask=ask_for(chosen, blocks), count=len(chosen) + 1)
+async def _tales(deps, model, usage, path: str, search, blocks: list[Block]) -> list[Tale]:
+    """The researcher's stories; none when it failed twice, and the session is the coach's talk."""
+    longs = sum(b.long for b in blocks)
+    count = max(STORIES, min(longs + 1, 2 * STORIES))
+    ask = writers.Brief(agent=TELLER, guide="find", count=max(longs, 1) + 2, ask=(   # so a repeat dropped still leaves one a rest
+        "# What to find\n\n" + (f"This session is a long one: {count} stories, in place of three. " if count > STORIES else "")
+        + f"Search the web at most {writers.SEARCHES} times in all."))
     minutes = max(1, round(sum(b.seconds for b in blocks) / 60))
     for again in (False, True):
         try:
@@ -611,7 +526,6 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     full, rel = tools._mine(deps, path)
     if full is None:
         raise writers.NotReady(rel)
-    skeleton = writers._read(full)
     plain = replace(deps, say=None)
     name, coach = name or tools.build_name(path), coach or deps.brief_coach
     if not (name and coach):
@@ -620,67 +534,75 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         brief = writers._read(full[:-len(".draft.txt")] + ".brief.md")
     except OSError:
         raise writers.NotReady("no brief beside this draft: run brief with --save for it first") from None
-    level = (re.search(r"^- Level: (\w+)", brief, re.MULTILINE) or ["", ""])[1]
-    hard = re.search(r"^- (?:Intensity: .*\bhard|Level: .*\bpushed)\b", brief, re.MULTILINE)
-    likes = writers._home_text(deps, "content.md")
-    skip = re.search(r"^skip_formats\s*=\s*\[([^\]]*)\]", likes, re.MULTILINE)
-    skeleton, blocks, chosen = await _lay_places(deps, path, skeleton, coach, level == "novice",
-                                                 not (skip and '"serial"' in skip[1]))
+    skeleton = with_places(writers._read(full))
+    await asyncio.to_thread(tools.write_file, deps, path, skeleton)
+    try:
+        blocks = read_blocks(skeleton, await asyncio.to_thread(tools.block_words, deps, path, coach))
+    except ValueError as e:
+        raise writers.NotReady(f"the skeleton's words couldn't be measured: {e}") from None
     ids = list(dict.fromkeys(b.movement for b in blocks if b.movement))
-    room = {n: w for one in chosen for n, w in one.items()}
-    about, feeds = await asyncio.gather(asyncio.to_thread(tools.run, plain, ["movements", "--about", ",".join(ids)]),
-                                        asyncio.to_thread(tools.run, plain, ["feeds"]))
-    weather = writers._section(feeds.output if feeds.code == 0 else "", "Weather") or "not known"
-    told = cast(chosen, await _tales(deps, model, usage, path, search, chosen, blocks)) if chosen else {}
-
-    menu = writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids)
-    loads = re.search(r"^- Loads on hand: [^\n]*", brief, re.MULTILINE)
-    prompt = "\n\n".join(filter(None, (
-        f"Now: {deps.now}.",
-        brief.split("\n", 1)[0].lstrip("# ").strip() + ".",
-        PRAISE.sub(r"\1", PLANNERS.sub("", writers._section(brief, "The listener"))),
-        writers._section(brief, "Today in the week"),
-        "\n\n".join(filter(None, (writers._section(likes, head) for head in ("Topics", "Taste")))),
-        writers.never_said(deps).strip(),
-        limits_of(brief),
-        f"## The weather\n{weather}",
-        "## Their kit (nothing else is there)\n" + (loads.group(0) + "\n" if loads else "")
-        + writers._section(writers.coach_brief(brief, ids), "Equipment notes").partition("\n")[2],
-        "# The session, in the order it's heard\n\n"
-        + plan(blocks, _names(menu), _positions(menu), sheets(about.output, menu, one_side(blocks)), room, told, level,
-               bool(hard) and level != "novice", openers(blocks, told, f"{path} {coach} {ids}")),
-        "Write the whole session as one conversation, and return every block that has words, by its number.")))
+    about, feeds, tales = await asyncio.gather(
+        asyncio.to_thread(tools.run, plain, ["movements", "--about", ",".join(ids)]),
+        asyncio.to_thread(tools.run, plain, ["feeds"]), _tales(deps, model, usage, path, search, blocks))
+    prompt, order, limits = host_prompt(deps, brief, blocks, ids, about.output,
+                                        feeds.output if feeds.code == 0 else "", tales)
     hosted = await writers._ask(deps, "host", HOST, model, prompt, usage, writers.LEVEL["host"], guide="blocks")
-    edits, unasked = written(blocks, hosted.output.blocks, told)
-    if unasked:
-        writers.logline(deps, f"host told {len(unasked)} stories nobody researched: taken out")
-    check = await writers._lint(deps, plain, path, full, name, coach, writers.apply_edits(skeleton, edits), blocks=True)
-    text = writers._read(full)
-    wrong = stops(check, text, blocks)
-    if wrong and (shorter := trimmed(wrong, text)) != text:
-        check = await writers._lint(deps, plain, path, full, name, coach, shorter, blocks=True)
+
+    async def checked(draft: str) -> tuple[str, str, dict[int, list[str]], list[str]]:
+        """(the build's check, the draft as it left it, what stops it by block, what the welcome still owes)."""
+        check = await writers._lint(deps, plain, path, full, name, coach, draft, blocks=True)
         text = writers._read(full)
-        wrong = stops(check, text, blocks)
+        return check, text, stops(check, text, blocks), unsaid(read_back(text)[1], limits)
+
+    check, text, wrong, owed = await checked(
+        writers.apply_edits(skeleton, edits(written(blocks, hosted.output.blocks, limits, tales))))
+    if owed:
+        wrong[1] = [f"First of all, for their safety, it never says {x}" for x in owed] + wrong.get(1, [])
+    asked = len(wrong)
     if wrong:
-        writers.logline(deps, f"host asked to fix {len(wrong)} of {len(blocks)} blocks")
-        fixed = await writers._ask(deps, "host", HOST, model, fix_prompt(wrong, text, blocks), usage,
+        writers.logline(deps, f"host asked to fix {asked} of {len(blocks)} blocks")
+        fixed = await writers._ask(deps, "host", HOST, model, fix_prompt(wrong, text, order), usage,
                                    writers.TOP_UP_LEVEL, history=hosted.all_messages(), label="host fix", guide="blocks")
-        edits, _ = written(blocks, [t for t in fixed.output.blocks if t.number in wrong], told)
-        check = await writers._lint(deps, plain, path, full, name, coach,
-                                    writers.apply_edits(text, keeping_safety(edits, text)), blocks=True)
-        text = writers._read(full)
-        if (shorter := trimmed(stops(check, text, blocks), text)) != text:
-            check = await writers._lint(deps, plain, path, full, name, coach, shorter, blocks=True)
-            text = writers._read(full)
-    heard = {n for n, seg in enumerate(writers.split(text)[1], 1) if "[story]" in "\n".join(seg[3]).lower()}
-    told = {n: one for n, one in told.items() if n in heard}   # one the host left out can still be told another day
-    pieces = {min(n for n, (x, _, _) in told.items() if x is s): s for s, _, _ in told.values()}
-    writers.keep_told(deps, path, pieces)
-    left = len(stops(check, text, blocks))
+        had = read_back(text)
+        again = written(blocks, [t for t in fixed.output.blocks if t.number in wrong], limits, tales)
+        check, text, wrong, owed = await checked(writers.apply_edits(
+            text, edits({n: keeping_safety(had[n], said, limits, n == 1) for n, said in again.items()})))
+    told = told_in(text, tales)   # one the host left out can still be told another day
+    writers.keep_told(deps, path, told)
+    left = len(wrong)
     ended = (f"{left} block{'s' if left > 1 else ''} still stop{'' if left > 1 else 's'} it. " if left else
              "it passes. " if check.startswith("clean") else "the build says what's left. ")
-    note = (f"The writers' room wrote the words: the host told {len(pieces)} stories and wrote {len(blocks)} blocks, and "
-            + (f"wrote again the {len(wrong)} the build's check stopped on: {ended}" if wrong else f"by the build's check, {ended}")
+    if owed:
+        writers.logline(deps, f"the welcome still lacks {len(owed)} of its safety words")
+        ended += "The welcome still never says " + "; ".join(owed) + ": add it with edit_segments before recording. "
+    note = (f"The writers' room wrote the words: the host told {len(told)} stories and wrote {len(blocks)} blocks, and "
+            + (f"wrote again the {asked} the build's check stopped on: {ended}" if asked else f"by the build's check, {ended}")
             + ("The site logs the stories told itself once the recording is made: no `content log` for them."
                if told else ""))
     return text, note
+
+
+def host_prompt(deps, brief: str, blocks: list[Block], ids: list[str], about: str, feeds: str,
+                tales: list[Tale]) -> tuple[str, dict[int, str], list[Limit]]:
+    """(the one page the host writes from, its running order by block, today's limits)."""
+    level = (re.search(r"^- Level: (\w+)", brief, re.MULTILINE) or ["", ""])[1]
+    likes, limits = writers._home_text(deps, "content.md"), limits_of(brief)
+    menu = writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids)
+    loaded = {m.group(2) for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m and LIMITED.search(m.string)} - set(one_side(blocks))
+    loads = re.search(r"^- Loads on hand: [^\n]*", brief, re.MULTILINE)
+    order = running_order(blocks, _names(menu), _positions(menu), loaded)
+    return "\n\n".join(filter(None, (
+        f"Now: {deps.now}.",
+        brief.split("\n", 1)[0].lstrip("# ").strip() + ".",
+        PRAISE.sub(r"\1", PLANNERS.sub("", writers._section(brief, "The listener"))),
+        about_them(deps),
+        writers._section(brief, "Today in the week").replace(*FIRST),
+        *(writers._section(likes, head) for head in ("Topics", "Taste")),
+        writers.never_said(deps).strip(),
+        limits,
+        f"## The weather\n{writers._section(feeds, 'Weather') or 'not known'}",
+        "## Their kit (nothing else is there)\n" + (loads.group(0) + "\n" if loads else "")
+        + writers._section(writers.coach_brief(brief, ids), "Equipment notes").partition("\n")[2],
+        "# Movement notes\n" + notes(about, menu, one_side(blocks), level),
+        "# Material\n" + ("\n\n".join(f"## {s.title}\n{s.text}" for s in tales) or "None today: tell no stories, and talk."),
+        "# Running order\n" + "\n".join(order.values())))), order, todays_limits(limits)

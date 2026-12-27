@@ -46,11 +46,11 @@ class HostGuide(unittest.TestCase):
         """The guide a block draft is written by (knowledge/host.md) stays short, and keeps what protects the listener."""
         with open(os.path.join(ROOT, "knowledge", "host.md"), encoding="utf-8") as f:
             text = f.read()
-        self.assertLessEqual(len(text.split()), 900)
+        self.assertLessEqual(len(text.split()), 600)
         said = " ".join(text.lower().split())
-        for rule in ("made by ai", "good judgment", "sharp pain", "chest pain", "feeling faint", "side and body part",
-                     "clinician's rule", "one side only", "the other side rests", "facts are its notes' facts, exactly",
-                     "no view of them"):
+        for rule in ("an ai made this session, not a human trainer", "the judge of what's right for their body", "sharp pain",
+                     "chest pain", "feeling faint", "with its side and its own signs to stop", "only facts in the material",
+                     "never claim a body"):
             with self.subTest(rule=rule):
                 self.assertIn(rule, said)
 

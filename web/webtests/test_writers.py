@@ -278,7 +278,7 @@ class OwnModels(unittest.TestCase):
 
 class BlockWriter(unittest.TestCase):
     """A block draft (blockwriter): code keeps the clock and the host is asked once for the whole session, and once
-    more at most, for the blocks that stop the build."""
+    more at most, for the blocks that can't be used. Whatever it writes, the listener's safety words stay."""
     PATH = "me/workouts/2026-12-26-strength-30/2026-12-26-strength-30.draft.txt"
     SKELETON = ("movements: glute-bridge, step-up\nclock: blocks\n\n@@ 60 | talk | Welcome\n\n"
                 "@@ 30 | rest step-up 1 | Rest\n\n@@ 40 | work step-up 1 right | Step-up set 1, 40 seconds, right side only\n\n"
@@ -286,31 +286,37 @@ class BlockWriter(unittest.TestCase):
                 "@@ 5 | rest | Rest\n\n@@ 30 | talk | Close\n")
     WORDS = [dict(least=a, most=b, closing=c) for a, b, c in
              ((130, 145, 0), (50, 57, 0), (60, 66, 12), (170, 190, 0), (70, 78, 12), (0, 0, 0), (50, 60, 0))]
-    BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Name: Jo\n- Level: novice, in their words.\n\n## Today's limits\n- knee, left side\n\n"
+    LIMIT = ("- **knee delicate, left side**: light loads only on the left knee.\n"
+             "  - Opening (say it in the opening, in your words): \"Your left knee stays light today.\"\n"
+             "  - Stop that movement on: a pinch at the front of the knee; the knee catching.\n\n"
+             "Clinician rules (say them in the clinician's words):\n- No kneeling until the surgeon clears it.\n")
+    BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Name: Jo\n- Level: novice, in their words.\n\n"
+             "## Today's limits\n" + LIMIT + "\n"
              "## Safe menu\n### hinge\n- **glute bridge** (`glute-bridge`): lying; bodyweight.\n\n### Healthy side only\n"
              "Only the named side works.\n- **step-up** (`step-up`): standing, right side only; chair.\n\n"
              "## Equipment notes\nA chair.\n")
     ABOUT = ("  step-up (standing, one side at a time):\n    Setup: Foot flat on the chair.\n"
              "    Rep: Stand up on it, then step down. Count reps on each side.\n  glute bridge (lying):\n"
              "    Setup: Lie on your back.\n")
+    PROFILE = ("+++\nname = \"Jo\"\n+++\n## Basics\n- Neighborhood: Elm Street\n- Training background and current fitness: Two years of "
+               "kettlebells.\n- Goals right now:\n## Listening setup\n- Delivery wanted: Calm, a little dry.\n")
     CLEAN = "  #  secs words least  most  talk  room  label\n  1    60   140   130   145  50.0  55.0  Welcome\n  warning: #1 Welcome: a note"
+    AI, KNEE, HEART = ("An AI made this session, not a human trainer.",
+                       "Your left knee stays light, and a pinch or a catch in it means stop that move.",
+                       "Sharp pain means leave that move. Chest pain or feeling faint means stop and get help.")
+    WELCOME = "\n\n".join(("Hello, Jo.", AI, KNEE, HEART, "Let's begin."))
 
     def script(self, **changed):
-        from webapp.agent import blockwriter as bw
-        said = {1: [("safety", "AI made this, not a person.")], 2: [("setup", "Step-up next.")], 3: [("cue", "Up you come.")],
-                4: [("after", "Good."), ("story", "Once upon a time."), ("setup", "Glute bridge next.")],
-                5: [("cue", "Lift, and breathe.")], 7: [("cue", "That's us.")]}
-        said.update({int(n[1:]): lines for n, lines in changed.items()})
-        return bw.Script(blocks=[bw.BlockTalk(number=n, lines=[bw.HostLine(role=r, text=t) for r, t in lines])
-                                 for n, lines in said.items()])
+        said = {1: self.WELCOME, 2: "Step-up next.", 3: "Up you come.",
+                4: "Good.\n\n[story]\nArmstrong and Collins argued.\n[/story]\n\nGlute bridge next.",
+                5: "Lift, and breathe.", 7: "That's us."}
+        said.update({int(n[1:]): text for n, text in changed.items()})
+        return blockwriter.Script(blocks=[blockwriter.BlockTalk(number=n, text=text) for n, text in said.items()])
 
-    @staticmethod
-    def tale(number, *parts):
-        return blockwriter.Tale(number=number, topic="Space", title=f"Moon dust {number}", source="-", theirs="Space.",
-                                wants="A crew wants clean suits.", against="Dust.", turn="It never came off.",
-                                picture="A grey glove.", parts=list(parts))
+    def fix(self, **blocks):
+        return blockwriter.Script(blocks=[blockwriter.BlockTalk(number=int(n[1:]), text=text) for n, text in blocks.items()])
 
-    def write(self, scripts, checks):
+    def write(self, scripts, checks, tales=True):
         """blockwriter's draft, with the host's answers and the build's checks given in turn, and what was asked."""
         import asyncio
         import shutil
@@ -322,15 +328,17 @@ class BlockWriter(unittest.TestCase):
                           writers="three", lean=True, brief_coach="Coach Mike")
         full, _ = tools._mine(deps, self.PATH)
         os.makedirs(os.path.dirname(full))
-        for name, text in ((full, self.SKELETON), (full[:-len(".draft.txt")] + ".brief.md", self.BRIEF)):
+        for name, text in ((full, self.SKELETON), (full[:-len(".draft.txt")] + ".brief.md", self.BRIEF),
+                           (os.path.join(home, "profile.md"), self.PROFILE)):
             with open(name, "w", encoding="utf-8") as f:
                 f.write(text)
         asked, checks, scripts = [], list(checks), list(scripts)
 
         async def ask(deps_, who, agent_, model, prompt, usage, level, capabilities=(), history=None, **more):
             asked.append((who, prompt))
-            out = (blockwriter.Tales(stories=[self.tale(1, "It smelled of gunpowder.")])
-                   if who == "research" else scripts.pop(0))
+            out = (blockwriter.Tales(stories=[blockwriter.Tale(
+                number=1, topic="Space", title="Moon dust", source="-", surprise="It smelled of gunpowder.",
+                material="Neil Armstrong and Michael Collins argued over the dust.")] * tales) if who == "research" else scripts.pop(0))
             return type("R", (), {"output": out, "all_messages": lambda self: []})()
 
         def run(deps_, argv, *a, **k):
@@ -346,103 +354,104 @@ class BlockWriter(unittest.TestCase):
     def test_a_clean_script_is_one_request_that_leaves_the_clock_to_code(self):
         draft, hosts, deps = self.write([self.script()], [(0, self.CLEAN)])
         self.assertEqual(len(hosts), 1)   # a warning is no reason to ask again
-        for said in ("Work, 45 seconds: 78 words, never under 70: 2 paragraphs of about 39; then a closing "
-                     "line of its own, 12 words at most", "glute bridge, set 1 of 1", "It smelled of gunpowder", "Name: Jo"):
+        for said in ("5 | Work, 45 s | 78 words, then a last line of its own, up to 12", "It smelled of gunpowder", "Name: Jo"):
             self.assertIn(said, hosts[0])
         for marker in ("[hold", "[count", "[cue", "[reps"):
             self.assertNotIn(marker, hosts[0] + draft)
-        self.assertIn("[setup]\nGlute bridge next.\n[/setup]", draft)
         self.assertEqual([ln for ln in draft.split("\n") if ln.startswith("@@")],
                          [ln for ln in self.SKELETON.split("\n") if ln.startswith("@@")])
         self.assertEqual(len(deps.told["items"]), 1)
 
-    def test_a_one_sided_movement_s_sheet_never_mentions_the_other_side(self):
+    def test_the_host_reads_who_they_are_and_what_is_limited_today(self):
+        _, hosts, _ = self.write([self.script()], [(0, self.CLEAN)])
+        for said in ("Two years of kettlebells.", "Calm, a little dry.", "a pinch at the front of the knee",
+                     "in your own words: Your left knee stays light today.", "in the clinician's words", "until the surgeon clears it"):
+            self.assertIn(said, hosts[0])
+        self.assertNotIn("Elm Street", hosts[0])
+        self.assertNotIn("Goals right now", hosts[0])   # left blank
+
+    def test_a_one_sided_movement_s_notes_never_mention_the_other_side(self):
         _, hosts, _ = self.write([self.script()], [(0, self.CLEAN)])
         self.assertIn("Stand up on it, then step down.", hosts[0])
         self.assertIn("the right side only", hosts[0])
         self.assertNotIn("each side", hosts[0])
-        self.assertNotIn("one side at a time", hosts[0])
 
     def test_what_stops_the_build_is_asked_for_once_and_only_those_blocks(self):
         bad = (1, "1 menu issue(s) and 1 lint issue(s).\n" + self.CLEAN
                + "\n  5    45    99    70    78  50.0  40.0  Glute bridge\n  #5 Glute bridge: its talk runs 9.0 s over\n\n"
                "Lasts 5:00, the sum of its blocks\n\nMenu check:\n"
-               "  segment \"Welcome\" (line 4): the opening never names the left knee\n\nBalance:\n  stories 9%")
-        fix = self.script(b1=[("safety", "Mind the left knee.")], b2=[("cue", "Not asked for.")])
+               "  segment \"Welcome\" (line 4): the opening never says the session was made by AI\n\nBalance:\n  stories 9%")
+        fix = self.fix(b1="Hello again, Jo.", b2="Not asked for.", b5="Lift.")
         draft, hosts, _ = self.write([self.script(), fix], [bad, bad])   # still wrong after it: not asked again
         self.assertEqual(len(hosts), 2)
-        self.assertIn("## Block 1:", hosts[1])
-        self.assertIn("never names the left knee", hosts[1])
-        self.assertIn("## Block 5:", hosts[1])
-        self.assertIn("runs 9.0 s over", hosts[1])
-        self.assertEqual(hosts[1].count("## Block"), 2)
-        self.assertNotIn("a note", hosts[1])
-        self.assertIn("Mind the left knee.", draft)
+        for said in ("1 | Welcome", "made by AI", "5 | Work", "runs 9.0 s over"):
+            self.assertIn(said, hosts[1])
+        for said in ("2 | Rest", "4 | Rest", "a note"):
+            self.assertNotIn(said, hosts[1])
+        self.assertIn("Hello again, Jo.", draft)
         self.assertNotIn("Not asked for.", draft)
         self.assertIn("2 blocks still stop it", self.note)
         built = agent.lean_result(self.note, tools.ToolResult(code=1, output=bad[1]), draft)   # and the agent sees those alone
-        self.assertIn("never names the left knee", built)
         self.assertIn("runs 9.0 s over", built)
         self.assertNotIn("a note", built)
-        self.assertNotIn("Once upon a time.", built)
+        self.assertNotIn("Armstrong", built)
 
-    def test_a_newcomer_learns_a_movement_before_a_story_is_told_over_it(self):
-        def sets(novice):
-            blocks = [blockwriter.Block(n, "work", 45, "", "", s, side, 0, False, 72, 81, 12)
-                      for n, (s, side) in enumerate(((1, ""), (1, ""), (1, "first"), (1, "second"), (2, ""), (2, "")), 1)]
-            return {n for one in blockwriter.places(blocks * 4, novice) for n in one}
-        self.assertFalse(sets(True) & {1, 2, 3})
-        self.assertTrue(sets(True))
+    def test_a_fix_never_replaces_any_of_the_welcome_s_safety(self):
+        bad = (1, "1 lint issue(s).\n  #  secs words\n  1    60    99   130   145  50.0  55.0  Welcome\n  #1 Welcome: 20s of silence\n")
+        for back in ("Hello there, Jo.", "Hello there, Jo.\n\n" + self.AI,   # it kept one, and lost the chest-pain line
+                     "Hello there, Jo. This was made by AI, and sharp pain means stop."):
+            with self.subTest(back=back):
+                draft, _, _ = self.write([self.script(), self.fix(b1=back)], [bad, (0, self.CLEAN)])
+                for kept in (self.AI, self.KNEE, self.HEART):
+                    self.assertEqual(draft.count(kept), 1)
 
-    def test_a_story_in_parts_keeps_its_ending_for_the_last(self):
-        told = blockwriter.cast([{2: 50, 4: 50}], [self.tale(1, "They land.", "They come home.")])
-        first, last = (blockwriter._notes(*told[n], ends=4) for n in (2, 4))
-        self.assertNotIn("It never came off", first)
-        self.assertIn("They land.", first)
-        self.assertIn("It never came off", last)
+    def test_a_fix_never_replaces_another_block_s_limit_words(self):
+        bad = (1, "1 lint issue(s).\n  #  secs words\n  2    30    99    50    57  50.0  25.0  Rest\n  #2 Rest: its talk runs 1 s over\n")
+        kept = "Mind the left knee here, and take the lower step."
+        draft, _, _ = self.write([self.script(b2=kept + "\n\nStep-up next."), self.fix(b2="Step-up, then.")],
+                                 [bad, (0, self.CLEAN)])
+        self.assertIn(kept, draft)
+        self.assertIn("Step-up, then.", draft)
+
+    def test_a_welcome_short_of_its_safety_is_the_first_thing_the_fix_asks_for(self):
+        owed = {self.AI: "an AI made this session", self.HEART: "chest pain or feeling faint",
+                self.KNEE: "today's limit, by its name: the left knee",
+                " or a catch in it": "a sign to stop for the left knee: the knee catching"}
+        for lost, asked in owed.items():
+            with self.subTest(lost=lost):
+                short = self.script(b1=self.WELCOME.replace(lost, ""))   # the build itself would let it through
+                draft, hosts, _ = self.write([short, self.fix(b1=self.WELCOME)], [(0, self.CLEAN), (0, self.CLEAN)])
+                self.assertEqual(len(hosts), 2)
+                first = hosts[1].split("What's wrong:\n")[1].split("As it stands:")[0]
+                self.assertIn(asked, first)
+                self.assertTrue(first.startswith("- First of all, for their safety"))
+                self.assertNotIn("still never says", self.note)
+                self.assertEqual(max(draft.count(x) for x in (self.AI, "Sharp pain means leave that move.")), 1)   # nothing said twice
+                for said in ("An AI made", "Chest pain or feeling faint", "left knee", "catch"):
+                    self.assertIn(said, draft)
+
+    def test_a_story_or_a_spare_never_stands_for_the_welcome_s_safety(self):
+        told = [("story", "Collins had chest pain."), ("extra", self.AI), ("", "Sharp pain means stop.")]
+        self.assertEqual(len(blockwriter.unsaid(told, [])), 2)
+        self.assertIn(("safety", self.AI), blockwriter.with_safety(told, [], True))   # and there a spare is always heard
 
     def test_a_block_returned_twice_keeps_both(self):
         twice = self.script()
-        twice.blocks.append(blockwriter.BlockTalk(number=1, lines=[blockwriter.HostLine(role="cue", text="Off we go now.")]))
+        twice.blocks.append(blockwriter.BlockTalk(number=1, text="Off we go now."))
         draft, _, _ = self.write([twice], [(0, self.CLEAN)])
-        self.assertIn("AI made this, not a person.", draft)
+        self.assertIn(self.AI, draft)
         self.assertIn("Off we go now.", draft)
 
-    def test_a_bracket_the_build_can_t_read_never_reaches_it(self):
-        for said, kept in (("In. [pause three seconds] Out.", "In. [pause 3s] Out."), ("In [pause 4 seconds] out", "In [pause 4s] out"),
-                           ("In [pause 3s] out", "In [pause 3s] out"), ("In] and [out", "In and out"),
-                           ("In [pause a while] out [bell]", "In out"), ("In [pause 500ms] out", "In [pause 0.5s] out")):
-            self.assertEqual(" ".join(blockwriter.spoken(said).split()), kept)
-
-    def test_a_fix_never_loses_the_safety_words(self):
-        bad = (1, "1 lint issue(s).\n  #  secs words\n  1    60    99   130   145  50.0  55.0  Welcome\n  #1 Welcome: 20s of silence\n")
-        draft, _, _ = self.write([self.script(), self.script(b1=[("cue", "Hello there, Jo.")])], [bad, (0, self.CLEAN)])
-        self.assertIn("[safety]\nAI made this, not a person.\n[/safety]", draft)
-        self.assertIn("Hello there, Jo.", draft)
-
-    def test_a_block_a_few_words_over_loses_a_sentence_and_never_its_safety(self):
-        over = "  #  secs words\n  %d    30    60    50    57  30.0  25.0  Rest\n  #%d Rest: its talk runs 1.0 s over what fits; cut about 3 words\n"
-        said = [("safety", "Mind the left knee here."), ("setup", "Step-up is next."), ("cue", "Take a big breath. Then up onto your feet with me now.")]
-        draft, hosts, _ = self.write([self.script(b2=said)], [(1, "1 lint issue(s).\n" + over % (2, 2)), (0, self.CLEAN)])
-        self.assertEqual(len(hosts), 1)
-        self.assertNotIn("Take a big breath.", draft)
-        for kept in ("Mind the left knee here.", "Step-up is next.", "Then up onto your feet with me now."):
-            self.assertIn(kept, draft)
-
-    def test_the_limits_keep_their_signs_and_lose_the_lines_to_recite(self):
-        brief = ("# B\n\n## Today's limits\n- **low-back delicate**: light loads only.\n  - Opening (say it, in your words): \"A pinch "
-                 "means stop.\"\n  - Stop for today on: pain down the leg.\n\nClinician rules (say them):\n- No lifting past ten kilos.\n")
-        said = blockwriter.limits_of(brief)
-        for kept in ("low-back delicate", "A pinch means stop.", "pain down the leg", "No lifting past ten kilos."):
-            self.assertIn(kept, said)
-        self.assertNotIn('"', said)
-        self.assertEqual(blockwriter.limits_of("# B\n\n## Today's limits\n- No limits today.\n\nClinician rules (x):\n- None given.\n"), "")
+    def test_nothing_the_host_marks_can_fail_the_whole_draft(self):
+        for said, kept in (("In. [pause three seconds] Out.", "In. Out."), ("In now [pause 4 seconds] out now", "In now [pause 4s] out now"),
+                           ("In] and [out", "In and out"), ("In [pause a while] out [bell]", "In out"),
+                           ("[story]\nErd\u0151s sat.\n[extra]\nHe stood.", "[story]\nErdos sat.\n[/story]\n\n[extra]\nHe stood.\n[/extra]")):
+            self.assertEqual(blockwriter.draft_text(blockwriter.paragraphs(said)), kept)
 
     def test_a_story_nobody_researched_is_taken_out(self):
-        draft, _, _ = self.write([self.script(b5=[("cue", "Lift, and breathe."), ("story", "A tale from nowhere.")])],
-                                 [(0, self.CLEAN)])
-        self.assertNotIn("nowhere", draft)
-        self.assertIn("Once upon a time.", draft)
+        draft, _, _ = self.write([self.script()], [(0, self.CLEAN)], tales=False)
+        self.assertNotIn("Armstrong", draft)
+        self.assertIn("Glute bridge next.", draft)
 
     def test_a_block_that_needs_no_words_holds_nothing_back(self):
         draft, _, _ = self.write([self.script()], [(0, self.CLEAN)])
