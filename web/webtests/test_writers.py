@@ -445,7 +445,7 @@ class BlockWriter(unittest.TestCase):
     def test_nothing_the_host_marks_can_fail_the_whole_draft(self):
         for said, kept in (("In. [pause three seconds] Out.", "In. Out."), ("In now [pause 4 seconds] out now", "In now [pause 4s] out now"),
                            ("In] and [out", "In and out"), ("In [pause a while] out [bell]", "In out"),
-                           ("[story]\nErd\u0151s sat.\n[extra]\nHe stood.", "[story]\nErdos sat.\n[/story]\n\n[extra]\nHe stood.\n[/extra]")):
+                           ("[story]\nDr. Erd\u0151s sat.\n[extra]\nHe stood.", "[story]\nDoctor Erdos sat.\n[/story]\n\n[extra]\nHe stood.\n[/extra]")):
             self.assertEqual(blockwriter.draft_text(blockwriter.paragraphs(said)), kept)
 
     def test_a_story_nobody_researched_is_taken_out(self):

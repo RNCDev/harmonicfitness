@@ -249,12 +249,13 @@ LETTERS = str.maketrans({"\u00f8": "o", "\u00d8": "O", "\u0142": "l", "\u0141": 
                          "\u00c6": "Ae", "\u0153": "oe", "\u0152": "Oe", "\u0111": "d", "\u0110": "D", "\u0131": "i",
                          "\u00f0": "d", "\u00d0": "D", "\u00fe": "th", "\u00de": "Th", "\u00a0": " ", "\u2011": "-"})
 READABLE = set("\u2019\u2018\u201c\u201d\u2014\u2013\u00e9")   # what the build allows past plain letters (tts_build.ALLOWED_NON_ASCII)
+TITLES = {"Dr.": "Doctor", "Mr.": "Mister", "Mrs.": "Missus"}   # "Dr." stops the build
 
 
 def spoken(text: str) -> str:
     """The host's words with each pause as the build reads it ("[pause three seconds]" is [pause 3s]), any other
     bracket gone (one it can't read fails the whole draft, and names no block to fix), and letters a voice trips on
-    written plainly ("Erd\u0151s" is Erdos)."""
+    written plainly ("Erd\u0151s" is Erdos), titles in full."""
     def mark(m) -> str:
         p = PAUSE.fullmatch(m.group(1))
         if not p:
@@ -266,6 +267,7 @@ def spoken(text: str) -> str:
     text = "".join(c if ord(c) < 128 or c in READABLE else
                    "".join(x for x in unicodedata.normalize("NFKD", c) if ord(x) < 128) for c in text.translate(LETTERS))
     text = re.sub(r"\.{3,}", ",", re.sub(r"\.{3,}(?=\s*$)", ".", re.sub(r"[*_#`]", "", text), flags=re.MULTILINE))
+    text = re.sub(r"\b(?:Dr|Mr|Mrs)\.(?= )", lambda m: TITLES[m.group(0)], text)
     return re.sub(r"[\[\]]", " ", MARK.sub(mark, text)).replace("\0", "[").replace("\1", "]")
 
 
