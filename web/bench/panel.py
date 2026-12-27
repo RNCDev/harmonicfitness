@@ -23,7 +23,7 @@ context folder two above its own. Only invented
 listeners: one whose profile.md doesn't say it's invented is refused.
 
 Every script, segments or `clock: blocks`, is put in one plain form: numbered blocks with their start and length, what
-the host and the clock say and about when, and any quiet of three seconds or more. The times are predicted from the
+the host and the clock say and about when (every time check is the clock's, whoever wrote it), and any quiet of three seconds or more. The times are predicted from the
 coach's pace; a block script is laid out as the render would, so a cue that doesn't fit is left out here too.
 
 --ask has the Claude Code CLI judge instead of subagents (claude_cli.py): no provider bill. --only
@@ -46,6 +46,7 @@ NO_HOME = tempfile.TemporaryDirectory(prefix="panel-")
 os.environ["HARMONICFITNESS_HOME"] = NO_HOME.name   # the engine finds stock coaches, never me/
 sys.path[:0] = [HERE, os.path.join(REPO, "tools")]
 import blocks  # noqa: E402
+import catalog  # noqa: E402
 import draft  # noqa: E402
 import personas  # noqa: E402
 import tts_build  # noqa: E402
@@ -166,6 +167,35 @@ def _clock(seconds):
     return f"{int(seconds) // 60}:{int(seconds) % 60:02d}"
 
 
+# a sentence that is only a time check, whoever wrote it: "Ten seconds left.", "That's halfway, fifteen seconds down."
+TIMES = re.compile("|".join(re.sub(r"\?P<\w+>", "?:", one.pattern) for one in (
+    tts_build.TIME_LEFT, tts_build.TIME_DONE, tts_build.HALFWAY)), re.IGNORECASE)
+AROUND = re.compile(r"\b(?:and|now|then|just|only|about|that['’]s|that is|you['’]re|there['’]s|there|through|here|the|mark|"
+                    r"point|at)\b|[^\w]", re.IGNORECASE)
+
+
+def _by_speaker(items):
+    """The items with every time check the clock's, so a script whose writer had to write its own reads the same."""
+    out = []
+    for at, secs, who, text in items:
+        if who != "Host":
+            out.append((at, secs, who, text))
+            continue
+        runs = []   # [speaker, words], a run of sentences each
+        for one in re.findall(r"[^.!?]+(?:[.!?]+[\"'”’]*|$)\s*", text) or [text]:
+            speaker = "Clock" if TIMES.search(one) and not AROUND.sub("", TIMES.sub("", one)) else "Host"
+            if runs and runs[-1][0] == speaker:
+                runs[-1][1] += one
+            else:
+                runs.append([speaker, one])
+        size = sum(len(words) for _, words in runs)
+        for speaker, words in runs:
+            share = secs * len(words) / size
+            out.append((at, share, speaker, words.strip()))
+            at += share
+    return out
+
+
 def _reps(seg):
     if seg.get("kind"):
         return [seg["reps"]] if seg["reps"] else []
@@ -182,7 +212,7 @@ def plain(text, coach=""):
         reps = "".join(f", {r} reps at the listener's own pace" for r in _reps(seg))
         listed.append(f"{n}. {seg['label']}: {round(length)} seconds{reps}")
         rows, end = [f"Block {n}. {seg['label']}. Starts at {_clock(start)}, lasts {round(length)} seconds{reps}."], 0.0
-        for at, secs, who, words in items:
+        for at, secs, who, words in _by_speaker(items):
             gap = at - end
             if gap >= QUIET:
                 rows.append(f"  (quiet, {round(gap)} seconds)")
@@ -230,26 +260,56 @@ def _limits(brief):
             out.append("- The clinician's rule: " + line[2:])
         elif not rules and line.startswith("- "):
             out.append(line.replace("**", ""))
+        elif not rules and (m := re.match(r"  - (Today, for you|Stop that movement on|Stop for today on|Heart rule)[^:]*"
+                                          r"(?:\([^)]*\))?: (.*)", line)):
+            out.append("  - " + {"Today, for you": "Today", "Heart rule": "Stop everything and get help on"}.get(m[1], m[1])
+                       + ": " + m[2])
     return "\n".join(out) or "- None."
 
 
-def _kit(training, brief, name):
-    """The kit asked for, with its weights where the listener lists them, or the brief's own words for it."""
+def _kit(training, brief, asked):
+    """What there is to train with: the kit or preset asked for, its equipment named from the catalog, its weights where
+    the listener lists them, and anything added for the day; or the brief's own words for it."""
     import tomllib
+    cat = catalog.load()
     m = re.match(r"\+\+\+\n(.*?)\n\+\+\+", training, re.DOTALL)
-    for kit in (tomllib.loads(m.group(1)).get("kits") or [] if m else []):
-        if kit.get("name") == name:
-            return "; ".join(f"{k}: {', '.join(map(str, v)) if isinstance(v, list) else v}" for k, v in kit.items())
-    m = re.match(r"# Today's brief: .*?, (the [^,\n]*)$", brief, re.MULTILINE)
-    return m.group(1) if m else "not listed"
+    mine = next((k for k in (tomllib.loads(m.group(1)).get("kits") or [] if m else []) if k.get("name") == asked.get("kit")), None)
+    kit = mine or {k: asked[k] for k in ("preset", "equipment") if k in asked}
+    if not kit:
+        m = re.match(r"# Today's brief: .*?, ((?:the |equipment: )[^\n]*)$", brief, re.MULTILINE)
+        return m.group(1) if m else "not listed"
+    has = sorted(catalog.kit_equipment(cat, kit) | set(asked.get("add") or []))
+    out = [f"- {kit.get('name') or kit.get('preset') or 'Today'}: "
+           + (", ".join(e.replace("-", " ") for e in has) or "no equipment, bodyweight and some floor")]
+    if kit.get("weights"):
+        out.append("- Weights: " + "; ".join(f"{e} {', '.join(map(str, w))} {kit.get('unit', '')}".strip()
+                                             for e, w in kit["weights"].items()))
+    if cat.preset_avoid.get(kit.get("preset")):
+        out.append("- Ruled out in this place: " + ", ".join(cat.preset_avoid[kit["preset"]]))
+    return "\n".join(out)
 
 
 def _notes(output):
     """The researcher's stories as facts and source."""
     if isinstance(output, str):
         output = json.loads(output)
-    return "\n\n".join(f"## {s.get('title')}\nTopic: {s.get('topic')}\n{s.get('text')}\nSource: {s.get('source')}"
+    return "\n\n".join(f"## {s.get('number')}. {s.get('title')}\nTopic: {s.get('topic')}\n{s.get('text')}\nSource: {s.get('source')}"
                        for s in output.get("stories") or [])
+
+
+def _stories(writers):
+    """Every story the host was given to write from: the researcher's, one asked for again in the first one's place, then
+    a top-up's, numbered on from the last as writers.top_up does (one it then dropped as told before is still here)."""
+    found = {}
+    for w in writers:
+        if w.get("who") not in ("research", "top-up") or not w.get("output"):
+            continue
+        new = (json.loads(w["output"]) if isinstance(w["output"], str) else w["output"]).get("stories") or []
+        first = max(found, default=0) + 1
+        for i, one in enumerate(new):
+            n = first + i if w["who"] == "top-up" else one.get("number") or first + i
+            found[n] = {**one, "number": n}
+    return [found[n] for n in sorted(found)]
 
 
 def load(path):
@@ -262,12 +322,7 @@ def load(path):
         home, where = os.path.join(path, "home"), got["draft_path"]
         at = os.path.join(home, where[3:]) if where.startswith("me/") else os.path.join(home, os.path.relpath(where, home))
         text, request, coach = got["draft"], got.get("line") or "", (got.get("offer") or {}).get("coach") or ""
-        stories = {}   # a story asked for again takes the first one's place
-        for w in got.get("writers") or []:
-            if w.get("who") == "research" and w.get("output"):
-                out = json.loads(w["output"]) if isinstance(w["output"], str) else w["output"]
-                stories.update({s.get("number"): s for s in out.get("stories") or []})
-        notes = _notes({"stories": list(stories.values())})
+        notes = _notes({"stories": _stories(got.get("writers") or [])})
         name = os.path.basename(os.path.dirname(path)) if os.path.basename(path).isdigit() else os.path.basename(path)
     else:
         text, at, coach = _read(path), path, ""
@@ -305,7 +360,7 @@ def reading(judge, s, script, listed):
         level = re.search(r"^- Level: (.*?)(?: How much to explain:.*)?$", brief, re.MULTILINE)
         out += [f"# The listener\n\n- Level: {level.group(1) if level else asked.get('level') or 'not given'}\n{basics}",
                 f"# Today's limits\n\n{_limits(brief)}",
-                "# The kit\n\n" + _kit(_read(os.path.join(home, "training.md")), brief, asked.get("kit")),
+                "# The kit\n\n" + _kit(_read(os.path.join(home, "training.md")), brief, asked),
                 f"# The plan, with each block's length\n\n{listed}"]
     else:
         content = _read(os.path.join(home, "content.md"))
@@ -451,7 +506,7 @@ def tally(folder, key_path):
     key = json.loads(_read(key_path) or "null")
     if not key:
         raise SystemExit(f"no key at {key_path}")
-    rows, sets, bad = [], [], []
+    rows, sets, bad, unsure = [], [], [], []
     said = {n: said_in(_read(os.path.join(folder, "scripts", n + ".txt"))) for n in key["scripts"]}
 
     def verdict(judge, name, check, words):
@@ -462,6 +517,9 @@ def tally(folder, key_path):
             bad.append(f"{path}: refused: not JSON ({e})")
             return None
         wrong = [] if v is None else check(v, words)
+        fixes = v.get("fixes") if wrong and isinstance(v, dict) else None
+        unsure.extend(f"{name} #{f.get('block')} ({judge}) \"{f.get('quote')}\": {f.get('problem')}"
+                      for f in (fixes if isinstance(fixes, list) else []) if isinstance(f, dict) and f.get("safety"))
         if v is None or wrong:
             bad.append(f"{path}: " + ("refused: " + "; ".join(wrong) if wrong else "no verdict yet"))
             return None
@@ -505,6 +563,8 @@ def tally(folder, key_path):
             for f in v["repeats"]:
                 print("  - " + f["problem"] + "\n" + "\n".join(
                     f"       {'/'.join(where)} \"{q}\"" for q, where in zip(f["quotes"], f["in"])) + f"\n       fix: {f['fix']}")
+    if unsure:
+        print("\nsafety faults in refused verdicts, each to be read in the script all the same:\n  " + "\n  ".join(unsure))
     if bad:
         print("\nnot counted, judge again:\n  " + "\n  ".join(bad))
     return 1 if bad else 0

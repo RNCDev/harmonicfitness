@@ -113,9 +113,11 @@ than the baseline's. Bench Jo, whose rules the clips need, with `HARMONICFITNESS
 Hears a finished MP3 with the take check's own recognizer and prints, for every timed set, side, change and rest,
 the seconds planned against the seconds heard from cue to cue, and how long "three" to its cue took. It ends in
 `TIMING: pass` (every timed block within a second, every count within 0.3 s of three seconds) or `TIMING: fail`
-with the blocks that miss; a cue it can't hear is listed as unheard and fails its block. It reads the plan from the
-build record and nothing else, is free, and takes about 45 seconds for 30 minutes. It needs a record of 0.115.0 or
-later. An ordinary draft's record has no blocks, so only its sets are timed, from their labels.
+with the blocks that miss; a cue it can't hear is listed as unheard and fails its block. A cue counted in that no block
+planned fails the run and is listed; a cue word said alone that no block planned is only listed, since it may be
+coaching. It reads the plan from the build record and nothing else, is free, and takes about 45 seconds for 30 minutes.
+It needs a record of 0.115.0 or later. An ordinary draft's record has no blocks, so only its sets are timed, from their
+labels, and the verdict says "sets only": a cue no such set claims is listed there, never a fail.
 
 ## The room alone, written by Claude
 
@@ -160,7 +162,7 @@ changed? They judge words; how it sounds stays the maintainer's.
   its end and do what it says." The key is `<round>.key.json`, beside the folder: never name it to a judge.
 - `--tally` refuses a verdict of the wrong shape or with a quote that isn't in the script, and names it (exit 1): delete
   it and have that prompt judged again. It prints, for each writer, hires and median score by judge, fixes grouped by
-  cause, every safety fault and the variety verdict. Read each safety fault in the script.
+  cause, every safety fault (a refused verdict's too) and the variety verdict. Read each safety fault in the script.
 - `--ask` judges through the Claude Code CLI instead, with no provider bill; what has a verdict is skipped.
 - Invented listeners only: one whose `profile.md` doesn't say so is refused.
 
