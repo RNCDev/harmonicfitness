@@ -913,8 +913,9 @@ class Recorded(unittest.TestCase):
         with open(paths.PROFILE, "w", encoding="utf-8") as f:
             f.write("+++\nschema = 6\n+++\n")
         for flag in ("--follow", "--clips-only"):
-            with self.subTest(flag=flag), contextlib.redirect_stderr(io.StringIO()) as err:
-                self.assertEqual(cli.run(lambda: build.main([path, "x", flag])), cli.USAGE)
+            with self.subTest(flag=flag), contextlib.redirect_stderr(io.StringIO()) as err, \
+                    mock.patch.object(routes, "usable", lambda *a, **k: (True, "")):   # with no local engine too
+                self.assertEqual(cli.run(lambda: build.main([path, "x", flag, "--coach", "Coach Mike"])), cli.USAGE)
                 self.assertIn(flag, err.getvalue())
         self.assertEqual(self.asked, [])
 
