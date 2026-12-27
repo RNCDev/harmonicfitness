@@ -276,5 +276,129 @@ class OwnModels(unittest.TestCase):
         self.assertIn("openrouter_reasoning", sent[0])   # and it thinks as hard as the writer it replaced
 
 
+class BlockWriter(unittest.TestCase):
+    """A block draft (blockwriter): code keeps the clock and the host is asked once for the whole session, and once
+    more at most, for the blocks that stop the build."""
+    PATH = "me/workouts/2026-12-26-strength-30/2026-12-26-strength-30.draft.txt"
+    SKELETON = ("movements: glute-bridge, step-up\nclock: blocks\n\n@@ 60 | talk | Welcome\n\n"
+                "@@ 30 | rest step-up 1 | Rest\n\n@@ 40 | work step-up 1 right | Step-up set 1, 40 seconds, right side only\n\n"
+                "@@ 90 | rest glute-bridge 1 | Rest\n[story] [/story]\n\n@@ 45 | work glute-bridge 1 | Glute bridge\n\n"
+                "@@ 5 | rest | Rest\n\n@@ 30 | talk | Close\n")
+    REPORT = ("Skeleton: 7 segments, 300 s. Word budgets with Coach Mike:\n  #  secs     budget words to write  label\n"
+              "  1    60 130 to 145     0      145  Welcome\n  2    30   50 to 57     0       57  Rest\n"
+              "  3    40   60 to 66     0       66  Step-up\n  4    90 170 to 190     0      190  Rest\n"
+              "  5    45   70 to 78     0       78  Glute bridge  "
+              "(then a closing line of at most 12 words)\n  6     5     0 to 0     0        0  Rest\n"
+              "  7    30   50 to 60     0       60  Close\n")
+    BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Name: Jo\n\n## Today's limits\n- knee, left side\n\n"
+             "## Safe menu\n### hinge\n- **glute bridge** (`glute-bridge`): lying; bodyweight.\n\n### Healthy side only\n"
+             "Only the named side works.\n- **step-up** (`step-up`): standing, right side only; chair.\n\n"
+             "## Equipment notes\nA chair.\n")
+    ABOUT = ("  step-up (standing, one side at a time):\n    Setup: Foot flat on the chair.\n"
+             "    Rep: Stand up on it, then step down. Count reps on each side.\n  glute bridge (lying):\n"
+             "    Setup: Lie on your back.\n")
+    CLEAN = "  #  secs words least  most  talk  room  label\n  1    60   140   130   145  50.0  55.0  Welcome\n  warning: #1 Welcome: a note"
+
+    def script(self, **changed):
+        from webapp.agent import blockwriter as bw
+        said = {1: [("safety", "AI made this, not a person.")], 2: [("setup", "Step-up next.")], 3: [("cue", "Up you come.")],
+                4: [("after", "Good."), ("story", "Once upon a time."), ("setup", "Glute bridge next.")],
+                5: [("cue", "Lift, and breathe.")], 7: [("cue", "That's us.")]}
+        said.update({int(n[1:]): lines for n, lines in changed.items()})
+        return bw.Script(blocks=[bw.BlockTalk(number=n, lines=[bw.HostLine(role=r, text=t) for r, t in lines])
+                                 for n, lines in said.items()])
+
+    def write(self, scripts, checks):
+        """blockwriter's draft, with the host's answers and the build's checks given in turn, and what was asked."""
+        import asyncio
+        import shutil
+        import tempfile
+        from unittest import mock
+        home = tempfile.mkdtemp(prefix="hf-blocks-")
+        self.addCleanup(shutil.rmtree, home, True)
+        deps = tools.Deps(engine_root=ROOT, home=home, keys={}, today="2026-12-26", now="2026-12-26 Saturday 08:00",
+                          writers="three", lean=True, brief_coach="Coach Mike")
+        deps.reports[self.PATH] = self.REPORT
+        full, _ = tools._mine(deps, self.PATH)
+        os.makedirs(os.path.dirname(full))
+        for name, text in ((full, self.SKELETON), (full[:-len(".draft.txt")] + ".brief.md", self.BRIEF)):
+            with open(name, "w", encoding="utf-8") as f:
+                f.write(text)
+        asked, checks, scripts = [], list(checks), list(scripts)
+
+        async def ask(deps_, who, agent_, model, prompt, usage, level, capabilities=(), history=None, **more):
+            asked.append((who, prompt))
+            out = (writers.Stories(stories=[writers.Told(number=1, topic="Space", format="profile", title="Moon dust",
+                                                         source="-", text="It smelled of gunpowder.")])
+                   if who == "research" else scripts.pop(0))
+            return type("R", (), {"output": out, "all_messages": lambda self: []})()
+
+        def run(deps_, argv, *a, **k):
+            if argv[0] == "build":
+                code, text = checks.pop(0)
+                return tools.ToolResult(code=code, output=text)
+            return tools.ToolResult(code=0, output=self.ABOUT if argv[0] == "movements" else "")
+        with mock.patch.object(writers, "_ask", ask), mock.patch.object(tools, "run", run):
+            draft, _ = asyncio.run(writers.write(deps, None, None, self.PATH))
+        return draft, [p for who, p in asked if who == "host"], deps
+
+    def test_a_clean_script_is_one_request_that_leaves_the_clock_to_code(self):
+        draft, hosts, deps = self.write([self.script()], [(0, self.CLEAN)])
+        self.assertEqual(len(hosts), 1)   # a warning is no reason to ask again
+        for said in ("Work, 45 seconds: 70 words at the very least and nearer 78, in 2 full paragraphs; then a closing "
+                     "line of its own, 12 words at most", "glute bridge, set 1 of 1", "It smelled of gunpowder", "Name: Jo"):
+            self.assertIn(said, hosts[0])
+        for marker in ("[hold", "[count", "[cue", "[reps"):
+            self.assertNotIn(marker, hosts[0] + draft)
+        self.assertIn("[setup]\nGlute bridge next.\n[/setup]", draft)
+        self.assertEqual([ln for ln in draft.split("\n") if ln.startswith("@@")],
+                         [ln for ln in self.SKELETON.split("\n") if ln.startswith("@@")])
+        self.assertEqual(len(deps.told["items"]), 1)
+
+    def test_a_one_sided_movement_s_sheet_never_mentions_the_other_side(self):
+        _, hosts, _ = self.write([self.script()], [(0, self.CLEAN)])
+        self.assertIn("Stand up on it, then step down.", hosts[0])
+        self.assertIn("the right side only", hosts[0])
+        self.assertNotIn("each side", hosts[0])
+        self.assertNotIn("one side at a time", hosts[0])
+
+    def test_what_stops_the_build_is_asked_for_once_and_only_those_blocks(self):
+        bad = (1, "1 menu issue(s) and 1 lint issue(s).\n" + self.CLEAN
+               + "\n  5    45    99    70    78  50.0  40.0  Glute bridge\n  #5 Glute bridge: its talk runs 9.0 s over\n\n"
+               "Lasts 5:00, the sum of its blocks\n\nMenu check:\n"
+               "  segment \"Welcome\" (line 4): the opening never names the left knee\n\nBalance:\n  stories 9%")
+        fix = self.script(b1=[("safety", "Mind the left knee.")], b2=[("cue", "Not asked for.")])
+        draft, hosts, _ = self.write([self.script(), fix], [bad, bad])   # still wrong after it: handed on, not asked again
+        self.assertEqual(len(hosts), 2)
+        self.assertIn("## Block 1:", hosts[1])
+        self.assertIn("never names the left knee", hosts[1])
+        self.assertIn("## Block 5:", hosts[1])
+        self.assertIn("runs 9.0 s over", hosts[1])
+        self.assertEqual(hosts[1].count("## Block"), 2)
+        self.assertNotIn("a note", hosts[1])
+        self.assertIn("Mind the left knee.", draft)
+        self.assertNotIn("Not asked for.", draft)
+
+    def test_a_story_nobody_researched_is_taken_out(self):
+        draft, _, _ = self.write([self.script(b5=[("cue", "Lift, and breathe."), ("story", "A tale from nowhere.")])],
+                                 [(0, self.CLEAN)])
+        self.assertNotIn("nowhere", draft)
+        self.assertIn("Once upon a time.", draft)
+
+    def test_a_block_that_needs_no_words_holds_nothing_back(self):
+        draft, _, _ = self.write([self.script()], [(0, self.CLEAN)])
+        self.assertEqual(tools.empty_segments(draft)[1], 0)
+        self.assertEqual(tools.empty_segments(draft.replace("Lift, and breathe.", ""))[1], 1)
+        self.assertTrue(tools.is_skeleton(self.SKELETON))
+
+    def test_a_passage_is_spoken_in_one_go(self):
+        passage = ("The dust got everywhere, into the seals and the suits and the coffee. When they took their helmets off, "
+                   "the whole cabin smelled like a fireworks show had just finished. Nobody had thought to warn them "
+                   "about that part of the trip.")
+        self.assertGreater(len(passage), tools.SPLIT_OVER)
+        self.assertEqual(tools.split_long("clock: blocks\n@@ 60 | talk | Welcome\n" + passage)[1], 0)
+        self.assertGreater(tools.split_long("@@ 60 | Welcome\n" + passage)[1], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

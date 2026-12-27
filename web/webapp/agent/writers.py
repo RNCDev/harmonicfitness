@@ -256,6 +256,7 @@ def guides(engine_root: str) -> dict[str, str]:
                        f"## Keeping them engaged\n{engaged}" + "\n" + bullets(safety, "Never invent facts")
                        + voice(*(h for h in tts if h != "The draft")))
     out["top-up"] = out["research"]
+    out["blocks"] = _read(os.path.join(engine_root, "knowledge", "host.md")).strip()   # a block draft's (blockwriter)
     return {k: COMMAND.sub("", v) for k, v in out.items()}
 
 
@@ -936,19 +937,20 @@ def _thinking(model, level: str) -> dict | None:
 
 
 async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: str, capabilities=(), history=None,
-               label: str | None = None):
+               label: str | None = None, guide: str | None = None):
     """One writer's call, on its own model where it has one (writer_model); cut off by Gemini's own deadline (504,
     thinking too long), it's asked again a level lower, as it is when it runs past its PATIENCE. Only a Gemini model
     is asked again (0.76.0): the patience is Gemini's, measured, and any other model's second ask would be a request
     paid for twice on a guess, so it gets one ask with no patience, within the client's own timeout and the turn's
-    clock. `label` names its requests in the cost items in place of `who` (the researcher's second pass)."""
+    clock. `label` names its requests in the cost items in place of `who` (the researcher's second pass);
+    `guide` the instructions it writes by, where they aren't its own (the host's of a block draft)."""
     model = writer_model(deps, who, model)
     lower = LEVELS[LEVELS.index(level) + 1:] if level in LEVELS and is_gemini(model) else ()
     began = time.monotonic()
     try:
         with costs.asking(label or who):   # its requests itemized as this writer's (the task below copies the context)
             result = await asyncio.wait_for(
-                agent.run(prompt, model=model, instructions=guides(deps.engine_root)[who],
+                agent.run(prompt, model=model, instructions=guides(deps.engine_root)[guide or who],
                           model_settings=_thinking(model, level), usage=usage, capabilities=list(capabilities),
                           message_history=history),
                 timeout=PATIENCE.get(who) if lower else None)
@@ -958,7 +960,7 @@ async def _ask(deps, who: str, agent: Agent, model, prompt: str, usage, level: s
             raise
         logline(deps, f"{who} {level} gave up {time.monotonic() - began:.1f}s "
                    f"({'504' if isinstance(e, ModelHTTPError) else 'past its patience'}), asked again at {lower[0]}")
-        return await _ask(deps, who, agent, model, prompt, usage, lower[0], capabilities, history, label)
+        return await _ask(deps, who, agent, model, prompt, usage, lower[0], capabilities, history, label, guide)
     found = sum(isinstance(p, NativeToolCallPart) for m in result.new_messages() for p in m.parts)
     retried = sum(isinstance(p, RetryPromptPart) for m in result.new_messages() for p in m.parts)
     deps.room_searches += found
@@ -1107,6 +1109,59 @@ def numbered(text: str) -> str:
     return "\n".join(out)
 
 
+async def placed_stories(deps, model, usage, path: str, search, segs: list, rests: dict, wanted: list | None) -> list[Told]:
+    """The stories for a skeleton's places (`rests`): started as the brief was saved, or written now, and topped up to
+    the places. `wanted` (lean): the places as the researcher reads them, each as (steady or rest, its story's words)."""
+    plain, lean = replace(deps, say=None), wanted is not None
+    minutes = max(1, round(sum(s for _, _, s, _ in segs) / 60))
+    job = deps.content_job if deps.content_job is not None and deps.content_for == path and not lean else None
+    waited = time.monotonic()
+    got = None
+    if job is not None:
+        ready = job.done()
+        try:
+            got = await asyncio.wrap_future(job)
+            logline(deps, "research " + ("was ready" if ready else
+                                      f"waited for {time.monotonic() - waited:.1f}s"))
+        except Exception:  # noqa: BLE001 - the early run failed: write them now instead
+            logline(deps, "research: the early run failed, written now")
+    stocked: list[Told] = []
+    if got is None and PANTRY and lean:
+        from . import pantry   # noqa: PLC0415 - bench only; pantry imports this module
+        stocked = await asyncio.to_thread(pantry.pick, deps, wanted)
+        logline(deps, f"pantry: {len(stocked)} of {len(wanted)} places from the stock")
+        if len(stocked) >= len(wanted):
+            return stocked
+        wanted_now = wanted[len(stocked):]
+        more = await stories(deps, model, usage, path, minutes, search, spots=wanted_now)
+        for s in more:
+            s.number += len(stocked)
+        return stocked + more
+    if got is None:
+        try:   # lean: written now, for the skeleton's own places
+            got = await stories(deps, model, usage, path, minutes, search, spots=wanted)
+        except Exception as e:  # noqa: BLE001 - narrowed below: only a transient failure is carried past
+            if not transient(e):   # a refused key, a quota, a usage limit, a bug: as before, the turn's
+                raise
+            if lean:   # lean has no early run to fall back on: once more, as an early run's failure got
+                logline(deps, "research failed: written again")
+                try:
+                    got = await stories(deps, model, usage, path, minutes, search, spots=wanted)
+                except Exception as again:  # noqa: BLE001 - as the first
+                    if not transient(again):
+                        raise
+                    got = None
+        if got is None:
+            # a 504 both times, 2026-11-09: coaching only
+            logline(deps, "research failed twice: every place gets coaching only" if job is not None else
+                    "research failed: every place gets coaching only")
+            return []
+    if len(got) < len(rests):
+        known = await asyncio.to_thread(checked_told, plain, minutes)
+        got = await top_up(deps, model, usage, got, len(rests), ToldIndex(known, deps.today), search)
+    return got
+
+
 async def write(deps, model, usage, path: str, search=(), name: str | None = None,
                 coach: str | None = None) -> tuple[str, str]:
     """The script's words for the skeleton at `path`: the researcher's notes (started with the brief, or now) and the
@@ -1122,6 +1177,9 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     if not tools.is_skeleton(skeleton):
         raise NotReady("write_script fills a skeleton (the @@ lines with their counts and holds, no words yet); this "
                        "draft has words: fix it with edit_segments")
+    if tools.is_block_draft(skeleton):
+        from . import blockwriter   # noqa: PLC0415 - it imports this module
+        return await blockwriter.write(deps, model, usage, path, search, name, coach)
     plain = replace(deps, say=None)
     name, coach = name or tools.build_name(path), coach or deps.brief_coach
     report = deps.reports.get(path)
@@ -1163,62 +1221,12 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     lean = bool(getattr(deps, "lean", False))
     wanted = [("steady" if n in marked else "rest", rests[n][1]) for n in sorted(rests)] if lean else None
 
-    async def the_stories() -> list[Told]:   # started as the brief was saved, or written now; topped up to the places
-        job = deps.content_job if deps.content_job is not None and deps.content_for == path and not lean else None
-        waited = time.monotonic()
-        got = None
-        if job is not None:
-            ready = job.done()
-            try:
-                got = await asyncio.wrap_future(job)
-                logline(deps, "research " + ("was ready" if ready else
-                                          f"waited for {time.monotonic() - waited:.1f}s"))
-            except Exception:  # noqa: BLE001 - the early run failed: write them now instead
-                logline(deps, "research: the early run failed, written now")
-        stocked: list[Told] = []
-        if got is None and PANTRY and lean:
-            from . import pantry   # noqa: PLC0415 - bench only; pantry imports this module
-            stocked = await asyncio.to_thread(pantry.pick, deps, wanted)
-            logline(deps, f"pantry: {len(stocked)} of {len(wanted)} places from the stock")
-            if len(stocked) >= len(wanted):
-                return stocked
-            wanted_now = wanted[len(stocked):]
-            minutes = max(1, round(sum(s for _, _, s, _ in segs) / 60))
-            more = await stories(deps, model, usage, path, minutes, search, spots=wanted_now)
-            for s in more:
-                s.number += len(stocked)
-            return stocked + more
-        if got is None:
-            minutes = max(1, round(sum(s for _, _, s, _ in segs) / 60))
-            try:   # lean: written now, for the skeleton's own places
-                got = await stories(deps, model, usage, path, minutes, search, spots=wanted)
-            except Exception as e:  # noqa: BLE001 - narrowed below: only a transient failure is carried past
-                if not transient(e):   # a refused key, a quota, a usage limit, a bug: as before, the turn's
-                    raise
-                if lean:   # lean has no early run to fall back on: once more, as an early run's failure got
-                    logline(deps, "research failed: written again")
-                    try:
-                        got = await stories(deps, model, usage, path, minutes, search, spots=wanted)
-                    except Exception as again:  # noqa: BLE001 - as the first
-                        if not transient(again):
-                            raise
-                        got = None
-            if got is None:
-                # a 504 both times, 2026-11-09: coaching only
-                logline(deps, "research failed twice: every place gets coaching only" if job is not None else
-                        "research failed: every place gets coaching only")
-                return []
-        if len(got) < len(rests):
-            known = await asyncio.to_thread(checked_told, plain, max(1, round(sum(s for _, _, s, _ in segs) / 60)))
-            got = await top_up(deps, model, usage, got, len(rests), ToldIndex(known, deps.today), search)
-        return got
-
     # the researcher's notes and the trainer's side by side, each from its own material
     if ONE_WRITER:   # design A: code's sheets in place of the trainer's notes
-        told = await the_stories()
+        told = await placed_stories(deps, model, usage, path, search, segs, rests, wanted)
         notes = sheets(segs, about.output, _menu_entries(sections(brief).get("Safe menu", ""), ids))
     else:
-        told, noted = await asyncio.gather(the_stories(),
+        told, noted = await asyncio.gather(placed_stories(deps, model, usage, path, search, segs, rests, wanted),
                                            _ask(deps, "trainer", TRAINER, model, trainer_prompt, usage, LEVEL["trainer"]))
         notes = {x.number: x.notes for x in noted.output.segments}
     placed = place(told, rests, marked, in_order=wanted is not None)   # in order, each to a slot it suits: the spares, last, go when there are fewer
@@ -1292,12 +1300,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         check = await _lint(deps, plain, path, full, name, coach, draft)
     draft = _read(full) if name and coach else draft   # as the last check read it
 
-    # what was told, for content log: the site logs it itself once the recording is made (agent.log_after)
-    # with its key words, which a reworded retelling is caught by later (an empty stock slug before them)
-    deps.told = {"draft": path, "items": [
-        " | ".join(f.replace("|", "/") for f in (s.topic, s.format, s.title, s.source))
-        + f" | {getattr(deps, 'pantry_used', {}).get(s.title, '')} | "
-        + " ".join(story_keys(s.title, s.text)) for _, s in sorted(placed.items())]}
+    keep_told(deps, path, placed)
     note = (f"The writers' room wrote the words: the host told {len(placed)} stories in {len(rests)} places and wrote "
             f"{len(spoken)} of {len(segs)} segments from the trainer's notes, and "
             + (f"the trainer's review changed {len(changed)}. " if history is not None else
@@ -1307,18 +1310,29 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     return draft, note
 
 
-async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str | None, draft: str) -> str:
+def keep_told(deps, path: str, placed: dict) -> None:
+    """What was told, for content log: the site logs it itself once the recording is made (agent.log_after), with its
+    key words, which a reworded retelling is caught by later (an empty stock slug before them)."""
+    deps.told = {"draft": path, "items": [
+        " | ".join(f.replace("|", "/") for f in (s.topic, s.format, s.title, s.source))
+        + f" | {getattr(deps, 'pantry_used', {}).get(s.title, '')} | "
+        + " ".join(story_keys(s.title, s.text)) for _, s in sorted(placed.items())]}
+
+
+async def _lint(deps, plain, path: str, full: str, name: str | None, coach: str | None, draft: str,
+                blocks: bool = False) -> str:
     """The build's check of `draft` (written to `path` first): "clean" and its summary, or its issues. With RETIME
-    the build places the draft's time checks first and rewrites the file, which the room reads back after it."""
+    the build places the draft's time checks first and rewrites the file, which the room reads back after it. In a
+    block draft (`blocks`) code places every time and quiet, so there is nothing to retime or fill."""
     if not (name and coach):
         return "not checked"
     began = time.monotonic()
-    if getattr(deps, "lean", False):   # what code can fix costs no writer a request
+    if getattr(deps, "lean", False) and not blocks:   # what code can fix costs no writer a request
         draft = lone_words(draft)
     await asyncio.to_thread(tools.write_file, deps, path, draft)
     argv = ["build", path, name, "--coach", coach, "--lint-only"]
-    r = await asyncio.to_thread(tools.run, plain, argv + (["--names"] if NAMES else []) + (["--retime"] if RETIME else [])
-                                + (["--fill"] if getattr(deps, "lean", False) else []) + (["--join"] if JOIN else []))
+    r = await asyncio.to_thread(tools.run, plain, argv + (["--names"] if NAMES else []) + (["--retime"] if RETIME and not blocks else [])
+                                + (["--fill"] if getattr(deps, "lean", False) and not blocks else []) + (["--join"] if JOIN else []))
     if (RETIME or NAMES or JOIN) and r.code == 70:   # a bug in the step (it writes the draft last, or not at all): the check as it was
         logline(deps, "retime failed (exit 70): the draft checked as written")
         r = await asyncio.to_thread(tools.run, plain, argv)

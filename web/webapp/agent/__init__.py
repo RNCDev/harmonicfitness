@@ -40,7 +40,9 @@ TURN_SECONDS = 900   # a turn's wall-clock cap, longer while a recording runs (t
                      # and any engine command in it are cancelled (TurnError TIMED_OUT), never retried
 SKILL = (".claude/skills/workout/SKILL.md",)   # research.md is for a computer's research agents and sheets: none here
 # what the skill says to read before writing, given with it: two round trips fewer before every script
-WRITING = ("knowledge/script.md", "knowledge/tts-rules.md")
+# (a block draft, tools/skeleton.py, is written and fixed by the host's one guide)
+WRITING = ("knowledge/script.md",
+           "knowledge/host.md" if os.environ.get("HARMONICFITNESS_BLOCKS") == "1" else "knowledge/tts-rules.md")
 SETUP = (".claude/skills/setup/SKILL.md",)
 COACH = (".claude/skills/coach/SKILL.md",)
 SETUP_WORDS = re.compile(r"\b(set(ting)? me up|set ?up|get(ting)? started|my profile|onboard)\b", re.IGNORECASE)

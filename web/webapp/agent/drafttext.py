@@ -4,6 +4,7 @@ say, a missing go put back and long clips split at a sentence. Pure functions ov
 worker, a model or a folder."""
 import json
 import re
+from collections import Counter
 
 from ..clock import over_ok
 
@@ -20,29 +21,38 @@ BODIES = re.compile(r"^@@[^\n]*$", re.MULTILINE)
 # no words.
 CLOCKED = re.compile(r"^\s*clock\s*:\s*blocks\s*$", re.MULTILINE | re.IGNORECASE)
 EXTRA = re.compile(r"\[\s*extra\s*\].*?\[\s*/\s*extra\s*\]", re.DOTALL | re.IGNORECASE)
-CHANGE = re.compile(r"@@\s*\d+\s*\|\s*change\b")
+# a block with nothing to write: a change, or one so short that code's cue, chime and count fill it. The engine knows
+# each block's room at the coach's pace, and refuses a draft that leaves out words it wanted.
+WORDLESS = 8   # seconds
+BLOCK = re.compile(r"@@\s*(\d+)\s*\|\s*(\w+)")
 
 
-def _is_blocks(text: str) -> bool:
+def is_block_draft(text: str) -> bool:
     return bool(CLOCKED.search(BODIES.split(text, 1)[0]))
 
 
 def _words(text: str) -> int:
     """A draft's spoken words: every line but the header and the @@ lines, markers taken out. A block draft's extras
     aren't counted."""
-    if _is_blocks(text):
+    if is_block_draft(text):
         text = EXTRA.sub(" ", text[len(BODIES.split(text, 1)[0]):])
     spoken = [MARK.sub(" ", ln) for ln in text.split("\n") if not ln.startswith(("@@", "movements:"))]
     return sum(len(WORD.findall(ln)) for ln in spoken)
 
 
+def _wordless(marker: str, body: str) -> bool:
+    """Whether a block with no words needs none; the empty place of a story still does."""
+    m = BLOCK.match(marker)
+    return bool(m) and (m.group(2).lower() == "change" or int(m.group(1)) <= WORDLESS and not MARK.search(body))
+
+
 def empty_segments(text: str) -> tuple[int, int]:
-    """(segments, those with no spoken words yet) in a draft. A block draft's change with no words isn't counted:
-    code says all it needs."""
+    """(segments, those with no spoken words yet) in a draft. A block draft's block that needs no words (_wordless)
+    isn't counted while it has none."""
     bodies = BODIES.split(text)[1:]
-    if _is_blocks(text):
+    if is_block_draft(text):
         bodies = [EXTRA.sub(" ", body) for body in bodies]
-        bodies = [b for marker, b in zip(BODIES.findall(text), bodies) if _words(b) or not CHANGE.match(marker)]
+        bodies = [b for marker, b in zip(BODIES.findall(text), bodies) if _words(b) or not _wordless(marker, b)]
     return len(bodies), sum(_words(b) == 0 for b in bodies)
 
 
@@ -59,7 +69,7 @@ NOT_BUILT = " Not built:"
 
 def segments_of(text: str) -> list:
     """A draft's segments as (seconds, label): a block draft's label without what its block is."""
-    blocks = _is_blocks(text)
+    blocks = is_block_draft(text)
     return [(int(m.group(1)), m.group(2).split("|", 1)[-1].strip() if blocks else m.group(2))
             for m in LABEL.finditer(text)]
 
@@ -118,6 +128,19 @@ def long_rests(text: str) -> str:
             "(another set, or a movement the week hasn't trained).") if long else ""
 
 
+def _missing(these: list, those: list, blocks: bool) -> list[str]:
+    """The segments of `these` that `those` hasn't, said for the writer. Every rest of a block draft is labelled
+    "Rest", so one of those dropped is told by how many there are."""
+    left = Counter(label for _, label in those)
+    out = []
+    for secs, label in these:
+        if not left[label]:
+            out.append(f"{label} ({secs} s)")
+        elif blocks and label == "Rest":
+            left[label] -= 1
+    return out
+
+
 def hold_clock(text: str, skeleton: list | None, want: int | None) -> tuple[str, str]:
     """The draft held to the request's clock: (the text, a note). A draft whose segments add up to the request
     passes as written. One that keeps its skeleton's segments but not their seconds gets the skeleton's back
@@ -137,10 +160,7 @@ def hold_clock(text: str, skeleton: list | None, want: int | None) -> tuple[str,
     note = (f"{NOT_BUILT} the segments add up to {total} s, but the request is {want} s: "
             f"{'add' if off > 0 else 'take'} {abs(off)} s.")
     if skeleton:
-        have = {label for _, label in segs}
-        had = {label for _, label in skeleton}
-        dropped = [f"{label} ({secs} s)" for secs, label in skeleton if label not in have]
-        added = [f"{label} ({secs} s)" for secs, label in segs if label not in had]
+        dropped, added = (_missing(a, b, is_block_draft(text)) for a, b in ((skeleton, segs), (segs, skeleton)))
         if dropped:
             note += f" The skeleton had {len(skeleton)} segments; this draft dropped " + ", ".join(dropped) + "."
         if added:
@@ -236,6 +256,9 @@ def contract(text: str) -> tuple[str, int]:
 # about 20 seconds, and a split clip is inside the limit whoever speaks it.
 SPLIT_OVER = 225
 SPLIT_TO = 200
+# A block draft's paragraph is a passage of two to four sentences, spoken in one go, so it is split only near the
+# limit itself, at the pace of the slowest coach the site speaks with (about 13.5 characters a second).
+BLOCK_SPLIT = (285, 260)
 # never after an initial or an abbreviation of initials ("U.S. Soccer", "D.C."): a break there is a pause mid-name
 SENTENCE_END = re.compile(r"(?<![A-Z]\.[A-Z]\.)(?<!\b[A-Z]\.)(?<=[.!?])(?:[\"\u201d'])?\s+(?=[A-Z\"\u201c\[])")
 
@@ -244,9 +267,9 @@ def _clips(line: str) -> list[str]:
     return [c.strip() for c in MARK.split(line) if c.strip()]
 
 
-def _split_line(line: str) -> list[str]:
-    """`line` as one or more paragraphs, each clip at most SPLIT_TO characters where its sentences allow."""
-    if all(len(c) <= SPLIT_OVER for c in _clips(line)):
+def _split_line(line: str, over: int = SPLIT_OVER, to: int = SPLIT_TO) -> list[str]:
+    """`line` as one or more paragraphs, each clip at most `to` characters where its sentences allow."""
+    if all(len(c) <= over for c in _clips(line)):
         return [line]
     ends = [m.end() for m in SENTENCE_END.finditer(line) if line.count("[", 0, m.end()) == line.count("]", 0, m.end())]
     pieces, start = [], 0
@@ -255,7 +278,7 @@ def _split_line(line: str) -> list[str]:
         start = end
     out = []
     for piece in (p for p in pieces if p):
-        if out and len((_clips(out[-1] + " " + piece) or [""])[-1]) <= SPLIT_TO:
+        if out and len((_clips(out[-1] + " " + piece) or [""])[-1]) <= to:
             out[-1] += " " + piece
         else:
             out.append(piece)
@@ -263,8 +286,9 @@ def _split_line(line: str) -> list[str]:
 
 
 def split_long(text: str) -> tuple[str, int]:
-    """The draft with each clip over SPLIT_OVER characters split into paragraphs at its sentence breaks, and how
+    """The draft with each clip over SPLIT_OVER characters (BLOCK_SPLIT) split into paragraphs at its sentence breaks, and how
     many paragraphs were added. Lines of a paragraph that runs on over several lines are parted first."""
+    over, to = BLOCK_SPLIT if is_block_draft(text) else (SPLIT_OVER, SPLIT_TO)
     lines = text.split("\n")
     out: list[str] = []
     added = 0
@@ -274,9 +298,9 @@ def split_long(text: str) -> tuple[str, int]:
         nonlocal added
         spoken = [ln for ln in group if MARK.sub("", ln).strip()]
         joined = " ".join(group)
-        apart = len(spoken) > 1 and any(len(c) > SPLIT_OVER for c in _clips(joined))
+        apart = len(spoken) > 1 and any(len(c) > over for c in _clips(joined))
         for i, ln in enumerate(group):
-            parts = _split_line(ln)
+            parts = _split_line(ln, over, to)
             added += len(parts) - 1
             for j, part in enumerate(parts):
                 if j:

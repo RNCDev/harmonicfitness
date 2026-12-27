@@ -13,7 +13,7 @@ from typing import Iterable, Mapping, NamedTuple
 
 from . import log
 
-ALLOWED = ("PATH", "LANG", "LC_ALL", "TZ", "UV_CACHE_DIR", "HARMONICFITNESS_PYTHON")
+ALLOWED = ("PATH", "LANG", "LC_ALL", "TZ", "UV_CACHE_DIR", "HARMONICFITNESS_PYTHON", "HARMONICFITNESS_BLOCKS")
 RESERVED = ("HOME", "HARMONICFITNESS_HOME", "HARMONICFITNESS_WEB")
 TIMED_OUT = 124
 STOPPED = 130     # the listener pressed Stop

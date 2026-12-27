@@ -22,7 +22,8 @@ from webapp import engine, folder, hosted, minutes
 
 from .drafttext import (  # noqa: F401 - reached as tools.<name> across the agent and its tests
     _adds_up, _clips, _contract_words, _go_note, _request_seconds, _retime, _split_line, _split_note, _words,
-    add_missing_go, BODIES, CLAUSE_FINAL, CONTRACT, contract, EDIT_MAX, empty_segments, GO, hold_clock, is_skeleton,
+    add_missing_go, BODIES, CLAUSE_FINAL, CONTRACT, contract, EDIT_MAX, empty_segments, GO, hold_clock,
+    is_block_draft, is_skeleton,
     LABEL, long_rests, LONGEST_REST, MARK, NEGATIVE, NOT_BUILT, REPS, REST_LABEL, SECONDS, segments_of,
     SENTENCE_END, SETTLE, settle_clock, split_long, SPLIT_OVER, SPLIT_TO, WORD)
 
