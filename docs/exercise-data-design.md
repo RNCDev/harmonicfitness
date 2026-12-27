@@ -1,6 +1,6 @@
 # The exercise data carries the safety answer
 
-Status: approved (2026-12-26). Steps 1 and 2 (the stored answers and the switch to them) shipped in 0.118.0, with two labels this design didn't have: `kinds` and `main`. An answer that is the same delicate and off limits is written once (`knee = "no"`). The `why` that would let an answer be looser than the rule isn't built: until step 5 needs it, a looser answer is refused. The swaps, the adapted lines and the review of the answers (steps 3 to 5) are still to do. Points marked **[asked]** are what the maintainer asked for; **[call]** marks a choice made here for them to correct. Built after the script clock's first listening gate, as its own project.
+Status: approved (2026-12-26). Steps 1 and 2 (the stored answers and the switch to them) shipped in 0.118.0, with two labels this design didn't have: `kinds` and `main`. An answer that is the same delicate and off limits is written once (`knee = "no"`). The `why` that would let an answer be looser than the rule isn't built: until step 5 needs it, a looser answer is refused. **The swaps (step 3) were dropped on 2026-12-27 [asked]:** listeners ask for a kind of session, not for exercises, and the planner only ever sees what's safe for them, so nothing ruled out needs replacing. What this page says of swaps below is kept as the record. The adapted lines and the review of the answers (steps 4 and 5) wait until real workouts show a need. Points marked **[asked]** are what the maintainer asked for; **[call]** marks a choice made here for them to correct. Built after the script clock's first listening gate, as its own project.
 
 ## What we want
 
@@ -88,7 +88,7 @@ A command shows one exercise's answers, or one injury's whole list, so a person 
 
 1. **Generate, don't retype.** A script writes `limits` for all 346 exercises from today's rules. A test compares old and new choices for every combination. The two must be identical before anything switches over.
 2. **Switch** `catalog.select`, `screen.healthy_side`, the brief and the menu check to the stored answers. Nothing changes for listeners at this point.
-3. **Write the swaps.** Drafted from the exercises' main movement pattern, then reviewed. In 2,609 of the 3,143 combinations where the answer is no, another exercise with the same main pattern is allowed. The other 534 need judgment, or an honest "nothing like it today".
+3. **Write the swaps.** Dropped (see Status). Drafted from the exercises' main movement pattern, then reviewed. In 2,609 of the 3,143 combinations where the answer is no, another exercise with the same main pattern is allowed. The other 534 need judgment, or an honest "nothing like it today".
 4. **Write the adapted lines.** At most 933 combinations across 275 exercises could want one, but most are covered by the area's general line. Start with the most used exercises and the most common injuries: knee, low back and shoulder.
 5. **Review the answers themselves,** one body area at a time, with today's strict edges looked at first. Impact work is ruled out for a sore wrist, for example. Each loosening is the maintainer's decision, with its source.
 
@@ -107,4 +107,4 @@ The catalog's format goes from 3 to 4. Workouts already made keep their saved me
 ## Decided
 
 1. **[asked]** The answers are stored, and the scores stay as their evidence (option B).
-2. **[asked]** The maintainer reviews the swaps. The adapted lines go to them in the same batches **[call]**.
+2. **[asked]** No swaps (2026-12-27). The maintainer reviews any adapted lines before they're used **[call]**.
