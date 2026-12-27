@@ -873,7 +873,7 @@ def _turns(cat: catalog.Catalog, sentence: str, side: str, told: bool = False) -
 
 
 # last words of names that say nothing alone ("figure four", "one leg stand", "suitcase walk")
-COMMON = {"two", "four", "stand", "hold", "walk", "greatest", "up", "down"}
+COMMON = {"two", "four", "stand", "hold", "walk", "greatest", "up", "down", "reach"}
 
 
 def _short_names(m: catalog.Movement) -> set:
