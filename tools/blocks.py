@@ -14,7 +14,8 @@ alike:
 extras, and what still misses is reported, never hidden. The opening loses nothing: it holds the made-by-AI line and
 today's limits, in the coach's own words, so code can't tell which of its lines those are.
 
-check() is the lint: every block held to its time, its quiet and what a voice can read, before anything is recorded.
+tidy() takes out what a host says that code says itself. check() is the lint: every block held to its time, its quiet
+and what a voice can read, before anything is recorded.
 """
 import functools
 import itertools
@@ -389,22 +390,85 @@ def unwritten(seg, most):
     return not said or bool(EMPTY_ROLE.search("\n".join(line for _, line in seg["lines"])))
 
 
-# a sentence or a clause that is only one of the words code says as a cue ("Go.", "and rest", "now switch sides")
-HOST_CUE = re.compile(r"(?:^|[.,;:!?]|\[pause[^\]]*\])\s*"
-                      r"((?:(?:and|now|then|ok|okay|so) )*(?:go|rest|switch(?: sides)?)(?: now)?)"
-                      r"\s*(?=$|[.,;:!?]|\[pause)", re.IGNORECASE)
+# what a host says that code says itself: a cue alone, and a count down to one
+_CUE = r"(?:(?:and|now|then|ok|okay|so) )*(?:go|rest|switch(?: sides)?)(?: now)?"
+CUE = re.compile(rf"\s*{_CUE}\s*[.!?]*\s*", re.IGNORECASE)
+COUNTDOWN = re.compile(rf"\b(?:(?:five|four|three|two|one)[,.\s]+){{2,}}{_CUE}\b[.!?]*", re.IGNORECASE)
+READY = re.compile(r"\b(?:get )?ready\W+(?:set\W+)?(?=(?:and )?go\b)", re.IGNORECASE)   # its cue gone, a word on its own
+
+
+def _tidied(text, in_work):
+    """(a stretch of a host's words without its lone cues and its times, what was taken out): a sentence that says
+    nothing else, or its own clause at one end of a longer one. A time woven into its sentence stays."""
+    import retime
+    import tts_build
+    taken = []
+
+    def cut(match):
+        taken.append(" ".join(match.group(0).split()))
+        return ""
+    out = []
+    for sentence in retime.SENTENCE.findall(READY.sub("", COUNTDOWN.sub(cut, text))):
+        core = sentence.strip()
+        if CUE.fullmatch(core):
+            taken.append(core)
+            continue
+        clauses = re.split(r"\s*[,;:]\s+", core.rstrip(".!? "))
+        for end in (-1, 0):
+            if len(clauses) > 1 and CUE.fullmatch(clauses[end]):
+                taken.append(clauses.pop(end))
+                core = ", ".join(clauses)
+                core = core[:1].upper() + core[1:] + (re.search(r"[.!?]*$", sentence.strip()).group(0) or ".")
+        said = tts_build.host_time(core, alone=in_work)
+        kept = retime._without(core, said) if said else None
+        if kept is not None:
+            taken.append(said)
+            core = kept.strip()
+        if core:
+            out.append(core)
+    return " ".join(out), taken
+
+
+def tidy(text):
+    """(a block draft's text without what code says for itself, a line on what was taken out or ""): a host's lone cue
+    ("And rest."), a countdown and a time said as left ("Ten seconds left."), as build --retime takes one out of an
+    ordinary draft. Never a word of a story or a safety line; a paragraph with nothing to take out stays as written."""
+    import retime
+    head, segs = retime._split(text)
+    taken = []
+    for n, (parsed, seg) in enumerate(zip(draft.parse(text), segs), 1):
+        role, paras = "", []
+        for para in re.split(r"\n[ \t]*\n", "\n".join(seg["lines"])):
+            pieces, cut = [], []
+            for piece in re.split(r"(\[[^\]]*\])", para):   # talk, then a tag or a pause, in turn
+                tag = draft.ROLE_TAG_RE.fullmatch(piece)
+                if tag:
+                    role = "" if tag.group(1) else tag.group(2).lower()
+                elif role not in ("story", "safety") and re.search(r"\w", piece) and not piece.startswith("["):
+                    piece, gone = _tidied(piece, parsed["kind"] == "work")
+                    cut += gone
+                pieces.append(piece)
+            if cut:
+                para = " ".join(x.strip() for x in pieces if x.strip())
+                para = EMPTY_ROLE.sub("", para).strip()
+                taken += [f'"{x}" (#{n})' for x in cut]
+            paras.append(para)
+        seg["lines"] = "\n\n".join(paras).split("\n")
+    if not taken:
+        return text, ""
+    return retime._join(head, segs), "Taken out, since code says it: " + ", ".join(taken) + "."
 
 
 def check(segments, voice, bed):
-    """[(block number, issue)] for a parsed block draft in `voice`: talk that doesn't fit its block with every cue said,
-    silence over the limit wherever it falls once every extra that helps is used (`bed`: the pulse bed is on), a setup
-    for no movement, and any line, an extra included, that a voice can't read or that says the time or a cue, both the
-    code's to say. The silences are read a little fast, as an ordinary draft's are (tts_build.MEASURED_FAST), and only
-    once every block has its words."""
+    """(issues, notes) for a parsed block draft in `voice`, each (block number, text). Issues: talk that doesn't fit its
+    block with every cue said, a silence over half as long again as the limit wherever it falls once every extra that
+    helps is used (`bed`: the pulse bed is on), a setup for no movement, and any line, an extra included, that a voice
+    can't read. A silence between the limit and that is a note. The silences are read a little fast, as an ordinary
+    draft's are (tts_build.MEASURED_FAST), and only once every block has its words."""
     import tts_build
     length, a_second, rate, exact = _pace(voice)
     limit = draft.max_silence(bed)
-    out = []
+    out, notes = [], []
     for n, (seg, one) in enumerate(zip(segments, place_all(segments, length, limit, keep=True)), 1):
         where = f"  #{n} {seg['label']}"
         written = lines(seg)
@@ -419,21 +483,12 @@ def check(segments, voice, bed):
                 out += [(n, x) for x in (tts_build.long_clip(text, voice, rate), tts_build.short_clip(text)) if x]
             if line.role == "story":
                 continue
-            plain = " ".join(draft.PAUSE_RE.sub(" ", line.text).split())
-            # where "forty seconds." is the dose of a set still to come
-            dose = seg["kind"] == "talk" or seg["kind"] != "work" and line.role in ("setup", "after")
-            said = tts_build.host_time(plain, alone=not dose)
-            if said:
-                out.append((n, f"{where}: \"{said}\" says the time, which code says where it's true; take it out"))
-            cue = HOST_CUE.search(line.text)
-            if cue:
-                out.append((n, f"{where}: \"{cue.group(1)}\" is a cue, which code says when it's time; take it out"))
-            run = tts_build.written_countdown(plain)
+            run = tts_build.written_countdown(draft.PAUSE_RE.sub(" ", line.text))
             if run:
                 out.append((n, f"{where}: \"{run}\" counts down, which code does into each cue; take it out"))
         out += [(n, issue) for lineno, line in seg["lines"] for issue in tts_build.lint_line(lineno, line)]
     if any(map(unwritten, segments, word_limits(segments, voice))):
-        return out
+        return out, notes
     fast = tts_build.MEASURED_FAST if exact else tts_build.ESTIMATED_FAST
     quick = place_all(segments, lambda text: length(text) / fast, limit, keep=True)
     for quiet in long_silences(segments, quick, limit):
@@ -441,8 +496,9 @@ def check(segments, voice, bed):
         if quiet.last and opens(segments[quiet.last], segments[quiet.last - 1]):
             last -= 1   # it ended as that block's cue was heard
         after = f" after \"{' '.join(quiet.said.split()[:6])}...\"" if quiet.said else ""
-        out.append((n, f"  #{n} {segments[quiet.first]['label']}: {quiet.seconds:.1f}s of silence{after}"
+        found = out if quiet.seconds > limit * 1.5 else notes
+        found.append((n, f"  #{n} {segments[quiet.first]['label']}: {quiet.seconds:.1f}s of silence{after}"
                        + (f", on into #{last} {segments[quiet.last]['label']}" if last > n else "")
                        + f"; a listener with no screen hears more than {limit:.0f}s as a dropped earbud. Write a line more "
                        "there, or an [extra] for code to use"))
-    return sorted(out, key=lambda issue: issue[0])
+    return sorted(out, key=lambda issue: issue[0]), notes

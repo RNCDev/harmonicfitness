@@ -32,8 +32,9 @@ or a story, nor in a segment whose breaks take its spare time; no word changes, 
 back as written, and a web coach's draft is left alone.
 
 A block draft (its header says `clock: blocks`) is held to its blocks instead (blocks.check): each one's talk fits, no
-silence runs over the limit, and its total is the sum of its blocks. --retime and --fill leave it alone, since code
-places its times and its quiet, and --join joins only lines of one role.
+silence runs far over the limit, and its total is the sum of its blocks. --retime and --fill leave it alone, since code
+places its times and its quiet: a cue or a time its host says is taken out before the lint, whatever the flags
+(blocks.tidy). --join joins only lines of one role.
 
 --follow renders ahead while the draft is still being written: it keeps the voice model loaded,
 renders each new or edited paragraph as it appears in the draft, and stops when the full build starts
@@ -468,8 +469,11 @@ def lint_blocks(segments, voice, opts):
                                               if (line.role == "extra") == extra]) for extra in (False, True)}
         rows.append(tts_build.Row(n, seg["label"], seg["seconds"], words[False], most, extra=words[True],
                                   empty=blocks.unwritten(seg, most)))
-    for n, issue in blocks.check(segments, voice, profile_bed()):
+    issues, notes = blocks.check(segments, voice, profile_bed())
+    for n, issue in issues:
         rows[n - 1].clip_issues.append(issue)
+    for n, note in notes:
+        rows[n - 1].soft.append(note)
     report = tts_build.Report(rows, False, tts_build.sample_wpm(voice, rate), voice, rate, exact, blocks=True,
                               predicted=sum(seg["seconds"] for seg in segments), total_tolerance=opts.tolerance)
     report.price(counts.block_speech(segments, voice), opts.max_chars)
@@ -498,6 +502,17 @@ def retimed(b, text, voice):
     fileio.atomic_write(b.opts.draft, new)
     b.draft_sha256 = hashlib.sha256(new.encode("utf-8")).hexdigest()
     return new, retime.said(tally)
+
+
+def tidied(b, text):
+    """(a block draft's `text` without the cues and times code says itself, what was taken out in a line): before the
+    lint. Written again only when it changed, as retimed() does."""
+    import blocks
+    new, line = blocks.tidy(text)
+    if new != text:
+        fileio.atomic_write(b.opts.draft, new)
+        b.draft_sha256 = hashlib.sha256(new.encode("utf-8")).hexdigest()
+    return new, line
 
 
 def filled(b, text, voice):
@@ -662,6 +677,10 @@ def _run(b, text):
         segments = draft.parse(text)
     clocked = "kind" in segments[0]   # a block draft: code places its times and its quiet as it records
     placed = ""
+    if clocked and not smoke:
+        b.stage = "retime"
+        text, placed = tidied(b, text)
+        segments = draft.parse(text)
     if opts.retime and not smoke and not clocked:   # a time said where it's untrue: placed or taken out, then linted
         b.stage = "retime"
         text, placed = retimed(b, text, voice)
@@ -709,7 +728,7 @@ def _run(b, text):
         figures = repeats.crowded_figures(text)
         if figures:   # an issue: a list of numbers read out isn't something an ear can follow mid-set
             b.say("\nToo many figures for the ear:\n" + "\n".join(f"  {w}" for w in figures))
-            issues = list(issues) + figures
+            issues = list(issues) + ([] if clocked else figures)   # in a block draft, a warning
         gaps = repeats.missing_patterns(catalog.default(), text, _readable_menu(opts.draft))
         if gaps:   # a warning: a whole-body session missing a main pattern
             b.say("\nWhole body:\n" + "\n".join(f"  warning: {w}" for w in gaps))

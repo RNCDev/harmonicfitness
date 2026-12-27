@@ -452,7 +452,7 @@ def _number(word):
 
 def host_time(text, alone=False):
     """The first time a block draft's line says ("ten seconds left", "halfway"), or None. There code says the time where
-    it's true, and a line may be heard anywhere in its block. A tempo ("three seconds down", "in two seconds") and a
+    it's true (blocks.tidy takes the host's out). A tempo ("three seconds down", "in two seconds") and a
     place on the way ("halfway down") are neither. `alone`: a clause of only seconds ("five seconds.") is one too, as it
     is in work, where it can't be the dose of a set still to come."""
     for rx in (TIME_LEFT, TIME_DONE, TIME_AWAY, TIME_BARE, TIME_SHARE, HALFWAY, *([TIME_ALONE] if alone else [])):
@@ -800,7 +800,7 @@ def block_report(report):
     for r in report.rows:
         out.append(f"{r.index:>3} {r.seconds:>5} {r.words:>5} {r.guide:>5}  {r.label}"
                    + (f"  (and {r.extra} in extras)" if r.extra else ""))
-        out += r.clip_issues + r.line_issues
+        out += r.clip_issues + [SOFT + x.lstrip() for x in r.soft] + r.line_issues
     out += report.notes
     out.append(f"\nLasts {report.total_seconds // 60}:{report.total_seconds % 60:02d}, the sum of its blocks | "
                f"{report.total_words} words, at about {report.wpm:.0f} a minute with {report.voice['name']}"

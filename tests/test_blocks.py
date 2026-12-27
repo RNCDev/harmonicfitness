@@ -822,7 +822,9 @@ class Checked(unittest.TestCase):
             self.addCleanup(patched.stop)
 
     def check(self, text, bed=False):
-        return blocks.check(draft.parse(text), self.VOICE, bed)
+        """The issues, and the notes as `self.notes`."""
+        found, self.notes = blocks.check(draft.parse(text), self.VOICE, bed)
+        return found
 
     def work(self, *paragraphs, spec=WORK, seconds=40):
         """The issues of one block between two that pass."""
@@ -838,48 +840,43 @@ class Checked(unittest.TestCase):
         self.assertTrue(self.work(*[say(24)] * 4))   # it would fit with a cue left out, which only a real voice may ask for
         self.assertEqual(self.work(say(24), tag("extra", say(12)), tag("extra", say(12))), [])   # every extra is counted
 
-    def test_a_silence_across_a_seam_is_refused(self):
-        text = (HEAD + "@@ 20 | talk | Welcome\n" + say(35) + "\n\n@@ 20 | rest cat-cow 1 | Rest\n{}"
-                + tag("setup", say(26)) + "\n\n@@ 20 | work cat-cow 1 | Go\n" + say(40) + "\n")
-        found = self.check(text.format(""))
-        self.assertEqual([n for n, _ in found], [1])
-        self.assertIn("#2 Rest", found[0][1])
-        self.assertEqual(self.check(text.format(""), bed=True), [])
-        self.assertEqual(self.check(text.format(tag("extra", say(6)) + "\n")), [])
+    def test_a_silence_across_a_seam_is_seen(self):
+        def run(welcome, extra="", bed=False):
+            """(blocks with an issue, blocks with a note)"""
+            found = self.check(HEAD + f"@@ 20 | talk | Welcome\n{say(welcome)}\n\n@@ 20 | rest cat-cow 1 | Rest\n{extra}"
+                               + tag("setup", say(26)) + "\n\n@@ 20 | work cat-cow 1 | Go\n" + say(40) + "\n", bed)
+            return [n for n, _ in found], [n for n, _ in self.notes]
+        self.assertEqual(run(40), ([], [1]))   # a little over the limit: told, never stopped
+        self.assertIn("#2 Rest", self.notes[0][1])
+        self.assertEqual(run(20), ([1], []))   # half as long again
+        self.assertEqual(run(40, bed=True), ([], []))
+        self.assertEqual(run(40, tag("extra", say(6)) + "\n"), ([], []))
 
     def test_a_setup_names_its_movement(self):
         lines = (say(10), tag("setup", say(24)))
         self.assertEqual(self.work(*lines, spec=REST, seconds=20), [])
         self.assertTrue(self.work(*lines, spec="rest", seconds=20))
 
-    def test_the_time_is_the_codes_to_say(self):
-        for said in ("Ten seconds left now.", "That's halfway.", "Thirty seconds to go.", "Twenty seconds down, good.",
-                     "Halfway through this set.", "One more minute of these.", "Rest in ten seconds.",
-                     "Ten [pause 1s] seconds left.", "Three, two, one, and lift.",
-                     "Last minute, strong.", "Fifteen left.", "Ten to go.", "Half the time is gone.", "Five seconds."):
-            for role in ("cue", "safety", "extra"):
-                with self.subTest(said=said, role=role):
-                    line = f"{said} {say(44)}" if role == "cue" else say(44) + "\n\n" + tag(role, said)
-                    self.assertTrue(any("code" in i for _, i in self.work(line)))
-        for said in ("Three seconds down, one up.", "Lower halfway down, then stand.", "This one lasts forty seconds.",
-                     "Hold it for ten seconds.", "Lower for three seconds.", "Ten left, ten right.", "Two left in the tank.",
-                     tag("story", "The rowers had ten seconds left, and were halfway there.")):
+    def test_what_code_says_itself_is_taken_out(self):
+        """A host's lone cue, a countdown and a time said as left; never a word of a story or a safety line."""
+        def tidy(line, spec=WORK):
+            got = blocks.tidy(f"{HEAD}@@ 40 | {spec} | It\n{line}\n\nLong and tall.\n")[0]
+            return [(x.role, x.text) for x in blocks.lines(draft.parse(got)[0])][:-1]
+        for said, left in (("Ten seconds left now.", ""), ("That's halfway.", ""), ("Thirty seconds to go.", ""),
+                           ("Fifteen left. Breathe out.", "Breathe out."), ("Halfway there, keep that long back tall.", "Keep that long back tall."),
+                           ("Last minute, strong.", ""), ("Half the time is gone.", ""), ("Five seconds.", ""),
+                           ("Ready? Go.", ""), ("And rest.", ""), ("Squeeze it, and rest.", "Squeeze it."), ("Switch.", ""),
+                           ("Up you come. [pause 1s] Go.", "Up you come. [pause 1s]"), ("Three, two, one, go.", "")):
             with self.subTest(said=said):
-                self.assertFalse(any("code" in i for _, i in self.work(say(40), said)))
-
-    def test_a_dose_in_a_setup_is_no_time_left(self):
-        dose = "Forty seconds, steady."
-        self.assertEqual(self.work(say(10), tag("setup", f"{dose} {say(21)}"), spec=REST, seconds=20), [])
-        self.assertTrue(self.work(f"{dose} {say(7)}", tag("setup", say(24)), spec=REST, seconds=20))
-
-    def test_the_cues_are_the_codes_to_say(self):
-        for said in ("Ready? Go.", "And rest.", "Squeeze, and rest.", "Switch.", "Now switch sides.", "Up you come. [pause 1s] Go."):
+                self.assertEqual(tidy(said), [("cue", left)] if left else [])
+                self.assertEqual(tidy(tag("extra", said)), [("extra", left)] if left else [])
+        for said in ("Rest your hands on your hips.", "Go easy here.", "If anything pinches, stop.", "Hold it for ten seconds.",
+                     "Lower for three seconds.", "Lower halfway down, then stand.", "Ten left, ten right.", "Two left in the tank.",
+                     tag("story", "The rowers had ten seconds left. Go."), tag("safety", "Ten seconds left. And rest.")):
             with self.subTest(said=said):
-                self.assertTrue(any("cue" in i for _, i in self.work(say(40), said)))
-        for said in ("Rest your hands on your hips.", "Go easy here.", "If anything pinches, stop.", "Hold, and breathe.",
-                     tag("story", "The starter shouted, go, and they ran.")):
-            with self.subTest(said=said):
-                self.assertFalse(any("cue" in i for _, i in self.work(say(40), said)))
+                text = f"{HEAD}@@ 40 | {WORK} | It\n{said}\n"
+                self.assertEqual(blocks.tidy(text), (text, ""))
+        self.assertEqual(tidy("Lunges next. Forty seconds.", REST), [("cue", "Lunges next. Forty seconds.")])   # a dose
 
     def test_every_line_can_be_read_an_unused_extra_too(self):
         for line in ("Do 3 more.", "Ten lbs each.", "Breathe & lift.", "Wait... and lift.", "Breathe.", say(60)):
@@ -959,8 +956,14 @@ class Built(unittest.TestCase):
         self.assertIn("no words yet", out)
         self.assertNotIn("silence", out)
 
+    def test_a_cue_the_host_says_is_taken_out_of_the_draft(self):
+        code, out, after = self.build(self.TEXT.replace("Bring it home,", "Ten seconds left. Bring it home,"))
+        self.assertEqual(code, 0, out)
+        self.assertIn('"Ten seconds left" (#3)', out)
+        self.assertNotIn("Ten seconds left", after)
+
     def test_an_issue_stops_it(self):
-        for was, now in (("Shake your legs out.", "Ten seconds left."), ("Breathe out as it goes.", "Ten burpees now."),
+        for was, now in (("Breathe out as it goes.", "Ten burpees now."),
                          ("I'm AI, not a trainer in the room", "I'm your trainer")):
             with self.subTest(now=now):
                 self.assertEqual(self.build(self.TEXT.replace(was, now))[0], 1)
