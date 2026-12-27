@@ -73,6 +73,14 @@ class Sheets(unittest.TestCase):
         self.assertIn("rules this session needs", writers.sheets(self.SEGS, self.ABOUT, self.MENU)[1])
 
 
+class MenuEntries(unittest.TestCase):
+    def test_a_repeated_movement_keeps_its_limit(self):
+        menu = ("### squat\n- **goblet squat** (`goblet-squat`, liked, in the last session, and 2 of the last 4): standing; "
+                "load on today's limits: low-back 1; LIGHT ONLY today.\n- **air squat** (`air-squat`): standing.")
+        self.assertIn("LIGHT ONLY", writers._menu_entries(menu, ["goblet-squat"]))
+        self.assertNotIn("air squat", writers._menu_entries(menu, ["goblet-squat"]))
+
+
 class Stock(unittest.TestCase):
     """The researcher is handed the stock's pieces from the engine's content plan, as tools.run returns it (0.76.0:
     the plan's paths are me/... by then, which the old pattern never matched)."""
