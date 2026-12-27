@@ -52,7 +52,7 @@ def log_session(*, topics: str, draft: Optional[str] = None, date: Optional[str]
         moves = [m.strip() for m in movements.split(",") if m.strip()]
         coach, build_id = coach.strip(), None
     session = sessionlog.Session(date, minutes, kit, coach, moves, topics.strip(),
-                                 (fmt or "").strip() or None,
+                                 _method(fmt) or None,
                                  named_pairs(load_pairs, moves, "load"), named_pairs(rpe_pairs, moves, "rpe"),
                                  build_id=build_id)
     _check_session_names(session, kit_from_menu=bool(draft))
@@ -196,6 +196,14 @@ def _check_session_names(session, kit_from_menu=False):
     if session.format and session.format not in methods:
         raise errors.LogRefused(f"Not logged: format '{session.format}' isn't a method in knowledge/sessions.toml "
                          f"({', '.join(methods)}).")
+
+
+def _method(name):
+    """The method a planner's own name for one holds first ("balance circuit" is balance), else the name as given: refused,
+    it cost the site another paid request to say the same thing again."""
+    said = "-".join((name or "").lower().split())
+    found = [(said.find(m), -len(m), m) for m in sessions.load().methods if m in said]
+    return min(found)[2] if found else (name or "").strip()
 
 
 def _catalog():

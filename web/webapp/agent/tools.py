@@ -651,7 +651,8 @@ class LogFields(BaseModel):
     """What log-session takes, carried on the skeleton's write so the site logs the session once it's recorded."""
     format: str = Field(description="the session method, as log-session's --format takes it")
     topics: str = Field(description="the content plan's topics")
-    loads: str = Field(description="'<movement> = <load and tempo>; ...', as the plan has them")
+    loads: str = Field(description="'<movement> = <load and tempo>; ...', as the plan has them, with the reps aimed for: "
+                                   "the next session moves up from these")
 
 
 def log_argv(path: str, coach: str, fields: LogFields) -> list[str]:

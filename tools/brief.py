@@ -247,13 +247,14 @@ def _week_lines(cat: catalog.Catalog, log, today: datetime.date, feedback: List[
         n = min(len(log), RECENT)
         out.append(f"- Variety: the last {n} sessions used {len(uses)} different movements, and kept coming back to "
                    + ", ".join(f"{cat.movements[i].name} ({k} of {n})" for k, i in often[:10])
-                   + ". Keep at most two main movements from the last two sessions, to progress them; the rest of "
+                   + ". Keep one or two main movements from the last two sessions, to progress them; the rest of "
                    "today, warm-up and cool-down included, comes from movements the menu shows untagged (listed first "
                    "in each group), unless the listener asked for one again or the menu has no other suitable choice. "
                    "A harder version of one done before counts as new. Say what's new today.")
     loads = coverage.last_loads(log, cat=cat)
     if loads:
-        out.append("- Last loads (for a movement you keep, progress from its load; a new one starts from the nearest "
+        out.append("- Last loads (keep one or two of these as main movements, each a step up from here unless they're low today, so "
+                   "they can feel it build; a new one starts from the nearest "
                    "movement here, a step lighter, and is never chosen just because it has a load): " + "; ".join(
             f"{mv}: {load} ({date})" for mv, (date, load) in sorted(loads.items(), key=lambda kv: kv[1][0], reverse=True)) + ".")
     if feedback:

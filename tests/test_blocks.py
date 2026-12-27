@@ -178,7 +178,7 @@ class LaidOutAsBlocks(unittest.TestCase):
         # the one reminder a limited movement gets at its first set has time of its own
         self.assertEqual(skeleton.setup_seconds(squat, "novice", 1, True), first[0] + 5)
         plan = {"parts": [part(timed("air-squat", 45))]}
-        limited = draft.parse(skeleton.lay_out_blocks(plan, menu(limits=["knee=delicate:left"]), CAT, 200))
+        limited = draft.parse(skeleton.lay_out_blocks(plan, menu(limits=["knee=delicate:left"]), CAT, 170))
         self.assertEqual(kinds(limited, "rest")[0]["seconds"], first[0] + 5)
 
     def test_a_setup_rest_leads_into_its_movement(self):
@@ -195,7 +195,7 @@ class LaidOutAsBlocks(unittest.TestCase):
         segs = lay(parts, want)
         self.assertEqual([s["seconds"] for s in kinds(segs, "work")], [45] * 4)
         self.assertEqual(total(segs), want)
-        further = lay(parts, want + 41)   # past what talk can take, the rests grow, never past half
+        further = lay(parts, want + 41)   # what both can take, the rests never past half
         self.assertEqual([s["seconds"] for s in kinds(further, "work")], [45] * 4)
         self.assertEqual(total(further), want + 41)
         rests = list(zip(kinds(segs, "rest"), kinds(further, "rest")))

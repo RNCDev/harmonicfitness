@@ -334,7 +334,9 @@ def _plain(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
 
 
-MENU_ENTRY = re.compile(r"^- \*\*(.+?)\*\* \(`([^`]+)`\)")
+# a movement's line, whatever the brief tags it with after its id ("liked", "in the last session"): read without the tags,
+# a repeated movement reached the writers with no notes, no side and no limit
+MENU_ENTRY = re.compile(r"^- \*\*(.+?)\*\* \(`([^`]+)`(?:, [^)]*)?\)")
 
 
 def _menu_entries(menu: str, ids: list[str]) -> str:

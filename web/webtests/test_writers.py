@@ -337,7 +337,7 @@ class BlockWriter(unittest.TestCase):
         async def ask(deps_, who, agent_, model, prompt, usage, level, capabilities=(), history=None, **more):
             asked.append((who, prompt))
             out = (blockwriter.Tales(stories=[blockwriter.Tale(
-                number=1, topic="Space", title="Moon dust", source="-", surprise="It smelled of gunpowder.",
+                number=1, topic="Space", title="Moon dust", source="-", surprise="It smelled of gunpowder.", ending="They agreed on wet ashes.",
                 material="Neil Armstrong and Michael Collins argued over the dust.")] * tales + list(short)) if who == "research" else scripts.pop(0))
             return type("R", (), {"output": out, "all_messages": lambda self: []})()
 
@@ -354,7 +354,7 @@ class BlockWriter(unittest.TestCase):
     def test_a_clean_script_is_one_request_that_leaves_the_clock_to_code(self):
         draft, hosts, deps = self.write([self.script()], [(0, self.CLEAN)])
         self.assertEqual(len(hosts), 1)   # a warning is no reason to ask again
-        for said in ("5 | Work, 45 s | 78 words, and in `last`, once the clock has said ten seconds are left, up to 12", "It smelled of gunpowder", "Name: Jo"):
+        for said in ("5 | Work, 45 s | 78 words, and in `last`, once the clock has said ten seconds are left, up to 12", "It smelled of gunpowder", "always told: They agreed on wet ashes", "Name: Jo"):
             self.assertIn(said, hosts[0])
         for marker in ("[hold", "[count", "[cue", "[reps"):
             self.assertNotIn(marker, hosts[0] + draft)
@@ -433,6 +433,26 @@ class BlockWriter(unittest.TestCase):
         self.assertIn("press, its light warm-up set", order[2])
         self.assertIn("press, set 1 of 2", order[4])
         self.assertIn("press, set 2 of 2", order[6])
+
+    def test_a_repeated_movement_keeps_its_notes_and_its_limit(self):
+        menu = "- **goblet squat** (`goblet-squat`, liked, in the last session, and 2 of the last 4): standing; load on today's limits: low-back 1; LIGHT ONLY today."
+        self.assertIn("LIGHT ONLY", writers._menu_entries("### squat\n" + menu, ["goblet-squat"]))
+        self.assertIn("touches today's limit", blockwriter.notes("", menu, {}, "novice"))
+
+    def test_last_time_is_set_beside_today_for_a_kept_movement(self):
+        block = blockwriter.Block(1, "work", 45, "Overhead press set 1, 45 seconds, 50 lb pair, slow lowering", "overhead-press", 1, "", 0, 20, 80)
+        brief = ("# B\n\n## Today in the week\n- Last session: 2026-12-25, 2 days ago, 20 min.\n- Last loads (for a movement you keep): "
+                 "overhead press: 50 lb pair, aim for ten (2026-12-25); goblet squat: 15 lb (2026-12-25).\n")
+        got = blockwriter.since_last(brief, [block], {"overhead-press": "overhead press"})
+        self.assertIn("overhead press: last time 50 lb pair, aim for ten; today Overhead press set 1", got)
+        self.assertNotIn("goblet", got)
+        self.assertEqual(blockwriter.since_last("# B\n\n## Today in the week\n- No sessions logged yet.\n", [block], {}), "")
+
+    def test_a_story_without_its_ending_is_never_started(self):
+        from unittest import mock
+        with mock.patch.object(blockwriter.Tale, "__init__", lambda self, _init=blockwriter.Tale.__init__, **kw: _init(self, **{**kw, "ending": ""})):
+            hosts = self.write([self.script()], [(0, self.CLEAN)])[1]
+        self.assertIn("None today: tell no stories", hosts[0])
 
     def test_a_set_s_last_line_comes_after_all_else_it_says(self):
         script = self.script()

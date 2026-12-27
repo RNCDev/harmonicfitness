@@ -31,6 +31,8 @@ class Tale(BaseModel):
     material: str = Field(description="a story: 250 to 350 words of plain factual sentences, in time order; a short item: "
                                       "20 to 40 words")
     surprise: str = Field(default="", description="a story's surprise, and what mustn't be given away before it; empty if there's none")
+    ending: str = Field(default="", description="how a story came out, in a sentence or two: the deciding thing itself (who won, what was "
+                                                "ruled, what the fix was) and what followed; empty if your results don't say it, or for a short item")
     kind: Literal["story", "on", "news", "fact"] = Field(default="story", description="a story, or which short item: on (near them), news or fact")
     happened: str = Field(default="", description="for news, the day it happened, YYYY-MM-DD, as the source gives it; empty otherwise")
 
@@ -42,7 +44,8 @@ class Tale(BaseModel):
     @computed_field
     @property
     def text(self) -> str:
-        return self.material + (f"\nThe surprise: {self.surprise}" if self.surprise else "")
+        return (self.material + (f"\nThe surprise: {self.surprise}" if self.surprise else "")
+                + (f"\nHow it ends, always told: {self.ending}" if self.ending else ""))
 
 
 class Tales(BaseModel):
@@ -227,13 +230,16 @@ def one_side(blocks: list[Block]) -> dict[str, str]:
 
 def notes(about: str, menu: str, sides: dict[str, str], level: str) -> str:
     """The planned movements' catalog notes (`movements --about`), once each, with what today's menu says of them. An
-    expert's leave out what a rep is and where it's felt."""
+    expert's leave out what a rep is, where it's felt and what goes wrong, and an experienced listener's the last two,
+    but where a movement touches today's limit."""
     found = {writers._plain(m.group(1)): m.end() for m in writers.ABOUT_HEAD.finditer(about)}
-    keep = ("Setup", "Cues", "Faults") if level == "advanced" else ("Setup", "Rep", "Cues", "Feel", "Faults")
+    whole = ("Setup", "Rep", "Cues", "Feel", "Faults")
+    known = {"advanced": ("Setup", "Cues"), "experienced": ("Setup", "Rep", "Cues")}.get(level, whole)
     out = []
     for entry in filter(None, map(writers.MENU_ENTRY.match, menu.split("\n"))):
         name, one = entry.group(1), entry.group(2)
         sheet = re.match(r"(?:\n    .*)*", about[found.get(writers._plain(name), len(about)):]).group(0)
+        keep = whole if one in sides or LIMITED.search(entry.string) else known
         said = [m.group(2) for m in re.finditer(r"^    ([A-Z]\w+): (.+)$", sheet, re.MULTILINE) if m.group(1) in keep]
         if one in sides:
             side = sides[one]
@@ -282,7 +288,32 @@ def about_them(deps) -> str:
     return "## About them, in their own words\n" + "\n".join(lines) if lines else ""
 
 
-def _words(b: Block, story: list[Block]) -> str:
+def since_last(brief: str, blocks: list[Block], names: dict[str, str]) -> str:
+    """For someone who's trained here before: each movement kept from last time, as it was and as it is today, and what
+    to make of it. "" on a first session."""
+    week = writers._section(brief, "Today in the week")
+    if not re.search(r"^- Last session: ", week, re.MULTILINE):
+        return ""
+    line = re.search(r"^- Last loads \(.*?\): (.*)$", week, re.MULTILINE)
+    before = {m.group(1).strip().lower(): m.group(2).strip() for m in re.finditer(
+        r"([^:;]+): (.*?) \(\d{4}-\d\d-\d\d\)(?:; |\.$)", line.group(1) if line else "")}
+    today = {}
+    for b in blocks:
+        if b.kind == "work" and not b.label.startswith("Warm-up:"):
+            today.setdefault(names.get(b.movement, b.movement), b.label)
+    kept = [f"- {name}: last time {before[name.lower()]}; today {label}" for name, label in today.items() if name.lower() in before]
+    return "\n".join(["## Since last time", *(kept or ["- No main movement is kept: today's are new."]),
+                      "They've trained with you before. Early in the welcome, say what you remember: what they told you afterwards and "
+                      "what you've done about it, and what moves up today. Only what's written here: you don't know how their sets "
+                      "went unless they said. Don't teach a kept movement again."])
+
+
+# how much of the room between a steady set's fewest and most words is asked for, where no story fills it: with all of it,
+# a coach with nothing to teach an expert taught them anyway
+TALK = {"advanced": 0.0, "experienced": 0.5}
+
+
+def _words(b: Block, story: list[Block], level: str = "") -> str:
     """How much to write for a block: one number, near the most it holds, since a host given a range writes to its low
     end. `story`: the blocks of the one it's part of."""
     if b.work == "breathing":
@@ -295,6 +326,8 @@ def _words(b: Block, story: list[Block]) -> str:
         said = f"up to {b.most} words"
     else:
         said = f"{b.most} words"
+        if b.kind == "work" and not story and level in TALK:
+            said = f"{round(b.least + TALK[level] * (b.most - b.least))} words, a cue or two of them and the rest company"
     if story:
         words = round(sum(x.room for x in story) / 10) * 10
         said += (f": a story here, about {words} words, and {b.most - words} for talk and what's next" if len(story) == 1 else
@@ -309,7 +342,7 @@ def _words(b: Block, story: list[Block]) -> str:
 
 
 def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str],
-                  places: list[list[Block]]) -> dict[int, str]:
+                  places: list[list[Block]], level: str = "") -> dict[int, str]:
     """The session a line a block, as the host reads it: when, how much to write, and what's happening."""
     sets, out, warned = {}, {}, False
     stories = {b.number: run for run in places for b in run}
@@ -342,7 +375,7 @@ def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str],
                     "" if b.number in stories else "; the other words are a short item, or company")
             if after.movement in limited and not warned:
                 what, warned = what + "; the first to load their limit", True
-        out[b.number] = f"{b.number} | {name}, {b.seconds} s | {_words(b, stories.get(b.number, []))}" + (f" | {what}" if what else "")
+        out[b.number] = f"{b.number} | {name}, {b.seconds} s | {_words(b, stories.get(b.number, []), level)}" + (f" | {what}" if what else "")
     return out
 
 
@@ -540,7 +573,8 @@ async def _tales(deps, model, usage, path: str, search, blocks: list[Block],
     for again in (False, True):
         try:
             found = await writers.stories(deps, model, usage, path, minutes, search, brief_for=ask)
-            return [one for one in found if one.kind not in never]
+            # a story whose ending the searches didn't give is never started: "my notes don't say" cost a listener's trust
+            return [one for one in found if one.kind not in never and (one.kind != "story" or one.ending.strip())]
         except Exception as e:  # noqa: BLE001 - narrowed below, as writers.placed_stories does
             if not writers.transient(e):
                 raise
@@ -610,7 +644,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
     menu = writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids)
     loaded = {m.group(2) for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m and LIMITED.search(m.string)} - set(one_side(blocks))
     loads = re.search(r"^- Loads on hand: [^\n]*", brief, re.MULTILINE)
-    order = running_order(blocks, _names(menu), _positions(menu), loaded, places)
+    order = running_order(blocks, _names(menu), _positions(menu), loaded, places, level)
     return "\n\n".join(filter(None, (
         f"Now: {deps.now}.",
         f"What they asked for today, in their words: \"{' '.join(deps.asked.split())[:600]}\"" if deps.asked else "",
@@ -618,6 +652,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
         PRAISE.sub(r"\1", PLANNERS.sub("", writers._section(brief, "The listener"))),
         about_them(deps),
         writers._section(brief, "Today in the week").replace(*FIRST),
+        since_last(brief, blocks, _names(menu)),
         *(writers._section(likes, head) for head in ("Topics", "Taste")),
         writers.never_said(deps).strip(),
         limits,

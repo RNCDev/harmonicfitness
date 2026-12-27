@@ -49,6 +49,9 @@ LEAST_REST = 10
 STEP = 5
 # a block draft (lay_out_blocks)
 BLOCK_STRETCH = (("talk", 0.5), ("rest", 0.5))   # work, a change and a method's own rest ("dose") are in neither
+# a plan that's short gives a little to the rests first, where the stories go, then to the talk, then the rests again: talk
+# first gave two listeners a ninety-second welcome and goodbye (2026-12-27)
+BLOCK_GROW = (("rest", 0.2), ("talk", 0.5), ("rest", 0.2))
 CHANGE = 5          # seconds from "switch" to "go", unless the item's `change` asks for more; a method's least rest
 BLOCK_STORY = 30    # timed work this long can carry a story
 REST_STORY = 20     # and so can a rest with this much beyond its setup
@@ -454,7 +457,8 @@ def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, i
     """The block draft for `plan`: every block's length fixed, work never moved, `seconds` long in all."""
     level = (menu.get("request") or {}).get("level") or "novice"
     rows = _blocks(plan, menu, cat, level, sessions.load().rep_pace)
-    settled = _settle(rows, int(seconds), BLOCK_STRETCH, lambda row: row[4], 1)
+    short = sum(row[1] for row in rows) < int(seconds)
+    settled = _settle(rows, int(seconds), BLOCK_GROW if short else BLOCK_STRETCH, lambda row: row[4], 1)
     # one side of a two-sided set carries its story: the first
     timed = [i for i, r in enumerate(settled) if r[0] == "work" and r[3]["story"] and r[3]["first"]]
     length = {i: settled[i][1] for i in timed}
