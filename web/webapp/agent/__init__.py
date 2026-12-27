@@ -841,7 +841,7 @@ def _start_stories(ctx: RunContext[Deps], args: list[str]) -> None:
         return
     model = getattr(ctx.model, "wrapped", ctx.model)
     deps.content_for = draft
-    search = [NativeTool(t) for t in native_tools(model)]
+    search = [NativeTool(replace(t, max_uses=writers.SEARCHES) if clocked else t) for t in native_tools(model)]   # OpenRouter holds it
     deps.content_job = asyncio.run_coroutine_threadsafe(
         blockwriter._tales(deps, model, ctx.usage, draft, search, int(minutes), *blockwriter.expected(int(minutes))) if clocked else
         writers.stories(deps, model, ctx.usage, draft, int(minutes), search), deps.loop)

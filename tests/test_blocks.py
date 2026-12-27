@@ -262,6 +262,21 @@ class LaidOutAsBlocks(unittest.TestCase):
         self.assertGreater(talk["novice"], talk["experienced"])
         self.assertEqual(talk["experienced"], talk["advanced"])
 
+    def test_a_plan_a_minute_off_is_mended_at_its_ends_and_a_far_one_refused(self):
+        def parts(extra):
+            return [part(timed("cat-cow", 60, 10), timed("air-squat", 60, 10), timed("glute-bridge", 60, 10), name="Warm-up"),
+                    part(timed("air-squat", 45, 40), timed("glute-bridge", 45, 40), rounds=3),
+                    part(timed("childs-pose", 60 + extra), name="Cool-down")]
+        want = natural(parts(0), "experienced")
+        segs = lay(parts(100), want, "experienced")
+        self.assertTrue(draft.over_ok(total(segs), want))
+        main = [s["seconds"] for s in kinds(segs, "work") if s["label"].startswith(("Air squat", "Glute bridge"))]
+        self.assertEqual(main, [45] * 6)   # the main sets are never code's to change
+        with self.assertRaises(skeleton.TooLong):
+            lay(parts(0), want - 400, "experienced")
+        with self.assertRaises(skeleton.TooShort):
+            lay(parts(0), want + 400, "experienced")
+
     def test_no_two_work_blocks_are_ever_adjacent(self):
         """Every set has a "rest" to "go" or a change before it, whatever rests the plan leaves out: a layout that
         can't give one is refused."""

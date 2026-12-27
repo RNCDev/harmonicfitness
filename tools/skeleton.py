@@ -55,6 +55,7 @@ BLOCK_STRETCH = (("talk", 0.5), ("rest", 0.5))   # work, a change and a method's
 # first gave two listeners a ninety-second welcome and goodbye (2026-12-27)
 BLOCK_GROW = (("rest", 0.2), ("talk", 0.5), ("rest", 0.2))
 BRISK_GROW = (("rest", 0.1), ("talk", 0.25))   # past this a plan for someone experienced needs more work, not more rest
+EASED_LEAST = 30    # a warm-up or cool-down movement code shortens keeps this many seconds
 CHANGE = 5          # seconds from "switch" to "go", unless the item's `change` asks for more; a method's least rest
 TAUGHT_IN = 15      # a method's rest this long teaches the next move in it, a little longer the first time round: stopping
 #                     to teach a whole loop first took 160 of one listener's 1,200 seconds (2026-12-27)
@@ -493,12 +494,47 @@ def _blocks(plan, menu, cat, level, pace):
     return out
 
 
+def _nearer(plan, short):
+    """The plan again with its warm-up and cool-down a little longer or shorter, a step further each time: a plan a
+    minute off is code's to mend, where sending it back cost a paid request (three of five sessions, 2026-12-27). The
+    main sets, their rests and a counted set's reps are never touched, nor a warm-up brought under two movements."""
+    parts = [dict(p, items=[dict(i) for i in p.get("items") or []]) for p in plan["parts"]]
+    ends = [p for p in parts if str(p.get("name") or "").strip().lower().startswith(("warm", "cool"))]
+    for item in (i for p in ends for i in p["items"] if i.get("seconds") and not i.get("reps")):
+        secs = int(item["seconds"])
+        item["seconds"] = round(secs * 1.25 / STEP) * STEP if short else max(round(secs * 0.75 / STEP) * STEP, min(secs, EASED_LEAST))
+    yield dict(plan, parts=parts)
+    warm = next((p for p in ends if str(p["name"]).strip().lower().startswith("warm")), None)
+    while not short and warm and len(warm["items"]) > 2:
+        warm["items"].pop()
+        yield dict(plan, parts=parts)
+
+
+def _fitted(plan, menu, cat, level, seconds):
+    """The plan's blocks settled to `seconds`: as planned, or nearer it (_nearer), or refused as it was planned."""
+    pace, first = sessions.load().rep_pace, None
+
+    def settled(p, stretch=None):
+        rows = _blocks(p, menu, cat, level, pace)
+        short = sum(row[1] for row in rows) < seconds
+        stretch = stretch or (BRISK_GROW if _brisk(level) else BLOCK_GROW)
+        return _settle(rows, seconds, stretch if short else BLOCK_STRETCH, lambda row: row[4], 1)
+    try:
+        return settled(plan)
+    except (TooShort, TooLong) as e:
+        first = e
+    for p in _nearer(plan, isinstance(first, TooShort)):
+        try:
+            return settled(p, BLOCK_GROW)
+        except (TooShort, TooLong):
+            continue
+    raise first
+
+
 def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, in_work: int = 0) -> str:
     """The block draft for `plan`: every block's length fixed, work never moved, `seconds` long in all."""
     level = (menu.get("request") or {}).get("level") or "novice"
-    rows = _blocks(plan, menu, cat, level, sessions.load().rep_pace)
-    short = sum(row[1] for row in rows) < int(seconds)
-    settled = _settle(rows, int(seconds), (BRISK_GROW if _brisk(level) else BLOCK_GROW) if short else BLOCK_STRETCH, lambda row: row[4], 1)
+    settled = _fitted(plan, menu, cat, level, int(seconds))
     # one side of a two-sided set carries its story: the first
     timed = [i for i, r in enumerate(settled) if r[0] == "work" and r[3]["story"] and r[3]["first"]]
     length = {i: settled[i][1] for i in timed}
