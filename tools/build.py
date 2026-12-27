@@ -31,10 +31,10 @@ Phonon reads a sentence alone too fast. Only a plain paragraph break goes, never
 or a story, nor in a segment whose breaks take its spare time; no word changes, a segment the lint likes less goes
 back as written, and a web coach's draft is left alone.
 
-A block draft (its header says `clock: blocks`) is held to its blocks instead (blocks.check): each one's talk fits, no
-silence runs far over the limit, and its total is the sum of its blocks. --retime and --fill leave it alone, since code
-places its times and its quiet: a cue or a time its host says is taken out before the lint, whatever the flags
-(blocks.tidy). --join joins only lines of one role.
+A block draft (its header says `clock: blocks`) is held to its plan, never to its wording: before the lint, whatever the
+flags, code takes out the cues and times it says itself (blocks.tidy) and makes the rest ready to record (mend.py),
+cutting a sentence that isn't safe for them or runs over and saying what the welcome left out. Its total is the sum of
+its blocks. --names, --retime and --fill leave it alone. --join joins only lines of one role.
 
 --follow renders ahead while the draft is still being written: it keeps the voice model loaded,
 renders each new or edited paragraph as it appears in the draft, and stops when the full build starts
@@ -508,11 +508,15 @@ def retimed(b, text, voice):
     return new, retime.said(tally)
 
 
-def tidied(b, text):
-    """(a block draft's `text` without the cues and times code says itself, what was taken out in a line): before the
-    lint. Written again only when it changed, as retimed() does."""
+def tidied(b, text, voice):
+    """(a block draft's `text` without the cues and times code says itself, and made ready to record (mend.py), what was
+    done in lines): before the lint. Written again only when it changed, as retimed() does."""
     import blocks
+    import catalog
+    import mend
     new, line = blocks.tidy(text)
+    new, done = mend.mend(new, catalog.default(), _readable_menu(b.opts.draft), voice, profile_bed())
+    line = "\n".join(filter(None, [line, "Mended: " + "; ".join(done) + "." if done else ""]))
     if new != text:
         fileio.atomic_write(b.opts.draft, new)
         b.draft_sha256 = hashlib.sha256(new.encode("utf-8")).hexdigest()
@@ -675,15 +679,15 @@ def _run(b, text):
         return BuildResult(cli.UNMEASURED, None, b.lines)
 
     named = ""
-    if opts.names and not smoke:   # a movement's short name said in full, where one declared movement it ends
+    clocked = "kind" in segments[0]   # a block draft: code places its times and its quiet as it records
+    if opts.names and not smoke and not clocked:   # a movement's short name said in full, where one declared movement it ends
         b.stage = "names"
         text, named = renamed(b, text)
         segments = draft.parse(text)
-    clocked = "kind" in segments[0]   # a block draft: code places its times and its quiet as it records
     placed = ""
     if clocked and not smoke:
         b.stage = "retime"
-        text, placed = tidied(b, text)
+        text, placed = tidied(b, text, voice)
         segments = draft.parse(text)
     if opts.retime and not smoke and not clocked:   # a time said where it's untrue: placed or taken out, then linted
         b.stage = "retime"

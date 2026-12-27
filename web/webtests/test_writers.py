@@ -278,8 +278,8 @@ class OwnModels(unittest.TestCase):
 
 
 class BlockWriter(unittest.TestCase):
-    """A block draft (blockwriter): code keeps the clock and the host is asked once for the whole session, and once
-    more at most, for the blocks that can't be used. Whatever it writes, the listener's safety words stay."""
+    """A block draft (blockwriter): code keeps the clock and the host is asked once for the whole session. The build
+    makes what it writes ready to record (tools/mend.py), so nothing goes back to it."""
     PATH = "me/workouts/2026-12-26-strength-30/2026-12-26-strength-30.draft.txt"
     SKELETON = ("movements: glute-bridge, step-up\nclock: blocks\n\n@@ 60 | talk | Welcome\n\n"
                 "@@ 30 | rest step-up 1 | Rest\n\n@@ 40 | work step-up 1 right | Step-up set 1, 40 seconds, right side only\n\n"
@@ -313,9 +313,6 @@ class BlockWriter(unittest.TestCase):
                 5: "Lift, and breathe.", 7: "That's us."}
         said.update({int(n[1:]): text for n, text in changed.items()})
         return blockwriter.Script(blocks=[blockwriter.BlockTalk(number=n, text=text) for n, text in said.items()])
-
-    def fix(self, **blocks):
-        return blockwriter.Script(blocks=[blockwriter.BlockTalk(number=int(n[1:]), text=text) for n, text in blocks.items()])
 
     def write(self, scripts, checks, tales=True):
         """blockwriter's draft, with the host's answers and the build's checks given in turn, and what was asked."""
@@ -377,66 +374,23 @@ class BlockWriter(unittest.TestCase):
         self.assertIn("the right side only", hosts[0])
         self.assertNotIn("each side", hosts[0])
 
-    def test_what_stops_the_build_is_asked_for_once_and_only_those_blocks(self):
-        bad = (1, "1 menu issue(s) and 1 lint issue(s).\n" + self.CLEAN
-               + "\n  5    45    99    70    78  50.0  40.0  Glute bridge\n  #5 Glute bridge: its talk runs 9.0 s over\n\n"
-               "Lasts 5:00, the sum of its blocks\n\nMenu check:\n"
-               "  segment \"Welcome\" (line 4): the opening never says the session was made by AI\n\nBalance:\n  stories 9%")
-        fix = self.fix(b1="Hello again, Jo.\n\n" + self.WELCOME, b2="Not asked for.", b5="Lift.")
-        draft, hosts, _ = self.write([self.script(), fix], [bad, bad])   # still wrong after it: not asked again
-        self.assertEqual(len(hosts), 2)
-        for said in ("1 | Welcome", "made by AI", "5 | Work", "runs 9.0 s over"):
-            self.assertIn(said, hosts[1])
-        for said in ("2 | Rest", "4 | Rest", "a note"):
-            self.assertNotIn(said, hosts[1])
-        self.assertIn("Hello again, Jo.", draft)
-        self.assertNotIn("Not asked for.", draft)
-        self.assertIn("2 blocks still stop it", self.note)
-        built = agent.lean_result(self.note, tools.ToolResult(code=1, output=bad[1]), draft)   # and the agent sees those alone
-        self.assertIn("runs 9.0 s over", built)
-        self.assertNotIn("a note", built)
-        self.assertNotIn("Armstrong", built)
+    def test_the_host_is_asked_once_whatever_the_check_says(self):
+        bad = (1, "1 lint issue(s).\n  #  secs words\n  5    45    99    70    78  50.0  40.0  Glute bridge\n  #5 Glute bridge: its talk runs 9.0 s over\n")
+        _, hosts, _ = self.write([self.script()], [bad])
+        self.assertEqual(len(hosts), 1)
+        self.assertIn("the build says what's left", self.note)
 
-    def test_a_fixed_welcome_that_lost_any_safety_is_not_used(self):
-        bad = (1, "1 lint issue(s).\n  #  secs words\n  1    60    99   130   145  50.0  55.0  Welcome\n  #1 Welcome: 20s of silence\n")
-        for lost in ("Sharp pain means leave that move. ", "left ", " Chest pain or feeling faint means stop and get help.", self.AI, self.WELCOME):
-            with self.subTest(lost=lost):
-                back = "Hello there, Jo.\n\n" + self.WELCOME.replace(lost, "")
-                draft, _, _ = self.write([self.script(), self.fix(b1=back)], [bad, bad])
-                self.assertNotIn("Hello there", draft)
-                for kept in (self.AI, self.KNEE, self.HEART):
-                    self.assertEqual(draft.count(kept), 1)
-        same = "Hello there, Jo.\n\n" + self.WELCOME
-        self.assertIn("Hello there", self.write([self.script(), self.fix(b1=same)], [bad, (0, self.CLEAN)])[0])
-
-    def test_a_faulty_limit_line_in_another_block_can_be_mended(self):
-        bad = (1, "1 lint issue(s).\n  #  secs words\n  2    30    99    50    57  50.0  25.0  Rest\n  #2 Rest: works the left knee\n")
-        draft, _, _ = self.write([self.script(b2="Bend that left knee deep.\n\nStep-up next."),
-                                  self.fix(b2="Keep the left knee easy.\n\nStep-up next.")], [bad, (0, self.CLEAN)])
-        self.assertNotIn("Bend that left knee deep.", draft)
-        self.assertIn("Keep the left knee easy.", draft)
+    def test_a_block_the_host_missed_never_holds_up_the_rest(self):
+        script = self.script()
+        script.blocks = [b for b in script.blocks if b.number not in (4, 5)]
+        draft, _, _ = self.write([script], [(0, self.CLEAN)])
+        self.assertIn("Next is the glute bridge.", draft)
+        self.assertEqual(tools.empty_segments(draft)[1], 0)
 
     def test_a_limit_from_the_check_in_is_checked_like_any_other(self):
         row = self.LIMIT.replace("side**:", "side** (today only, from the check-in):")
         self.assertEqual(blockwriter.todays_limits(row), blockwriter.todays_limits(self.LIMIT))
         self.assertEqual(len(blockwriter.todays_limits(row)), 1)
-
-    def test_a_fix_that_drops_a_limit_s_warning_keeps_the_old_welcome(self):
-        calf = blockwriter.Limit("left", ("calf",))
-        signs = "Your left calf stays light. A sudden sharp pain in that calf means stop that move. Stop too if it cramps and won't ease."
-        had = [("", self.AI), ("", signs), ("", self.HEART)]
-        for gone in ("Sharp pain means leave that move. ", " Stop too if it cramps and won't ease."):   # four facts still said
-            new = [(role, para.replace(gone, "")) for role, para in had]
-            self.assertEqual(blockwriter.unsaid(new, [calf]), [])
-            self.assertTrue(blockwriter.lost(had, new, [calf]), gone)
-        self.assertFalse(blockwriter.lost(had, [("", "Hello."), *had], [calf]))
-        fuller = [("", self.AI + " Your left calf stays light. Sharp pain, chest pain or feeling faint: stop.")]
-        self.assertFalse(blockwriter.lost(had[1:], fuller, [calf]))   # it supplies the AI line, in fewer sentences
-
-    def test_a_limit_s_signs_may_be_put_any_way(self):
-        said = [("", "I'm an AI, and an AI made this session. Sharp pain means you leave that move. Chest pain means get help."),
-                ("", "Your right arm rests today. Any pain there means stop that move. If it's still worse after a rest, we're done.")]
-        self.assertEqual(blockwriter.unsaid(said, [blockwriter.Limit("right", ("shoulder", "arm"))]), [])
 
     def test_every_story_has_the_room_and_no_counted_or_hard_set_has_one(self):
         rows = [("talk", 90, "", 0, "", 0, "", 200), ("rest", 30, "march", 1, "", 0, "", 55), ("work", 45, "march", 1, "", 0, "easy", 70)]
@@ -468,31 +422,9 @@ class BlockWriter(unittest.TestCase):
         self.assertEqual(tools.contract(block), (block, 0))
         self.assertGreater(tools.contract("movements: step-up\n\n" + said.format(""))[1], 0)
 
-    def test_a_welcome_short_of_its_safety_is_the_first_thing_the_fix_asks_for(self):
-        owed = {self.AI: "an AI made this session", self.HEART: "chest pain or feeling faint",
-                self.KNEE: "today's limit, by its name: the left knee"}
-        for lost, asked in owed.items():
-            with self.subTest(lost=lost):
-                short = self.script(b1=self.WELCOME.replace(lost, ""))   # the build itself would let it through
-                draft, hosts, _ = self.write([short, self.fix(b1=self.WELCOME)], [(0, self.CLEAN), (0, self.CLEAN)])
-                self.assertEqual(len(hosts), 2)
-                first = hosts[1].split("What's wrong:\n")[1].split("As it stands:")[0]
-                self.assertIn(asked, first)
-                self.assertTrue(first.startswith("- First of all, for their safety"))
-                self.assertNotIn("still never says", self.note)
-                self.assertEqual(max(draft.count(x) for x in (self.AI, "Sharp pain means leave that move.")), 1)   # nothing said twice
-                for said in ("An AI made", "Chest pain or feeling faint", "left knee", "catch"):
-                    self.assertIn(said, draft)
-
-    def test_a_name_the_catalog_lacks_is_put_to_the_block_that_says_it(self):
-        check = "1 menu issue(s).\n  #  secs words\n\nMenu check:\n  \"lunge\" isn't in the catalog, so it can't be on today's menu\n"
-        text = "clock: blocks\n\n@@ 60 | talk | Welcome\nHello.\n\n@@ 30 | talk | Close\nNever lunge at a dumbbell.\n"
-        self.assertEqual(list(blockwriter.stops(check, text, [])), [2])
-
-    def test_a_story_or_a_spare_never_stands_for_the_welcome_s_safety(self):
+    def test_a_spare_in_the_welcome_that_holds_its_safety_is_always_heard(self):
         told = [("story", "Collins had chest pain."), ("extra", self.AI), ("", "Sharp pain means stop.")]
-        self.assertEqual(len(blockwriter.unsaid(told, [])), 2)
-        self.assertIn(("safety", self.AI), blockwriter.with_safety(told, [], True))   # and there a spare is always heard
+        self.assertIn(("safety", self.AI), blockwriter.with_safety(told, [], True))
 
     def test_a_block_returned_twice_keeps_both(self):
         twice = self.script()

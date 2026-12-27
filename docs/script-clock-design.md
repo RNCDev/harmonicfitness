@@ -1,8 +1,17 @@
 # Code runs the clock, the host talks
 
-Status: approved (2026-12-26), not built yet.
+Status: approved and built on the script-clock branch (2026-12-26), not released.
 
 Marks: **[decided]** the maintainer chose it; **[call]** proposed here, open to correction; **[builder]** left to whoever builds it.
+
+
+> **As built, 2026-12-26: best efforts on the words.** Safety and time are settled in the plan: the screened menu, each
+> block's movement and side, the clock. The host writes the session once and nothing goes back to it. The build then
+> makes the words ready to record (`tools/mend.py`): a sentence that names a movement off today's menu, or sends a
+> one-sided movement to the other side, is taken out; talk too long for its block loses its least needed sentence, and
+> again at the recording if the voice runs slow; a welcome short of the AI line, when to stop or a limit is given it;
+> figures and symbols are written as words. A long silence is a note. Where anything below says a script is refused or
+> written again for its wording, this replaces it. A plan that's wrong still stops the build.
 
 ## Why
 

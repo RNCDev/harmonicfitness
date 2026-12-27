@@ -40,6 +40,7 @@ import draft  # noqa: E402
 from draft import TOTAL_TOLERANCE, is_mark, parse, plan, spoken as is_spoken  # noqa: E402
 import counts  # noqa: E402
 from engines import SR  # noqa: E402
+import mend  # noqa: E402
 import paths  # noqa: E402
 import verify  # noqa: E402
 import wav  # noqa: E402
@@ -841,7 +842,8 @@ def _speak_blocks(segments, voicing, limit):
     """(where everything in a block draft goes, its count and cue words), every clip it needs spoken. Predicted lengths
     choose the first lines; the real ones may then want an extra, or leave room for a cue, so what is newly needed is
     spoken and the session is placed again. It ends: each round speaks a line that wasn't spoken, and there are only so
-    many. Talk that can't fit stops the build before any extra is paid for."""
+    many. Talk that runs over loses a sentence (mend.fit), and only a lone one too long for its block stops the build, before
+    any extra is paid for."""
     voice, rate = voicing.voice, pace(voicing.voice)[0]
     takes = counts.takes_of(voice)
     voicing.allow(counts.block_speech(segments, voice))
@@ -859,6 +861,9 @@ def _speak_blocks(segments, voicing, limit):
     while True:
         placed = blocks.place_all(segments, length, limit)
         if words:
+            for n, gone in mend.fit(segments, placed, length, limit):   # in place: what the caller lays out too
+                print(f"#{n}: taken out to fit its time: {gone}", flush=True)
+            placed = blocks.place_all(segments, length, limit)
             fit_or_stop(segments, placed)
         places, times = {}, [item.text for one in placed for item in one.items if item.kind == "time"]
         for n, (seg, one) in enumerate(zip(segments, placed), 1):

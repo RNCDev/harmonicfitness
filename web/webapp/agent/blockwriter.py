@@ -1,10 +1,9 @@
 """The writers' room for a block draft (docs/script-clock-design.md), which writers.write hands over by its header: code
 runs the clock, the host only talks. One research request finds a few true stories as rich raw material (find.md); one
 host request, by knowledge/host.md and a single page (the listener, the movements, the material, a running order of a
-line a block), writes the whole session; code turns it into the draft and the build checks it. A clean script is done.
-What stops the build, or a welcome short of its safety words, goes back to the host once, those blocks alone, and what
-is still wrong after that is handed on as any draft with issues is. A fixed welcome that lost any safety isn't used. The
-check's warnings never cause a request."""
+line a block), writes the whole session, and nothing is sent back to be written again: code turns it into the draft and
+the build makes that ready to record (tools/mend.py), taking out a sentence that runs over or isn't safe for them, and
+saying what the welcome left out."""
 import asyncio
 import itertools
 import re
@@ -388,12 +387,9 @@ def draft_text(said: Said) -> str:
 STOP_SIGN = re.compile(r"\b(?:pains?|painful|hurts?|pinch\w*|numb(?:ness)?|tingl\w*|dizz\w*|faint\w*|light-?headed|surgeon|doctor|"
                        r"clinician|physio\w*)\b", re.IGNORECASE)
 MADE_BY_AI = re.compile(r"(?<![A-Za-z])(?:AI|A\.? ?I\b)(?![A-Za-z])|\b[Aa]rtificial [Ii]ntelligence\b")
-SHARP = re.compile(r"\bsharp|\bstabb|\bhurts?\b", re.IGNORECASE)
 HEART = re.compile(r"\bchest\b[^.!?]*\b(?:pain|tight|pressure|hurt)|\b(?:pain|tight\w*|pressure)\b[^.!?]*\bchest\b|\bfaint|"
                    r"\blight-?headed|\bpass(?:ing)? out", re.IGNORECASE)
 LIMIT = re.compile(r"^- \*\*([a-z-]+) [a-z-]+(?:, (left|right) side)?\*\*(?: \([^)\n]*\))?:.*(?:\n  .*)*", re.MULTILINE)
-# a sentence that speaks of pain, feeling faint, stopping or a clinician, counted in a fixed welcome (lost)
-WARNS = re.compile(STOP_SIGN.pattern + r"|\b(?:ache|aching|sore|stop|leave)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -415,30 +411,6 @@ def todays_limits(limits: str) -> list[Limit]:
         called = re.search(rf"\b{side} ([a-z]+)", m.group(0).partition("in your own words: ")[2]) if side else None
         out.append(Limit(side, tuple(dict.fromkeys([area, *([called.group(1)] if called else [])]))))
     return out
-
-
-def _heard(said: Said) -> str:
-    """A welcome's talk: a story, or a spare that may never be heard, says none of its safety."""
-    return " ".join(para for role, para in said if role not in ("story", "extra"))
-
-
-def unsaid(said: Said, limits: list[Limit]) -> list[str]:
-    """What the welcome still owes the listener's safety: four plain things. A limit's own signs to stop are asked of
-    the host and not looked for: matching how one is put refused good welcomes."""
-    text = _heard(said)
-    return [why for rx, why in ((MADE_BY_AI, "that an AI made this session, not a human trainer"),
-                                (SHARP, "that sharp pain means leave that move"),
-                                (HEART, "that chest pain or feeling faint means stop and get help")) if not rx.search(text)] \
-        + ["today's limit, by its name: the " + f"{one.side} {one.parts[0]}".strip() for one in limits if not one.named(text)]
-
-
-def lost(had: Said, new: Said, limits: list[Limit]) -> bool:
-    """Whether a fixed welcome says less for safety than the one it would replace: a false alarm only keeps the old one.
-    One that supplies what the old one lacked may put the rest in fewer sentences."""
-    def warnings(said: Said) -> int:
-        return sum(bool(WARNS.search(s)) for s in SENTENCES.split(_heard(said)))
-    owed, before = set(unsaid(new, limits)), set(unsaid(had, limits))
-    return not owed <= before or owed == before and warnings(new) < warnings(had)
 
 
 def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
@@ -474,6 +446,16 @@ def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tal
     return out
 
 
+def with_gaps(said: dict[int, Said], blocks: list[Block], names: dict[str, str]) -> dict[int, Said]:
+    """The words with a plain line in any block the host left without its own, so one missed never holds up the rest."""
+    for b in blocks:
+        if b.kind != "change" and b.least and not any(role != "extra" for role, _ in said.get(b.number, [])):
+            name = names.get(b.movement, "")
+            said[b.number] = [("", f"Next is the {name}." if b.kind == "rest" and name else "Nice and steady, at your own pace."
+                               if b.kind == "work" else "Take a moment, and settle in."), *said.get(b.number, [])]
+    return said
+
+
 def edits(said: dict[int, Said]) -> list[writers.Edited]:
     return [writers.Edited(number=n, text=draft_text(x)) for n, x in said.items()]
 
@@ -491,68 +473,6 @@ def told_in(text: str, tales: list[Tale]) -> dict[int, Tale]:
     said = names(" ".join(para for block in read_back(text).values() for _, para in block))
     return {one.number: one for one in tales
             if len(said & names(one.material).difference(*(names(x.material) for x in tales if x is not one))) >= 2}
-
-
-ROW = re.compile(r"^\s*(\d+)\s+\d+\s+\d+(?: to \d+)?\s+\d+")
-HEAD = re.compile(r"^\s*#\s+secs\s")   # and the table's header
-MENU_LINE = re.compile(r'\(line (\d+)\)')
-NAMED = re.compile(r'the script names "([^"]+)"|^"([^"]+)" isn\'t in the catalog')
-
-
-def stops(check: str, text: str, blocks: list[Block]) -> dict[int, list[str]]:
-    """What stops the build, by block, in the check's own words: each row's issues, the menu check's, and any block
-    left without words. Its warnings and notes aren't among them."""
-    found: dict[int, list[str]] = {}
-    if check.startswith("clean"):
-        return found
-    segs = writers.split(text)[1]
-    starts = [i for i, line in enumerate(text.split("\n"), 1) if writers.SEGMENT.match(line)]
-    row, reading = 0, True   # the table of blocks and the menu check: what else a report holds is notes
-    for line in check.split("\n"):
-        if line.strip() and not line.startswith(" ") and not (reading and ROW.match(line)):   # block 100 has no indent
-            row, reading = 0, line.startswith("Menu check")
-        reading = reading or bool(HEAD.match(line))
-        if not reading:
-            continue
-        m = ROW.match(line)
-        if m:
-            row = int(m.group(1))
-            continue
-        said = line.strip()
-        if not line.startswith("  ") or said.startswith("warning:"):
-            continue
-        at, named = MENU_LINE.search(said), NAMED.search(said)
-        if at:
-            where = [sum(1 for s in starts if s <= int(at.group(1)))]
-        elif named:
-            where = [n for n, seg in enumerate(segs, 1) if (named.group(1) or named.group(2)).lower() in "\n".join(seg[3]).lower()]
-        else:
-            where = [row]
-        for n in where:
-            if 1 <= n <= len(segs):
-                found.setdefault(n, []).append(re.sub(r"^line \d+: ", "", said))
-    for b, seg in zip(blocks, segs):
-        if b.kind != "change" and b.least and not tools._words("\n".join(seg[3])):
-            found.setdefault(b.number, []).append("no words yet")
-    return found
-
-
-def fix_prompt(wrong: dict[int, list[str]], text: str, order: dict[int, str], blocks: list[Block]) -> str:
-    """The one fix: what the welcome's safety still owes first, then each block that stops the build, with the check's
-    words for it and the block as it stands."""
-    segs = writers.split(text)[1]
-
-    def stands(n: int) -> str:
-        now = re.sub(r"\[/?(?:safety|setup)\]\n?", "", "\n".join(segs[n - 1][3])).strip()
-        rest, _, last = now.rpartition("\n\n")
-        if rest and blocks[n - 1].closing and len(last.split()) <= 2 * blocks[n - 1].closing and "[" not in last:
-            return f"{rest}\nIts `last`: {last}"
-        return now or "(nothing)"
-    parts = [f"{order[n]}\nWhat's wrong:\n" + "\n".join(f"- {x}" for x in said) + f"\nAs it stands:\n{stands(n)}"
-             for n, said in sorted(wrong.items())]
-    return ("These blocks can't be used yet; the rest of the script is fine. Write each of them again, whole, putting "
-            "right what's wrong and keeping the rest of it as it is, what it says about safety word for word. Return "
-            "only these blocks.\n\n" + "\n\n".join(parts))
 
 
 async def _tales(deps, model, usage, path: str, search, blocks: list[Block],
@@ -604,49 +524,26 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     if len(tales) < len(places):   # a place with no story to tell had the host make one up: the long rests come first
         places = sorted(places, key=lambda run: not run[0].long)[:len(tales)]
         skeleton, blocks = await measured({b.number for run in places for b in run})
-    prompt, order, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
+    prompt, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
                                         feeds.output if feeds.code == 0 else "", tales)
     hosted = await writers._ask(deps, "host", HOST, model, prompt, usage, writers.LEVEL["host"], guide="blocks")
 
-    async def checked(draft: str) -> tuple[str, str, dict[int, list[str]], list[str]]:
-        """(the build's check, the draft as it left it, what stops it by block, what the welcome still owes)."""
-        check = await writers._lint(deps, plain, path, full, name, coach, draft, blocks=True)
-        text = writers._read(full)
-        return check, text, stops(check, text, blocks), unsaid(read_back(text)[1], limits)
-
-    check, text, wrong, owed = await checked(
-        writers.apply_edits(skeleton, edits(written(blocks, hosted.output.blocks, limits, tales))))
-    if owed:
-        wrong[1] = [f"First of all, for their safety, it never says {x}" for x in owed] + wrong.get(1, [])
-    asked = len(wrong)
-    if wrong:
-        writers.logline(deps, f"host asked to fix {asked} of {len(blocks)} blocks")
-        fixed = await writers._ask(deps, "host", HOST, model, fix_prompt(wrong, text, order, blocks), usage,
-                                   writers.TOP_UP_LEVEL, history=hosted.all_messages(), label="host fix", guide="blocks")
-        had = read_back(text)
-        again = written(blocks, [t for t in fixed.output.blocks if t.number in wrong], limits, tales)
-        if 1 in again and lost(had[1], again[1], limits):
-            del again[1]
-            writers.logline(deps, "the fixed welcome lost some of its safety: the first one stands")
-        check, text, wrong, owed = await checked(writers.apply_edits(text, edits({n: said for n, said in again.items() if said})))
+    names = _names(writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids))
+    said = with_gaps(written(blocks, hosted.output.blocks, limits, tales), blocks, names)
+    check = await writers._lint(deps, plain, path, full, name, coach, writers.apply_edits(skeleton, edits(said)), blocks=True)
+    text = writers._read(full)
     told = told_in(text, tales)   # one the host left out can still be told another day
     writers.keep_told(deps, path, told)
-    left = len(wrong)
-    ended = (f"{left} block{'s' if left > 1 else ''} still stop{'' if left > 1 else 's'} it. " if left else
-             "it passes. " if check.startswith("clean") else "the build says what's left. ")
-    if owed:
-        writers.logline(deps, f"the welcome still lacks {len(owed)} of its safety words")
-        ended += "The welcome still never says " + "; ".join(owed) + ": add it with edit_segments before recording. "
     note = (f"The writers' room wrote the words: the host told {len(told)} stories and wrote {len(blocks)} blocks, and "
-            + (f"wrote again the {asked} the build's check stopped on: {ended}" if asked else f"by the build's check, {ended}")
+            + ("by the build's check it passes. " if check.startswith("clean") else "the build says what's left. ")
             + ("The site logs the stories told itself once the recording is made: no `content log` for them."
                if told else ""))
     return text, note
 
 
 def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]], ids: list[str], about: str, feeds: str,
-                tales: list[Tale]) -> tuple[str, dict[int, str], list[Limit]]:
-    """(the one page the host writes from, its running order by block, today's limits)."""
+                tales: list[Tale]) -> tuple[str, list[Limit]]:
+    """(the one page the host writes from, today's limits)."""
     level = level_of(brief)
     likes, limits = writers._home_text(deps, "content.md"), limits_of(brief)
     menu = writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids)
@@ -667,4 +564,4 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
         + writers._section(writers.coach_brief(brief, ids), "Equipment notes").partition("\n")[2],
         "# Movement notes\n" + notes(about, menu, one_side(blocks), level),
         "# Material\n" + ("\n\n".join(f"## {s.title}\n{s.text}" for s in tales) or "None today: tell no stories, and talk."),
-        "# Running order\n" + "\n".join(order.values())))), order, todays_limits(limits)
+        "# Running order\n" + "\n".join(order.values())))), todays_limits(limits)

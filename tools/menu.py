@@ -358,6 +358,33 @@ def part_of(cat: catalog.Catalog, words: str, names: List[str], declared: set) -
     return any(f" {form} " in f" {_norm(n).replace('-', ' ')} " for form in forms for n in names)
 
 
+def strays(cat: catalog.Catalog, on_menu: dict, declared: set, seg: dict) -> List[Tuple[str, str]]:
+    """(sentence, the words) for each sentence of a block draft's block that names a movement off today's menu: one
+    sentence at a time, so "split squat. Hold it there" is never a split squat hold, and in a story only where it
+    speaks to the listener. A short name of a movement the session does ("split squat" in one of Bulgarian split
+    squats) is that movement, since the block has said which."""
+    names = [_norm(n).replace("-", " ").split() for i in declared for n in [cat.movements[i].name] + cat.movements[i].aliases]
+    out = []
+    for role, line in draft.role_lines(seg):
+        for sentence in filter(str.strip, SENTENCE.split(draft.PAUSE_RE.sub(" ", line))):
+            if role == "story" and not ADDRESS.search(sentence.strip()):
+                continue
+            for mid, said, before in mentions(cat, sentence):
+                key = _norm(said).replace("-", " ")
+                forms = [f.split() for f in (key, re.sub(r"s$", "", key), re.sub(r"es$", "", key))]
+                verb = re.search(rf"\b{re.escape(said)} (?:it|them|at|toward)\b", catalog.fold(sentence))   # "deadlift it up"
+                if mid in on_menu or verb or negated(before) or any(_words_of(f, n) for f in forms for n in names):
+                    continue
+                out.append((" ".join(sentence.split()), said))
+    return out
+
+
+def _words_of(short: List[str], name: List[str]) -> bool:
+    """Whether `short` is part of `name`, its words in order: "single arm row" of "single arm band row"."""
+    rest = iter(name)
+    return all(word in rest for word in short)
+
+
 def short_for(words: str, said: List[str]) -> bool:
     """True when `words` ("split squats", "deadlift") end the full name of exactly one declared movement the same
     segment already said in full (`said`: "Bulgarian split squat", "romanian deadlift"): once the listener has heard
@@ -936,9 +963,10 @@ def check(cat: catalog.Catalog, menu: Optional[dict], text: str, segments) -> Tu
     clocked = "kind" in segments[0]   # a block draft (draft.parse)
     if clocked:
         issues += block_problems(cat, on_menu, segments) + block_sides(cat, on_menu, segments)
-    for seg in segments:   # segment by segment: a full name said there makes its tail the same movement
-        m = cat.movements.get(seg.get("movement"))   # which a block says for itself
-        said_full = [m.name] if m else []
+        issues += [f'segment "{seg["label"]}" (line {seg["start"]}): "{sentence}" names "{said}", which isn\'t on today\'s '
+                   "menu; take it out" for seg in segments for sentence, said in strays(cat, on_menu, declared, seg)]
+    for seg in [] if clocked else segments:   # segment by segment: a full name said there makes its tail the same movement
+        said_full = []
         for mid, said, before in mentions(cat, draft.story_split(seg)[0]):
             if mid in declared:
                 said_full.append(said)
@@ -975,7 +1003,7 @@ def check(cat: catalog.Catalog, menu: Optional[dict], text: str, segments) -> Tu
             carry = own
         told = addressed(stories)
         stops, warns = ([], []) if clocked else side_issues(cat, on_menu, coaching, also, carried, told)
-        for why in [f"{where}: {p}" for p in tag_problems + stops + story_problems(cat, on_menu, stories)]:
+        for why in [f"{where}: {p}" for p in tag_problems + stops + ([] if clocked else story_problems(cat, on_menu, stories))]:
             if why not in issues:
                 issues.append(why)
         warnings += [f"{where}: {p}" for p in warns if f"{where}: {p}" not in warnings]

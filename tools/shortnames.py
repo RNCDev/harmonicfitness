@@ -93,7 +93,7 @@ def _replace(text: str, said: str, full: str, names: List[Tuple[str, str]]) -> T
         before = " ".join(re.findall(r"[a-z']+", catalog.fold(m.string[max(0, m.start(3) - 60):m.start(3)])))
         if head and (" " + before).endswith(" " + head):
             return m.group(0)   # already the full name
-        after = _key(m.string[m.end():m.end() + 60])
+        after = _key(re.split(r"[.!?,;:\n]", m.string[m.end():m.end() + 60])[0])   # "split squat. Hold it" is no hold
         if any(re.match(re.escape(rest.strip()) + r"\b", after) for rest in longer):
             return m.group(0)   # the "glute bridge" of a declared "glute bridge march"
         if menu.negated(" ".join(before.split()[-menu.BEFORE:])):

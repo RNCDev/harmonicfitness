@@ -686,9 +686,35 @@ class BlockDrafts(unittest.TestCase):
     def test_an_off_menu_movement_is_refused_in_any_role(self):
         self.held(True, ("Ten burpees.", "[setup] Ten burpees. [/setup]", "[extra] Ten burpees. [/extra]",
                          "[story] Now you do ten burpees. [/story]"), self.after_it)
-        squats = ("work bulgarian-split-squat 1 first", "Set", "Slow split squats, all the way down.")
-        self.assertEqual(self.check(squats), [])   # the block has said which
-        self.assertTrue(self.check(("work dead-bug 1", "Set", squats[2])))
+        self.held(False, ("Slow split squats, all the way down.",   # the session's own, by a short name
+                          "Deadlift it up to your chest.", "Never lunge at a dumbbell.",   # a verb, not a set
+                          "Sink into your split squat. Hold it there."),   # two sentences, never a split squat hold
+                  lambda line: self.check(("work bulgarian-split-squat 1 first", "Set", line)))
+
+    def test_the_build_takes_out_what_is_not_safe_and_keeps_the_rest(self):
+        import mend
+        import voices
+        rec = dict(menu_for(ROW, LUNGE, BUG, SQUAT), seconds=180)
+        rec["movements"][0]["side"] = "right"
+        VOICE = {"name": "Coach Test", "key": "k", "engine": "phonon", "backend": None, "route": "local", "model": "m"}
+        for name, value in (("pace", lambda *a, **k: (14.0, True)), ("clip_seconds", lambda words, v, rate=None: 0.4 * len(words.split()))):
+            patched = mock.patch.object(voices, name, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+        text = (f"movements: {', '.join((ROW, LUNGE, BUG, SQUAT))}\nclock: blocks\n@@ 60 | talk | Welcome\nHello there, you.\n"
+                "@@ 60 | work single-arm-row 1 right | Row\nPull it to the hip. Now the left. Ten burpees next. Nice and slow.\n"
+                "@@ 60 | talk | Close\nThat is all of it.\n")
+        new, done = mend.mend(text, CAT, rec, VOICE, False)
+        self.assertIn("Pull it to the hip. Nice and slow.", new)
+        self.assertIn("Hello there, you.", new)
+        self.assertIn("AI made this session", new)
+        self.assertIn("Chest pain", new)
+        self.assertEqual(menu.check(CAT, rec, new, draft.parse(new))[0], [])
+        self.assertEqual(mend.mend(new, CAT, rec, VOICE, False), (new, []))   # and once is enough
+        limited = dict(rec, request={"limits": ["knee=delicate:left"]})
+        new, _ = mend.mend(text, CAT, limited, VOICE, False)
+        self.assertIn("Your left knee", new)
+        self.assertEqual(mend.mend(new, CAT, limited, VOICE, False), (new, []))
 
     def test_its_own_set_and_the_lead_in_never_turn_to_the_other_side(self):
         turns = ("Ten each side.", "Switch arms.", "Now the left.", "Left arm, ten.", "Then ten on the left.", "Ten a side.",

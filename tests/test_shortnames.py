@@ -55,6 +55,10 @@ class Names(unittest.TestCase):
         self.assertIn("Glute bridge march, round two.", new)
         self.assertIn("One more marching glute bridge, then.", new)
 
+    def test_the_next_sentence_is_never_part_of_a_name(self):
+        text = script("glute bridge march", "Lift into your glute bridge. March slowly.")
+        self.assertIn("your marching glute bridge. March slowly.", shortnames.expand(CAT, text)[0])
+
     def test_a_name_missing_a_middle_word(self):
         new, n = shortnames.expand(CAT, script("single-arm band row", "Ten single-arm rows a side, slow."))
         self.assertEqual(n, 1)

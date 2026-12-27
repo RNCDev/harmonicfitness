@@ -735,6 +735,14 @@ class Recorded(unittest.TestCase):
         self.assertEqual([r["kind"] for r in failed], ["failed"])   # it was paid for, so it's on record, once
         self.assertEqual(failed[0]["chars_sent"], sum(map(len, self.asked)))
 
+    def test_talk_the_voice_says_too_slowly_loses_a_sentence(self):
+        """The welcome fits as predicted and not as spoken: it's trimmed and recorded, never refused."""
+        text = self.QUIET.replace(say(35), say(30, "welcome")[:-1] + ". " + say(11, "welcome")[:-1] + ".")
+        self.slower, self.slow = 0.8, ("welcome",)
+        rec, out = self.render(text)
+        self.assertIn("#1: taken out to fit its time", out)
+        self.assertEqual([r["actual"] for r in rec["blocks"]], [r["planned"] for r in rec["blocks"]])
+
     def test_an_extra_is_recorded_only_when_needed(self):
         self.render(self.QUIET)
         self.assertEqual(self.words(), [])
@@ -875,7 +883,7 @@ class Checked(unittest.TestCase):
         for spec in (WORK, WORK + " reps=10"):
             with self.subTest(spec=spec):
                 self.assertEqual([n for n, _ in self.work(say(52), tag("safety", say(51)), spec=spec)], [2])
-                self.assertTrue(self.work(say(20), spec=spec))
+                self.assertEqual(self.work(say(20), spec=spec), [])   # a long quiet is told, never a stop
         self.assertEqual(self.work(*[say(24)] * 4), [])   # it fits with a cue left out, as a recording would leave it
         self.assertIn("left out", "".join(text for n, text in self.notes if n == 2))
         self.assertTrue(self.work(say(24), tag("safety", say(24)), tag("story", say(24)), tag("setup", say(24))))
@@ -924,7 +932,7 @@ class Checked(unittest.TestCase):
             return [n for n, _ in found], [n for n, _ in self.notes]
         self.assertEqual(run(40), ([], [1]))   # a little over the limit: told, never stopped
         self.assertIn("#2 Rest", self.notes[0][1])
-        self.assertEqual(run(20), ([1], []))   # half as long again
+        self.assertEqual(run(20), ([], [1]))
         self.assertEqual(run(40, bed=True), ([], []))
         self.assertEqual(run(40, tag("extra", say(6)) + "\n"), ([], []))
 
@@ -1032,8 +1040,9 @@ class Built(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertNotIn("[hold", after)
         self.assertNotIn("[fill", after)
-        self.assertEqual([[(x.role, x.text) for x in blocks.lines(seg)] for seg in draft.parse(after)[:2]],
-                         [[(x.role, x.text) for x in blocks.lines(seg)] for seg in draft.parse(self.TEXT)[:2]])
+        said = [x.text for x in blocks.lines(draft.parse(self.TEXT)[0])]
+        self.assertEqual([x.text for x in blocks.lines(draft.parse(after)[0]) if x.role != "safety"], said[:1])
+        self.assertIn("Chest pain", after)   # code's own line, and a sentence made way for it
 
     def test_a_skeleton_gives_its_limits_and_stops(self):
         bare = "\n".join(line for line in self.TEXT.splitlines() if line.startswith(("movements", "clock", "@@")))
@@ -1048,11 +1057,25 @@ class Built(unittest.TestCase):
         self.assertIn('"Ten seconds left." (#3)', out)
         self.assertNotIn("Ten seconds left", after)
 
-    def test_an_issue_stops_it(self):
-        for was, now in (("Breathe out as it goes.", "Ten burpees now."),
-                         ("I'm AI, not a trainer in the room", "I'm your trainer")):
+    def test_wording_never_stops_it_and_a_wrong_plan_does(self):
+        for was, now, gone in (("I'm AI, not a trainer in the room", "I'm your trainer", ""),
+                               ("Breathe out as it goes.", "Take 12 & a half… breaths @ 50% — Erdős's way.", "12"),
+                               ("Breathe out as it goes.", "And one more long breath for me, all the way out. " * 12, "")):
             with self.subTest(now=now):
-                self.assertEqual(self.build(self.TEXT.replace(was, now))[0], 1)
+                code, out, after = self.build(self.TEXT.replace(was, now))
+                self.assertEqual(code, 0, out)
+                self.assertRegex(after, r"\bAI\b")
+                if gone:
+                    self.assertNotIn(gone, after)
+        self.assertEqual(self.build(self.TEXT.replace("dead-bug 1", "burpee 1"))[0], 1)
+
+    def test_figures_are_said_in_words(self):
+        import mend
+        for said, words in (("In 1984, 2,500 people", "In nineteen eighty-four, two thousand five hundred people"), ("by 1905", "by nineteen oh five"),
+                            ("$20", "twenty dollars"), ("3.5 kg", "three point five kilos"), ("the 21st", "the twenty-first"),
+                            ("the 1980s", "the nineteen eighties"), ("10lbs", "ten pounds"), ("in 2009", "in two thousand and nine"),
+                            ("wait [pause 1.5s] go on", "wait [pause 1.5s] go on"), ("well... yes...", "well, yes.")):
+            self.assertEqual(mend.readable(said), words)
 
 
 class WordLimits(unittest.TestCase):

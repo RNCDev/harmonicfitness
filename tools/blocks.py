@@ -630,8 +630,7 @@ def check(segments, voice, bed):
             last -= 1   # it ended as that block's cue was heard
         after = f" after \"{' '.join(quiet.said.split()[:6])}...\"" if quiet.said else ""
         silent.update(range(n, last + 1))
-        found = out if quiet.seconds > limit * 1.5 else notes
-        found.append((n, f"  #{n} {segments[quiet.first]['label']}: {quiet.seconds:.1f}s of silence{after}"
+        notes.append((n, f"  #{n} {segments[quiet.first]['label']}: {quiet.seconds:.1f}s of silence{after}"
                        + (f", on into #{last} {segments[quiet.last]['label']}" if last > n else "")
                        + f"; a listener with no screen hears more than {limit:.0f}s as a dropped earbud. Write a line more "
                        "there, or an [extra] for code to use"))
