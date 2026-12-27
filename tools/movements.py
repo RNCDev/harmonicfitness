@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The movements a kit allows, by movement pattern, for browsing the catalog.
 
-This filter applies no health limits: every movement printed fits the equipment and level and
-breaks none of the movements or flags to avoid, but the limits in the health file are not checked.
+This filter applies no health limits of its own: every movement printed fits the equipment and level and
+breaks none of the movements or flags to avoid, but the limits in the health file are not checked. With --limit it
+prints the catalog's stored answers for that limit instead, every movement under yes, healthy side only or no.
 It is for browsing (such as finding a movement's name for likes and dislikes); a session's plan,
 warm-up and cool-down included, comes from `./harmonicfitness brief`'s safe menu, which applies the limits. Read
 from the movement catalog (knowledge/movements.toml).
@@ -10,6 +11,7 @@ from the movement catalog (knowledge/movements.toml).
     ./harmonicfitness movements --preset hotel-room --avoid impact
     ./harmonicfitness movements --equipment dumbbells,mat --pattern squat --level novice
     ./harmonicfitness movements --about goblet-squat,floor-press
+    ./harmonicfitness movements --limit knee=delicate:left
 """
 import os
 import sys
@@ -19,6 +21,7 @@ from typing import List, Optional
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import catalog  # noqa: E402
 import paths  # noqa: E402
+import screen  # noqa: E402
 import cli  # noqa: E402
 
 
@@ -47,6 +50,15 @@ def render(cat: catalog.Catalog, sel: catalog.Selection, only: Optional[str] = N
     return out
 
 
+def answers(cat: catalog.Catalog, limits: List[catalog.Limit], equipment) -> List[str]:
+    """Every movement by what the catalog answers for these limits, at any level, with why each no is one."""
+    sel = catalog.select(cat, equipment, "advanced", limits)
+    no = {i: why for i, why in sel.left_out.items() if not set(why) & {"draft", "equipment", "rehab"}}
+    out = [f"Yes ({len(sel.allowed)}): " + ", ".join(m.name for m in sel.allowed),
+           f"Healthy side only ({len(sel.healthy_side_only)}): " + ", ".join(m.name for m in sel.healthy_side_only), f"No ({len(no)}):"]
+    return out + [f"  {cat.movements[i].name}: {', '.join(why)}" for i, why in no.items()]
+
+
 # moved to catalog; the command still reaches them through this module
 avoid_set, equipment_keys, about = catalog.avoid_set, catalog.equipment_keys, catalog.about
 
@@ -66,10 +78,12 @@ def main():
     kit = ap.add_mutually_exclusive_group()
     kit.add_argument("--preset", help="a kit preset from the catalog, such as hotel-room")
     kit.add_argument("--equipment", help="comma-separated equipment, as keys or aliases")
-    ap.add_argument("--avoid", default="", help="comma-separated movements (ids or names) or flags to rule out")
+    ap.add_argument("--avoid", default="", help="comma-separated movements, kinds of them (squats) or flags to rule out")
     ap.add_argument("--level", default=None, help="novice, experienced or advanced (default: the profile's, else experienced)")
     ap.add_argument("--pattern", help="print only this movement pattern")
     ap.add_argument("--about", help="comma-separated movement ids or names: print their coaching notes")
+    ap.add_argument("--limit", action="append", default=[], help="print the stored answers for a limit, area=level[:side], such as "
+                                                                 "knee=delicate:left (repeat for more; any equipment unless a kit is named)")
     args = ap.parse_args()
 
     cat = catalog.load()
@@ -83,16 +97,19 @@ def main():
             out += about(cat, m)
         print("\n".join(out))
         return cli.OK
-    if not (args.preset or args.equipment):
+    if not (args.preset or args.equipment or args.limit):
         print("harmonicfitness movements: name a kit with --preset or --equipment, or movements with --about",
               file=sys.stderr)
         return cli.USAGE
     try:
         if args.preset:
             equipment = catalog.kit_equipment(cat, {"preset": args.preset})
+        elif not args.equipment:
+            equipment = set(cat.equipment)
         else:
             equipment = equipment_keys(cat, [w.strip() for w in args.equipment.split(",") if w.strip()])
         avoid = avoid_set(cat, [w.strip() for w in args.avoid.split(",") if w.strip()])
+        limits = [screen.parse_limit(x, cat) for x in args.limit]
         args.level = args.level or default_level()
         if args.level not in catalog.LEVELS:
             raise ValueError(f"unknown level \"{args.level}\" (choose from: {', '.join(catalog.LEVELS)})")
@@ -101,6 +118,9 @@ def main():
     except ValueError as e:
         print(f"harmonicfitness movements: {e}", file=sys.stderr)
         return cli.USAGE
+    if limits:
+        print("\n".join(answers(cat, limits, equipment)))
+        return cli.OK
     print("\n".join(render(cat, catalog.select(cat, equipment, args.level, [], avoid=avoid), args.pattern)))
     return cli.OK
 

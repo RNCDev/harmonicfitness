@@ -765,7 +765,11 @@ def build(request: dict, cat: catalog.Catalog, sess: sessions.Sessions, profile,
                              ("avoid", sorted(scr.avoid) or None),
                              ("max_sets", most_sets if most_sets != context.MOST_SETS else None)) if v}
     record = menu.record(req, scr.sel, sides, minutes * 60, today.isoformat(),
-                         health_sha256=menu.health_hash(getattr(health, "path", None) or paths.HEALTH))
+                         health_sha256=menu.health_hash(getattr(health, "path", None) or paths.HEALTH),
+                         light={m.id for m in scr.sel.allowed + scr.sel.healthy_side_only
+                                if _limited(m, scr.limits, sides.get(m.id, ""))},
+                         weights={"unit": weights[0], **{e: ws for e, ws in weights[1].items() if e in scr.equipment}}
+                         if loads else None)
     return out, record
 
 
@@ -784,7 +788,7 @@ def main(argv=None):
     ap.add_argument("--level", help="novice, experienced or advanced (default: the profile's)")
     ap.add_argument("--target", help="comma-separated patterns or muscles to focus on")
     ap.add_argument("--limit", action="append", default=[], help="area=level[:side], added to health.md's limits")
-    ap.add_argument("--avoid", default="", help="comma-separated movements (ids or names) or flags to rule out")
+    ap.add_argument("--avoid", default="", help="comma-separated movements, kinds of them (squats) or flags to rule out")
     ap.add_argument("--save", help="the draft's path (or its stem): write <stem>.brief.md and <stem>.menu.json")
     ap.add_argument("--full", action="store_true",
                     help="print every movement's coaching notes in the menu (by default only those that touch "

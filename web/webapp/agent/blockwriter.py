@@ -7,6 +7,7 @@ saying what the welcome left out."""
 import asyncio
 import collections
 import itertools
+import json
 import re
 import unicodedata
 from dataclasses import dataclass, replace
@@ -230,7 +231,7 @@ def one_side(blocks: list[Block]) -> dict[str, str]:
     return {b.movement: b.side for b in blocks if b.kind == "work" and b.side in ("left", "right")}
 
 
-def notes(about: str, menu: str, sides: dict[str, str], level: str) -> str:
+def notes(about: str, menu: str, sides: dict[str, str], level: str, light: set[str]) -> str:
     """The planned movements' catalog notes (`movements --about`), once each, with what today's menu says of them. An
     expert's leave out what a rep is, where it's felt and what goes wrong, and an experienced listener's the last two,
     but where a movement touches today's limit."""
@@ -241,29 +242,29 @@ def notes(about: str, menu: str, sides: dict[str, str], level: str) -> str:
     for entry in filter(None, map(writers.MENU_ENTRY.match, menu.split("\n"))):
         name, one = entry.group(1), entry.group(2)
         sheet = re.match(r"(?:\n    .*)*", about[found.get(writers._plain(name), len(about)):]).group(0)
-        keep = whole if one in sides or LIMITED.search(entry.string) else known
+        keep = whole if one in sides or one in light else known
         said = [m.group(2) for m in re.finditer(r"^    ([A-Z]\w+): (.+)$", sheet, re.MULTILINE) if m.group(1) in keep]
         if one in sides:
             side = sides[one]
             said = [" ".join(s for s in SENTENCES.split(text) if not OTHER_SIDE.search(s)) for text in said]
             said.append(f"Today: the {side} side only; the {'left' if side == 'right' else 'right'} one rests, for their limit.")
-        elif LIMITED.search(entry.string):
+        elif one in light:
             said.append("This one touches today's limit.")
         out.append(f"- {name}: " + " ".join(filter(None, said)))
     return "\n".join(out)
 
 
-LIMITED = re.compile(r"load on today's limits: [^;.]*[1-9]")   # the menu's note on a movement that touches one (tools/brief.py)
+def saved_menu(full: str) -> dict:
+    """The menu saved beside a draft (tools/menu.py's record), or {} with none to read."""
+    try:
+        with open(full[:-len(".draft.txt")] + ".menu.json", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
 
 
 def _names(menu: str) -> dict[str, str]:
     return {m.group(2): m.group(1) for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m}
-
-
-def _positions(menu: str) -> dict[str, str]:
-    """Each planned movement's position, by id: the first word of its line on the menu."""
-    return {m.group(2): re.split(r"[,;.]", m.string.split("): ", 1)[-1], maxsplit=1)[0].strip()
-            for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m}
 
 
 def level_of(brief: str) -> str:
@@ -717,7 +718,8 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
                         key=lambda run: run[0].number)
         skeleton, blocks = await measured({b.number for run in places for b in run})
     prompt, limits = host_prompt(deps, brief, blocks, places, ids, about.output,
-                                        feeds.output if feeds.code == 0 else "", tales)
+                                        feeds.output if feeds.code == 0 else "", tales,
+                                        {e["id"]: e for e in saved_menu(full).get("movements", [])})
     host = writers.block_model(deps, "host", model)
     try:
         hosted = await writers._ask(deps, "host", HOST, host, prompt, usage, THINKS, guide="blocks")
@@ -746,14 +748,15 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
 
 
 def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]], ids: list[str], about: str, feeds: str,
-                tales: list[Tale]) -> tuple[str, list[Limit]]:
-    """(the one page the host writes from, today's limits)."""
+                tales: list[Tale], facts: dict) -> tuple[str, list[Limit]]:
+    """(the one page the host writes from, today's limits). `facts` is the saved menu's entries, by id."""
     level = level_of(brief)
     likes, limits = writers._home_text(deps, "content.md"), limits_of(brief)
     menu = writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids)
-    loaded = {m.group(2) for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m and LIMITED.search(m.string)} - set(one_side(blocks))
+    light = {one for one in ids if facts.get(one, {}).get("light")}
     loads = re.search(r"^- Loads on hand: [^\n]*", brief, re.MULTILINE)
-    order = running_order(blocks, _names(menu), _positions(menu), loaded, places, level)
+    order = running_order(blocks, _names(menu), {one: e.get("position", "") for one, e in facts.items()}, light - set(one_side(blocks)),
+                          places, level)
     return "\n\n".join(filter(None, (
         f"Now: {deps.now}.",
         f"What they asked for today, in their words: \"{deps.asked}\"\nIf they asked for something to hear and the "
@@ -769,7 +772,7 @@ def host_prompt(deps, brief: str, blocks: list[Block], places: list[list[Block]]
         f"## The weather\n{writers._section(feeds, 'Weather') or 'not known'}",
         "## Their kit (nothing else is there)\n" + (loads.group(0) + "\n" if loads else "")
         + writers._section(writers.coach_brief(brief, ids), "Equipment notes").partition("\n")[2],
-        "# Movement notes\n" + notes(about, menu, one_side(blocks), level),
+        "# Movement notes\n" + notes(about, menu, one_side(blocks), level, light),
         "# Material\n" + ("\n\n".join(f"## {s.number}. {s.title}\n{s.text}" for s in tales if s.kind == "story") or "None today: tell no stories, and talk."),
         "\n".join(["# Short items", *(f"- {s.number} ({KINDS[s.kind]}): {s.text}" for s in tales if s.kind != "story")])
         if any(s.kind != "story" for s in tales) else "",

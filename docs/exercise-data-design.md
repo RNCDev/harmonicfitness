@@ -1,6 +1,6 @@
 # The exercise data carries the safety answer
 
-Status: approved (2026-12-26), not built yet. Points marked **[asked]** are what the maintainer asked for; **[call]** marks a choice made here for them to correct. Built after the script clock's first listening gate, as its own project.
+Status: approved (2026-12-26). Steps 1 and 2 (the stored answers and the switch to them) shipped in 0.118.0, with two labels this design didn't have: `kinds` and `main`. An answer that is the same delicate and off limits is written once (`knee = "no"`). The `why` that would let an answer be looser than the rule isn't built: until step 5 needs it, a looser answer is refused. The swaps, the adapted lines and the review of the answers (steps 3 to 5) are still to do. Points marked **[asked]** are what the maintainer asked for; **[call]** marks a choice made here for them to correct. Built after the script clock's first listening gate, as its own project.
 
 ## What we want
 

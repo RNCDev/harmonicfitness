@@ -48,7 +48,7 @@ Feeds, knowledge files and the brief come after the check-in.
 
 - "Just go" means ask nothing: profile defaults, normal readiness (unless feedback says otherwise), limits unchanged, assumptions in one line.
 - Never ask how they're coming in today. When they say ("slept badly", "feeling strong", "last one was too easy"), it changes the plan by the brief's Readiness rule (`knowledge/programming.md`); otherwise readiness is normal. Soreness from training isn't a limit: that muscle group goes lighter today. Pain in a joint is: `--limit <area>=delicate` for today. Feedback on the last workout ("too long"): `./harmonicfitness workouts feedback 1 "<what they said>"`, then what it teaches: `./harmonicfitness interests add --source feedback` (its `--help`). Pain in feedback: ask at the check-in.
-- A change for today only becomes `--limit area=level[:side]` (level `off-limits` or `delicate`). A lasting change, or a new problem, goes into `me/health.md` (a `[[limits]]` row, the prose, the clinician rules); an injury outside the catalog's areas is written "- Unlisted: <what>", with an `Avoid: <movements or flags>` line under `## Clinician rules`. Only the listener's report loosens a limit, by its `get limits` sign ("mostly" means not yet); clearing one adds `cleared = <YYYY-MM-DD>` to its row.
+- A change for today only becomes `--limit area=level[:side]` (level `off-limits` or `delicate`). A lasting change, or a new problem, goes into `me/health.md` (a `[[limits]]` row, the prose, the clinician rules); an injury outside the catalog's areas is written "- Unlisted: <what>", with an `Avoid: <movements, kinds or flags>` line under `## Clinician rules`. Only the listener's report loosens a limit, by its `get limits` sign ("mostly" means not yet); clearing one adds `cleared = <YYYY-MM-DD>` to its row.
 - **health.md waiting after a sync** (`check`, the brief or the build says "health.md changed on this computer and on the web app"): show the listener what differs between `me/health.md` and the web app's copy the message names (the limits, in plain words), ask which hold, write `me/health.md` to that with their permission, then run `./harmonicfitness sync --settled-health`. No brief until then.
 - Lasting changes: kits, likes and dislikes in `me/training.md`; topics (lines under `## Topics`) and taste in `me/content.md`.
 - **Photos of the kit** settle the Kit slot: the `setup` skill's Kits from photos (its readback is the Kit question).
@@ -64,12 +64,12 @@ If research was launched before the length was known, SendMessage it the length.
 ## 3. Brief
 
 ```
-./harmonicfitness brief --goal <goal> --minutes <N> (--kit "<kit>" | --preset <preset> | --equipment <ids>) --coach "<coach>" [--limit area=level[:side]]... [--avoid <movements-or-flags>] [--target <patterns-or-muscles>] --save me/workouts/<stem>/<stem>.draft.txt
+./harmonicfitness brief --goal <goal> --minutes <N> (--kit "<kit>" | --preset <preset> | --equipment <ids>) --coach "<coach>" [--limit area=level[:side]]... [--avoid <movements-kinds-or-flags>] [--target <patterns-or-muscles>] --save me/workouts/<stem>/<stem>.draft.txt
 ```
 
 Each workout has its own folder, named for the draft's stem, `<YYYY-MM-DD>-<goal>-<minutes>` (such as `2026-10-25-strength-25`). If that folder exists from an earlier workout today, add `-2` (then `-3`), so its menu isn't replaced.
 
-- It applies health.md's limits and the clinician's `Avoid:` lines itself; `--avoid` is for anything else to leave out today. `--target` focuses a targeted session; the level comes from the profile. `--coach` is the check-in's coach, so the brief quotes how they talk and their pace.
+- It applies health.md's limits and the clinician's `Avoid:` lines itself; `--avoid` is for anything else to leave out today: a whole kind by its plural ("no squats" or "swap the squats" is `--avoid squats`, every kind of squat), one movement by its id. `--target` focuses a targeted session; the level comes from the profile. `--coach` is the check-in's coach, so the brief quotes how they talk and their pace.
 - `--save` writes the brief and the menu beside the draft's path; the build needs that menu.
 - Exit 1: a `[[limits]]` row can't be read; run `./harmonicfitness check`, fix the row, rerun. Exit 64: a flag was wrong.
 - When it lists "Would open up" equipment, ask once whether one is on hand. Unanswered means no; yes means rerun the same command with `--add <item>` (the kit stays, so its weights still print).

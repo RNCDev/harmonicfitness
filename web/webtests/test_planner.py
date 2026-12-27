@@ -22,6 +22,10 @@ BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Level: exp
          "LIGHT ONLY today marks a movement that loads a limited area.\n\n### Healthy side only\nOnly the named side works.\n"
          "- **step-up** (`step-up`): standing, right side only; chair; novice; quads, glutes.\n"
          "- Loads on hand: dumbbells 20, 35, 70 lb (heaviest 70).\n\n## Programming guide\n- strength: Sets.\n")
+MENU = {"request": {"goal": "strength", "level": "experienced"}, "weights": {"unit": "lb", "dumbbells": [20, 35, 70]}, "movements": [
+    {"id": "goblet-squat", "level": "experienced", "main": ["strength", "conditioning"], "loaded": True, "easy": False},
+    {"id": "knee-circles", "level": "novice", "main": [], "loaded": False, "easy": True},
+    {"id": "step-up", "level": "novice", "main": ["strength"], "loaded": False, "easy": False, "side": "right"}]}
 SKELETON = "movements: goblet-squat\nclock: blocks\n\n@@ 60 | talk | Welcome\n\n@@ 60 | work goblet-squat 1 | Goblet squat\n"
 
 
@@ -42,6 +46,7 @@ class Planner(unittest.TestCase):
             return type("R", (), {"output": out, "all_messages": lambda self: []})()
         deps = tools.Deps(engine_root=".", home=".", keys={}, today="2026-12-27", now="2026-12-27 Sunday 08:00")
         with mock.patch.object(planner, "_asked", asked), mock.patch.object(planner, "_brief", lambda *a: BRIEF), \
+                mock.patch.object(blockwriter, "saved_menu", lambda *a: MENU), \
                 mock.patch.object(tools, "plan_skeleton", lambda *a: tools.ToolResult(code=0, output=SKELETON)):
             return asyncio.run(planner.plan(deps, None, None, "me/x.draft.txt", [])), prompts
 
@@ -56,7 +61,7 @@ class Planner(unittest.TestCase):
         self.assertIsNone(got)
 
     def test_sorting_the_menu_loses_no_movement_side_or_rule(self):
-        page = planner.sorted_menu(BRIEF)
+        page = planner.sorted_menu(BRIEF, MENU)
         for once in ("`goblet-squat`", "`knee-circles`", "`odd-one`", "`step-up`", "right side only", "LIGHT ONLY today",
                      "Only the named side works", "Loads on hand: dumbbells 20, 35, 70 lb"):
             self.assertEqual(page.count(once), 1, once)

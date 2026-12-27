@@ -249,7 +249,7 @@ def _check_health(path, text):
 
 def health_issues(text):
     """What's wrong in a health.md's text, notes left out: while anything is, some injury may have no limit applied."""
-    return [i.text for i in _check_health("health.md", text) if not i.note]
+    return [i.message for i in _check_health("health.md", text) if not i.note]
 
 
 def check(home_files=None):

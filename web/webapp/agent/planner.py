@@ -49,47 +49,40 @@ class Misses(BaseModel):
 
 ASKER, PLANNER, CHECKER = (Agent(output_type=kind, retries=3) for kind in (Asks, Plan, Misses))
 
-LEVELS = {"novice": 0, "experienced": 1, "advanced": 2}
-BIG = {"glutes", "quads", "hamstrings", "back", "chest"}
-ENTRY = re.compile(r"^- \*\*.+?\*\* \(`([a-z0-9-]+)`[^)]*\): (.*)$", re.MULTILINE)
-MUSCLES = re.compile(r"(?:novice|experienced|advanced); ([a-z ,]+?)(?:;|\.)")
-LOADED = re.compile(r"dumbbell|kettlebell|barbell|band|bar\b")
+LEVELS = ("novice", "experienced", "advanced")
 GROUPS = (("main", "Main work: big movements, where the main sets come from"),
           ("small", "Smaller work: arms, trunk and single joints, to pair with a main one or finish on"),
           ("easy", "Warm-up, mobility and breathing"))
 
 
-def group(movement: str, facts: str, level: int, conditioning: bool) -> str:
-    """Which of GROUPS a movement on the menu is in, by the catalog's facts on its line: its muscles, position, kit and level."""
-    found = MUSCLES.search(facts)
-    muscles = {x.strip() for x in found.group(1).split(",")} if found else set()
-    own = next((n for name, n in LEVELS.items() if f", {name};" in facts), 0)
-    if re.search(r"\b(?:mobility|breathing|skill),", facts):
+def group(entry: dict, request: dict) -> str:
+    """Which of GROUPS a movement on the saved menu is in, by its labels: a main one where the catalog says so, for strength
+    only with a weight or at the listener's own level."""
+    if entry.get("easy"):
         return "easy"
-    if not muscles & BIG or movement.startswith("wall-"):
+    conditioning = request.get("goal") == "conditioning"
+    if ("conditioning" if conditioning else "strength") not in entry.get("main", ()):
         return "small"
-    if conditioning:
-        return "main" if len(muscles) >= 3 and not facts.startswith("seated") else "small"
-    return "main" if len(muscles) >= 2 and (LOADED.search(facts.partition(";")[2].partition(";")[0]) or own >= level) else "small"
+    own, theirs = (LEVELS.index(x) if x in LEVELS else 0 for x in (entry.get("level"), request.get("level")))
+    return "main" if conditioning or entry.get("loaded") or own >= theirs else "small"
 
 
-def sorted_menu(brief: str) -> str:
-    """The brief as the planner reads it (blockwriter.for_planner), its menu sorted into GROUPS: from two hundred
-    movements by pattern a small model built sprints out of seated arm drills."""
+def sorted_menu(brief: str, menu: dict) -> str:
+    """The brief as the planner reads it (blockwriter.for_planner), its movements sorted into GROUPS by the saved menu's
+    labels: from two hundred movements by pattern a small model built sprints out of seated arm drills."""
     slim = blockwriter.for_planner(brief)
     head, mark, rest = slim.partition("\n## Safe menu")
-    menu, guide, after = rest.partition("\n## Programming guide")
+    listed, guide, after = rest.partition("\n## Programming guide")
     if not (mark and guide):
         return slim
-    short = {m.group(1): m.group(0) for m in re.finditer(r"^- `([a-z0-9-]+)`.*$", menu, re.MULTILINE)}
-    level = LEVELS.get(blockwriter.level_of(brief), 0)
+    short = {m.group(1): m.group(0) for m in re.finditer(r"^- `([a-z0-9-]+)`.*$", listed, re.MULTILINE)}
     lines: dict[str, list[str]] = {name: [] for name, _ in GROUPS}
-    for m in ENTRY.finditer(writers._section(brief, "Safe menu")):
-        if m.group(1) in short:
-            lines[group(m.group(1), m.group(2), level, brief.startswith("# Today's brief: conditioning"))].append(short.pop(m.group(1)))
-    lines["small"] += short.values()   # a line it couldn't read stays on the menu
+    for entry in menu.get("movements", []):
+        if entry["id"] in short:
+            lines[group(entry, menu.get("request", {}))].append(short.pop(entry["id"]))
+    lines["small"] += short.values()   # one the saved menu doesn't hold stays on the page
     # and so does all that isn't a movement: the weights on hand, what LIGHT ONLY and the healthy side mean
-    said = [line.replace("### Healthy side only", "Healthy side only:") for line in menu.split("\n") if line.strip()
+    said = [line.replace("### Healthy side only", "Healthy side only:") for line in listed.split("\n") if line.strip()
             and not re.match(r"- `[a-z0-9-]+`|### (?!Healthy side only)|Every movement in the script|- Would open up", line)]
     return (head + mark + "\nEvery movement in the plan comes from here, by id. Sorted by code from what each one trains.\n"
             + "\n".join(said) + "\n\n"
@@ -117,15 +110,13 @@ def measured(skeleton: str) -> tuple[str, int]:
             f"{sorted(rests)[len(rests) // 2]} s or less."), moving
 
 
-def unowned(brief: str, parts: list) -> tuple[list[str], str]:
-    """(the weights a plan names that aren't on hand, those that are), both in pounds or kilos as the brief lists them."""
-    line = re.search(r"^- Loads on hand: (.*?)(?:\. (?:At the|Prescribe)|$)", brief, re.MULTILINE)
-    if not line:
-        return [], ""
-    listed = re.sub(r" \(heaviest[^)]*\)", "", line.group(1))
-    own = set(re.findall(r"\d+(?:\.\d+)?", listed))
-    named = {w for p in parts for i in p.items for w in re.findall(r"(\d+(?:\.\d+)?) ?(?:lb|kg)\b", i.load)}
-    return (sorted(named - own, key=float) if own else []), listed
+def unowned(menu: dict, parts: list) -> tuple[list[str], str]:
+    """(the weights a plan names that aren't on hand, those that are), in the unit the kit lists them in."""
+    kit = {k: v for k, v in (menu.get("weights") or {}).items() if k != "unit"}
+    own = {float(w) for ws in kit.values() for w in ws}
+    named = {float(w) for p in parts for i in p.items for w in re.findall(r"(\d+(?:\.\d+)?) ?(?:lb|kg)\b", i.load)}
+    listed = "; ".join(f"{k} {', '.join(f'{w:g}' for w in ws)} {menu['weights']['unit']}" for k, ws in kit.items())
+    return ([f"{w:g}" for w in sorted(named - own)] if own else []), listed
 
 
 def last_time(brief: str) -> str:
@@ -179,7 +170,8 @@ async def asks(deps, model, usage, path: str) -> list[Ask]:
 async def plan(deps, model, usage, path: str, wanted: list[Ask]) -> tuple[str, Plan] | None:
     """(the skeleton, its plan), or None when no plan could be laid out and the agent plans instead."""
     own, model, brief = model, writers.block_model(deps, "plan", model), _brief(deps, path)
-    page, limits = sorted_menu(brief), blockwriter.limits_of(brief) or "None today."
+    menu = blockwriter.saved_menu(tools._mine(deps, path)[0])
+    page, limits = sorted_menu(brief, menu), blockwriter.limits_of(brief) or "None today."
     todo = "\n".join(f"- {a.want} (done when: {a.test})" for a in wanted if a.about == "plan")
     said = f"# What they typed\n\"{deps.asked}\"\n\n# What they asked for\n{todo or '- What they typed.'}\n\n"
     aim = re.search(r"they're moving for (\d+) to", brief)
@@ -188,7 +180,7 @@ async def plan(deps, model, usage, path: str, wanted: list[Ask]) -> tuple[str, P
         for _ in range(TRIES):
             got = await _asked(deps, "plan", PLANNER, model, prompt, usage, history)
             history, made = got.all_messages(), got.output
-            odd, own = unowned(brief, made.parts)
+            odd, own = unowned(menu, made.parts)
             if odd:
                 writers.logline(deps, "plan refused: a weight not on hand")
                 prompt = (f"They don't own a {' or a '.join(odd)}. On hand: {own}. Plan again, changing only that; at the heaviest, make a "
@@ -210,9 +202,9 @@ async def plan(deps, model, usage, path: str, wanted: list[Ask]) -> tuple[str, P
             if reads == READS:
                 break
             reads += 1
-            menu = writers._section(page, "Safe menu")
+            choices = writers._section(page, "Safe menu")
             misses = (await _asked(deps, "check-plan", CHECKER, model, usage=usage, prompt=(
-                f"{said}# Last time\n{last_time(brief)}\n\n# Their limits\n{limits}\n\n{menu}\n\n# The plan as it runs\n{facts}"))).output.misses
+                f"{said}# Last time\n{last_time(brief)}\n\n# Their limits\n{limits}\n\n{choices}\n\n# The plan as it runs\n{facts}"))).output.misses
             writers.logline(deps, f"plan read: {len(misses)} missed")
             if not misses:
                 break

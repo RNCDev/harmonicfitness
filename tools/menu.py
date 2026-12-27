@@ -56,16 +56,20 @@ EFFORT_WORDS = {"easy", "steady", "hard", "brisk", "light", "slow", "quick", "fa
 
 
 def record(request: dict, sel: catalog.Selection, sides: Dict[str, str], seconds: int, date: str,
-           health_sha256: Optional[str] = None) -> dict:
+           health_sha256: Optional[str] = None, light=frozenset(), weights: Optional[dict] = None) -> dict:
     """The menu file's contents: the request, the day, a hash of health.md as the brief read it, and every
-    movement allowed."""
+    movement allowed, with the facts a planner sorts and a writer coaches by, so neither reads them back out of the
+    brief's sentences: its position, level, the sessions it can be a main movement in, whether it takes a weight, and
+    whether it loads one of today's limited areas (`light`). `weights` is what's on hand: {"unit": "lb", "dumbbells": [20]}."""
     def entry(m, side=None):
-        out = {"id": m.id, "name": m.name, "aliases": list(m.aliases)}
+        out = {"id": m.id, "name": m.name, "aliases": list(m.aliases), "position": m.position, "level": m.level,
+               "main": list(m.main), "easy": m.intensity in ("mobility", "breathing", "skill"),
+               "loaded": catalog.loaded(m), "light": m.id in light}
         if side:
             out["side"] = side
         return out
     return {"format": FORMAT, "date": date, "health_sha256": health_sha256, "request": request, "seconds": seconds,
-            "movements": [entry(m) for m in sel.allowed] + [entry(m, sides.get(m.id, "healthy"))
+            "weights": weights or {}, "movements": [entry(m) for m in sel.allowed] + [entry(m, sides.get(m.id, "healthy"))
                                                             for m in sel.healthy_side_only]}
 
 

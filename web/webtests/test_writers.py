@@ -445,7 +445,7 @@ class BlockWriter(unittest.TestCase):
     def test_a_repeated_movement_keeps_its_notes_and_its_limit(self):
         menu = "- **goblet squat** (`goblet-squat`, liked, in the last session, and 2 of the last 4): standing; load on today's limits: low-back 1; LIGHT ONLY today."
         self.assertIn("LIGHT ONLY", writers._menu_entries("### squat\n" + menu, ["goblet-squat"]))
-        self.assertIn("touches today's limit", blockwriter.notes("", menu, {}, "novice"))
+        self.assertIn("touches today's limit", blockwriter.notes("", menu, {}, "novice", {"goblet-squat"}))
 
     def test_last_time_is_set_beside_today_for_a_kept_movement(self):
         block = blockwriter.Block(1, "work", 45, "Overhead press set 1, 45 seconds, 50 lb pair, slow lowering", "overhead-press", 1, "", 0, 20, 80)

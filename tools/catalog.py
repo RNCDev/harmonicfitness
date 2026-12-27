@@ -31,7 +31,7 @@ LEVEL_EXPLAINING = {
 }
 INTENSITIES = ("strength", "conditioning", "mobility", "skill", "breathing")
 EFFORTS = ("easy", "moderate", "hard")   # how hard a conditioning entry is; every one carries it
-FORMAT = 3
+FORMAT = 4   # 4 (0.118.0): `limits`, the stored safety answers, `kinds` and `main`
 # Flags a limit rules out by default, by area and level, on top of the row's own flags: an off-limits
 # low back keeps out bending and twisting the spine (injury-playbook.md, Low back).
 AREA_FLAGS = {("low-back", "off-limits"): ("spine-flexion", "spine-twist")}
@@ -52,6 +52,9 @@ CHAINS = (("foot", "ankle", "calf"),)
 SIDE_WORDS = ("left ", "right ", "both sides ")
 LIMIT_SIDES = ("left", "right", "both")
 LIMIT_LEVELS = ("off-limits", "delicate")
+YES, HEALTHY, NO = "yes", "healthy-side", "no"   # a stored safety answer, from the loosest to the strictest
+ANSWERS = (YES, HEALTHY, NO)
+MAIN_FOR = ("strength", "conditioning")          # the sessions a movement can be a main one in (`main`)
 SPOKEN_OK = re.compile(r"[A-Za-z .,'?!-]*")
 SIDE_SLOT = "{side}"   # in a limit cue: the limit's side, or BOTH_SIDES' word for its level
 BOTH_SIDES = {"off-limits": "injured", "delicate": "sore"}
@@ -89,6 +92,9 @@ class Movement:
     rep: str = ""            # spoken: what one rep is, or what a timed hold is and what ends it
     feel: str = ""           # spoken: where it should be felt, and where not (the check without a mirror)
     faults: List[str] = field(default_factory=list)   # spoken: common mistakes, each with its fix
+    limits: Dict[str, object] = field(default_factory=dict)   # area -> its answer, or {level: answer} (answer())
+    kinds: List[str] = field(default_factory=list)    # what a listener calls it: "no squats" means every squat
+    main: List[str] = field(default_factory=list)     # the sessions (MAIN_FOR) it can be a main movement in
 
 
 @dataclass
@@ -106,10 +112,11 @@ class Catalog:
     private_faults: List[str] = field(default_factory=list)   # private entries left out, and why
     unlisted: Tuple[str, ...] = ()   # real movements the catalog doesn't hold ([unlisted]): never on a menu
     preset_avoid: Dict[str, List[str]] = field(default_factory=dict)   # preset -> flags or ids it rules out
+    kinds: Dict[str, List[str]] = field(default_factory=dict)   # kind -> the words a listener says for all of it
 
 
-LIST_FIELDS = ("aliases", "needs", "patterns", "muscles", "flags", "cues", "easier", "harder", "faults")
-TABLE_FIELDS = ("loads", "support")
+LIST_FIELDS = ("aliases", "needs", "patterns", "muscles", "flags", "cues", "easier", "harder", "faults", "kinds", "main")
+TABLE_FIELDS = ("loads", "support", "limits")
 INT_FIELDS = ("seconds_per_rep", "hold_seconds", "transition_seconds")
 
 
@@ -149,7 +156,16 @@ def _movement(raw: dict, private: bool) -> Movement:
         setup=raw.get("setup", ""), cues=list(raw.get("cues", [])),
         easier=list(raw.get("easier", [])), harder=list(raw.get("harder", [])), private=private,
         has_loads="loads" in raw, effort=raw.get("effort", ""), rep=raw.get("rep", ""),
-        feel=raw.get("feel", ""), faults=list(raw.get("faults", [])))
+        feel=raw.get("feel", ""), faults=list(raw.get("faults", [])), limits=_answers(raw.get("limits", {})),
+        kinds=list(raw.get("kinds", [])), main=list(raw.get("main", [])))
+
+
+def _answers(table: dict) -> Dict[str, object]:
+    """`limits` as an area's answer each: its `fine` list is a yes at both levels."""
+    out = {k: v for k, v in table.items() if k != "fine"}
+    for area in table.get("fine", []):
+        out[area] = f"{YES} and {out[area]}" if area in out else YES   # listed twice: no answer, so problems names it
+    return out
 
 
 def private_movements(path: Optional[str] = None) -> List[dict]:
@@ -198,7 +214,8 @@ def load(path: Optional[str] = None, extra: Optional[List[dict]] = None) -> Cata
         presets={k: list(v.get("equipment", [])) for k, v in data.get("presets", {}).items()},
         movements=movements, entries=entries,
         limit_cues=dict(data.get("limit_cues", {})), private_faults=private_faults, unlisted=unlisted,
-        preset_avoid={k: list(v.get("avoid", [])) for k, v in data.get("presets", {}).items() if v.get("avoid")})
+        preset_avoid={k: list(v.get("avoid", [])) for k, v in data.get("presets", {}).items() if v.get("avoid")},
+        kinds={k: list(v) for k, v in data.get("kinds", {}).items()})
     if auto:   # an explicit `extra` is being checked, so its faults stay visible
         _hold_back_faulty_private(cat)
     return cat
@@ -307,6 +324,7 @@ def problems(cat: Catalog) -> List[str]:
             out.append(f"Movement {m.id} has the unknown effort \"{m.effort}\" (choose from: {', '.join(EFFORTS)}).")
         if m.effort and m.intensity and m.intensity != "conditioning":
             out.append(f"Movement {m.id} has an effort but is not a conditioning movement; only those carry one.")
+        out += _label_problems(cat, m)
         if m.level and m.level not in LEVELS:
             out.append(f"Movement {m.id} has the unknown level \"{m.level}\".")
         if m.position not in POSITIONS:
@@ -358,6 +376,36 @@ def problems(cat: Catalog) -> List[str]:
             avoid_set(cat, words)
         except ValueError as e:
             out.append(f"The preset {name}'s avoid list has {e}.")
+    return out
+
+
+def _label_problems(cat: Catalog, m: Movement) -> List[str]:
+    """Faults in the labels code decides from. Every area is answered at both levels, never more loosely than the
+    movement's own loads and flags say (rule), nor more loosely off limits than delicate; a movement named for a kind
+    ("box squat") carries it, so asking for none of them leaves it out."""
+    out = [f"Movement {m.id} has the unknown kind \"{k}\"." for k in m.kinds if k not in cat.kinds]
+    out += [f"Movement {m.id} has the unknown main \"{x}\" (choose from: {', '.join(MAIN_FOR)})." for x in m.main if x not in MAIN_FOR]
+    if not m.private:
+        words = f" {plain(m.name)} "
+        out += [f"Movement {m.id} is named for the kind \"{k}\" but isn't labeled with it." for k in cat.kinds
+                if f" {plain(k)} " in words and k not in m.kinds]
+    if not m.limits:   # worked out by rule: every private movement, until its owner writes the answers
+        return out + ([] if m.draft or m.private else [f"Movement {m.id} has no limits: every area needs its answer."])
+    out += [f"Movement {m.id} has the unknown area \"{a}\" in its limits." for a in m.limits if a not in cat.areas]
+    for area in cat.areas:
+        stored = m.limits.get(area)
+        given = [stored.get(level) if isinstance(stored, dict) else stored for level in ("delicate", "off-limits")]
+        if any(a not in ANSWERS for a in given):
+            out.append(f"Movement {m.id} needs an answer for {area} in its limits, delicate and off limits: {', '.join(ANSWERS)}.")
+            continue
+        if ANSWERS.index(given[1]) < ANSWERS.index(given[0]):
+            out.append(f"Movement {m.id}: its answer for {area} is looser off limits than delicate.")
+        for level, a in zip(("delicate", "off-limits"), given):
+            least = rule(m, area, level)[0]
+            if ANSWERS.index(a) < ANSWERS.index(least):
+                out.append(f"Movement {m.id}: its answer for {area} {level} is \"{a}\", looser than its loads and flags allow (\"{least}\").")
+            if a == HEALTHY and not m.sided:
+                out.append(f"Movement {m.id}: {area} is \"{HEALTHY}\", but it isn't a one-sided movement.")
     return out
 
 
@@ -500,22 +548,36 @@ def about(cat: Catalog, m: Movement, side: str = "", allowed: Optional[Set[str]]
     return out
 
 
-def avoid_set(cat: Catalog, words: List[str]) -> Set[str]:
-    """Movement ids and flags to rule out, from words a clinician's Avoid: line or --avoid gives: a flag in
-    any case ("Impact", "spine flexion"), or a movement by id, name or alias (resolve: "overhead press",
-    "burpees"). ValueError names a word that is neither, since an avoid that rules nothing out protects
+def of_kind(cat: Catalog, word: str) -> Set[str]:
+    """Every movement of the kind a listener's word names ("squats", "running"), or none when it names no kind."""
+    said = plain(word)
+    return {m.id for k, words in cat.kinds.items() if said in {plain(k), *map(plain, words)}
+            for m in cat.movements.values() if k in m.kinds}
+
+
+def meant(cat: Catalog, word: str, every: bool = False) -> Set[str]:
+    """The movements ruled out by a word: the one with exactly that id or name ("push-up"), else all of its kind
+    ("push-ups", "squat"), else whichever goes by it. With `every`, a clinician's word, the kind comes first."""
+    one, kind = resolve(cat, word), of_kind(cat, word)
+    exact = one is not None and plain(word) in (plain(one.id), plain(one.name))
+    if kind and (every or not exact):
+        return kind | ({one.id} if one and every else set())
+    return {one.id} if one else set()
+
+
+def avoid_set(cat: Catalog, words: List[str], every: bool = False) -> Set[str]:
+    """Movement ids and flags to rule out, from words a clinician's Avoid: line (`every`) or --avoid gives: a flag
+    in any case ("Impact", "spine flexion"), or movements by id, name, alias or kind (meant: "overhead press",
+    "squats"). ValueError names a word that is none of them, since an avoid that rules nothing out protects
     nothing."""
     out: Set[str] = set()
     for word in words:
         flag = plain(word, hyphens=True).replace(" ", "-")
-        m = None if flag in cat.flags else resolve(cat, word)
-        if flag in cat.flags:
-            out.add(flag)
-        elif m is not None:
-            out.add(m.id)
-        else:
-            raise ValueError(f"\"{word.strip()}\" isn't a movement or a flag (flags: {', '.join(cat.flags)}); "
-                             "name a movement as the catalog does, or a flag")
+        found = {flag} if flag in cat.flags else meant(cat, word, every)
+        if not found:
+            raise ValueError(f"\"{word.strip()}\" isn't a movement, a kind or a flag (kinds: {', '.join(cat.kinds)}; "
+                             f"flags: {', '.join(cat.flags)}); name a movement as the catalog does, a kind or a flag")
+        out |= found
     return out
 
 
@@ -558,9 +620,37 @@ def meaning(area: str, level: str, side: str = "both") -> str:
     return text + (", and nothing done standing, kneeling or on all fours" if AREA_POSITIONS.get((area, level)) else "")
 
 
-def threshold(limit: Limit) -> int:
-    """The smallest load on the limit's area that rules a movement out."""
-    return 1 if limit.level == "off-limits" else 2
+def rule(m: Movement, area: str, level: str) -> Tuple[str, List[str]]:
+    """(the answer a movement's loads, position and flags give for one area, why it isn't a yes). What the stored
+    answers were first written from (0.118.0) and are held to (_label_problems); it decides only for a movement with
+    none stored, a listener's own."""
+    why = [f for f in AREA_FLAGS.get((area, level), ()) if f in m.flags]
+    # any limit, delicate or off limits, rules out all impact work (landing jars the whole body), and fast work that
+    # loads the area at all, on either side: fast arm work in a chair is fine for a delicate foot
+    chain = next((c for c in CHAINS if area in c), (area,))
+    touches = any(m.loads.get(a, 0) > 0 or m.support.get(a, 0) > 0 for a in chain)
+    why += [f for f in ("impact", "fast") if f in m.flags and f not in why and (f == "impact" or touches)]
+    if m.position in AREA_POSITIONS.get((area, level), ()):
+        why.append(f"{m.position} with the {area} off limits")
+    said, need = f"{area} {'off limits' if level == 'off-limits' else 'delicate'}", 1 if level == "off-limits" else 2
+    if m.support.get(area, 0) >= need or (not m.sided and m.loads.get(area, 0) >= need):
+        why.append(said)
+    if why or m.loads.get(area, 0) < need:
+        return (NO if why else YES), why
+    # lying on one side, the working leg or arm may be the top one (a Copenhagen plank) or the bottom one (a side
+    # plank), and the one-side check forbids the other side's name: a set-up that can't be said (lie on the right side,
+    # right knee on the bench), so it isn't offered one side only (0.50.2's loop)
+    return (NO, ["lying on one side"]) if "lying-side" in m.flags else (HEALTHY, [said])
+
+
+def answer(m: Movement, area: str, level: str) -> str:
+    """Whether someone with this area limited at this level does the movement: yes, on the healthy side only, or no.
+    Read from its `limits`; an area missing there is a no, never a yes."""
+    if not m.limits:
+        return rule(m, area, level)[0]
+    stored = m.limits.get(area)
+    found = stored.get(level) if isinstance(stored, dict) else stored
+    return found if found in ANSWERS else NO
 
 
 def select(cat: Catalog, equipment: Set[str], level: str, limits: List[Limit],
@@ -568,9 +658,9 @@ def select(cat: Catalog, equipment: Set[str], level: str, limits: List[Limit],
     """Sort every movement into allowed, healthy-side-only or left out, with the reasons.
 
     "draft" and "equipment" end the checks; the rest accumulate. A rehab entry named in a limit's
-    `rehab` list skips that limit's checks (any other movement named there does not). A limit on
-    both sides counts a sided movement's support as well as its load. `avoid` holds movement ids
-    or flags."""
+    `rehab` list skips that limit's checks (any other movement named there does not). Each limit's answer is
+    the one stored with the movement (answer); on both sides, the healthy side only is a no. `avoid` holds
+    movement ids or flags."""
     allowed: List[Movement] = []
     healthy: List[Movement] = []
     left_out: Dict[str, List[str]] = {}
@@ -600,38 +690,15 @@ def select(cat: Catalog, equipment: Set[str], level: str, limits: List[Limit],
         for lim in limits:
             if m.rehab and m.id in lim.rehab:
                 continue
-            need = threshold(lim)
-            bad = [f for f in list(lim.flags) + list(AREA_FLAGS.get((lim.area, lim.level), ()))
-                   if f in m.flags]
-            bad = list(dict.fromkeys(bad))
-            # any limit, delicate or off limits, rules out all impact work (landing jars the whole body),
-            # and fast work that loads the area at all, on either side: fast arm work in a chair is fine
-            # for a delicate foot
-            chain = next((c for c in CHAINS if lim.area in c), (lim.area,))
-            touches = any(m.loads.get(a, 0) > 0 or m.support.get(a, 0) > 0 for a in chain)
-            bad += [f for f in ("impact", "fast") if f in m.flags and f not in bad
-                    and (f == "impact" or touches)]
-            reasons += bad   # a flag is its own reason
-            if m.position in AREA_POSITIONS.get((lim.area, lim.level), ()):
-                reasons.append(f"{m.position} with the {lim.area} off limits")
+            reasons += [f for f in lim.flags if f in m.flags]   # a flag the limit's own row rules out
+            said = answer(m, lim.area, lim.level)
             why = f"{lim.area} {'off limits' if lim.level == 'off-limits' else 'delicate'}"
-            if lim.side == "both" or not m.sided:   # both sides limited: the resting side counts too
-                hit = max(m.loads.get(lim.area, 0), m.support.get(lim.area, 0) if m.sided else 0) >= need
-            elif m.support.get(lim.area, 0) >= need:
-                hit = True
-            else:
-                hit = False
-                if m.loads.get(lim.area, 0) >= need:
-                    one_side.append((lim.side, why))
-            if hit:
-                reasons.append(why)
+            if said == HEALTHY and lim.side != "both":
+                one_side.append((lim.side, why))
+            elif said != YES:
+                reasons += rule(m, lim.area, lim.level)[1] or [why]
         if {side for side, _ in one_side} >= {"left", "right"}:
             reasons += [why for _, why in one_side]   # no healthy side is left to work
-        if one_side and not reasons and "lying-side" in m.flags:
-            # lying on one side, the working leg or arm may be the top one (a Copenhagen plank) or the bottom one
-            # (a side plank), and the one-side check forbids the other side's name: a set-up that can't be said
-            # (lie on the right side, right knee on the bench), so it isn't offered one side only (0.50.2's loop)
-            reasons.append("lying on one side")
         if reasons:
             left_out[m.id] = list(dict.fromkeys(reasons))
         elif one_side:

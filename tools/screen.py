@@ -111,12 +111,14 @@ def screen(request: dict, cat: catalog.Catalog, goals, profile, h) -> Screen:
         warnings.append(f"health.md: {gap}")
     limits = own + list(request.get("limits") or [])
     likes, dislikes = ids(cat, context.likes(profile)), ids(cat, context.dislikes(profile))
+    kinds = {i for word in context.dislikes(profile) for i in catalog.meant(cat, word)}   # "squats" is every squat,
+    dislikes |= kinds - likes                                                             # but for one they like
     lr = _learned(profile)   # what feedback has taught: a like adds, a firm dislike leaves a movement off
     likes |= ids(cat, lr.likes) - dislikes
     dislikes |= ids(cat, lr.dislikes) - ids(cat, context.likes(profile))
     avoid = set(request.get("avoid") or ())
     try:   # the clinician's Avoid: lines apply on every run; one that rules nothing out protects nothing
-        avoid |= catalog.avoid_set(cat, health.clinician_avoids(h))
+        avoid |= catalog.avoid_set(cat, health.clinician_avoids(h), every=True)
     except ValueError as e:
         raise Unfit(f"health.md, an Avoid: line under Clinician rules: {e} (run ./harmonicfitness check)")
     try:
@@ -133,10 +135,10 @@ def clamp(part: dict, total: int) -> int:
 
 
 def healthy_side(m: catalog.Movement, limits: List[catalog.Limit]) -> str:
-    """The side a healthy-side-only movement works: the one opposite the sided limit that loads it."""
+    """The side a healthy-side-only movement works: the one opposite the limit whose answer that is."""
     for lim in limits:
         skipped = m.rehab and m.id in lim.rehab   # as in catalog.select
-        if lim.side in OTHER_SIDE and not skipped and m.loads.get(lim.area, 0) >= catalog.threshold(lim):
+        if lim.side in OTHER_SIDE and not skipped and catalog.answer(m, lim.area, lim.level) == catalog.HEALTHY:
             return OTHER_SIDE[lim.side]
     return "healthy"
 

@@ -167,7 +167,7 @@ AVOID = "avoid:"
 
 
 def clinician_avoids(h):
-    """The movement ids and flags on every "Avoid: <ids or flags>" line under `## Clinician rules`,
+    """The movements, kinds and flags on every "Avoid: <ids, kinds or flags>" line under `## Clinician rules`,
     in order, which the brief's safety screen rules out on every run."""
     out = []
     for line in _section_lines(h, CLINICIAN_HEADING):

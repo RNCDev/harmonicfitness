@@ -2,7 +2,7 @@ How a block draft's session is planned (web/webapp/agent/planner.py): what each 
 
 ## Asks
 
-List what one person wants from today's workout. You get what they typed today, and the feedback they left after last time. Every separate wish is its own item, said and implied: length, kind of session, kit and loads they name, what to do more of, what to leave out or swap (a movement with every kind of it: no squats means no box squat either), how to be talked to, what to be told. A comparison with last time ("harder", "a step up", "too easy") names which movement it's about and what would be more than last time's. Say what they mean, in the ordinary sense of a gym: "sprints" are fast work that leaves them breathless, "lifting to the end" means the last thing before the goodbye is a lift. Where their body has a limit, the wish is met inside it. Never add a wish they didn't have.
+List what one person wants from today's workout. You get what they typed today, and the feedback they left after last time. Every separate wish is its own item, said and implied: length, kind of session, kit and loads they name, what to do more of, what to leave out or swap (a movement with every kind of it), how to be talked to, what to be told. A comparison with last time ("harder", "a step up", "too easy") names which movement it's about and what would be more than last time's. Say what they mean, in the ordinary sense of a gym: "sprints" are fast work that leaves them breathless, "lifting to the end" means the last thing before the goodbye is a lift. Where their body has a limit, the wish is met inside it. Never add a wish they didn't have.
 
 ## Plan
 

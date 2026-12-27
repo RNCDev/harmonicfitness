@@ -16,6 +16,10 @@ On the web app, code now runs the clock and the coach only talks: every go, rest
 - **Coaching that suits your level.** Experienced listeners get the name, the weight, the reps and one cue, and move for more of the session.
 - `web/dev.sh` starts the voice service too, so a workout can be recorded on your own computer.
 
+- **Every movement now stores its own safety answer.** For each of the 13 body areas, sore or off limits, the catalog says yes, the healthy side only, or no, and the menu reads that. The answers were written from the old rules and give the same menus: 4,078 combinations of limits were compared. The tests refuse an answer looser than a movement's joint loads allow. `./harmonicfitness movements --limit knee=delicate:left` lists them.
+- **"No squats" means every squat.** Movements carry the kinds a listener would call them (squat, lunge, push-up, plank and 14 more). `--avoid`, a clinician's `Avoid:` line and a dislike take a kind. Before, "squats" left out the air squat alone, and a box squat could take its place.
+- **Movements say whether they can be the main work** of a strength or conditioning session. Overhead presses, and bike and rower intervals, now count.
+
 ### Changed
 - The web app's scripts are planned and researched by Muse Ember 1.1 and written by Gemini Helium, all through OpenRouter. Claude Sonnet 5.6 can write instead (`HARMONICFITNESS_WRITER=sonnet`), and steps in when Helium doesn't answer. A 30-minute script came to 10 or 11 cents in three trial runs with Helium, and 20 in one with Sonnet.
 - Writers' requests go only to hosts that don't keep or train on them.
@@ -23,6 +27,8 @@ On the web app, code now runs the clock and the coach only talks: every go, rest
 - Asking to change a workout ("swap the squats", "make it shorter") starts from the one you have.
 - The check-in no longer asks how you're coming in today when your request already says.
 - A countdown is spoken in one go, on a one-second beat, in place of separately recorded words.
+- The saved menu holds each movement's labels and the weights on hand, so the web app's planner and writer no longer pick them out of the brief's text.
+- A plan with an impossible number (a set of 30,000 seconds) is refused at once.
 - The price of a script includes a tenth more characters, for lines a slower voice makes the recording say again.
 
 ### Removed
@@ -30,6 +36,8 @@ On the web app, code now runs the clock and the coach only talks: every go, rest
 
 ### For forks
 - Nothing to migrate. Scripts written before this still record as they did.
+- The movement catalog's format is 4 (`limits`, `kinds`, `main`). Movements of your own in `me/movements.toml` work as they are: with no `limits`, their joint loads decide, as before.
+- An `Avoid:` line or a dislike that names a kind now leaves out more than it did: "Avoid: deadlift" is every deadlift. To leave out one movement only, name a more specific one, such as "romanian deadlift".
 - The new writing is switched on in `fly.toml` (`HARMONICFITNESS_BLOCKS = "1"`). A Fly secret of the same name set to `0` goes back to the older writers' room.
 - Workouts made on a computer with Claude Code or Codex are written as before.
 

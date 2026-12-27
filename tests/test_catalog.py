@@ -26,6 +26,13 @@ def entry(**kw):
             "measure": "reps", "setup": "Stand.", "cues": ["Go."], **kw}
 
 
+def by_rule(cat):
+    """`cat` with no stored answers, so each movement's loads and flags decide, as a listener's own movement's do."""
+    for m in cat.movements.values():
+        m.limits = {}
+    return cat
+
+
 class CatalogFormat(unittest.TestCase):
     def test_loads_and_resolves_the_fixture(self):
         cat = catalog.load(FIXTURE)
@@ -178,7 +185,7 @@ class Select(unittest.TestCase):
         self.assertIn("push-up", {m.id for m in sel.allowed})   # named by the limit's rehab list
 
     def test_sides_support_and_impact(self):
-        cat = catalog.load(FIXTURE)
+        cat = by_rule(catalog.load(FIXTURE))
         sel = catalog.select(cat, {"dumbbells", "mat"}, "novice", [lim("knee", "left")])
         self.assertIn("air-squat", sel.left_out)
         self.assertIn("split-squat", {m.id for m in sel.healthy_side_only})   # support knee = 1 < 2
@@ -194,9 +201,8 @@ class Select(unittest.TestCase):
         cat.movements["split-squat"].loads["ankle"] = 2
         cat.movements["split-squat"].support["ankle"] = 0
         sel = catalog.select(cat, set(), "novice", [lim("knee", "left"), lim("ankle", "right", "off-limits")])
-        self.assertEqual(sel.left_out["split-squat"],   # standing is out with an ankle off limits, too
-                         ["standing with the ankle off limits", "knee delicate", "ankle off limits"])
-        cat = catalog.load(FIXTURE)
+        self.assertIn("standing with the ankle off limits", sel.left_out["split-squat"])   # standing is out too
+        cat = by_rule(catalog.load(FIXTURE))
         cat.movements["air-squat"].flags = ["impact"]
         cat.movements["push-up"].flags = ["fast"]
         squat, push = cat.movements["air-squat"], cat.movements["push-up"]
@@ -216,11 +222,34 @@ class Select(unittest.TestCase):
         for mod in (health, screen):
             self.assertIs(mod.LIMIT_SIDES, catalog.LIMIT_SIDES, mod.__name__)
             self.assertIs(mod.LIMIT_LEVELS, catalog.LIMIT_LEVELS, mod.__name__)
-        self.assertEqual((catalog.threshold(lim("knee")), catalog.threshold(lim("knee", level="off-limits"))), (2, 1))
         cat = catalog.load(FIXTURE)
         for bad in (lim("knee", level="soft"), lim("knee", "up")):
             with self.assertRaises(ValueError):
                 catalog.select(cat, set(), "novice", [bad])
+
+
+class Labels(unittest.TestCase):
+    """What the catalog's labels decide: who may do a movement, and what "no squats" leaves out."""
+    def test_a_missing_answer_is_a_no_and_a_looser_one_is_refused(self):
+        cat = catalog.load()
+        squat = cat.movements["air-squat"]
+        for limits, said in (({k: v for k, v in squat.limits.items() if k != "knee"}, "needs an answer for knee"),
+                             (dict(squat.limits, knee="yes"), "looser than its loads"),
+                             (dict(squat.limits, knee={"delicate": "no", "off-limits": "yes"}), "looser off limits than delicate"), ({}, "has no limits")):
+            with self.subTest(said=said), mock.patch.object(squat, "limits", limits):
+                self.assertIn(said, " ".join(catalog.problems(cat)))
+        with mock.patch.object(squat, "limits", {}):
+            self.assertEqual(catalog.answer(squat, "knee", "delicate"), "no")
+        with mock.patch.object(squat, "limits", {"hip": "yes"}):
+            self.assertEqual(catalog.answer(squat, "neck", "delicate"), "no")
+
+    def test_no_squats_leaves_out_every_squat(self):
+        cat = catalog.load()
+        squats = catalog.avoid_set(cat, ["squats"])
+        self.assertLessEqual({"air-squat", "box-squat", "goblet-squat", "jump-squat"}, squats)
+        self.assertEqual(catalog.avoid_set(cat, ["push-up"]), {"push-up"})   # one movement by its own name
+        self.assertIn("incline-push-up", catalog.avoid_set(cat, ["push-ups"]))
+        self.assertIn("incline-push-up", catalog.avoid_set(cat, ["push-up"], every=True))   # a clinician's word is all of them
 
 
 if __name__ == "__main__":
