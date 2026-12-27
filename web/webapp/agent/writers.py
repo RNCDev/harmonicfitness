@@ -559,6 +559,8 @@ class ToldIndex:
         self.facts = [t for t in dicts] + [NO_FACTS] * (len(self.items) - len(dicts))
         self.news = {t.get("format") for t in dicts if t.get("news")} - {None}
         self.articles = {a: t["title"] for t in dicts if (a := article(t.get("source")))}
+        # the pages an event was told from: a venue's calendar lists many, so such a link alone is no repeat
+        self.pages = {article(t.get("source")) for t in dicts if t.get("format") == ON} - {""}
         self.today = today
         keyed = [k for _, k in self.items if k]
         df: dict[str, int] = {}
@@ -578,6 +580,25 @@ class ToldIndex:
         return bool(both) and sum(map(self.weight, shared)) / both >= bar
 
 
+ON = "whats_on"   # the format of an event near them (knowledge/content.toml)
+
+
+def _act(title: str) -> set[str]:
+    """The words of an event's title that say who or what is on, its venue left off ("Big Jay Oakerson at Helium" is
+    "oakerson"); the whole title's when nothing is left."""
+    named = re.sub(r"^what[\u2019']?s on:?\s*", "", title.strip(), flags=re.IGNORECASE)
+    return _words(re.split(r"\s(?:at|@)\s", named, maxsplit=1, flags=re.IGNORECASE)[0]) or _words(named)
+
+
+def same_act(one: str, other: str) -> bool:
+    """Whether two events' titles name the same act: half the shorter one's words. Two acts at one venue share its
+    name, street, nights and calendar page, so nothing else tells them apart: on the real told log two comedians at
+    one club were more alike in their key words (0.43) than one show told twice (0.34), and a new act was dropped as
+    told (2026-12-27)."""
+    a, b = _act(one), _act(other)
+    return bool(a and b) and len(a & b) >= 0.5 * min(len(a), len(b))
+
+
 def retold(story, told) -> str | None:
     """The told title a story repeats, or None: most of a told title's words anywhere in the story's title and notes
     past their why-it's-theirs lines (only its opening was read until 0.98.0, and the Plante mask story, told twice
@@ -585,15 +606,22 @@ def retold(story, told) -> str | None:
     back on the ice), or, for an item logged with its key words, enough of them that it's the same story reworded.
     The why-it's-theirs lines name the listener's interests, so a told title made of them would match every new
     story on that topic. News of an event later than the day an item was told (new_event) is
-    that item only when its facts are closer still (SAME_LATER)."""
+    that item only when its facts are closer still (SAME_LATER). An event near them is one told before only when the
+    same act is on (same_act), told in the last few days or from the same page."""
     index = told if isinstance(told, ToldIndex) else ToldIndex(told)
     link = article(story.source)
-    if link in index.articles:   # the same article told again, whatever its kind
+    event = story.format == ON
+    if link in index.articles and not (event and link in index.pages):   # the same article told again, whatever its kind
         return index.articles[link]
     said = _words(story.title + " " + _facts(story.text))   # the listener's interests named are no match
     mine = set(story_keys(story.title, story.text))
     news = story.format in index.news
     for (title, keys), facts in zip(index.items, index.facts):
+        if event and facts.get("format") == ON:
+            if same_act(title, story.title) and (fresh(facts.get("date"), index.today)
+                                                 or link and link == article(facts.get("source"))):
+                return title
+            continue
         if (news or facts.get("news")) and not fresh(facts.get("date"), index.today):
             continue   # news of a new game, show or roster, matched by its team or venue alone: a new story
         if news and _words(title) != _words(story.title) and new_event(story.happened, facts.get("date"), index.today):

@@ -194,6 +194,25 @@ class Retold(unittest.TestCase):
                        {"title": told[0]["title"]}, {"text": "Embiid, Maxey: points, rebounds, lead. Sixers."}):
             self.assertEqual(writers.retold(game.model_copy(update=change), index), told[0]["title"], change)
 
+    def test_a_new_act_at_the_same_venue_is_no_retelling(self):
+        """An event near them is matched by who's on, never by its venue or the calendar page it was found on
+        (2026-12-27: a comedian and a library talk were dropped as told). The same act is still a repeat."""
+        page = "https://library.example.org/calendar/type/speakers-and-lectures"
+        keys = ["comedy", "club", "street", "saturday", "december", "headlining", "sets", "laugh"]
+        told = [{"title": "Ann Marlowe at The Cellar", "keys": ["marlowe", *keys], "date": "2026-12-26",
+                 "format": "whats_on", "news": True, "source": "https://cellar.example.com/events"},
+                {"title": "Frontiers in Space at Central Library", "keys": [], "date": "2026-12-04",
+                 "format": "whats_on", "news": True, "source": page}]
+        index = writers.ToldIndex(told, "2026-12-27")
+
+        def event(title, text="-", source="-"):
+            return writers.Told(number=1, topic="-", format="whats_on", title=title, source=source, text=text)
+        said = "At the comedy club on the street, headlining Saturday in December: two sets, after Ann Marlowe's. Laugh."
+        self.assertIsNone(writers.retold(event("Bo Tennant at The Cellar", said), index))
+        self.assertIsNone(writers.retold(event("Ruth Okafor at Central Library", "A talk.", page), index))
+        self.assertEqual(writers.retold(event("What's On: Ann Marlowe Tonight", "Late."), index), told[0]["title"])
+        self.assertEqual(writers.retold(event("Frontiers in Space", "A talk.", page), index), told[1]["title"])
+
     def test_a_told_list_that_cant_be_read_is_logged(self):
         """With no told list from content plan --json, the stories are checked against the plan's list alone, and
         the worker's log says so (never silently)."""

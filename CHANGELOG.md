@@ -4,6 +4,11 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.119.1] - 2026-12-27
+
+### Fixed
+- **A new show at a venue you've heard about before is no longer dropped as a repeat** (web app). What's-on items are now compared by who or what is on, never by the venue or the calendar page they were found on. The same act told in the last few days is still skipped.
+
 ## [0.119.0] - 2026-12-27
 
 On the web app, workouts hold more work and better company, and Claude Sonnet writes them. The first workout on 0.118.0 had 11 minutes of main work in 25, no story for eight minutes, and "smooth" eighteen times.
