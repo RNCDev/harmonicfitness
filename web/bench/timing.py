@@ -8,12 +8,15 @@ the record only gives the plan. For each timed block it prints planned against h
 opens it to the start of the one that ends it, then
 
     TIMING: pass             every timed block within 1.0 s, and every "three" to its cue within 0.3 s of 3.0 s
-    TIMING: fail (<blocks>)  and the numbers of those that aren't, a block with an unheard cue among them
+    TIMING: fail (<blocks>)  and the numbers of those that aren't, a block with an unheard cue among them, and any cue
+                             counted in that no block planned
+
+A cue word said alone that no block planned is listed and fails nothing: it may be coaching.
 
 A counted set is timed by the listener, so it is left out; so is a block no cue opens (the first rest, after the
 welcome). An older record has no blocks: its sets' seconds come from their labels ("45 seconds a side") and each is
 looked for in its own segment, by the record's timeline; the rests there aren't timed, since no label says when they
-end. Free, and all on this computer. Exit 0 on a pass, 1 on a fail."""
+end, and the verdict says "sets only": a cue no such set claims (a counted set's go) is listed there, never a fail. Free, and all on this computer. Exit 0 on a pass, 1 on a fail."""
 import argparse
 import bisect
 import json
@@ -171,7 +174,8 @@ def counted(row):
 
 
 def timed_blocks(rows, heard):
-    """The rows to print for a block record: every block between two cues, with what was heard of each."""
+    """(the rows to print for a block record: every block between two cues, with what was heard of each; the heard cues
+    the plan claims)."""
     opens = []
     for before, row in zip([None, *rows], rows):
         opens.append({"work": "go", "change": "switch"}.get(row["kind"])
@@ -191,13 +195,13 @@ def timed_blocks(rows, heard):
                     "count": start[0] - start[2] if start and start[2] is not None else None, "counted_in": bool(into),
                     "timed": bool(ends) and not counted(row), "heard": end[0] - start[0] if start and end else None,
                     "unheard": [w for w, c in ((opens[i], start), (ends, end)) if w and not c]})
-    return out
+    return out, [c for c in got if c]
 
 
 def timed_labels(rec, heard):
     """The same for an older record: each set's work, side by side, looked for in its own segment."""
     starts = [row["at"] for row in rec["timeline"]] + [float("inf")]
-    out = []
+    out, claimed = [], []
     for i, row in enumerate(rec["timeline"]):
         dose = re.search(r"(\d+) seconds( a side)?", row["label"])
         if not dose or row["label"].lower().startswith("rest"):
@@ -207,6 +211,7 @@ def timed_labels(rec, heard):
         for word in ["switch"] * bool(dose[2]) + ["rest"]:
             last = after[-1][1]
             after.append((word, next((c for c in here if c[1] == word and last and c[0] > last[0]), None)))
+        claimed += [c for _, c in after if c]
         for (word, start), (end_word, end) in zip(after, after[1:]):
             side = {"go": ", first side", "switch": ", second side"}[word] if dose[2] else ""
             out.append({"n": i + 1, "label": re.split(r",? \d+ seconds", row["label"])[0] + side,
@@ -219,7 +224,7 @@ def timed_labels(rec, heard):
             out.append({"n": i + 1, "label": "", "planned": None, "cue": "rest", "off": None, "at": end[0],
                         "count": end[0] - end[2] if end[2] is not None else None, "counted_in": True, "timed": False,
                         "heard": None, "unheard": []})
-    return out
+    return out, claimed
 
 
 def faults(row):
@@ -238,8 +243,8 @@ def clock(at):
     return f"{int(at) // 60}:{at % 60:04.1f}"
 
 
-def report(rows, sound, rec):
-    """The lines to print, the last one the verdict, and whether it passed."""
+def report(rows, extra, sound, rec):
+    """The lines to print, the last one the verdict, and whether it passed. `extra` is the heard cues no row claims."""
     out = [f"{'#':>3} {'cue at':>8} {'planned':>8} {'heard':>7} {'off':>6} {'count':>6}  block"]
     for row in rows:
         wrong = faults(row)
@@ -261,13 +266,23 @@ def report(rows, sound, rec):
     if offs:
         out.append(f"cues against the plan's clock: {len(offs)} heard, worst {max(offs):.2f} s off")
     out.append("unheard: " + (", ".join(unheard) or "none"))
+    for name, some in (("counted cues nobody planned", [c for c in extra if c[2] is not None]),
+                       ("lone cue words nobody planned", [c for c in extra if c[2] is None])):
+        out.append(f"{name}: " + (", ".join(f'"{word}" at {clock(at)}' for at, word, _ in some) or "none"))
     long = sound.silences()
     out.append(f"silences over {LONG:.0f} s: " + (", ".join(f"{s:.1f} s at {clock(at)}" for at, s in long) or "none"))
     planned = rec.get("planned_s") or 0
     out.append(f"total: {sound.seconds:.1f} s of {planned} planned, the end tone included")
-    bad = list(dict.fromkeys(r["n"] for r in rows if faults(r)))
-    passed = bool(timed) and not bad
-    out.append("TIMING: pass" if passed else f"TIMING: fail ({', '.join(f'#{n}' for n in bad) or 'nothing timed'})")
+    bad = [f"#{n}" for n in dict.fromkeys(r["n"] for r in rows if faults(r))]
+    sets_only = not rec.get("blocks")   # its labels don't say which other cues were meant
+    if not sets_only:
+        stray = sum(three is not None for _, _, three in extra)
+        bad += [f"{stray} counted nobody planned"] * bool(stray)
+    if not timed:
+        bad.append("nothing timed")
+    notes = ["sets only"] * sets_only + ([", ".join(bad)] if bad else [])
+    out.append(f"TIMING: {'fail' if bad else 'pass'}" + (f" ({'; '.join(notes)})" if notes else ""))
+    passed = not bad
     return out, passed
 
 
@@ -285,12 +300,13 @@ def main(argv=None):
     samples = np.frombuffer(decode(args.mp3), dtype="<i2").astype(np.float32) / 32768
     sound = Sound(samples)
     heard, said = listen(samples, sound)
-    rows = timed_blocks(rec["blocks"], heard) if rec.get("blocks") else timed_labels(rec, heard)
-    lines, passed = report(rows, sound, rec)
+    rows, claimed = timed_blocks(rec["blocks"], heard) if rec.get("blocks") else timed_labels(rec, heard)
+    extra = [c for c in heard if c not in claimed]
+    lines, passed = report(rows, extra, sound, rec)
     print("\n".join(lines))
     if args.json:
         with open(args.json, "w", encoding="utf-8") as f:
-            json.dump({"rows": rows, "cues": heard, "said": said}, f, indent=1)
+            json.dump({"rows": rows, "cues": heard, "unclaimed": extra, "said": said}, f, indent=1)
     return 0 if passed else 1
 
 
