@@ -289,8 +289,8 @@ def _lay(seg, marks, units, limit):
         tight = sum(tight for _, _, tight in filled)
         restless = round(sum(max(s - calm, 0.0) for s in silences), 6) if calm is not None else 0
         last = units[cuts[-1]:] if checks and calm is not None and cuts[-1] else []   # never the set's first line
-        cued = bool(last) and all(u.role in ("cue", "extra") for u in last)
-        score = (over, excess, tight, not cued, restless, [-c for c in cuts])
+        late = 1 if not last else 0 if all(u.role in ("cue", "extra") for u in last) else 2
+        score = (over, excess, tight, late, restless, [-c for c in cuts])
         if best is None or score < best[0]:
             best = (score, _Laid(items, over, excess, restless, tight, max(silences)))
     return best[1]
@@ -462,7 +462,7 @@ def _pace(voice):
     import voices
     rate, exact = voices.pace(voice)
     slow, fast = 1.0, tts_build.MEASURED_FAST if exact else tts_build.ESTIMATED_FAST
-    seed = voices._seed_file(voice)
+    seed = voices._seed_file(voice) if voice["engine"] == "phonon" or "qwen" in voice["model"] else None
     if exact and seed and voices.pace(voice, seed)[0] == rate:
         slow, fast = SHIPPED_SLOW, SHIPPED_FAST
     return _Pace(rate, lambda text: voices.clip_seconds(text, voice, rate / slow),

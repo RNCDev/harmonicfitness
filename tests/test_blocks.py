@@ -519,7 +519,8 @@ class Placed(unittest.TestCase):
         self.assertEqual(after(say(30, "one"), say(14, "two")), [])   # too long for a breath either side
         self.assertEqual(after(say(8)), [])
         for role in ("story", "setup", "safety"):
-            self.assertEqual(after(say(30, "one"), tag(role, say(8, "two"))), [], role)
+            for talk in (30, 53):
+                self.assertEqual(after(say(talk, "one"), tag(role, say(8, "two"))), [], role)
         self.assertEqual(after(say(30, "one"), say(8, "two"), movement="belly-breathing"), [])
 
     def test_a_pause_is_kept_and_counts_as_quiet(self):
