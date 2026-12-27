@@ -35,6 +35,9 @@ FIGURE = re.compile(r"(\$?)(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(st|nd|rd|th|s)?(
 
 MADE_BY = "An AI made this session, not a human trainer, so use your own good judgment."
 WHEN_TO_STOP = "Sharp pain means leave that move. Chest pain, or feeling faint, means stop and get help."
+# a sentence that says when to stop or ease off: cut only when a block has nothing else left to lose
+WARNS = re.compile(r"\b(?:pain\w*|hurts?|pinch\w*|sharp|numb\w*|tingl\w*|dizz\w*|faint\w*|light-?headed|ach(?:e|es|ing)|sore|doctor|surgeon|"
+                   r"clinician|physio\w*|stop|skip|ease off|back off)\b", re.IGNORECASE)
 SHARP = re.compile(r"\bsharp|\bstabb|\bhurts?\b", re.IGNORECASE)
 HEART = re.compile(r"\bchest\b[^.!?]*\b(?:pain|tight|pressure|hurt)|\b(?:pain|tight\w*|pressure)\b[^.!?]*\bchest\b|\bfaint|"
                    r"\blight-?headed|\bpass(?:ing)? out", re.IGNORECASE)
@@ -195,20 +198,24 @@ def _unsafe(cat, on_menu, declared, segments, i, role, sentence):
 
 def _cuts(paras, welcome):
     """[(how much it would be missed, paragraph, sentence)] for every sentence that could go: talk from its end, then
-    the middle of a story, then how to set up; never the welcome's safety, nor a block's only sentence."""
+    the middle of a story, then how to set up, and a warning (WARNS) after all of them; never the welcome's safety, nor a
+    block's only sentence."""
     out = []
     told = [(p, s) for p, (role, text) in enumerate(paras) if role == "story" for s in range(len(SENTENCES.split(text)))]
     for p, (role, text) in enumerate(paras):
         said = SENTENCES.split(text)
         for s in range(len(said)):
             last = s == len(said) - 1
-            if role in ("cue", "after") and last:
+            if role != "story" and WARNS.search(said[s]):
+                if role != "safety" or not welcome:
+                    out.append((9, p, s))
+            elif role in ("cue", "after") and (last or WARNS.search(said[-1])):
                 out.append((0, p, s))
             elif role == "story":
                 out.append((1 if (p, s) not in (told[0], told[-1]) else 3, p, s))
             elif role == "setup":
                 out.append((4 if last else 2, p, s))
-            elif role == "safety" and last and not welcome:
+            elif role == "safety" and (s or last) and not welcome:
                 out.append((5, p, s))
     return out if sum(len(SENTENCES.split(text)) for role, text in paras if role != "extra") > 1 else []
 

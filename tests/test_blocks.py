@@ -1069,6 +1069,16 @@ class Built(unittest.TestCase):
                     self.assertNotIn(gone, after)
         self.assertEqual(self.build(self.TEXT.replace("dead-bug 1", "burpee 1"))[0], 1)
 
+    def test_a_warning_is_the_last_thing_cut(self):
+        import mend
+        seg = draft.parse(HEAD + "@@ 7 | rest cat-cow 1 | Rest\n[safety]\nSit tall on the bench with your shoulders down. Breathe in for a "
+                          "slow count of four. Feel dizzy, breathe normally.\n[/safety]\n")[0]
+        for role in ("safety", "setup"):
+            one = dict(seg, lines=[(n, line.replace("safety", role)) for n, line in seg["lines"]])
+            new, gone = mend.trimmed(one, A_TALK, None, length, 8)
+            self.assertTrue(gone)
+            self.assertIn("Feel dizzy, breathe normally.", " ".join(line for _, line in new["lines"]))
+
     def test_figures_are_said_in_words(self):
         import mend
         for said, words in (("In 1984, 2,500 people", "In nineteen eighty-four, two thousand five hundred people"), ("by 1905", "by nineteen oh five"),
