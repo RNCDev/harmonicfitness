@@ -159,6 +159,18 @@ def _hard(seg):
     return seg["kind"] == "work" and one is not None and one.effort == "hard"
 
 
+def work(seg):
+    """How a set is worked, for its writer: breathing, hard, easy (warming up, stretching, mobility) or steady; "" for
+    a block that's no set."""
+    if seg["kind"] != "work":
+        return ""
+    one = _movement(seg)
+    if _breathing(seg) or _hard(seg):
+        return "breathing" if _breathing(seg) else "hard"
+    easy = one is not None and one.intensity == "mobility" or seg["label"].startswith(("Warm-up", "Cool-down"))
+    return "easy" if easy else "steady"
+
+
 def _calm(seg, limit):
     """The longest quiet a set should hold, or None where only the silence limit says."""
     return limit * CALM if seg["kind"] == "work" and not _breathing(seg) else None

@@ -18,6 +18,13 @@ def script(movements, body):
 
 
 class Names(unittest.TestCase):
+    def test_the_article_before_a_name_fits_it(self):
+        for movement, was, now in (("incline push-up", "It's a push-up with your hands raised.", "It's an incline push-up with"),
+                                   ("kettlebell deadlift", "A deadlift, then.", "A kettlebell deadlift, then.")):
+            for clock in ("", "clock: blocks\n"):
+                text = script(movement, was).replace("\n@@ 60 |", f"\n{clock}@@ 60 |" + (" work |" if clock else ""))
+                self.assertIn(now, shortnames.expand(CAT, text)[0])
+
     def test_a_short_name_becomes_the_one_declared_movement(self):
         new, n = shortnames.expand(CAT, script("incline push-up", "[count 3 go] Ten push-ups, slow and steady."))
         self.assertEqual(n, 1)

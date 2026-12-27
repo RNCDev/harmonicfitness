@@ -451,11 +451,11 @@ def lay_out_blocks(plan: dict, menu: dict, cat: catalog.Catalog, seconds: int, i
 def _listed(segs, words=None):
     """A block draft's segments as --json gives them, each with the `least` and `most` words to write for it and the
     most of a `closing` line over and above them, when `words` holds them (`words` is the most, as before), and
-    whether it's `breathing` work, where quiet is right."""
+    how a set is worked (`work`: easy, steady, hard or breathing)."""
     import blocks
     rows = [{"n": n, "kind": s["kind"], "movement": s["movement"], "set": s["set"], "side": s["side"],
              "seconds": s["seconds"], "story": any("[story]" in line for _, line in s["lines"]),
-             "breathing": blocks._breathing(s)}
+             "work": blocks.work(s)}
             for n, s in enumerate(segs, 1)]
     return rows if words is None else [dict(row, words=most, least=least, most=most, closing=closing)
                                            for row, (least, most, closing) in zip(rows, words)]

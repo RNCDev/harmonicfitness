@@ -82,20 +82,24 @@ def _inflect(name: str, said: str) -> str:
 def _replace(text: str, said: str, full: str) -> Tuple[str, int]:
     """Each `said` in `text` outside a story, not already part of `full`, said as `full`."""
     words = [re.escape(w) for w in re.split(r"[\s-]+", said.strip()) if w]
-    rx = re.compile(r"(?<![\w-])" + r"[\s-]+".join(words) + r"(?![\w-])", re.IGNORECASE)
+    rx = re.compile(r"(?<![\w-])(?:(an?)(\s+))?(" + r"[\s-]+".join(words) + r")(?![\w-])", re.IGNORECASE)
     tail = any(f" {_key(full)}".endswith(f" {form}") for form in _forms(said))
     head = " ".join(_key(full).split()[:-len(_key(said).split())]) if tail else ""   # "incline" of "incline push-up"
     done = 0
 
     def one(m):
         nonlocal done
-        before = " ".join(re.findall(r"[a-z']+", catalog.fold(m.string[max(0, m.start() - 60):m.start()])))
+        before = " ".join(re.findall(r"[a-z']+", catalog.fold(m.string[max(0, m.start(3) - 60):m.start(3)])))
         if head and (" " + before).endswith(" " + head):
             return m.group(0)   # already the full name
         if menu.negated(" ".join(before.split()[-menu.BEFORE:])):
             return m.group(0)   # "no push-ups today"
         done += 1
-        return _inflect(full, m.group(0))
+        article = m.group(1) or ""   # "a push-up" is "an incline push-up"
+        if article:
+            an = re.match(r"(?!uni|use|one)[aeiou]", full, re.IGNORECASE)
+            article = article[0] + ("n" if an else "") + m.group(2)
+        return article + _inflect(full, m.group(3))
     parts = STORY.split(text)
     out = [p if STORY.fullmatch(p) else rx.sub(one, p) for p in parts]
     return "".join(out), done

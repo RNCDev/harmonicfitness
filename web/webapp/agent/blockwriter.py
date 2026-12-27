@@ -47,7 +47,8 @@ class Tales(BaseModel):
 
 class BlockTalk(BaseModel):
     number: int = Field(description="the block's number in the running order")
-    text: str = Field(description="everything said in it")
+    text: str = Field(description="everything said in it, but for a set's last line")
+    last: str = Field(default="", description="a set's last line, where the running order gives it one")
 
 
 class Script(BaseModel):
@@ -61,9 +62,13 @@ TELLER = Agent(output_type=Tales, retries=2)
 SPEC = re.compile(r"(?P<kind>talk|rest|work|change)"
                   r"(?: (?!(?:left|right|first|second)(?: |$))(?P<movement>(?=[^ =]*[a-z])[^ =]+))?"
                   r"(?: (?P<set>[1-9]\d*))?(?: (?P<side>left|right|first|second))?(?: reps=(?P<reps>[1-9]\d*))?")
-STORIES = 3        # the stories find.md asks for: more only where there are more long rests
+STORIES = 3        # the stories find.md asks for
+MOST_STORIES = 5   # and the most a session has places for
+STORY_GAP = 420    # seconds: about the longest stretch without a story
+IN_A_SET = 35      # seconds: the shortest set a story is told in
 LONG_REST = 60     # seconds: a rest this long carries a story
-STORY_SHARE = 0.7  # the share of a long rest's words its story takes, the rest being talk and the way into what's next
+STORY_SHARE = 0.7  # the share of a rest's words its story takes, the rest being talk and the way into what's next
+SET_SHARE = 0.8    # and of a set's
 # paragraphs past a long rest's words, for a coach who talks fast: one for this many of its words, and one in the welcome
 # and the goodbye. None in a short rest: a host counts a spare in the block's words, and most of its talk went unheard
 SPARE = 80
@@ -100,7 +105,8 @@ class Block:
     least: int      # words to write, at the coach's pace
     most: int
     closing: int = 0   # and the most of one short last line over and above them, for a set's last seconds; 0 for none
-    breathing: bool = False   # breathing work, where quiet is right
+    work: str = ""     # how a set is worked, as the engine says: easy, steady, hard or breathing
+    story: bool = False   # a place for one
 
     @property
     def long(self) -> bool:
@@ -110,26 +116,71 @@ class Block:
 def read_blocks(skeleton: str, words: list[dict]) -> list[Block]:
     """A block skeleton's blocks, with each one's room in words as the engine gives it (tools.block_words)."""
     out = []
-    for n, (_, marker, seconds, _) in enumerate(writers.split(skeleton)[1], 1):
+    for n, (_, marker, seconds, body) in enumerate(writers.split(skeleton)[1], 1):
         spec, _, label = marker.partition("|")
         m = SPEC.fullmatch(" ".join(spec.split()))
         if not m or n > len(words):
             raise writers.NotReady(f"the skeleton's block {n} couldn't be read: {marker.strip()}")
         out.append(Block(n, m["kind"], seconds, label.strip(), m["movement"] or "", int(m["set"] or 0), m["side"] or "",
                          int(m["reps"] or 0),
-                         *(int(words[n - 1][k]) for k in ("least", "most", "closing")), bool(words[n - 1].get("breathing"))))
+                         *(int(words[n - 1][k]) for k in ("least", "most", "closing")), words[n - 1].get("work", ""), any("[story]" in x for x in body)))
     return out
 
 
-def with_places(skeleton: str) -> str:
-    """The skeleton with a story's mark in its long rests and nowhere else. A mark changes a block's room in words, so
+def story_places(blocks: list[Block], novice: bool) -> set[int]:
+    """The blocks that carry a story: every long rest, then an easy place in each stretch over about STORY_GAP without
+    one, at most MOST_STORIES in all. A novice's first round, all teaching, isn't counted. Never a counted or hard set."""
+    starts = dict(zip((b.number for b in blocks), itertools.accumulate((b.seconds for b in blocks), initial=0)))
+    end, last = sum(b.seconds for b in blocks), blocks[-1].number
+    begin = next((starts[b.number] for b in blocks if b.set > 1), 0) if novice else 0
+    longs = [b.number for b in blocks if b.long and b.number != last]
+    if len(longs) > MOST_STORIES:
+        longs = [longs[round(i * (len(longs) - 1) / (MOST_STORIES - 1))] for i in range(MOST_STORIES)]
+    out = set(longs)
+
+    def rank(b: Block) -> int | None:
+        """How good a place: one already taught and easy, a later round's steady set, an easy one taught just before
+        it, a rest that sets up nothing new, any rest. None where there's never a story."""
+        if b.kind == "rest" and b.movement:
+            return 3 if b.set > 1 else 4
+        if b.kind != "work" or b.reps or b.work not in ("easy", "steady") or b.seconds < IN_A_SET:
+            return None
+        known = b.set > 1 or b.side == "second"
+        return (0 if known else 2) if b.work == "easy" else 1 if known and b.set > 1 else None
+
+    def pick(a: int, z: int) -> int | None:
+        """The best place between two moments, no further than STORY_GAP from the first."""
+        found = []
+        for b in blocks:
+            at, how = starts[b.number], rank(b)
+            if how is not None and b.number not in out and a <= at < z and at - a <= STORY_GAP:
+                left = max(z - at - b.seconds - STORY_GAP, 0) // 60   # whole minutes too long, still, after it
+                off = abs((a + z) / 2 - at)   # from the middle, so two never sit side by side
+                found.append(((how > 2, left, off // 120, how, -(b.seconds // 10), off), b.number))
+        return min(found)[1] if found else None
+
+    while len(out) < MOST_STORIES:
+        told = sorted(out)
+        froms = [begin, *(starts[n] + blocks[n - 1].seconds for n in told)]
+        for a, z in zip(froms, [*(starts[n] for n in told), end]):
+            if z - a > STORY_GAP and (n := pick(a, z)):
+                out.add(n)
+                break
+        else:
+            break
+    return out
+
+
+def with_places(skeleton: str, places: set[int]) -> str:
+    """The skeleton with a story's mark in those blocks and nowhere else. A mark changes a block's room in words, so
     one the host isn't told of would have it write to the wrong number."""
-    out = []
+    out, n = [], 0
     for line in writers.PLACE.sub("", skeleton).split("\n"):
         out.append(line)
-        m = writers.SEGMENT.match(line)
-        if m and int(m.group(1)) >= LONG_REST and m.group(2).startswith("rest"):
-            out.append("[story] [/story]")
+        if writers.SEGMENT.match(line):
+            n += 1
+            if n in places:
+                out.append("[story] [/story]")
     return "\n".join(out)
 
 
@@ -171,6 +222,10 @@ def _positions(menu: str) -> dict[str, str]:
             for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m}
 
 
+def level_of(brief: str) -> str:
+    return (re.search(r"^- Level: (\w+)", brief, re.MULTILINE) or ["", ""])[1]
+
+
 def limits_of(brief: str) -> str:
     """Today's limits as the host needs them: the facts, with no line to recite, no list that's the check-in's, and no
     section at all where nothing is limited."""
@@ -193,22 +248,22 @@ def about_them(deps) -> str:
 
 def _words(b: Block) -> str:
     """How much to write for a block: one number, near the most it holds, since a host given a range writes to its low end."""
-    if b.breathing:
+    if b.work == "breathing":
         words = round(b.most * BREATHS)
         pauses = max(2, round((b.seconds - 8 - words / 2.5) * 0.75 / 4))   # what the words, about 2.5 a second, leave
         return f"slow breathing: about {words} words in short lines, with {pauses} [pause 4s] in all between them"
-    if b.kind == "work" and b.least and (b.reps or b.least < BURSTS * b.most):
+    if b.kind == "work" and b.least and not b.story and (b.reps or b.least < BURSTS * b.most):
         said = f"{b.least}-{b.most} words, in short bursts"
     elif not b.least:
         said = f"up to {b.most} words"
     else:
         said = f"{b.most} words"
-    if b.long:
-        story = round(b.most * STORY_SHARE / 10) * 10
-        said += f", LONG: about {story} for a story, {b.most - story} for talk and what's next"
+    if b.story:
+        story = round(b.most * (SET_SHARE if b.kind == "work" else STORY_SHARE) / 10) * 10
+        said += f": a story here, about {story} words, and {b.most - story} " + ("to coach by" if b.kind == "work" else "for talk and what's next")
     if b.long or b.kind == "talk":
         said += f" +{max(1, round(b.most / SPARE)) if b.long else 1} spare"
-    return said + (f", then, once the clock has said ten seconds are left, a last line of its own, up to {b.closing}" if b.closing else "")
+    return said + (f", and in `last`, once the clock has said ten seconds are left, up to {b.closing}" if b.closing else "")
 
 
 def running_order(blocks: list[Block], names: dict, at: dict, limited: set[str]) -> dict[int, str]:
@@ -328,45 +383,19 @@ SHARP = re.compile(r"\bsharp|\bstabb|\bhurts?\b", re.IGNORECASE)
 HEART = re.compile(r"\bchest\b[^.!?]*\b(?:pain|tight|pressure|hurt)|\b(?:pain|tight\w*|pressure)\b[^.!?]*\bchest\b|\bfaint|"
                    r"\blight-?headed|\bpass(?:ing)? out", re.IGNORECASE)
 LIMIT = re.compile(r"^- \*\*([a-z-]+) [a-z-]+(?:, (left|right) side)?\*\*(?: \([^)\n]*\))?:.*(?:\n  .*)*", re.MULTILINE)
-SIGNS = re.compile(r"^  - Stop (?:that movement|for today) on: (.+?)\.?$", re.MULTILINE)
-# a sign's words that don't tell it from another, or that the standard safety lines hold anyway
-VAGUE = set("a an and any as at back by comes deep down during each for front in inside into it little load move of on or out outside "
-            "movement new pain rep rest session set sharp short side started still sudden than that that's the through to under up when with you you're".split())
-HURTS = re.compile(r"\b(?:pain|hurt|ache|aching|sore)", re.IGNORECASE)
-THERE = re.compile(r"\bthere\b(?!'| is\b| are\b)", re.IGNORECASE)   # the place, not "there's"
-IN_IT = re.compile(r"\bit (?:\w+ )?(?:hurt|ache)|\b(?:pain|ache|soreness) (?:in|from|around) it\b", re.IGNORECASE)
+# a sentence that speaks of pain, feeling faint, stopping or a clinician, counted in a fixed welcome (lost)
+WARNS = re.compile(STOP_SIGN.pattern + r"|\b(?:ache|aching|sore|stop|leave)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
 class Limit:
-    """One of today's limits: how the coach may name it, and its own signs to stop."""
+    """One of today's limits: how the coach may name it."""
     side: str
     parts: tuple[str, ...]   # "shoulder", and what the brief's opening calls it ("arm")
-    signs: tuple[str, ...]
 
     def named(self, text: str) -> bool:
         parts = "|".join(map(re.escape, self.parts))
         return bool(re.search(rf"\b{self.side or '(?:your|the|that|low|lower)'}\s+(?:\w+\s+)?(?:{parts})s?\b", text, re.IGNORECASE))
-
-    def placed(self, text: str) -> bool:
-        """Whether `text` speaks of the place itself: "that shoulder", "back pain", never the other side's."""
-        parts, other = "|".join(map(re.escape, self.parts)), {"left": "right", "right": "left"}.get(self.side, "other")
-        return bool(re.search(rf"\b(?:your|the|that|this|low|lower|{self.side or 'your'})\s+(?!{other}\b)(?:\w+\s+)?(?:{parts})s?\b|\b(?:{parts})\s+pain",
-                              text, re.IGNORECASE))
-
-    def warned(self, sign: str, text: str) -> bool:
-        """Whether `text` gives this sign, in any words close to it. One of pain must be about the place, there or in
-        the sentence beside it: "sharp pain means leave that move", said to everyone, is no sign of a limit's."""
-        own = [w for w in re.findall(r"[a-z']+", sign.lower()) if w not in VAGUE and w not in self.parts and w != self.side]
-        word = re.compile(r"\b(?:" + "|".join(re.escape(w[:5]) for w in own) + ")", re.IGNORECASE) if own else HURTS
-        if own and not re.search(r"\bpain\b", sign):
-            return bool(word.search(text))
-        said = ["", *SENTENCES.split(text), ""]
-        for before, s, after in zip(said, said[1:], said[2:]):
-            if word.search(s) and (self.placed(s) or THERE.search(s) or self.placed(before) and (own or IN_IT.search(s))
-                                   or own and self.placed(after)):
-                return True
-        return False
 
 
 def todays_limits(limits: str) -> list[Limit]:
@@ -375,23 +404,30 @@ def todays_limits(limits: str) -> list[Limit]:
     for m in LIMIT.finditer(limits):
         area, side = m.group(1).split("-")[-1], m.group(2) or ""
         called = re.search(rf"\b{side} ([a-z]+)", m.group(0).partition("in your own words: ")[2]) if side else None
-        out.append(Limit(side, tuple(dict.fromkeys([area, *([called.group(1)] if called else [])])),
-                         tuple(x.strip() for line in SIGNS.findall(m.group(0)) for x in line.split(";"))))
+        out.append(Limit(side, tuple(dict.fromkeys([area, *([called.group(1)] if called else [])]))))
     return out
+
+
+def _heard(said: Said) -> str:
+    """A welcome's talk: a story, or a spare that may never be heard, says none of its safety."""
+    return " ".join(para for role, para in said if role not in ("story", "extra"))
 
 
 def unsaid(said: Said, limits: list[Limit]) -> list[str]:
-    """What the welcome still owes the listener's safety. A story, or a spare that may never be heard, says none of it."""
-    text = " ".join(para for role, para in said if role not in ("story", "extra"))
-    out = [why for rx, why in ((MADE_BY_AI, "that an AI made this session, not a human trainer"),
-                               (SHARP, "that sharp pain means leave that move"),
-                               (HEART, "that chest pain or feeling faint means stop and get help")) if not rx.search(text)]
-    for one in limits:
-        name = f"{one.side} {one.parts[0]}".strip()
-        if not one.named(text):
-            out.append(f"today's limit, by its name: the {name}")
-        out += [f"a sign to stop for the {name}: {sign}" for sign in one.signs if not one.warned(sign, text)]
-    return out
+    """What the welcome still owes the listener's safety: four plain things. A limit's own signs to stop are asked of
+    the host and not looked for: matching how one is put refused good welcomes."""
+    text = _heard(said)
+    return [why for rx, why in ((MADE_BY_AI, "that an AI made this session, not a human trainer"),
+                                (SHARP, "that sharp pain means leave that move"),
+                                (HEART, "that chest pain or feeling faint means stop and get help")) if not rx.search(text)] \
+        + ["today's limit, by its name: the " + f"{one.side} {one.parts[0]}".strip() for one in limits if not one.named(text)]
+
+
+def lost(had: Said, new: Said, limits: list[Limit]) -> bool:
+    """Whether a fixed welcome says less for safety than the one it would replace: a false alarm only keeps the old one."""
+    def warnings(said: Said) -> int:
+        return sum(bool(WARNS.search(s)) for s in SENTENCES.split(_heard(said)))
+    return not set(unsaid(new, limits)) <= set(unsaid(had, limits)) or warnings(new) < warnings(had)
 
 
 def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
@@ -405,9 +441,14 @@ def with_safety(said: Said, limits: list[Limit], welcome: bool) -> Said:
     return [("safety" if safe(role, para) else role, para) for role, para in said]
 
 
-def lost(had: Said, new: Said, limits: list[Limit]) -> bool:
-    """Whether a fixed welcome leaves out any safety the one it would replace has."""
-    return not set(unsaid(new, limits)) <= set(unsaid(had, limits))
+def _last(text: str, b: Block) -> list[str]:
+    """A set's last line as a paragraph of its own, no longer than the seconds after the time check hold."""
+    line = " ".join(para for _, para in paragraphs(text))
+    if b.closing:
+        words = 0
+        fits = [s for s in SENTENCES.split(line) if (words := words + len(s.split())) <= 1.25 * b.closing]
+        line = " ".join(fits)
+    return [line] if line else []
 
 
 def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tales: list[Tale]) -> dict[int, Said]:
@@ -420,6 +461,7 @@ def written(blocks: list[Block], talk: list[BlockTalk], limits: list[Limit], tal
             continue
         said = [("" if role == "setup" else role, para) for role, para in paragraphs(t.text)]
         said = [x for x in with_safety(said, limits, b.number == 1) if tales or x[0] != "story"]
+        said += [("", x) for x in _last(t.last, b) if not said or said[-1][1] != x]
         out[b.number] = [*out.get(b.number, []), *(x for x in said if x not in out.get(b.number, []))]
     for n, said in out.items():
         b = known[n]
@@ -493,12 +535,18 @@ def stops(check: str, text: str, blocks: list[Block]) -> dict[int, list[str]]:
     return found
 
 
-def fix_prompt(wrong: dict[int, list[str]], text: str, order: dict[int, str]) -> str:
+def fix_prompt(wrong: dict[int, list[str]], text: str, order: dict[int, str], blocks: list[Block]) -> str:
     """The one fix: what the welcome's safety still owes first, then each block that stops the build, with the check's
     words for it and the block as it stands."""
     segs = writers.split(text)[1]
-    parts = [f"{order[n]}\nWhat's wrong:\n" + "\n".join(f"- {x}" for x in said) + "\nAs it stands:\n"
-             + (re.sub(r"\[/?(?:safety|setup)\]\n?", "", "\n".join(segs[n - 1][3])).strip() or "(nothing)")
+
+    def stands(n: int) -> str:
+        now = re.sub(r"\[/?(?:safety|setup)\]\n?", "", "\n".join(segs[n - 1][3])).strip()
+        rest, _, last = now.rpartition("\n\n")
+        if rest and blocks[n - 1].closing and len(last.split()) <= 1.25 * blocks[n - 1].closing and "[" not in last:
+            return f"{rest}\nIts `last`: {last}"
+        return now or "(nothing)"
+    parts = [f"{order[n]}\nWhat's wrong:\n" + "\n".join(f"- {x}" for x in said) + f"\nAs it stands:\n{stands(n)}"
              for n, said in sorted(wrong.items())]
     return ("These blocks can't be used yet; the rest of the script is fine. Write each of them again, whole, putting "
             "right what's wrong and keeping the rest of it as it is, what it says about safety word for word. Return "
@@ -507,10 +555,9 @@ def fix_prompt(wrong: dict[int, list[str]], text: str, order: dict[int, str]) ->
 
 async def _tales(deps, model, usage, path: str, search, blocks: list[Block]) -> list[Tale]:
     """The researcher's stories; none when it failed twice, and the session is the coach's talk."""
-    longs = sum(b.long for b in blocks)
-    count = max(STORIES, min(longs + 1, 2 * STORIES))
-    ask = writers.Brief(agent=TELLER, guide="find", count=max(longs, 1) + 2, ask=(   # so a repeat dropped still leaves one a rest
-        "# What to find\n\n" + (f"This session is a long one: {count} stories, in place of three. " if count > STORIES else "")
+    count = max(sum(b.story for b in blocks), 1)
+    ask = writers.Brief(agent=TELLER, guide="find", count=count + 2, ask=(   # one a place: a repeat is written again
+        "# What to find\n\n" + (f"This session has {count} place{'s' * (count > 1)} for a story: find {count}, not three. " if count != STORIES else "")
         + f"Search the web at most {writers.SEARCHES} times in all."))
     minutes = max(1, round(sum(b.seconds for b in blocks) / 60))
     for again in (False, True):
@@ -537,10 +584,14 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
         brief = writers._read(full[:-len(".draft.txt")] + ".brief.md")
     except OSError:
         raise writers.NotReady("no brief beside this draft: run brief with --save for it first") from None
-    skeleton = with_places(writers._read(full))
-    await asyncio.to_thread(tools.write_file, deps, path, skeleton)
+    skeleton, places = writers._read(full), set()
     try:
-        blocks = read_blocks(skeleton, await asyncio.to_thread(tools.block_words, deps, path, coach))
+        for marked in (False, True):   # what the blocks are says where the stories go, and those change their words
+            skeleton = with_places(skeleton, places)
+            await asyncio.to_thread(tools.write_file, deps, path, skeleton)
+            blocks = read_blocks(skeleton, await asyncio.to_thread(tools.block_words, deps, path, coach))
+            if not marked:
+                places = story_places(blocks, level_of(brief) == "novice")
     except ValueError as e:
         raise writers.NotReady(f"the skeleton's words couldn't be measured: {e}") from None
     ids = list(dict.fromkeys(b.movement for b in blocks if b.movement))
@@ -564,7 +615,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
     asked = len(wrong)
     if wrong:
         writers.logline(deps, f"host asked to fix {asked} of {len(blocks)} blocks")
-        fixed = await writers._ask(deps, "host", HOST, model, fix_prompt(wrong, text, order), usage,
+        fixed = await writers._ask(deps, "host", HOST, model, fix_prompt(wrong, text, order, blocks), usage,
                                    writers.TOP_UP_LEVEL, history=hosted.all_messages(), label="host fix", guide="blocks")
         had = read_back(text)
         again = written(blocks, [t for t in fixed.output.blocks if t.number in wrong], limits, tales)
@@ -590,7 +641,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
 def host_prompt(deps, brief: str, blocks: list[Block], ids: list[str], about: str, feeds: str,
                 tales: list[Tale]) -> tuple[str, dict[int, str], list[Limit]]:
     """(the one page the host writes from, its running order by block, today's limits)."""
-    level = (re.search(r"^- Level: (\w+)", brief, re.MULTILINE) or ["", ""])[1]
+    level = level_of(brief)
     likes, limits = writers._home_text(deps, "content.md"), limits_of(brief)
     menu = writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids)
     loaded = {m.group(2) for m in map(writers.MENU_ENTRY.match, menu.split("\n")) if m and LIMITED.search(m.string)} - set(one_side(blocks))

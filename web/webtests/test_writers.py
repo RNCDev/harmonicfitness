@@ -354,7 +354,7 @@ class BlockWriter(unittest.TestCase):
     def test_a_clean_script_is_one_request_that_leaves_the_clock_to_code(self):
         draft, hosts, deps = self.write([self.script()], [(0, self.CLEAN)])
         self.assertEqual(len(hosts), 1)   # a warning is no reason to ask again
-        for said in ("5 | Work, 45 s | 78 words, then, once the clock has said ten seconds are left, a last line of its own, up to 12", "It smelled of gunpowder", "Name: Jo"):
+        for said in ("5 | Work, 45 s | 78 words, and in `last`, once the clock has said ten seconds are left, up to 12", "It smelled of gunpowder", "Name: Jo"):
             self.assertIn(said, hosts[0])
         for marker in ("[hold", "[count", "[cue", "[reps"):
             self.assertNotIn(marker, hosts[0] + draft)
@@ -398,7 +398,7 @@ class BlockWriter(unittest.TestCase):
 
     def test_a_fixed_welcome_that_lost_any_safety_is_not_used(self):
         bad = (1, "1 lint issue(s).\n  #  secs words\n  1    60    99   130   145  50.0  55.0  Welcome\n  #1 Welcome: 20s of silence\n")
-        for lost in ("Sharp pain means leave that move. ", "left ", " or a catch in it", self.AI, self.WELCOME):
+        for lost in ("Sharp pain means leave that move. ", "left ", " Chest pain or feeling faint means stop and get help.", self.AI, self.WELCOME):
             with self.subTest(lost=lost):
                 back = "Hello there, Jo.\n\n" + self.WELCOME.replace(lost, "")
                 draft, _, _ = self.write([self.script(), self.fix(b1=back)], [bad, bad])
@@ -420,17 +420,48 @@ class BlockWriter(unittest.TestCase):
         self.assertEqual(blockwriter.todays_limits(row), blockwriter.todays_limits(self.LIMIT))
         self.assertEqual(len(blockwriter.todays_limits(row)), 1)
 
-    def test_the_line_on_sharp_pain_is_no_sign_of_a_limit_s_own(self):
-        knee = blockwriter.Limit("left", ("knee",), ("any pain in the left knee",))
-        back = blockwriter.Limit("", ("back",), ("back pain that builds as you move",))
-        for one, sign, said in ((knee, knee.signs[0], "Your left knee rests today. " + self.HEART + " Your left knee rests."),
-                                (knee, knee.signs[0], "Pain in your right knee? Stop."),
-                                (back, back.signs[0], "Your back stays light. " + self.HEART)):
-            self.assertFalse(one.warned(sign, said), said)
-        for said in ("Any pain in that knee means stop.", "Your left knee rests today. If it hurts, stop.",
-                     "Your left knee rests today. Nothing leans on it. Any pain there and we stop."):
-            self.assertTrue(knee.warned(knee.signs[0], said), said)
-        self.assertTrue(back.warned(back.signs[0], "Back pain that builds means stop."))
+    def test_a_fix_that_drops_a_limit_s_warning_keeps_the_old_welcome(self):
+        calf = blockwriter.Limit("left", ("calf",))
+        signs = "Your left calf stays light. A sudden sharp pain in that calf means stop that move. Stop too if it cramps and won't ease."
+        had = [("", self.AI), ("", signs), ("", self.HEART)]
+        for gone in ("Sharp pain means leave that move. ", " Stop too if it cramps and won't ease."):   # four facts still said
+            new = [(role, para.replace(gone, "")) for role, para in had]
+            self.assertEqual(blockwriter.unsaid(new, [calf]), [])
+            self.assertTrue(blockwriter.lost(had, new, [calf]), gone)
+        self.assertFalse(blockwriter.lost(had, [("", "Hello."), *had], [calf]))
+
+    def test_a_limit_s_signs_may_be_put_any_way(self):
+        said = [("", "I'm an AI, and an AI made this session. Sharp pain means you leave that move. Chest pain means get help."),
+                ("", "Your right arm rests today. Any pain there means stop that move. If it's still worse after a rest, we're done.")]
+        self.assertEqual(blockwriter.unsaid(said, [blockwriter.Limit("right", ("shoulder", "arm"))]), [])
+
+    def test_no_long_stretch_goes_without_a_story_and_no_counted_or_hard_set_has_one(self):
+        rows = [("talk", 90, "", 0, "", 0, ""), ("rest", 30, "march", 1, "", 0, ""), ("work", 45, "march", 1, "", 0, "easy")]
+        for r in (1, 2, 3):   # three rounds of four, a long rest between them
+            for move, work, reps in (("squat", "steady", 0), ("press", "steady", 10), ("climber", "hard", 0), ("lunge", "steady", 0)):
+                rows += [("rest", 92 if r > 1 and move == "squat" else 40, move, r, "", 0, ""), ("work", 75, move, r, "", reps, work)]
+        rows += [("rest", 30, "stretch", 1, "", 0, ""), ("work", 60, "stretch", 1, "first", 0, "easy"),
+                 ("work", 60, "stretch", 1, "second", 0, "easy"), ("talk", 90, "", 0, "", 0, "")]
+        blocks = [blockwriter.Block(n, kind, secs, "", move, r, side, reps, 40, 60, 0, work)
+                  for n, (kind, secs, move, r, side, reps, work) in enumerate(rows, 1)]
+        for novice in (False, True):
+            places, since, longest = blockwriter.story_places(blocks, novice), 0, []
+            for b in blocks:
+                if b.number in places:
+                    self.assertFalse(b.reps or b.work == "hard" or b.kind == "talk")
+                    longest.append(since)
+                    since = 0
+                else:
+                    since += b.seconds
+            longest.append(since)
+            self.assertLessEqual(max(longest[1:] if novice else longest), blockwriter.STORY_GAP)
+            self.assertLessEqual(len(places), blockwriter.MOST_STORIES)
+
+    def test_a_set_s_last_line_comes_after_all_else_it_says(self):
+        script = self.script()
+        script.blocks[4].last = "Lower it down."
+        draft, _, _ = self.write([script], [(0, self.CLEAN)])
+        self.assertIn("Lift, and breathe.\n\nLower it down.\n", draft)
 
     def test_code_leaves_a_block_draft_s_own_speech_alone(self):
         said = "@@ 60 | {}Welcome\nThe box here is your chair, and that is how hard it is by then.\n"
@@ -440,8 +471,7 @@ class BlockWriter(unittest.TestCase):
 
     def test_a_welcome_short_of_its_safety_is_the_first_thing_the_fix_asks_for(self):
         owed = {self.AI: "an AI made this session", self.HEART: "chest pain or feeling faint",
-                self.KNEE: "today's limit, by its name: the left knee",
-                " or a catch in it": "a sign to stop for the left knee: the knee catching"}
+                self.KNEE: "today's limit, by its name: the left knee"}
         for lost, asked in owed.items():
             with self.subTest(lost=lost):
                 short = self.script(b1=self.WELCOME.replace(lost, ""))   # the build itself would let it through
