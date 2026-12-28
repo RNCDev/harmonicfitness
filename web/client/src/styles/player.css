@@ -28,3 +28,12 @@
 .seek-tick { position: absolute; top: 50%; width: 2px; height: 8px; margin-top: -4px; background: var(--text-muted); pointer-events: none }
 .p-time { flex: none; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap }
 .player.on .p-time { color: var(--sample) }
+
+/* ---------- a workout's MP3, in the chat and on the Logs page ---------- */
+.audio-name { margin-bottom: var(--s-1h); font-size: var(--fs-d2); line-height: var(--lh-tight) }
+.audio-name .audio-meter { display: inline-block; vertical-align: -2px; margin-right: var(--s-2h) }
+.audio-row { display: flex; align-items: center; gap: var(--s-3) }
+.audio-row .audio-meter { flex: none }
+.audio-file .player { width: 100% }
+.audio-file.compact .player { max-width: var(--player-compact) }
+.audio-file .note a { color: var(--text-2) }

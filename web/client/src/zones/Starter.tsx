@@ -27,6 +27,7 @@ import { Popover } from "../ui/Popover";
 import { RequestLine } from "../ui/RequestLine";
 import { BodyChart } from "./BodyChart";
 import { ReadyWorkouts } from "./Ready";
+import { Note } from "../ui/Note";
 
 /** Each blank's list, as a screen reader names it. */
 const LIST_NAMES: Record<SlotKey, string> = { coach: "Coach", minutes: "Length", place: "Where", type: "Workout", when: "When",
@@ -74,9 +75,9 @@ function AboutYou({ name, level, home, service, onName, onLevel, onHome }: {
         hint="Dumbbells, bands, a bench… Leave it empty for none: your workouts use bodyweight until you say.">
         <input className="input" type="text" maxLength={200} value={home} onChange={(e) => onHome(e.target.value)} />
       </Field>
-      <p className="start-note about-note">
+      <Note size="sm" tone="muted">
         Your first workout records as soon as it's written, and takes its length in minutes from your balance.
-        {service ? " " + privacyNote(service) : ""}</p>
+        {service ? " " + privacyNote(service) : ""}</Note>
     </fieldset>
   );
 }
@@ -165,7 +166,8 @@ export function Starter({ onStart, ask: box }: Props) {
 
   /** One of the other asks: words in a sentence that send their line when pressed. */
   const other = (label: string, line: string, lead = false) => (
-    <Button variant="bare" className={`else-a${lead ? " lead" : ""}`} busy={ask.busy && asked === line} disabled={ask.busy}
+    <Button variant="bare" className={`else-a${lead ? " lead" : ""}`} busy={ask.busy && asked === line}
+      disabled={ask.busy && asked !== line}
       onClick={() => { setAsked(line); void ask.run(line); }}>{label}</Button>
   );
 
@@ -178,7 +180,7 @@ export function Starter({ onStart, ask: box }: Props) {
       <section className="starter" aria-label="Plan a workout">
         <p className="label eyebrow">Not just now</p>
         <p className="mad">No coach can speak right now.</p>
-        <p className="start-note step-note">That's on our side, and nothing of yours is lost. Try again in a little while.</p>
+        <Note tone="muted" className="step-note">That's on our side, and nothing of yours is lost. Try again in a little while.</Note>
         <div className="start-row">
           {onRetry && <Button variant="primary" size="lg" onClick={onRetry}>Try again</Button>}
         </div>

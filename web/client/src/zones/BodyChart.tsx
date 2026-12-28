@@ -5,6 +5,7 @@ import { listAnd as list } from "../lib/format";
 import { MARK_WORDS, markIn, tap } from "../lib/bodyMarks";
 import { bodyWords, GROUP_START, ROWS, SIDED, type Level } from "../lib/request";
 import { Button } from "../ui/Button";
+import { Note } from "../ui/Note";
 
 type Props = {
   /** Today's marks, and the health notes' floor under them. */
@@ -33,8 +34,8 @@ export function BodyChart({ marks, floor, onChange, onDone }: Props) {
       <div className="bleft">
         <p className="head pick-h">Anything bothering you at the moment?</p>
         <p className="pick-s">Tap a side to change it: once to go easy, twice to keep off, again for OK.</p>
-        {fixedAny && <p className="hint" id="body-fixed">A side in a dashed ring is kept off by your health notes. To change
-          it, tell your coach in the chat.</p>}
+        {fixedAny && <Note tone="muted" id="body-fixed">A side in a dashed ring is kept off by your health notes. To change
+          it, tell your coach in the chat.</Note>}
         <ul className="bkey" aria-label="Key">
           <li><i className="bdot easy" aria-hidden="true" />Go easy</li>
           <li><i className="bdot off" aria-hidden="true" />Keep off</li>

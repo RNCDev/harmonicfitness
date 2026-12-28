@@ -7,6 +7,7 @@ import { useAction } from "../../lib/useAction";
 import { FileButton, LinkButton } from "../../ui/ActionLink";
 import { Notice } from "../../ui/Notice";
 import { Section } from "../../ui/Section";
+import { Note } from "../../ui/Note";
 
 export function FilesBox() {
   const [note, setNote] = useState<string | null>(null);
@@ -18,14 +19,14 @@ export function FilesBox() {
 
   return (
     <Section id="cx-files" title="Your files">
-      <p className="cx-s">Your profile, log and workouts as a ZIP, or a <code>me</code> folder from
-        HarmonicFitness on your computer. Keys are never included.</p>
+      <Note>Your profile, log and workouts as a ZIP, or a <code>me</code> folder from
+        HarmonicFitness on your computer. Keys are never included.</Note>
       <div className="act-row">
         <LinkButton href="/api/export" download>Download your files</LinkButton>
         <div className="cx-box">
           <FileButton accept=".zip,application/zip" busy={take.busy} busyLabel="Bringing it in…"
             onFile={(f) => void take.run(f)}>Bring in a folder</FileButton>
-          <Notice tone="done" className="cx-s">{note}</Notice>
+          <Notice tone="done">{note}</Notice>
           <Notice tone="error">{take.error}</Notice>
         </div>
       </div>

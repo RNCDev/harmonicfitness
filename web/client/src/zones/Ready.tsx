@@ -6,6 +6,7 @@
 // bucket. Until the set is published it's empty, and this shows nothing.
 import data from "../ready.json";
 import { AudioPlayer } from "../ui/Player";
+import { Note } from "../ui/Note";
 
 type ReadyWorkout = { slug: string; order: number; title: string; kind: string; coach: string; minutes: number;
   about: string; audio: string };
@@ -23,18 +24,18 @@ export function ReadyWorkouts({ intro = "Or start now with a ready-made workout"
       ) : (
         <h3 className="label ready-h" id="ready-h">{intro}</h3>
       )}
-      <p className="cx-s ready-note">{panel
+      <Note>{panel
         ? "Thirty minutes each, start to finish, with a chair, a towel and a little floor space. No jumping, no account. "
-        : "Thirty minutes each, with a chair, a towel and a little floor space, and no jumping. "}{data.warning}</p>
+        : "Thirty minutes each, with a chair, a towel and a little floor space, and no jumping. "}{data.warning}</Note>
       <ul className="ready-list">
         {READY.map((w) => (
           <li key={w.slug} className="ready-row">
             <p className="ready-t"><span className="head">{w.title}</span>
               <span className="ready-by"> · {w.minutes} min with {w.coach}</span></p>
-            <p className="cx-s ready-about">{w.about}</p>
+            <Note>{w.about}</Note>
             <div className="ready-play">
               <AudioPlayer src={w.audio} label={`${w.title} with ${w.coach}`} preload="none" />
-              <a className="cx-s" href={w.audio} download target="_blank" rel="noopener noreferrer">Download the MP3</a>
+              <a href={w.audio} download target="_blank" rel="noopener noreferrer">Download the MP3</a>
             </div>
           </li>
         ))}

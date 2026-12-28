@@ -5,18 +5,25 @@
    muted brick is kept for "keep off" and errors. The logo's coral is the request's fixed words and one accent: a
    small mark on what's chosen (--accent), never something to act on.
    Every colour, size, space, corner, line, weight, layer and duration comes from tokens.css; theme.test.ts refuses
-   a literal colour, a typed size, a hand-drawn line or a tint in any of the parts. */
+   a literal colour, a typed size, a hand-drawn line or a tint in any of the parts. Shared pieces come first
+   (ui-*.css, one per component of ui/), then the pages, each with its own changes for a phone at its foot. */
 @import "./tokens.css";
 @import "./styles/base.css";
 @import "./styles/primitives.css";
+@import "./styles/ui-confirm.css";
+@import "./styles/ui-choice.css";
+@import "./styles/ui-switch.css";
+@import "./styles/ui-blank.css";
+@import "./styles/ui-popover.css";
+@import "./styles/player.css";
+@import "./styles/ui-ready.css";
 @import "./styles/frame.css";
+@import "./styles/pages.css";
 @import "./styles/chat.css";
 @import "./styles/request.css";
 @import "./styles/settings.css";
 @import "./styles/signin.css";
-@import "./styles/player.css";
-@import "./styles/phone.css";
-@import "./styles/pages.css";
 @import "./styles/logs.css";
 @import "./styles/coaches.css";
 @import "./styles/admin.css";
+@import "./styles/motion.css";

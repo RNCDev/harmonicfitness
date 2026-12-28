@@ -7,7 +7,8 @@ import { SAID } from "./messages";
 /** Thrown by an action's work to end it without an error: the caller already said what happened. */
 export class Quiet extends Error {}
 
-/** `run` calls `work`, resolving true when it went through. `hold` keeps the button busy after success, for an
+/** `run` calls `work`, resolving true when it went through. While one is on its way another press does nothing
+ * (false): some of these calls spend money. `hold` keeps the button busy after success, for an
  * action whose screen goes away on its own (a recording starting, a checkout page opening); a page the browser
  * brings back from its memory with Back (the back-forward cache, `pageshow` with `persisted`) gets the button back,
  * since what it was waiting on never comes. `field` is the form box a refusal is about,
@@ -19,29 +20,33 @@ export function useAction<A extends unknown[]>(work: (...a: A) => Promise<unknow
   const [field, setField] = useState<string | null>(null);
   const latest = useRef(work);
   latest.current = work;
+  const going = useRef(false);
+  const free = useCallback(() => { going.current = false; setBusy(false); }, []);
   useEffect(() => {
     if (!hold) return;
-    const back = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); };
+    const back = (e: PageTransitionEvent) => { if (e.persisted) free(); };
     window.addEventListener("pageshow", back);
     return () => window.removeEventListener("pageshow", back);
-  }, [hold]);
+  }, [hold, free]);
   const run = useCallback(async (...a: A): Promise<boolean> => {
+    if (going.current) return false;
+    going.current = true;
     setBusy(true);
     setError(null);
     setField(null);
     try {
       await latest.current(...a);
-      if (!hold) setBusy(false);
+      if (!hold) free();
       return true;
     } catch (e) {
-      setBusy(false);
+      free();
       if (!(e instanceof NotSignedIn) && !(e instanceof Quiet)) {
         setError(plainError(e, fallback));
         setField(e instanceof ApiError ? e.field ?? null : null);
       }
       return false;
     }
-  }, [fallback, hold]);
+  }, [fallback, hold, free]);
   const clear = useCallback(() => { setError(null); setField(null); }, []);
   /** The error for one box (`name`), or, with no name, the error no box claims. */
   const errorFor = (name?: string) => (name ? (field === name ? error : null) : field ? null : error);

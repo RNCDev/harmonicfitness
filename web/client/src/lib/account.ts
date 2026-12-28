@@ -4,7 +4,7 @@
 // left out is a section Settings doesn't show.
 import { createContext, useContext } from "react";
 import type { Minutes } from "./useMinutes";
-import type { SkyKind } from "../ui/Sky";
+import type { SkyKind } from "./api";
 
 /** A setting that switches at once and saves behind (useSaved): its value, choosing another, and why the last
  * choice didn't hold. */

@@ -1,7 +1,7 @@
 // What the coach took from a workout's feedback: "Feedback saved." at once, then, once the background job that
 // reads it ends (two minutes at most), its summary in place of those words, if it has one.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { waitForJob } from "./api";
+import { waitForJob } from "./useJob";
 
 export function useFeedbackNote() {
   /** Null until feedback is saved. */

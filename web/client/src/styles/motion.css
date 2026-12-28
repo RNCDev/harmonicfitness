@@ -1,0 +1,7 @@
+/* Less motion, where the system asks for it. Part of theme.css, which imports every part in order. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+  }
+  .flow-a, .flow-b { animation: none !important }
+}

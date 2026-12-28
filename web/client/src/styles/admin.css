@@ -17,8 +17,6 @@
 
 .bk-block { display: grid; gap: var(--s-3); min-width: 0 }
 .bk-h { margin: 0; font: var(--w-bold) var(--fs-d1)/var(--lh-head) var(--display); letter-spacing: var(--track-head); text-transform: uppercase }
-.bk-note { display: block; font-size: var(--fs-sm); font-weight: var(--w-regular); color: var(--text-muted) }
-.bk-none { margin: 0; font-size: var(--fs-md); color: var(--text-muted) }
 .bk-neg { color: var(--danger) }
 
 /* tables: numbers right-aligned in tabular figures, a hairline between rows */

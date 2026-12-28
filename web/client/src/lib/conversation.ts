@@ -1,6 +1,7 @@
 // The conversation with the agent: load the latest, start a new one or continue it, follow each turn's job.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, NotSignedIn, plainError, useJob, type ChatLine, type Conversation, type ErrorCode } from "./api";
+import { useJob } from "./useJob";
+import { api, ApiError, NotSignedIn, plainError, type ChatLine, type Conversation, type ErrorCode } from "./api";
 import { localDate, localNow } from "./when";
 import type { RequestPicks } from "./request";
 
@@ -54,6 +55,9 @@ export function useConversation() {
   const [error, setError] = useState<string | null>(null);
   const [noMinutes, setNoMinutes] = useState(false);
   const [posting, setPosting] = useState(false);
+  /** An approval on its way (Record it, Schedule it, Cancel): the page is locked and its card stays up, but no coach
+   * is working, so there is nothing to stop. */
+  const [approving, setApproving] = useState(false);
   const { job, watch, stop } = useJob();
   const watched = useRef(0);
 
@@ -139,10 +143,11 @@ export function useConversation() {
     return () => clearInterval(t);
   }, [scheduled, id, adopt]);
 
-  const turn = useCallback(async (run: () => Promise<{ job_id: number }>, show: (c: Conversation) => Conversation) => {
+  const turn = useCallback(async (run: () => Promise<{ job_id: number }>, show: (c: Conversation) => Conversation,
+    pending: (on: boolean) => void = setPosting) => {
     setError(null);
     setNoMinutes(false);
-    setPosting(true);
+    pending(true);
     try {
       const { job_id } = await run();
       setConv((c) => (c ? show(c) : c));
@@ -152,7 +157,7 @@ export function useConversation() {
       fail(e);
       return false;
     } finally {
-      setPosting(false);
+      pending(false);
     }
   }, [fail, follow]);
 
@@ -202,16 +207,16 @@ export function useConversation() {
     return turn(() => api.record(conv.id, when()), (c) => ({
       ...c, state: "working", offer: null, lines: [...c.lines, { role: "user", text: "Yes, record it." }],
       updated_at: new Date().toISOString(),
-    }));
+    }), setApproving);
   }, [conv, turn]);
 
   /** Schedule it: the writing is queued for fifteen minutes before the workout's time. */
   const schedule = useCallback(async () => {
     if (!conv) return false;
     setError(null);
-    setPosting(true);
+    setNoMinutes(false);
+    setApproving(true);
     try {
-      setNoMinutes(false);
       await api.schedule(conv.id, when());
       setConv(await api.conversation(conv.id));
       return true;
@@ -219,7 +224,7 @@ export function useConversation() {
       fail(e);
       return false;
     } finally {
-      setPosting(false);
+      setApproving(false);
     }
   }, [conv, fail]);
 
@@ -227,12 +232,15 @@ export function useConversation() {
   const cancel = useCallback(async () => {
     if (!conv) return false;
     setError(null);
+    setApproving(true);
     try {
       setConv(await api.cancel(conv.id));
       return true;
     } catch (e) {
       fail(e);
       return false;
+    } finally {
+      setApproving(false);
     }
   }, [conv, fail]);
 
@@ -257,12 +265,12 @@ export function useConversation() {
 
   /** "New chat": clear the page; the next message starts a new conversation. */
   const reset = useCallback(() => {
-    if (working) return;
+    if (working || approving) return;
     stop();
     setConv(null);
     setError(null);
     setNoMinutes(false);
-  }, [working, stop]);
+  }, [working, approving, stop]);
 
-  return { conv, history, working, error, noMinutes, send, record, schedule, cancel, halt, reset, job, stop, waiting, resume };
+  return { conv, history, working, approving, error, noMinutes, send, record, schedule, cancel, halt, reset, job, stop, waiting, resume };
 }

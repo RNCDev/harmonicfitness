@@ -43,7 +43,6 @@
 .prog-now { flex: 1; min-width: 0 }
 .prog-now .head { font-size: var(--fs-d3); color: var(--text-strong) }
 .prog-now p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.prog-note { font-size: var(--fs-md); color: var(--text-muted) }
 .prog-time { margin: 0; align-self: flex-end; font-size: var(--fs-md); color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap }
 .prog-time b { font-weight: var(--w-medium); color: var(--text) }
 .prog-track { position: relative; height: calc(2 * var(--hit)) }
@@ -113,7 +112,7 @@ button.prog-move:hover:not(:disabled) { background: var(--hover); color: var(--t
 .logs-note-form .field { flex: 1 }
 .logs-note-form .input { background: var(--surface); min-height: var(--hit) }
 .logs-note-form .go { min-height: var(--hit); padding: 0 var(--s-5) }
-.logs-note-form:not(.ready) .go { background: transparent; color: var(--text-2); box-shadow: var(--ring) var(--border-strong) }
+.logs-note-form:not(.ready) .go { background: transparent; color: var(--text-2); box-shadow: var(--ring) var(--border-control) }
 .logs-note-form:not(.ready) .go:hover:not(:disabled) { background: transparent; color: var(--text-strong) }
 @media (max-width: 760px) {
   .logs-toggle { grid-template-columns: var(--s-3h) minmax(0, 1fr) var(--s-2); row-gap: 2px }

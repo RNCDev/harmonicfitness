@@ -1,12 +1,12 @@
 // The app: the sign-in page, or once signed in the sky, the chat, and the Settings drawer. The server says whether
 // sign-in goes through Clerk (GET /api/me); the pages read that from lib/site.ts.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AccountContext, type AccountSettings } from "./lib/account";
 import { StartContext, type Start } from "./lib/start";
-import { api, APP_NAME, NotSignedIn, setAuthLost, type Me } from "./lib/api";
+import { api, APP_NAME, NotSignedIn, setAuthLost, type Me, type SkyKind } from "./lib/api";
 import { ChoosePassword, SignIn } from "./zones/SignIn";
 import { Mark } from "./ui/Mark";
-import { Sky, type SkyKind } from "./ui/Sky";
+import { Sky } from "./ui/Sky";
 import { toSchedule, useConversation } from "./lib/conversation";
 import { SiteContext } from "./lib/site";
 import { planOf, stepsOf } from "./lib/steps";
@@ -23,11 +23,23 @@ import { Notice } from "./ui/Notice";
 import { Solo } from "./ui/Solo";
 import { Chat } from "./zones/chat/Chat";
 import { Settings } from "./zones/settings/Settings";
-import { Logs } from "./zones/logs/Logs";
-import { AdminPage } from "./zones/admin/Admin";
-import { CoachesPage } from "./zones/Coaches";
+
+// the pages beside the chat are fetched when they're first opened, so the first visit waits for none of them. One that
+// can't be fetched (the site was updated under an open page) is its Boundary's: it offers a reload
+const Logs = lazy(() => import("./zones/logs/Logs").then((m) => ({ default: m.Logs })));
+const AdminPage = lazy(() => import("./zones/admin/Admin").then((m) => ({ default: m.AdminPage })));
+const CoachesPage = lazy(() => import("./zones/Coaches").then((m) => ({ default: m.CoachesPage })));
 
 type Auth = "loading" | "in" | "out" | "error";
+
+/** One page beside the chat: a break in it leaves the chat up, and a line says it's on its way. */
+function Beside({ what, children }: { what: string; children: ReactNode }) {
+  return (
+    <Boundary what={`The ${what} page`}>
+      <Suspense fallback={<section className="page"><Notice tone="busy">{`Opening ${what}…`}</Notice></section>}>{children}</Suspense>
+    </Boundary>
+  );
+}
 
 function Unreachable({ onRetry }: { onRetry: () => void }) {
   return (
@@ -118,7 +130,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
     lastPage.current = page;
     if (page === "chat" && was !== "chat") pageButtons.current.get(was)?.focus();
   }, [page]);
-  const { conv, working, error, noMinutes, send, record, schedule, cancel, halt, reset, job, waiting, resume } = useConversation();
+  const { conv, working, approving, error, noMinutes, send, record, schedule, cancel, halt, reset, job, waiting, resume } = useConversation();
   const steps = stepsOf(job?.stages ?? []);
   const plan = planOf(job?.stages ?? []);
   const { start, error: startError, reload: reloadStart, coachBar, chooseCoach, coachError } = useStartInfo();
@@ -186,7 +198,7 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             <header className="work-top">
               <Mark />
               <span className="top-gap" />
-              {conv && page === "chat" && <Button variant="header" className="new" onClick={reset} disabled={working}>
+              {conv && page === "chat" && <Button variant="header" className="new" onClick={reset} disabled={working || approving}>
                 <Icon name="plus" size="md" heavy />
                 New workout
               </Button>}
@@ -208,14 +220,11 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
                 <Icon name="gear" size="lg" />
               </Button>
             </header>
-            {page === "logs" && <Boundary key="logs" what="The Logs page"><Logs onClose={() => go("chat")} /></Boundary>}
-            {page === "admin" && me.admin && <Boundary key="admin" what="The Admin page">
-              <AdminPage onClose={() => go("chat")} /></Boundary>}
-            {page === "coaches" && <Boundary key="coaches" what="The Coaches page">
-              <CoachesPage onClose={() => go("chat")} />
-            </Boundary>}
+            {page === "logs" && <Beside key="logs" what="Logs"><Logs onClose={() => go("chat")} /></Beside>}
+            {page === "admin" && me.admin && <Beside key="admin" what="Admin"><AdminPage onClose={() => go("chat")} /></Beside>}
+            {page === "coaches" && <Beside key="coaches" what="Coaches"><CoachesPage onClose={() => go("chat")} /></Beside>}
             {/* an earlier day's conversation shows as history; the next message starts a new one */}
-            <Boundary what="The chat"><Chat lines={conv?.lines ?? []} working={working} steps={steps} plan={plan} error={error}
+            <Boundary what="The chat"><Chat lines={conv?.lines ?? []} working={working} approving={approving} steps={steps} plan={plan} error={error}
               noMinutes={noMinutes} onGetMinutes={openMinutes}
               onSend={send} onStop={halt} coachBar={coachBar}
               first={{

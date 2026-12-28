@@ -64,11 +64,11 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
         aria-modal={open || undefined}>
         <div className="ctx-top">
           <h2 className="head">Settings</h2>
-          <Button variant="bare" className="ctx-close" onClick={onClose}>Close</Button>
+          <Button variant="close" onClick={onClose}>Close</Button>
         </div>
         <nav className="cx-tabs" aria-label="Settings sections">
           {sections.map((s) => (
-            <Button key={s.id} variant="bare" aria-current={shown === s.id || undefined} onClick={() => setShown(s.id)}>
+            <Button key={s.id} variant="bare" className="set-tab" aria-current={shown === s.id || undefined} onClick={() => setShown(s.id)}>
               {s.name}
             </Button>
           ))}

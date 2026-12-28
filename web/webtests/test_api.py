@@ -243,6 +243,7 @@ class SignIn(ApiCase):
         r = self.client.post("/api/link/redeem", data={"token": t}, headers=self.origin(),
                              follow_redirects=False)
         self.assertEqual(r.status_code, 410)
+        self.assertIn('href="/"', r.text)   # a way on, never a dead end
         r = self.client.post("/api/link/redeem", json={"token": "nope"}, headers=self.origin(),
                              follow_redirects=False)
         self.assertEqual(r.status_code, 410)

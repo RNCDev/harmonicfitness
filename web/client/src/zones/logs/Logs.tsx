@@ -11,6 +11,7 @@ import { Field } from "../../ui/Field";
 import { Empty, Loadable } from "../../ui/Notice";
 import { PageHeader } from "../../ui/PageHeader";
 import { WorkoutRow } from "./WorkoutRow";
+import { Note } from "../../ui/Note";
 
 const RATING_OPTIONS: { value: RatingFilter; label: string }[] = [
   { value: "all", label: "Any rating" },
@@ -48,8 +49,8 @@ export function Logs({ onClose }: { onClose: () => void }) {
         {list && list.length > 0 && <p className="page-count">
           {shown.length === list.length ? `${list.length} ${list.length === 1 ? "workout" : "workouts"}`
             : `${shown.length} of ${list.length} workouts`}</p>}
-        {list && list.length > 0 && <p className="page-note">Every script stays here to read or download. The site
-          keeps your five newest recordings; a computer you sync keeps as many as you like.</p>}
+        {list && list.length > 0 && <Note tone="muted">Every script stays here to read or download. The site
+          keeps your five newest recordings; a computer you sync keeps as many as you like.</Note>}
       </PageHeader>
       <div className="logs-controls">
         <Field id="logs-search" label="Search" hideLabel className="logs-search">

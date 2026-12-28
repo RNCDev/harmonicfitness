@@ -46,6 +46,19 @@ describe("the sign-in page", () => {
     expect(done).not.toHaveBeenCalled();
   });
 
+  it("says why, with Try again, when a returning visitor's page can't learn how to sign in", async () => {
+    serve(false, { status: 204 });
+    localStorage.setItem("harmonicfitness.returning", "1");
+    const answers = fetch;
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
+    render(<SignIn onSignedIn={() => {}} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't reach the server.");
+    expect(screen.queryByLabelText("Password")).toBeNull();   // never a form this site may have switched off
+    vi.stubGlobal("fetch", answers);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByLabelText("Password")).toBeInTheDocument();
+  });
+
   it("checks a new password and username before sending, takes focus to the box that's wrong, and says the server's refusal under the username", async () => {
     const calls = serve(true, { status: 409, body: { detail: "That username is taken.", field: "username" } });
     render(<SignIn onSignedIn={() => {}} />);

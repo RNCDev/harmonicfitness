@@ -3,7 +3,7 @@
 // (Program.tsx), a box for feedback, its script, the downloads and delete.
 import { useEffect, useState } from "react";
 import { api, workoutRef, type Rating, type Workout } from "../../lib/api";
-import { longDate, rowDate } from "../../lib/format";
+import { longDate, rowDate, stillKept } from "../../lib/format";
 import { SAID } from "../../lib/messages";
 import { useAction, useOptimistic } from "../../lib/useAction";
 import { useFeedbackNote } from "../../lib/useFeedbackNote";
@@ -54,8 +54,7 @@ export function WorkoutRow({ w, onChanged }: { w: Workout; onChanged: () => Prom
 
   const title = longDate(w.date);
   const meta = [`${w.minutes} min`, w.format, w.kit, w.coach].filter(Boolean).join(" · ");
-  const playable = w.audio && !w.audio.gone && !(w.audio.expires_at && new Date(w.audio.expires_at).getTime() <= Date.now())
-    ? w.audio : undefined;
+  const playable = w.audio && stillKept(w.audio) ? w.audio : undefined;
   const panel = `logs-more-${ref}`;
   return (
     <li className={`logs-card${shown ? " open" : ""}`}>

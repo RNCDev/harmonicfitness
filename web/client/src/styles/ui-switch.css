@@ -1,0 +1,14 @@
+/* An on/off switch. Part of theme.css, which imports every part in order. */
+/* recording: an on/off switch (a pill with a knob, in the brand's ember when on), its note under its words */
+.switch { display: flex; align-items: center; gap: var(--s-2h); cursor: pointer; font-size: var(--fs-md); color: var(--text) }
+.switch input {
+  appearance: none; flex-shrink: 0; width: calc(var(--tick) * 2); height: var(--tick); margin: 0; cursor: pointer; border-radius: var(--radius-pill);
+  background: radial-gradient(circle closest-side, var(--text-muted) 70%, transparent 76%) left center / var(--tick) var(--tick) no-repeat, var(--surface);
+  box-shadow: var(--ring) var(--border-control); transition: background-color var(--t-fast);
+}
+.switch input:checked {
+  background: radial-gradient(circle closest-side, var(--on-action) 70%, transparent 76%) right center / var(--tick) var(--tick) no-repeat, var(--accent);
+  box-shadow: none;
+}
+.switch input:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset) }
+.switch-note { padding-left: calc(var(--tick) * 2 + var(--s-2h)) }

@@ -1,0 +1,24 @@
+/* A list or a dialog opened from a control (ui/Popover.tsx). Part of theme.css, which imports every part in order. */
+.pick {
+  position: absolute; z-index: var(--z-menu); min-width: 220px; max-height: min(420px, 60vh); overflow-y: auto;
+  padding: var(--s-1h); border-radius: var(--radius-sheet); background: var(--surface-2);
+  box-shadow: var(--lift), var(--ring) var(--border-strong); display: grid; animation: rise var(--t-fast) ease-out;
+  font: var(--fs-body)/var(--lh-body) var(--font); letter-spacing: 0; text-transform: none;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(-4px) } }
+.opt { text-align: left; padding: var(--s-2h) var(--s-3); border-radius: var(--radius-control); font-size: var(--fs-body) }
+.opt:hover:not(:disabled) { background: var(--surface-hover) }
+.opt:focus-visible { background: var(--surface-hover); outline: var(--focus-ring); outline-offset: var(--focus-inset) }
+.opt.on { font-weight: var(--w-strong); color: var(--text-strong) }
+.opt.on::after {
+  content: ""; display: inline-block; width: var(--dot); height: 6px; margin-left: var(--s-2h); vertical-align: 3px;
+  border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg);
+}
+.pick-body {
+  position: fixed; z-index: var(--z-dialog); left: 50%; top: 50%; transform: translate(-50%, -50%); animation: none;
+  width: min(var(--sheet-w), calc(100vw - 2 * var(--s-4))); max-height: calc(100dvh - 2 * var(--s-4)); overflow-y: auto; padding: var(--s-6) var(--s-6);
+  grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-6h); align-items: stretch;
+  box-shadow: var(--lift), var(--ring) var(--border-strong);
+}
+/* the dimmed page behind the body chart: an element, so a press on it closes the chart */
+.pick-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); background: var(--scrim) }

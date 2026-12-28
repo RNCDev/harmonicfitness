@@ -9,6 +9,7 @@ import { ClerkFailed, ClerkLoading, SignIn as ClerkSignIn } from "@clerk/react";
 import { Demos } from "./Demos";
 import { ReadyWorkouts } from "./Ready";
 import { api } from "../lib/api";
+import { SAID } from "../lib/messages";
 import { Quiet, useAction } from "../lib/useAction";
 import { useChecked } from "../lib/useChecked";
 import { useClerkSession } from "../lib/useClerkSession";
@@ -17,10 +18,11 @@ import { remember, returning } from "../lib/visits";
 import { Button } from "../ui/Button";
 import { ClerkGate } from "../ui/ClerkGate";
 import { Field } from "../ui/Field";
-import { Notice } from "../ui/Notice";
+import { Failed, Notice } from "../ui/Notice";
 import { MIN_PASSWORD, PasswordForm, tooShort } from "../ui/PasswordForm";
 import { Icon } from "../ui/icons";
 import { Solo } from "../ui/Solo";
+import { Note } from "../ui/Note";
 
 /** The server's rule for a new username (web/webapp/auth.py USERNAME), checked here too, as you type once you've
  * tried, so it's said under the box before anything is sent. */
@@ -63,9 +65,8 @@ function Front({ version, open, onForm }: { version: string; open: boolean; onFo
 export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [front, setFront] = useState(() => !returning() && !midway());
   const [mode, setMode] = useState<Mode>("in");
-  // whether accounts can be made here, how to sign in, and the version: until the server says, or if it can't,
-  // the site's own sign-in only
-  const info = useResource(api.authInfo, "");
+  // whether accounts can be made here, how to sign in, and the version: known only once the server says
+  const info = useResource(api.authInfo, SAID.unreachable);
   const open = info.data?.registration ?? false;
   const version = info.data?.version ?? "";
   const clerk = info.data?.clerk ?? null;
@@ -80,8 +81,11 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     );
   }
   if (front) return <Front version={version} open={open} onForm={toForm} />;
-  // which form it is isn't known until the server answers: a moment's wait, never one form and then the other
-  if (!info.data && !info.error) return <Solo><Notice tone="busy">Loading…</Notice></Solo>;
+  // which form it is isn't known until the server answers: a moment's wait, or why it didn't and Try again; never one
+  // form and then the other, nor a form this site may have switched off
+  if (!info.data) {
+    return <Solo>{info.error ? <Failed error={info.error} onRetry={info.reload} /> : <Notice tone="busy">Loading…</Notice>}</Solo>;
+  }
   return <ViaPassword version={version} open={open} mode={mode} onMode={toForm} onFront={() => setFront(true)}
     onSignedIn={onSignedIn} />;
 }
@@ -175,7 +179,7 @@ function ViaPassword({ version, open, mode, onMode, onFront, onSignedIn }: {
             <p>New here? <Button variant="text" onClick={() => switchTo("new")}>
               Make an account</Button></p>
           )}
-          <p className="hint">Forgot your password? Ask the person who runs this site to send you a reset link.</p>
+          <Note tone="muted">Forgot your password? Ask the person who runs this site to send you a reset link.</Note>
         </>
       )}
     </Solo>

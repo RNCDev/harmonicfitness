@@ -16,6 +16,7 @@ import { Button } from "../ui/Button";
 import { Empty, Loadable, Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { AudioPlayer, type AudioHandle } from "../ui/Player";
+import { Note } from "../ui/Note";
 
 /** Each letter follows the voice this many seconds after the one before it, so a name ripples; and a letter of the
  * name that plays is never quite empty. */
@@ -53,7 +54,7 @@ function Stage({ c, player, onCoach, onPlaying }: { c: StartCoach; player: Ref<A
         {c.sample
           ? <AudioPlayer ref={player} large src={`/api/coaches/${encodeURIComponent(c.slug)}/sample.mp3`}
               label={`Coach ${c.first}'s sample`} onPlaying={onPlaying} />
-          : <p className="cg-note">No sample yet</p>}
+          : <Note size="sm" tone="muted">No sample yet</Note>}
       </div>
       <div className="cg-act">
         {active ? <p className="cg-now">{"\u2713"} Coaching you now</p>
@@ -179,7 +180,7 @@ function CoachGallery({ coaches, onCoach }: { coaches: StartCoach[]; onCoach?: (
         ))}
       </div>
       <Stage c={onStage} player={player} onCoach={onCoach} onPlaying={setPlaying} />
-      {foot && <p className="cg-foot">{foot}</p>}
+      {foot && <Note size="sm" tone="muted">{foot}</Note>}
     </div>
   );
 }
@@ -193,7 +194,7 @@ export function CoachesPage({ onClose }: { onClose: () => void }) {
   return (
     <section className="page wide" aria-labelledby="coaches-title">
       <PageHeader id="coaches-title" title="Coaches" onClose={onClose}>
-        <p className="page-note">Tap a name to hear that coach, then make the one you like your coach.</p>
+        <Note tone="muted">Tap a name to hear that coach, then make the one you like your coach.</Note>
       </PageHeader>
       <Notice tone="error">{error}</Notice>
       <Loadable value={coaches} error={loadError} onRetry={onRetry} what="the coaches">

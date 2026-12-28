@@ -54,15 +54,6 @@
 .m:is(.offer, .thinking) .plan tfoot :is(th, td) { border-bottom: 0; font-weight: var(--w-strong) }
 .step-note { display: block; max-width: 46ch; margin: var(--s-1) 0 var(--s-4h); font-size: var(--fs-body) }
 
-/* ---------- a workout's MP3, in the chat and on the Logs page ---------- */
-.audio-name { margin-bottom: var(--s-1h); font-size: var(--fs-d2); line-height: var(--lh-tight) }
-.audio-name .audio-meter { display: inline-block; vertical-align: -2px; margin-right: var(--s-2h) }
-.audio-row { display: flex; align-items: center; gap: var(--s-3) }
-.audio-row .audio-meter { flex: none }
-.audio-file .player { width: 100% }
-.audio-file.compact .player { max-width: var(--player-compact) }
-.audio-file .cx-s a { color: var(--text-2) }
-
 .chat-error {
   margin: 0 0 var(--s-2); padding: var(--s-3) var(--s-4); border-radius: var(--radius-sheet); background: var(--danger-surface); display: flex; flex-wrap: wrap;
   gap: var(--s-2) var(--s-3); align-items: center; justify-content: space-between;
@@ -71,7 +62,7 @@
 .chat-error .go.alt { color: var(--danger); box-shadow: var(--ring) var(--danger) }
 .chat-form {
   display: flex; gap: var(--s-2); align-items: flex-end; padding: var(--s-1h) var(--s-1h) var(--s-1h) var(--s-4);
-  border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--ring) var(--border-strong);
+  border-radius: var(--radius-control); background: var(--panel); box-shadow: var(--ring) var(--border-control);
 }
 .chat-form:focus-within { box-shadow: var(--focus-ring-inset) }   /* the one ring, as every other control's */
 /* Stop asking first: the question takes a row of its own, above the box, so the box keeps its width */
@@ -82,7 +73,7 @@
   min-height: var(--control); max-height: 30vh; outline: none; field-sizing: content;
 }
 .chat-form textarea::placeholder { color: var(--text-muted) }
-.chat-form textarea:disabled { opacity: 1; color: var(--text-muted); cursor: not-allowed }   /* dims its words, not the box, while the coach works */
+.chat-form textarea:read-only { opacity: 1; color: var(--text-muted); cursor: not-allowed }   /* dims its words, not the box, while the coach works */
 .chat-form .go { padding: var(--s-3) var(--s-4h); font-size: var(--fs-lg) }
 /* nothing to send yet: an outline, so an empty box's heaviest thing isn't a button that does nothing */
 .chat-form .go:disabled { background: transparent; color: var(--text-muted); box-shadow: var(--ring) var(--border-strong); opacity: 1 }
@@ -124,3 +115,6 @@
 .resume-s { order: 1 }
 .resume-go { order: 3; color: var(--text-2) }
 .resume:hover:not(:disabled) .resume-h, .resume:hover:not(:disabled) .resume-go { color: var(--text-strong); text-decoration-color: currentColor }
+@media (max-width: 760px) {
+  .chat-log { padding: var(--s-4h) 0 var(--s-2h) }
+}

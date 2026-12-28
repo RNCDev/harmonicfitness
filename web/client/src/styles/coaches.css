@@ -59,12 +59,10 @@
 }
 .cg-about { margin: 0; max-width: var(--measure); font-size: var(--fs-lg); line-height: var(--lh-ui); color: var(--text-2) }
 .cg-about b { font-weight: var(--w-strong); color: var(--text) }
-.cg-note { margin: 0; font-size: var(--fs-sm); color: var(--text-muted) }
 .cg-play { min-width: 0; min-height: var(--control-lg); display: flex; align-items: center }
 .cg-play .player { flex: 1; flex-wrap: nowrap }
 .cg-act { min-height: var(--control-lg); display: flex; align-items: center; justify-content: flex-end }
 .cg-now { margin: 0; font-size: var(--fs-md); font-weight: var(--w-strong); letter-spacing: var(--track-wide); text-transform: uppercase; color: var(--sample); white-space: nowrap }
-.cg-foot { margin: 0; font-size: var(--fs-sm); color: var(--text-muted) }
 
 /* narrower: how they talk takes a row of its own, over the sample and the button; on a phone the names wrap, a few
    to a line at a size a thumb can tap, and the sample and the button stack */

@@ -9,6 +9,7 @@ import type { Minutes } from "../../lib/useMinutes";
 import { Button } from "../../ui/Button";
 import { Loadable, Notice } from "../../ui/Notice";
 import { Section } from "../../ui/Section";
+import { Note } from "../../ui/Note";
 
 /** "4.2¢ a minute": what a pack comes to, to a tenth of a cent. */
 const each = (p: Pack) => `${(Math.round((p.cents / p.minutes) * 10) / 10).toFixed(1)}¢ a minute`;
@@ -44,14 +45,14 @@ function Packs({ packs }: { packs: Pack[] }) {
               <span className="min-pack-price">{price(p.cents)}</span>
               <span className="min-pack-each">{each(p)}{off > 0 && <> · <em>save {off}%</em></>}</span>
               <Button busy={buy.busy && going === p.id}
-                busyLabel="Opening…" disabled={buy.busy} onClick={() => void buy.run(p.id)}>
+                busyLabel="Opening…" disabled={buy.busy && going !== p.id} onClick={() => void buy.run(p.id)}>
                 {`Buy for ${price(p.cents)}`}</Button>
             </li>
           );
         })}
       </ul>
       <Notice tone="error">{buy.error}</Notice>
-      <p className="cx-s">Paid securely on Stripe. Minutes never expire.</p>
+      <Note>Paid securely on Stripe. Minutes never expire.</Note>
     </>
   );
 }
@@ -70,10 +71,10 @@ export function MinutesBox({ minutes, back = null }: {
         {(m) => (
           <>
             <p className="min-left"><strong>{m.minutes}</strong> {m.minutes === 1 ? "minute" : "minutes"} left</p>
-            <p className="cx-s">A recording uses its length in minutes. Planning with your coach is free, so is
-              one re-record, and a failed recording gives its minutes back.</p>
+            <Note>A recording uses its length in minutes. Planning with your coach is free, so is
+              one re-record, and a failed recording gives its minutes back.</Note>
             {m.can_buy && m.packs.length > 0 ? <Packs packs={m.packs} />
-              : <p className="cx-s">Minutes aren't on sale here just now.</p>}
+              : <Note>Minutes aren't on sale here just now.</Note>}
             {m.history.length > 0 && (
               <>
                 <h4 className="label min-h">Added and used</h4>

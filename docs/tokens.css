@@ -25,13 +25,11 @@
   /* the same colours at a strength: every tint is named here, never mixed in a rule, and mixed from the roles below,
      so a second theme redefines the roles alone */
   --hover: color-mix(in srgb, var(--text) 5%, transparent);
-  --lead-wash: color-mix(in srgb, var(--text) 4%, transparent);       /* the ask to do first */
   --glow: color-mix(in srgb, var(--text) 25%, transparent);
   --danger-line: color-mix(in srgb, var(--danger) 50%, transparent);   /* an outlined button that deletes */
   --danger-wash: color-mix(in srgb, var(--danger) 10%, transparent);
   --danger-hover: color-mix(in srgb, var(--danger) 85%, var(--text-strong));
   --sample-line: color-mix(in srgb, var(--sample) 45%, transparent);   /* a sample's play button */
-  --current-wash: color-mix(in srgb, var(--sample) 7%, var(--surface-2)); /* the coach coaching you */
   --veil: color-mix(in srgb, var(--surface) 72%, transparent);
   --veil-light: color-mix(in srgb, var(--surface) 60%, transparent);
   --panel: color-mix(in srgb, var(--surface-raised) 92%, transparent);
@@ -85,20 +83,20 @@
      strong ring and a mark say what's chosen, in --accent. Then a glow around a dot, and a soft edge that fades. */
   --ring: inset 0 0 0 1px; --ring-strong: inset 0 0 0 2px;
   --line-top: inset 0 1px 0; --line-bottom: inset 0 -1px 0; --line-left: inset 1px 0 0;
-  --mark-top: inset 0 2px 0; --mark-bottom: inset 0 -2px 0; --mark-left: inset 2px 0 0;
+  --mark-top: inset 0 2px 0; --mark-bottom: inset 0 -2px 0;
   --halo: 0 0 0 4px; --halo-wide: 0 0 0 8px; --fade-edge: 0 0 24px 18px;
 
   /* sizes: a fingertip's target (every control on a touch screen takes at least this), a control's height, and the
-     smaller pieces: a round play or a rating, the large play, a chart's dot, a count's badge, a box to tick */
-  --hit: 44px; --control: 40px; --control-sm: 36px; --control-lg: 52px; --chip: 30px; --badge: 26px; --tick: 18px;
+     smaller pieces: a round play or a rating, the large play, a chart's dot, a box to tick */
+  --hit: 44px; --control: 40px; --control-sm: 36px; --control-lg: 52px; --chip: 30px; --tick: 18px;
   --dot: 11px; --qr: 200px;
   /* a phone's own edges (the notch, the home bar): nothing on a computer; the page keeps its controls inside them */
   --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px);
 
   /* focus: one ring, outside a control or (where the outside is clipped) just inside it */
-  --focus-ring: 2px solid var(--ink); --focus-offset: 3px; --focus-inset: -2px;
-  --focus-ring-inset: inset 0 0 0 2px var(--ink);
+  --focus-ring: 2px solid var(--text); --focus-offset: 3px; --focus-inset: -2px;
+  --focus-ring-inset: inset 0 0 0 2px var(--text);
   /* Windows' high contrast (forced colours) drops every shadow, so there the lines and rings above are drawn as
      outlines in the system's own colours (primitives.css) */
   --hc-line: 1px solid CanvasText; --hc-focus: 2px solid Highlight;
@@ -114,6 +112,7 @@
      they're made of, so a second theme would redefine the roles alone. */
   --text: var(--ink); --text-2: var(--ink-2); --text-muted: var(--ink-3); --text-strong: var(--ink-hi);
   --text-slot: var(--ink-slot); --border: var(--rule); --border-strong: var(--line);
+  --border-control: var(--dim);   /* the line that shows a control (a box, a switch, a card): 3:1 or more on every surface */
   --surface: var(--paper); --surface-raised: var(--sheet); --surface-2: var(--sheet-2); --surface-drawer: var(--drawer);
   --action: var(--ink); --on-action: var(--paper); --danger: var(--stop); --danger-surface: var(--stop-tint);
   --sample: var(--blue); --sample-strong: var(--blue-hi); --sample-surface: var(--blue-tint);

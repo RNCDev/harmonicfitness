@@ -3,6 +3,7 @@
 import type { CostCheck } from "../../lib/api";
 import { usd } from "../../lib/format";
 import { Loadable } from "../../ui/Notice";
+import { Note } from "../../ui/Note";
 
 export function Health({ check, error, pending, onRetry }: { check: CostCheck | null; error: string | null; pending: boolean;
   onRetry: () => void }) {
@@ -11,8 +12,8 @@ export function Health({ check, error, pending, onRetry }: { check: CostCheck | 
       {(c) => {
         const unclaimed = c.unclaimed ?? 0;
         if (c.problems.length === 0) {
-          return <p className="bk-none">Every workout's costs add up: each request said what it cost, and each job's
-            items match its books.{unclaimed > 0.005 ? ` OpenRouter counted ${usd(unclaimed)} that no workout claimed.` : ""}</p>;
+          return <Note tone="muted">Every workout's costs add up: each request said what it cost, and each job's
+            items match its books.{unclaimed > 0.005 ? ` OpenRouter counted ${usd(unclaimed)} that no workout claimed.` : ""}</Note>;
         }
         return (
           <div className="bk-warn" role="status">

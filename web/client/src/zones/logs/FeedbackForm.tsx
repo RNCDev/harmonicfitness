@@ -28,7 +28,7 @@ export function FeedbackForm({ workout, onSaved }: {
       onSubmit={(e) => form.submit(e, () => { if (!empty(note)) void save.run(note.trim()); })}>
       <Field id={`feedback-${workout}`} label="Feedback on this workout" hideLabel error={form.check(empty, note) ?? save.error}>
         <input className="input" type="text" maxLength={1000} placeholder="Too long, loved the quiz…" value={note}
-          onChange={(e) => setNote(e.target.value)} disabled={save.busy} />
+          onChange={(e) => setNote(e.target.value)} readOnly={save.busy} />
       </Field>
       <Button type="submit" variant="primary" busy={save.busy} busyLabel="Saving…">Save</Button>
     </form>

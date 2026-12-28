@@ -1,0 +1,11 @@
+/* A request's blanks and the words that flip in them (ui/RequestLine.tsx, ui/Flap.tsx). Part of theme.css, which imports every part in order. */
+/* a blank in the request (the first screen's, and the sign-in demos'): cream words on a grey underline, brick to
+   keep off. On the first screen each is a button (.slot) that opens its choices. */
+.blank, .slot {
+  color: var(--text-slot); padding: 0 2px; margin: 0 -1px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background: linear-gradient(var(--underline-idle), var(--underline-idle)) 0 100% / 100% 2px no-repeat;
+}
+.blank.off { background-image: linear-gradient(var(--danger), var(--danger)) }
+.flw { white-space: nowrap }
+.fl { display: inline-block; animation: flip var(--t-flip) var(--ease-flip) both; transform-origin: 50% 60% }
+@keyframes flip { from { transform: perspective(200px) rotateX(-90deg); opacity: 0 } to { transform: none; opacity: 1 } }

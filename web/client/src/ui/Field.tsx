@@ -3,6 +3,7 @@
 // the reason is read there, so a rule that flips as they type never interrupts them.
 import { cloneElement, type ReactElement } from "react";
 import { cx } from "../lib/cx";
+import { Note } from "./Note";
 
 export function Field({ id, label, hint, error, hideLabel = false, className, children }: {
   id: string; label: string; hint?: string | null; error?: string | null; hideLabel?: boolean; className?: string;
@@ -15,7 +16,7 @@ export function Field({ id, label, hint, error, hideLabel = false, className, ch
     <div className={cx("field", className)}>
       <label htmlFor={id} className={hideLabel ? "sr" : "label"}>{label}</label>
       {cloneElement(children, { id, "aria-invalid": error ? true : undefined, "aria-describedby": described })}
-      {hint && <p id={hintId} className="hint">{hint}</p>}
+      {hint && <Note id={hintId} tone="muted">{hint}</Note>}
       {error && <p id={errId} className="notice err">{error}</p>}
     </div>
   );

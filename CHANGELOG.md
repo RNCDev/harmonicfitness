@@ -4,6 +4,28 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.123.0] - 2026-12-27
+
+### Changed
+- **Buttons, boxes and cards on the web app are easier to see.** Their outlines are lighter, and so is the ring around whatever the keyboard is on.
+- **A question before something is deleted or turned off says what will happen, above its buttons.** Revoking a computer, for example, now says its key stops working at once.
+- **The page a sign-in link opens is in the site's colours,** and a link that has expired says how to get another, with a button to the site.
+- **The first page loads faster:** Logs, Coaches and Admin load when you open them.
+- The arrow keys now move along the cards you choose from, such as your level; Space or Enter chooses one.
+
+### Fixed
+- **Pressing Record, Schedule or Cancel shows that it's starting,** on the card itself, until the server answers. A second press does nothing.
+- **A keyboard or screen reader keeps its place.** A button that was waiting on the server lost it, and so did the message box after you sent a message.
+- **The sign-in page says when it can't reach the site** and offers to try again.
+- A screen reader no longer reads out a turn's running clock.
+
+### For forks
+- Nothing in `me/` needs changing. The rest matters only if you've changed the web client (`web/client/`).
+- `styles/phone.css` is gone: each part's phone rules are at its own foot, and the shared pieces have parts of their own (`styles/ui-*.css`, `styles/motion.css`), listed in order in `theme.css`.
+- `Button` has the variants `close` and `card`, and no `icon`. A busy button is `aria-disabled`, not `disabled`, so a style or test that looks for `:disabled` misses it.
+- Small print is `<Note>`, in place of `.hint`, `.cx-s` and each page's own note class. Controls take their outline from `--border-control`. `--lead-wash`, `--current-wash`, `--mark-left` and `--badge` are gone.
+- The server's shapes are in `lib/apiTypes.ts` (still exported by `lib/api.ts`), `useJob` and `waitForJob` are in `lib/useJob.ts`, and `lib/breakpoints.ts` is gone.
+
 ## [0.122.0] - 2026-12-27
 
 ### Changed

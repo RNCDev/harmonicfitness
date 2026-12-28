@@ -21,7 +21,7 @@ export function PageHeader({ id, title, children, onClose }: {
         {children}
       </div>
       {/* the name starts with the word on it, so "click Close" by voice finds it */}
-      <Button variant="bare" className="page-close" aria-label="Close, back to the chat" onClick={onClose}>Close</Button>
+      <Button variant="close" aria-label="Close, back to the chat" onClick={onClose}>Close</Button>
     </div>
   );
 }

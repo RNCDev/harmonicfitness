@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, call, NotSignedIn, setAuthLost, waitForJob } from "./api";
+import { api, ApiError, call, NotSignedIn, setAuthLost } from "./api";
+import { waitForJob } from "./useJob";
 
 function answer(status: number, body: string | null) {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status })));

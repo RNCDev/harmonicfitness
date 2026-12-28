@@ -30,6 +30,12 @@ describe("the client's layers", () => {
     expect(bad).toEqual([]);
   });
 
+  it("lib/ never imports ui/: a type both need lives in lib/", () => {
+    const bad = Object.entries(SOURCES).filter(([p]) => p.startsWith("./lib/"))
+      .flatMap(([p, src]) => imports(src).filter((i) => /(^|\/)ui\//.test(i.from)).map((i) => `${p} ← ${i.from}`));
+    expect(bad).toEqual([]);
+  });
+
   it("a page takes only components and types from another page", () => {
     const bad: string[] = [];
     for (const [p, src] of Object.entries(SOURCES)) {
@@ -63,9 +69,28 @@ describe("the client's layers", () => {
     expect(bad).toEqual([]);
 
     // no element outside ui/ takes a button's look (Button's), or a shared piece's: a settings section, a page's
-    // header, the level cards, a failed load. A link or a file picker drawn as a button is ui/ActionLink.tsx's.
-    const LOOKS = /<(?!Button\b)\w+\b[^>]*className=(?:"|\{`)[^"`]*(?<![\w-])(go|quiet|act|icon-btn|top-btn|tile|cx-sec|page-top|level-card|failed)(?![\w-])/;
+    // header, the level cards, a failed load, a quiet line (Note's, by its name or the ones it replaced). A link or a file picker drawn as a button is ui/ActionLink.tsx's.
+    const LOOKS = /<(?!Button\b)\w+\b[^>]*className=(?:"|\{`)[^"`]*(?<![\w-])(go|quiet|act|top-btn|tile|close-btn|cx-sec|page-top|level-card|failed|note|cx-s|hint)(?![\w.-])/;
     expect(Object.entries(SOURCES).filter(([p, src]) => !p.startsWith("./ui/") && LOOKS.test(src)).map(([p]) => p)).toEqual([]);
+  });
+
+  it("uses a Button with no look of its own (bare) only for the one-of-a-kind widgets", () => {
+    // This list only shrinks: a look used twice is a variant (ui/Button.tsx).
+    const BARE = /^(else-a|cg-nm|photo-add|photo-drop|resume|logs-toggle|rate-btn|prog-move|set-tab)$/;
+    const bad = Object.entries(SOURCES).filter(([p]) => p !== "./ui/Button.tsx").flatMap(([p, src]) =>
+      [...src.matchAll(/variant="bare"(?:\s+className=(?:"|\{`|\{cx\(")([\w-]+))?/g)].filter((m) => !BARE.test(m[1] ?? "")).map((m) => `${p}: ${m[0]}`));
+    expect(bad).toEqual([]);
+  });
+
+  it("copies to the clipboard, and draws a choice of one, in one place each", () => {
+    const where = (re: RegExp) => Object.entries(SOURCES).filter(([, src]) => re.test(src)).map(([p]) => p);
+    expect(where(/navigator\.clipboard/)).toEqual(["./ui/CopyLine.tsx"]);
+    expect(where(/role="radio(?:group)?"\s*(?!,)[^)]*$/m).filter((p) => p !== "./ui/Button.tsx")).toEqual(["./ui/ChoiceCards.tsx"]);
+  });
+
+  it("gives every load its words for a failure: an empty one reads as no failure, and the page waits for ever", () => {
+    const bad = Object.entries(SOURCES).filter(([, src]) => /useResource\([^;]*,\s*""\s*[,)]/.test(src)).map(([p]) => p);
+    expect(bad).toEqual([]);
   });
 
   it("says a failure's fallback words in lib/messages.ts alone", () => {

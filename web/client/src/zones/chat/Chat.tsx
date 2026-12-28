@@ -40,6 +40,8 @@ export type Offers = {
 type Props = {
   lines: ChatLine[];
   working: boolean;
+  /** An approval is on its way (Record it, Schedule it, Cancel): nothing can be written, and its card stays. */
+  approving?: boolean;
   /** What the coach has done so far this turn, oldest first. */
   steps?: Step[];
   /** The workout's plan, once its timing is settled: shown while its words are written. */
@@ -59,7 +61,7 @@ type Props = {
   offers?: Offers;
 };
 
-export function Chat({ lines, working, steps = [], plan = null, error, noMinutes = false, onGetMinutes, onSend,
+export function Chat({ lines, working, approving = false, steps = [], plan = null, error, noMinutes = false, onGetMinutes, onSend,
   onStop, coachBar = null, first = {}, offers = {} }: Props) {
   const { waiting = null, onResume } = first;
   // the request on the first screen, and whether it's on its way (lib/start.ts)
@@ -76,6 +78,10 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
   useEffect(() => { if (!working) { setStopping(false); setAskStop(false); } }, [working]);
   const log = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  /** Nothing can be written just now. The box is read-only, never switched off, so it keeps its focus. */
+  const locked = working || approving || scheduled;
+  /** The listener sent something from the keyboard: if the control they used goes, focus goes to the box. */
+  const follow = useRef(false);
 
   useEffect(() => keepDraft(text), [text]);
   /** The coach bar's showing moves the list, so it follows its newest line again. */
@@ -87,6 +93,15 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
     const el = log.current;
     if (el && (lines.length > 0 || working)) el.scrollTop = el.scrollHeight;
   }, [lines.length, working, steps.length, barShown]);
+
+  // Sending rebuilds the screen (the first screen gives way to the conversation, a card closes), and with it goes the
+  // control that had the focus: put it on the box, so a keyboard keeps its place. Not on a touch screen, where it
+  // would raise the keyboard over the coach's progress.
+  useEffect(() => {
+    if (follow.current && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+    if (!working) follow.current = false;   // settled: from here on the focus is theirs
+  }, [lines.length, working, scheduled]);
+  const following = () => { follow.current = !window.matchMedia?.("(pointer: coarse)").matches; };
 
   async function addPhotos(files: FileList | null) {
     setPhotoError(null);
@@ -114,7 +129,9 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
   async function send() {
     const sent = photos;
     const line = text.trim() || (sent.length ? "Here are photos of my kit." : "");
-    if (!line || working) return;
+    if (!line || locked) return;
+    following();
+    if (!follow.current) box.current?.blur();   // a phone's keyboard goes away
     setText("");
     setPhotos([]);
     setPhotoError(null);
@@ -154,7 +171,7 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
       <input ref={picker} type="file" accept="image/*" multiple hidden aria-hidden="true" tabIndex={-1}
         onChange={(e) => { addPhotos(e.target.files); e.target.value = ""; }} />
       <Button variant="bare" className="photo-add" aria-label="Add photos of your kit"
-        disabled={working || scheduled || photos.length >= MOST_PHOTOS}
+        disabled={locked || photos.length >= MOST_PHOTOS}
         onClick={() => picker.current?.click()}>
         <Icon name="camera" size="xl" />
       </Button>
@@ -162,14 +179,14 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
       <textarea id="chat-box" ref={box} rows={1} value={text}
         placeholder={scheduled ? "Scheduled: cancel it to change anything"
           : lines.length === 0 ? "Or describe the workout you want in your own words" : "Reply to your coach"}
-        disabled={working || scheduled}
+        readOnly={locked}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
           // a photo pasted in goes with the message as if picked with the camera button; pasted text stays text
           const files = e.clipboardData.files;
           if (!Array.from(files).some((f) => f.type.startsWith("image/"))) return;
           e.preventDefault();
-          addPhotos(files);
+          if (!locked) addPhotos(files);
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -182,20 +199,22 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
       )}
       {working && onStop && !stopping && askStop && (
         <ConfirmInline className="chat-stop" question="Stop, and lose this workout's plan?" confirm="Stop it"
-          keep="Keep going" onConfirm={() => { setAskStop(false); setStopping(true); onStop(); }}
+          keep="Keep going" onConfirm={() => { following(); setAskStop(false); setStopping(true); onStop(); }}
           onKeep={() => { setAskStop(false); box.current?.focus(); }} />
       )}
       <Button type="submit" variant="primary"
-        disabled={working || scheduled || (!text.trim() && photos.length === 0)}>Send</Button>
+        disabled={locked || (!text.trim() && photos.length === 0)}>Send</Button>
     </form>
   );
   const at = clockAt(waiting?.at);
+  const talk = lines.length > 0 || working;
   return (
-    <main className={lines.length > 0 || working ? "chat talk" : "chat"} aria-label="Chat">
+    <main className={talk ? "chat talk" : "chat"} aria-label="Chat">
       {coachBar && lines.length > 0 && (
         <div className="coachbar"><b>{coachBar.name}</b><small>{coachBar.service}</small></div>
       )}
-      <div className="chat-log" ref={log} role="log" aria-live="polite">
+      <div className="chat-log" ref={log} role={talk ? "log" : undefined} aria-live={talk ? "polite" : undefined}>
+        {/* only a conversation is read out as it grows, never the first screen's form */}
         {lines.length === 0 && !working && waiting && onResume && (
           <Button variant="bare" className="resume" onClick={onResume}>
             <span className="resume-h">Pick up where you left off</span>
@@ -205,7 +224,7 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
           </Button>
         )}
         {lines.length === 0 && !working && (start || starting) && (
-          <Starter onStart={(line, startAt, picks) => onSend(line, startAt, undefined, picks)} ask={<>{form}{waitingPhotos}</>} />
+          <Starter onStart={(line, startAt, picks) => { following(); return onSend(line, startAt, undefined, picks); }} ask={<>{form}{waitingPhotos}</>} />
         )}
         {lines.map((l, i) => l.audio ? <div key={i} className="m a audio"><AudioFile audio={l.audio} titled /></div>
           : l.role === "user" ? (
@@ -219,10 +238,10 @@ export function Chat({ lines, working, steps = [], plan = null, error, noMinutes
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{keepLineBreaks(l.text)}</ReactMarkdown>
             </div>
           ))}
-        {offer && !working && <RecordOffer offer={offer} onRecord={onRecord} />}
+        {offer && !working && <RecordOffer offer={offer} onRecord={() => { following(); return onRecord?.(); }} />}
         {later && !later.done && !later.due && new Date(later.at).getTime() > Date.now() && !offer
-          && !working && !scheduled && <LaterOffer later={later} onSchedule={onSchedule} />}
-        {later && scheduled && <Scheduled later={later} onCancel={onCancel} />}
+          && !working && !scheduled && <LaterOffer later={later} onSchedule={() => { following(); return onSchedule?.(); }} />}
+        {later && scheduled && <Scheduled later={later} onCancel={() => { following(); return onCancel?.(); }} />}
         {working && <Working steps={steps} plan={plan} stopping={stopping} />}
       </div>
       {error && (

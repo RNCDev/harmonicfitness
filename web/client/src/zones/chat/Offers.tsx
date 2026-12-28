@@ -9,6 +9,7 @@ import { ahead } from "../../lib/when";
 import { useState } from "react";
 import { Button } from "../../ui/Button";
 import { ConfirmInline } from "../../ui/ConfirmInline";
+import { Note } from "../../ui/Note";
 
 /** An approval button: busy from the tap until its screen goes; a refusal (false) gives it back. */
 function useApproval(act?: () => Promise<boolean> | void) {
@@ -39,10 +40,10 @@ export function RecordOffer({ offer, onRecord }: { offer: Offer; onRecord?: () =
     <div className="m a offer">
       <p><strong>{offer.name}</strong> is ready to record with {offer.coach}.</p>
       {offer.plan && offer.plan.rows.length > 0 && <PlanTable plan={offer.plan} />}
-      <p className="cx-s">{charge > 0
+      <Note>{charge > 0
         ? `Recording it takes ${minutesSaid(charge)} from your balance. They come back if the recording fails.`
-        : "This take is free: the script's minutes were already taken."}</p>
-      {offer.first && <p className="cx-s privacy">{privacyNote(offer.service)}</p>}
+        : "This take is free: the script's minutes were already taken."}</Note>
+      {offer.first && <Note>{privacyNote(offer.service)}</Note>}
       <Button variant="primary" busy={rec.busy} busyLabel="Starting…" onClick={() => void rec.run()}>
         {charge > 0 ? `Record it (${minutesSaid(charge)})` : "Record it (free)"}
       </Button>
@@ -58,8 +59,8 @@ export function LaterOffer({ later, onSchedule }: { later: Later; onSchedule?: (
   return (
     <div className="m a offer">
       <p>Your {later.minutes}-minute workout with {later.coach} is planned for <strong>{ahead(at)}</strong>.</p>
-      <p className="cx-s">{takes ? `It takes ${takes} from your balance when it's recorded. ` : ""}
-        {later.coach ?? "Your coach"} writes and records it fifteen minutes before, with that hour's news and weather, so it's ready when you are.</p>
+      <Note>{takes ? `It takes ${takes} from your balance when it's recorded. ` : ""}
+        {later.coach ?? "Your coach"} writes and records it fifteen minutes before, with that hour's news and weather, so it's ready when you are.</Note>
       <Button variant="primary" busy={go.busy} busyLabel="Scheduling…" onClick={() => void go.run()}>
         {takes ? `Schedule it (${takes})` : "Schedule it"}
       </Button>
@@ -77,8 +78,8 @@ export function Scheduled({ later, onCancel }: { later: Later; onCancel?: () => 
   return (
     <div className="m a offer">
       <p>Scheduled for <strong>{ahead(at)}</strong>{later.coach ? ` with ${later.coach}` : ""}.</p>
-      <p className="cx-s">{due ? `Writing starts at ${timeOfDay(due)}` : "Writing starts fifteen minutes before"}, on
-        our side, so you can close this page. The workout appears here, ready to play, by {timeOfDay(at)}.</p>
+      <Note>{due ? `Writing starts at ${timeOfDay(due)}` : "Writing starts fifteen minutes before"}, on
+        our side, so you can close this page. The workout appears here, ready to play, by {timeOfDay(at)}.</Note>
       {!asking
         ? <Button variant="outline" onClick={() => setAsking(true)}>Cancel</Button>
         : <ConfirmInline question="Cancel this scheduled workout?" confirm="Cancel it" keep="Keep it" busy={stop.busy}

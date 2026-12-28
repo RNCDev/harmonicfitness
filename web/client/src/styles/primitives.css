@@ -19,26 +19,29 @@ label.act:has(input:disabled) { opacity: var(--disabled); cursor: not-allowed }
 .notice.err { color: var(--danger) }
 .notice.busy { color: var(--text-muted) }
 .notice.done { color: var(--text-2) }
-.cx-s { font-size: var(--fs-md); line-height: var(--lh-ui); color: var(--text-2); margin: 2px 0 0; text-wrap: pretty }
+/* a quiet line of explanation (ui/Note.tsx): two sizes, two greys */
+.note { display: block; margin: 0; font-size: var(--fs-md); font-weight: var(--w-regular); line-height: var(--lh-ui); color: var(--text-2); text-wrap: pretty }
+.note.sm { font-size: var(--fs-sm) }
+.note.muted { color: var(--text-muted) }
 .hold { display: block; min-height: var(--hold, 0px) }   /* the room a section takes while it loads, so nothing jumps */
 
 /* ---------- fields ---------- */
 .field { display: grid; gap: var(--s-1h); min-width: 0 }
 .input {
   font: inherit; font-size: var(--fs-body); color: var(--text); background: var(--surface); border: 0; border-radius: var(--radius-control);
-  box-shadow: var(--ring) var(--border-strong); padding: var(--s-2h) var(--s-3); min-height: var(--hit); width: 100%;
+  box-shadow: var(--ring) var(--border-control); padding: var(--s-2h) var(--s-3); min-height: var(--hit); width: 100%;
   letter-spacing: 0; text-transform: none;
 }
 select.input { padding-right: var(--s-2) }
 .input:focus-visible { outline: none; box-shadow: var(--focus-ring-inset) }
 .input[aria-invalid="true"] { box-shadow: var(--ring) var(--danger) }
 .input[aria-invalid="true"]:focus-visible { box-shadow: var(--ring-strong) var(--danger) }
-.hint { margin: 0; font-size: var(--fs-md); color: var(--text-muted) }
 
 /* ---------- buttons ---------- */
 .mark { display: flex; align-items: center; gap: var(--s-2h); line-height: var(--lh-solid); color: var(--text) }
 .mark svg { flex: none; display: block }
 .mark .ver { font-size: var(--fs-sm); color: var(--text-muted); align-self: flex-end; font-variant-numeric: tabular-nums }
+@media (max-width: 760px) { .mark .ver { display: none } }
 /* underlined words: a quiet button, the resume line's words */
 .quiet, .resume-h {
   color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong);
@@ -49,7 +52,7 @@ select.input { padding-right: var(--s-2) }
 
 /* the outlined family: a thin line that brightens under the pointer, quieter than the cream .go */
 .outlined {
-  box-shadow: var(--ring) var(--border-strong);
+  box-shadow: var(--ring) var(--border-control);
   transition: box-shadow var(--t-fast), background-color var(--t-fast), color var(--t-fast), transform var(--t-fast);
 }
 .outlined:hover:not(:disabled) {
@@ -77,6 +80,18 @@ select.input { padding-right: var(--s-2) }
 .go.alt:hover:not(:disabled) { background: transparent; color: var(--text-strong) }   /* not .go's dark words: they'd vanish on the sky */
 .go.danger { background: var(--danger); color: var(--on-action) }
 .go.danger:hover:not(:disabled) { background: var(--danger-hover) }
+/* the cream button's other sizes: the first screen's one action, and closing a panel */
+.go.start { font-size: var(--fs-d1); padding: var(--s-4h) var(--s-6) }
+.go.done { padding: var(--s-2h) var(--s-5); font-size: var(--fs-lg) }
+/* the way out of a page or a panel */
+.close-btn { font-size: var(--fs-md); letter-spacing: var(--track-btn); text-transform: uppercase; color: var(--text-2); padding: var(--s-3) 0 var(--s-3) var(--s-3) }
+.close-btn:hover:not(:disabled) { color: var(--text-strong) }
+/* a row of actions; what one opens comes below the row */
+.act-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); width: 100% }
+.act-row > .cx-box { display: contents }
+.act-row > .cx-box > :not(.act, .quiet) { order: 1; flex-basis: 100% }
+/* an address or a key to copy */
+.link { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere }
 
 /* ---------- "this one": two looks, here alone (theme.test.ts) ---------- */
 /* on, or picked right now: every outlined variant of Button pressed (an outlined action, an icon, the header's
@@ -85,21 +100,21 @@ select.input { padding-right: var(--s-2) }
 /* a setting chosen and kept: a radio */
 [role="radio"][aria-checked="true"], [role="radio"][aria-checked="true"]:hover:not(:disabled) { box-shadow: var(--chosen) }
 
-/* ---------- a button at work: it keeps its words (or says what it's doing) and shows it's busy, not switched off ---------- */
-:is(button, .act)[aria-busy="true"]:disabled { opacity: var(--o-busy); cursor: progress }
+/* ---------- a button at work: it keeps its words (or says what it's doing) and its focus, shows it's busy, and takes no press ---------- */
+:is(button, .act)[aria-busy="true"] { opacity: var(--o-busy); pointer-events: none }
 .busy-dots { margin-left: 1px }
 
 /* ---------- a list's other states: failed (the reason, then Try again) and empty (what will show, then the way there) ---------- */
 .failed, .empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3) }
-.failed .notice, .empty .page-note { margin: 0 }
+.failed .notice { margin: 0 }
 /* an answer shown while the next is on its way (Loadable's pending): dimmed, so it doesn't pass for the new one */
 .stale { opacity: var(--o-busy); transition: opacity var(--t-fast) }
 
 /* ---------- a fingertip's target: on a touch screen, a small control's tap area grows to --hit around it ---------- */
 /* every control drawn smaller than --hit is named here (theme.test.ts holds the list against the stylesheet) */
 @media (pointer: coarse) {
-  .rate-btn, .play, .top-btn, .demo-chip, .page-close, .ctx-close, .photo-add { position: relative }
-  .rate-btn::after, .play::after, .top-btn::after, .demo-chip::after, .page-close::after, .ctx-close::after,
+  .rate-btn, .play, .top-btn, .demo-chip, .close-btn, .photo-add { position: relative }
+  .rate-btn::after, .play::after, .top-btn::after, .demo-chip::after, .close-btn::after,
   .photo-add::after, .photo-drop::after {
     content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--hit)); height: max(100%, var(--hit));
     transform: translate(-50%, -50%);
@@ -111,10 +126,10 @@ select.input { padding-right: var(--s-2) }
   .outlined, .input, .act, .level-card, .demo-chip, .chat-form, .bk-head, .min-pack, .switch input {
     outline: var(--hc-line); outline-offset: var(--focus-inset);
   }
-  :focus-visible, .input:focus-visible, .cx-tabs button:focus-visible, .opt:focus-visible, .chat-form:focus-within {
+  :focus-visible, .input:focus-visible, .set-tab:focus-visible, .opt:focus-visible, .chat-form:focus-within {
     outline: var(--hc-focus); outline-offset: var(--focus-offset);
   }
-  .outlined[aria-pressed="true"], .cg-nm[aria-pressed="true"], [role="radio"][aria-checked="true"], .cx-tabs button[aria-current="true"] {
+  .outlined[aria-pressed="true"], .cg-nm[aria-pressed="true"], [role="radio"][aria-checked="true"], .set-tab[aria-current="true"] {
     outline: var(--hc-focus); outline-offset: var(--focus-inset);
   }
 }

@@ -29,7 +29,8 @@ function elapsed(since: number): string {
 
 /** "Your coach is working…" with a running clock, the coach's latest steps, and what it's thinking about now, and
  * once the workout's timing is settled, its plan, while the words are written. The chat's log already announces
- * what's added to it, so this says nothing more on its own. */
+ * what's added to it, so this says nothing more on its own, and its clocks are hidden from a screen reader: they'd be
+ * read out every second. */
 export function Working({ steps, plan = null, stopping }: { steps: Step[]; plan?: Plan | null; stopping: boolean }) {
   const [since] = useState(() => Date.now());
   const [, tick] = useState(0);
@@ -52,17 +53,18 @@ export function Working({ steps, plan = null, stopping }: { steps: Step[]; plan?
   const age = (s: Step) => (now - (began.current.get(s.key!) ?? now)) / 1000;
   const current = steps.find((s) => s.running && age(s) >= LONG);
   const shown = steps.slice(-SHOWN_STEPS);
+  const earlier = steps.length - shown.length;
   return (
     <div className="m a thinking">
-      <p className="think-head">{stopping ? "Stopping…" : "Your coach is working…"} <span className="clock">{elapsed(since)}</span></p>
+      <p className="think-head">{stopping ? "Stopping…" : "Your coach is working…"} <span className="clock" aria-hidden="true">{elapsed(since)}</span></p>
       {shown.length > 0 && (
         <ul className="steps">
-          {steps.length > shown.length && <li className="more">{steps.length - shown.length} earlier steps</li>}
+          {earlier > 0 && <li className="more">{earlier} earlier {earlier === 1 ? "step" : "steps"}</li>}
           {shown.map((s) => (
             <li key={s.key} className={`${s.running ? "now" : s.failed ? "bad" : ""}${s.think ? " think" : ""}`}
               aria-current={s.running ? "step" : undefined}>
               {s.text}{s.think && s.running ? "…" : ""}
-              {s.running && age(s) >= TIMED && <>{" "}<span className="step-t">{elapsed(began.current.get(s.key!)!)}</span></>}
+              {s.running && age(s) >= TIMED && <>{" "}<span className="step-t" aria-hidden="true">{elapsed(began.current.get(s.key!)!)}</span></>}
             </li>
           ))}
         </ul>

@@ -32,8 +32,43 @@ describe("the chat", () => {
 
     rerender(<Chat {...base} working onSend={onSend} />);
     expect(screen.getByText(/Your coach is working…/)).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("readonly");
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: "and this" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key: "Enter" });
+    expect(onSend).toHaveBeenCalledTimes(1);   // read-only still gets keys: nothing is sent
+  });
+
+  it("keeps the keyboard's place as a sent message opens the conversation, and reads out no clock", () => {
+    const start = { ...NO_START, info: { coaches: [{ slug: "a", name: "Coach Amy", first: "Amy", service: "s", service_name: "S",
+      ready: true, own: false, current: true }], kits: [], minutes: 30, limits: [], setup_quick: false }, starting: false };
+    const page = (over: object) => <StartContext.Provider value={start}><Chat {...base} {...over} /></StartContext.Provider>;
+    const { rerender } = render(page({}));
+    expect(screen.queryByRole("log")).toBeNull();   // the first screen's form is never read out as it changes
+    const box = screen.getByRole("textbox", { name: "Message" });
+    box.focus();
+    fireEvent.change(box, { target: { value: "legs" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    rerender(page({ working: true, lines: [{ role: "user", text: "legs" }] }));
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    expect(screen.getByRole("log").querySelector(".clock")).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("keeps the approval card up, with the box locked and nothing to stop, while its answer is on the way", async () => {
+    let answer!: (ok: boolean) => void;
+    const onRecord = vi.fn(() => new Promise<boolean>((r) => { answer = r; }));
+    const lines = [{ role: "agent" as const, text: "Ready." }];
+    const { rerender } = render(<Chat {...base} lines={lines} offers={{ offer, onRecord }} />);
+    const press = screen.getByRole("button", { name: /^Record it/ });
+    fireEvent.click(press);
+    fireEvent.click(press);
+    expect(onRecord).toHaveBeenCalledTimes(1);   // two presses, one recording
+    rerender(<Chat {...base} approving lines={lines} offers={{ offer, onRecord }} onStop={() => {}} />);
+    expect(screen.getByRole("button", { name: "Starting…" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("readonly");
+    await act(async () => { answer(false); });
+    expect(screen.getByRole("button", { name: /^Record it/ })).toBeInTheDocument();
   });
 
   it("sends kit photos with the line, shrunk, and keeps them when the line is refused", async () => {
@@ -209,7 +244,7 @@ describe("the chat", () => {
       later: { ...later, due: new Date(Date.now() + 2.75 * 3600000).toISOString() } }} />);
     expect(screen.queryByRole("button", { name: /Schedule it/ })).toBeNull();
     expect(screen.getByText(/Scheduled for/)).toBeInTheDocument();
-    expect(screen.getByRole("textbox")).toBeDisabled();
+    expect(screen.getByRole("textbox")).toHaveAttribute("readonly");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onCancel).not.toHaveBeenCalled();   // it asks first
     fireEvent.click(screen.getByRole("button", { name: "Cancel it" }));

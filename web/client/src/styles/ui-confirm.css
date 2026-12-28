@@ -1,0 +1,7 @@
+/* Asking before something goes (ui/ConfirmInline.tsx). Part of theme.css, which imports every part in order. */
+/* asking before something goes: the question, then the brick button and the way back */
+.confirm { display: inline-flex; flex-wrap: wrap; gap: var(--s-2h) var(--s-3h); align-items: center }
+.confirm-q { margin: 0; font-size: var(--fs-md); color: var(--danger) }
+.confirm-detail { flex-basis: 100%; margin: 0; font-size: var(--fs-md); line-height: var(--lh-ui); color: var(--text-2) }
+.confirm-form { display: grid; gap: var(--s-3); justify-items: start; width: 100% }
+.confirm-form .field { width: 100% }

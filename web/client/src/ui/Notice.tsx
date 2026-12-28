@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 import { Button } from "./Button";
 import { cx } from "../lib/cx";
+import { Note } from "./Note";
 
 export function Notice({ tone = "status", className, children }: {
   tone?: "error" | "status" | "done" | "busy";
@@ -20,7 +21,7 @@ export function Notice({ tone = "status", className, children }: {
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      <p className="page-note">{children}</p>
+      <Note tone="muted">{children}</Note>
       {action}
     </div>
   );

@@ -2,7 +2,6 @@
 // device, then one row of worded actions (the password, signing out, deleting it; what one opens comes below the row). Where sign-in goes through Clerk there is no password here: none to change, and deleting
 // the account is proved with Clerk's own session instead (a fresh token, lib/useClerkSession.ts).
 import { useEffect, useRef, useState } from "react";
-import QRCode from "qrcode";
 import { api, type DeviceLink } from "../../lib/api";
 import { clockAt } from "../../lib/format";
 import { SAID } from "../../lib/messages";
@@ -19,6 +18,7 @@ import { ComputersBox } from "./ComputersBox";
 import { Field } from "../../ui/Field";
 import { Loadable, Notice } from "../../ui/Notice";
 import { PasswordForm } from "../../ui/PasswordForm";
+import { Note } from "../../ui/Note";
 
 /** A QR code must be black on white for a phone's camera, whatever the page's colours. */
 const QR_COLOURS = { dark: "#000000", light: "#ffffff" };
@@ -31,7 +31,9 @@ function DeviceLinkBox() {
 
   useEffect(() => {
     if (link && canvas.current) {
-      QRCode.toCanvas(canvas.current, link.url, { width: 200, margin: 2, color: QR_COLOURS })
+      const at = canvas.current;
+      // the code maker is fetched only now: few ever ask for one
+      import("qrcode").then((qr) => qr.toCanvas(at, link.url, { width: 200, margin: 2, color: QR_COLOURS }))
         .catch(() => setDrawError(SAID.qr));
     }
   }, [link]);
@@ -45,7 +47,7 @@ function DeviceLinkBox() {
       <Notice tone="error">{make.error ?? drawError}</Notice>
       {link && (
         <div className="device">
-          <p className="cx-s">Scan this code with your phone, or open the link on the other device. It works once, for 10 minutes{until && ` (until ${until})`}.</p>
+          <Note>Scan this code with your phone, or open the link on the other device. It works once, for 10 minutes{until && ` (until ${until})`}.</Note>
           <canvas ref={canvas} className="qr" aria-label="QR code of the sign-in link" role="img" />
           <p className="link"><code>{link.url}</code></p>
         </div>
@@ -118,7 +120,8 @@ function ClerkDelete({ onDeleted, onKeep }: { onDeleted: () => void; onKeep: () 
   }, { fallback: SAID.deleteAccount, hold: true });
   return (
     <>
-      <ConfirmInline question="Delete your account and everything in it? It can't be undone."
+      <ConfirmInline question="Delete your account and everything in it?"
+        detail="Your files, chats and audio. It can't be undone."
         confirm="Delete everything" keep="Keep my account" canConfirm={fresh.ready && !stale} busy={remove.busy}
         onConfirm={() => void remove.run()} onKeep={onKeep} />
       <Notice tone="error">{stale ? "To delete your account, sign out and sign in again first, then come back here."
@@ -137,7 +140,7 @@ function PasswordBox({ username }: { username: string }) {
       ) : (
         <Button variant="text" onClick={() => { setOpen(true); setDone(false); }}>Change password</Button>
       )}
-      <Notice tone="done" className="cx-s">{done && "Password changed."}</Notice>
+      <Notice tone="done">{done && "Password changed."}</Notice>
     </div>
   );
 }
@@ -151,12 +154,12 @@ export function Account({ username, onSignOut, onDeleted, clerkLinked = false }:
   const { clerk } = useSite();
   return (
     <Section id="cx-account" title="Account">
-      <p className="cx-s">Signed in as <strong>{username}</strong>{clerk && clerkLinked ? ", through your sign-in provider" : ""}</p>
+      <Note>Signed in as <strong>{username}</strong>{clerk && clerkLinked ? ", through your sign-in provider" : ""}</Note>
       <ComputersBox />
       <div className="cx-box">
         <h4 className="cx-sub">Another device</h4>
-        <p className="cx-s">Shows a code to scan with your phone: it signs you in there,
-          {clerk ? " with nothing to type" : " no password needed"}.</p>
+        <Note>Shows a code to scan with your phone: it signs you in there,
+          {clerk ? " with nothing to type" : " no password needed"}.</Note>
         <DeviceLinkBox />
       </div>
       <div className="act-row cx-acts">

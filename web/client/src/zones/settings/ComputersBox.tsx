@@ -1,7 +1,7 @@
 // The computers linked to the account, in Settings > Account: each one's name, when it last synced and Revoke, then
 // Link a computer, which shows its key once. `./harmonicfitness sync` signs in with that key, which only syncs
 // (docs/sync-design.md).
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { api, type Computer } from "../../lib/api";
 import { lastAt } from "../../lib/format";
 import { SAID } from "../../lib/messages";
@@ -10,8 +10,10 @@ import { useChecked } from "../../lib/useChecked";
 import { useResource } from "../../lib/useResource";
 import { Button } from "../../ui/Button";
 import { ConfirmInline } from "../../ui/ConfirmInline";
+import { CopyLine } from "../../ui/CopyLine";
 import { Field } from "../../ui/Field";
 import { Loadable, Notice } from "../../ui/Notice";
+import { Note } from "../../ui/Note";
 
 function Row({ c, onRevoked }: { c: Computer; onRevoked: () => void }) {
   const [asking, setAsking] = useState(false);
@@ -19,7 +21,7 @@ function Row({ c, onRevoked }: { c: Computer; onRevoked: () => void }) {
   const when = c.last_seen_at ? `last synced ${lastAt(c.last_seen_at)}` : "hasn't synced yet";
   return (
     <li className="computer">
-      <p className="cx-s"><strong>{c.name}</strong> · {when}{c.version && ` · version ${c.version}`}</p>
+      <Note><strong>{c.name}</strong> · {when}{c.version && ` · version ${c.version}`}</Note>
       {!asking ? (
         <Button variant="text" danger onClick={() => setAsking(true)}>Revoke</Button>
       ) : (
@@ -38,9 +40,6 @@ function LinkOne({ onLinked }: { onLinked: () => void }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [made, setMade] = useState<{ name: string; key: string } | null>(null);
-  /** null until Copy is pressed; then whether the clipboard took it. */
-  const [copied, setCopied] = useState<boolean | null>(null);
-  const shown = useRef<HTMLElement>(null);
   const link = useAction(async () => {
     const r = await api.linkComputer(name.trim());
     setMade({ name: r.name, key: r.key });
@@ -48,35 +47,21 @@ function LinkOne({ onLinked }: { onLinked: () => void }) {
   }, { fallback: SAID.linkComputer });
   const form = useChecked(link.error);
 
-  async function copy(key: string) {
-    try {
-      await navigator.clipboard.writeText(key);
-      setCopied(true);
-    } catch {
-      // no clipboard here: the key is selected, to copy by hand
-      setCopied(false);
-      const el = shown.current;
-      const sel = window.getSelection?.();
-      if (el && sel) { const r = document.createRange(); r.selectNodeContents(el); sel.removeAllRanges(); sel.addRange(r); }
-    }
-  }
 
   function done() {
-    setOpen(false); setMade(null); setName(""); setCopied(null); link.clear(); form.reset();
+    setOpen(false); setMade(null); setName(""); link.clear(); form.reset();
   }
 
   if (made) {
     return (
       <div className="cx-box computer-key">
-        <p className="cx-s"><strong>{made.name}</strong>'s key. Copy it now: it's shown only this once.</p>
-        <p className="link"><code ref={shown}>{made.key}</code></p>
-        <div className="act-row">
-          <Button variant="secondary" onClick={() => void copy(made.key)}>{copied ? "Copied" : "Copy the key"}</Button>
+        <Note><strong>{made.name}</strong>'s key. Copy it now: it's shown only this once.</Note>
+        <CopyLine value={made.key} label="Copy the key">
           <Button variant="text" onClick={done}>Done</Button>
-        </div>
-        <p className="cx-s">Then on that computer, with the key copied, ask your assistant to <em>link this computer
+        </CopyLine>
+        <Note>Then on that computer, with the key copied, ask your assistant to <em>link this computer
           to HarmonicFitness</em>, or run <code>./harmonicfitness keys paste computer</code>. Never paste the key into
-          a chat.</p>
+          a chat.</Note>
       </div>
     );
   }
@@ -103,9 +88,9 @@ export function ComputersBox() {
   return (
     <div className="cx-box computers">
       <h4 className="cx-sub">Computers</h4>
-      <p className="cx-s">A computer that runs HarmonicFitness in Claude Code, Codex or Antigravity can keep your files and
+      <Note>A computer that runs HarmonicFitness in Claude Code, Codex or Antigravity can keep your files and
         newest recordings in step with this account, each time you work out there. Link it once; its key only syncs,
-        and can't spend minutes or change your account.</p>
+        and can't spend minutes or change your account.</Note>
       <Loadable value={res.data} error={res.error} onRetry={res.reload} what="your computers">
         {(list) => list.length > 0 && (
           <ul className="computer-list">

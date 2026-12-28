@@ -17,6 +17,7 @@ import { DayChart } from "./DayChart";
 import { Fact, Head, Row } from "./Figures";
 import { Health } from "./Health";
 import { Workouts } from "./Workouts";
+import { Note } from "../../ui/Note";
 
 const RANGES: { days: number; label: string }[] = [
   { days: 7, label: "7 days" }, { days: 30, label: "30 days" }, { days: 90, label: "90 days" }, { days: 0, label: "All time" },
@@ -31,7 +32,7 @@ export function AdminPage({ onClose }: { onClose: () => void }) {
   return (
     <section className="page wide" aria-labelledby="admin-title">
       <PageHeader id="admin-title" title="Admin" onClose={onClose}>
-        <p className="page-note">How HarmonicFitness is used, and what it earns and costs. Every day is a UTC day.</p>
+        <Note tone="muted">How HarmonicFitness is used, and what it earns and costs. Every day is a UTC day.</Note>
       </PageHeader>
       <div className="bk-range" role="group" aria-label="Range">
         {RANGES.map((r) => (
@@ -79,7 +80,7 @@ function BooksView({ b, rows, check }: { b: Books; rows: Resource<CostRow[]>; ch
         <h2 className="bk-h" id="bk-workouts">Workouts</h2>
         <Health check={check.data} error={check.error} pending={check.pending} onRetry={check.reload} />
         <Loadable value={rows.data} error={rows.error} pending={rows.pending} onRetry={rows.reload} what="the workouts' costs"
-          isEmpty={(r) => r.length === 0} empty={<p className="bk-none">No workouts were recorded in this range.</p>}>
+          isEmpty={(r) => r.length === 0} empty={<Note tone="muted">No workouts were recorded in this range.</Note>}>
           {(r) => <Workouts rows={r} />}
         </Loadable>
       </section>
@@ -150,9 +151,9 @@ function BooksView({ b, rows, check }: { b: Books; rows: Resource<CostRow[]>; ch
 
       <section className="bk-block" aria-labelledby="bk-people">
         <h2 className="bk-h" id="bk-people">Listeners</h2>
-        {m.costs_since && <p className="bk-none">Cost is their workouts' writing and voice, counted since
-          {" "}{m.costs_since}; profit is what they paid, less Stripe's fee and that cost.</p>}
-        {b.listeners.length === 0 ? <p className="bk-none">No one did anything in this range.</p> : (
+        {m.costs_since && <Note tone="muted">Cost is their workouts' writing and voice, counted since
+          {" "}{m.costs_since}; profit is what they paid, less Stripe's fee and that cost.</Note>}
+        {b.listeners.length === 0 ? <Note tone="muted">No one did anything in this range.</Note> : (
           <div className="bk-scroll">
             <table className="bk-table bk-people">
               <thead><tr><th>Listener</th><th>Joined</th><th>Paid</th><th>Bought</th><th>Recorded</th><th>Left</th><th>Cost</th><th>Profit</th></tr></thead>
@@ -181,7 +182,7 @@ function BooksView({ b, rows, check }: { b: Books; rows: Resource<CostRow[]>; ch
               <Row k="Estimated" v={usd(b.fly.monthly)} strong />
             </tbody>
           </table>
-          <p className="bk-none">Leaves out {b.fly.left_out.join(", ")}.</p>
+          <Note tone="muted">Leaves out {b.fly.left_out.join(", ")}.</Note>
         </section>
       )}
     </div>

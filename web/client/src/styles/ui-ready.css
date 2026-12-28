@@ -1,0 +1,22 @@
+/* The ready-made workouts (zones/Ready.tsx), on two pages. Part of theme.css, which imports every part in order. */
+/* the ready-made workouts (Ready.tsx): on the sign-in page and on a new listener's first screen */
+.ready { margin-top: var(--s-6); display: grid; gap: var(--s-2); max-width: var(--measure) }
+.ready-h { margin: 0 }
+.ready-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-4) }
+.ready-row { display: grid; gap: var(--s-1h); padding-top: var(--s-3); box-shadow: var(--line-top) var(--border) }
+.ready-row p { margin: 0 }
+.ready-by { color: var(--text-2); font-size: var(--fs-sm) }
+
+/* the free workouts (Ready.tsx's panel): a sheet with the brand's line along its top */
+.ready-panel { margin: 0; max-width: none; gap: var(--s-3); padding: var(--s-5); background: var(--panel);
+  box-shadow: var(--mark-top) var(--accent), var(--ring) var(--border); border-radius: var(--radius-sheet); min-width: 0 }
+.ready-big { margin: 0; font: var(--w-heavy) var(--fs-d4)/var(--lh-solid) var(--display); letter-spacing: var(--track-head); text-transform: uppercase }
+.ready-big span { color: var(--accent) }
+.ready-panel .ready-list { gap: 0 }
+.ready-panel .ready-row { gap: var(--s-1); padding: var(--s-3) 0 }
+.ready-panel .ready-row:last-child { padding-bottom: 0 }
+.ready-panel .ready-t .head { font-size: var(--fs-d1) }
+.ready-play { display: flex; align-items: center; gap: var(--s-4) }
+.ready-play .player { flex: 1 }
+.ready-play a { font-size: var(--fs-md); color: var(--text-muted); white-space: nowrap }
+@media (max-width: 760px) { .ready-panel { padding: var(--s-4) } }

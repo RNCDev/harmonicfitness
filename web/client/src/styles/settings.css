@@ -16,24 +16,22 @@
 .ctx.open { transform: none; visibility: visible; transition: transform var(--t-slide) var(--ease-slide) }
 .ctx-top { display: flex; justify-content: space-between; align-items: center; padding: var(--s-5) var(--s-6h) var(--s-3) }
 .ctx-top h2 { font-size: var(--fs-d3); line-height: var(--lh-solid); letter-spacing: var(--track-btn) }
-.ctx-close, .page-close { font-size: var(--fs-md); letter-spacing: var(--track-btn); text-transform: uppercase; color: var(--text-2); padding: var(--s-3) 0 var(--s-3) var(--s-3) }
-.ctx-close:hover:not(:disabled), .page-close:hover:not(:disabled) { color: var(--text-strong) }
 
 /* the tabs: a row of words, the chosen one underlined */
 .cx-tabs { display: flex; flex-wrap: wrap; gap: 0 var(--s-5); padding: 0 var(--s-6h); box-shadow: var(--line-bottom) var(--border) }
-.cx-tabs button {
+.set-tab {
   padding: var(--s-3) 0; font-size: var(--fs-md); font-weight: var(--w-medium); color: var(--text-muted);
   transition: color var(--t-fast), box-shadow var(--t-fast);
 }
-.cx-tabs button:hover:not(:disabled) { color: var(--text) }
-.cx-tabs button[aria-current="true"], .cx-tabs button[aria-current="true"]:hover:not(:disabled) { color: var(--text); box-shadow: var(--mark-bottom) var(--accent) }
-.cx-tabs button:focus-visible { outline: none; box-shadow: var(--focus-ring-inset) }
+.set-tab:hover:not(:disabled) { color: var(--text) }
+.set-tab[aria-current="true"], .set-tab[aria-current="true"]:hover:not(:disabled) { color: var(--text); box-shadow: var(--mark-bottom) var(--accent) }
+.set-tab:focus-visible { outline: none; box-shadow: var(--focus-ring-inset) }
 
 /* the chosen section alone; its name is the tab's, so its heading is for screen readers only */
 .cx-main { flex: 1 0 auto; padding: var(--s-6) var(--s-6h) var(--s-7) }
 .cx-sec { gap: var(--s-4); align-content: start; min-width: 0 }
 .cx-sec[hidden] { display: none }   /* the drawer shows one (lib/sections.ts); .cx-box's grid would show it anyway */
-.cx-sec > :is(.level-opts + .cx-s, .switch + .switch-note) { margin-top: calc(var(--s-2) * -1) }   /* a choice's note sits with the choice */
+.cx-sec > :is(.level-opts + .note, .switch + .switch-note) { margin-top: calc(var(--s-2) * -1) }   /* a choice's note sits with the choice */
 
 /* the foot: the version alone */
 .cx-foot { padding: var(--s-4) var(--s-6h) var(--s-5); background: var(--surface); box-shadow: var(--line-top) var(--border) }
@@ -42,7 +40,6 @@
 .cx-sub { margin: 0; font-size: var(--fs-md); font-weight: var(--w-medium); color: var(--text) }
 .computer-list { display: grid; gap: var(--s-2); margin: 0; padding: 0; list-style: none }
 .computer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-1) var(--s-4); padding: var(--s-2) 0; box-shadow: var(--line-bottom) var(--border) }
-.computer .cx-s { margin: 0 }
 .computer-form, .computer-key { gap: var(--s-3); justify-items: start }
 .computer-form .field { width: 100% }
 .act-row.cx-acts { column-gap: var(--s-5); row-gap: var(--s-2) }
@@ -52,37 +49,7 @@
 .cx-sec.cx-box { gap: var(--s-4) }
 .cx-sec code { font-size: .95em }
 
-/* asking before something goes: the question, then the brick button and the way back */
-.confirm { display: inline-flex; flex-wrap: wrap; gap: var(--s-2h) var(--s-3h); align-items: center }
-.confirm-q { margin: 0; font-size: var(--fs-md); color: var(--danger) }
-.confirm-form { display: grid; gap: var(--s-3); justify-items: start; width: 100% }
-.confirm-form .field { width: 100% }
 
-/* your level: three cards side by side (stacked on a phone), each a short name over the sentence; the chosen one ringed in ember */
-.level-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: 0 0 var(--s-1) }
-.level-card {
-  display: grid; align-content: start; gap: var(--s-1h); padding: var(--s-3) var(--s-3h) var(--s-3h); text-align: left; min-width: 0;
-  box-shadow: var(--ring) var(--border-strong); transition: background-color var(--t-fast), box-shadow var(--t-fast);
-}
-.level-card:hover:not(:disabled) { background: var(--hover); box-shadow: var(--ring) var(--text-2) }
-.level-card[aria-checked="true"], .level-card[aria-checked="true"]:hover:not(:disabled) { background: var(--surface-selected) }   /* its ring is the chosen one (primitives.css) */
-.level-name { font-size: var(--fs-md); font-weight: var(--w-strong); line-height: var(--lh-head); color: var(--text) }
-.level-said { font-size: var(--fs-sm); line-height: var(--lh-ui); color: var(--text-2) }
-@media (max-width: 480px) { .level-opts { grid-template-columns: minmax(0, 1fr) } }
-
-/* recording: an on/off switch (a pill with a knob, in the brand's ember when on), its note under its words */
-.switch { display: flex; align-items: center; gap: var(--s-2h); cursor: pointer; font-size: var(--fs-md); color: var(--text) }
-.switch input {
-  appearance: none; flex-shrink: 0; width: calc(var(--tick) * 2); height: var(--tick); margin: 0; cursor: pointer; border-radius: var(--radius-pill);
-  background: radial-gradient(circle closest-side, var(--text-muted) 70%, transparent 76%) left center / var(--tick) var(--tick) no-repeat, var(--surface);
-  box-shadow: var(--ring) var(--border-strong); transition: background-color var(--t-fast);
-}
-.switch input:checked {
-  background: radial-gradient(circle closest-side, var(--on-action) 70%, transparent 76%) right center / var(--tick) var(--tick) no-repeat, var(--accent);
-  box-shadow: none;
-}
-.switch input:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset) }
-.switch-note { padding-left: calc(var(--tick) * 2 + var(--s-2h)) }
 
 /* the background: six small pictures, three across; the words are each one's tooltip */
 .sky-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); margin: 0 0 var(--s-1) }
@@ -125,14 +92,9 @@
 .min-n { color: var(--text); font-variant-numeric: tabular-nums }
 
 /* files and account: a row of actions; what one opens comes below the row */
-.act-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); width: 100% }
-.act-row > .cx-box { display: contents }
-.act-row > .cx-box > :not(.act, .quiet) { order: 1; flex-basis: 100% }
 .cx-version { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); font-variant-numeric: tabular-nums }
 .device { margin-top: var(--s-3) }
 .qr { display: block; margin: var(--s-3) 0; width: var(--qr); height: var(--qr); max-width: 100% }
-.link { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere }
-
 
 /* a phone: a narrower margin, and the tabs closer, so they keep to one line */
 @media (max-width: 480px) {

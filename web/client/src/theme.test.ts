@@ -8,7 +8,6 @@
 import { describe, expect, it } from "vitest";
 import theme from "./theme.css?raw";
 import tokens from "./tokens.css?raw";
-import breakpoints from "./lib/breakpoints.ts?raw";
 import docsCss from "../../../docs/docs.css?raw";
 import docsTokens from "../../../docs/tokens.css?raw";
 import styleGuide from "../../../docs/style-guide.html?raw";
@@ -140,12 +139,8 @@ describe("theme.css", () => {
   it("changes layout only at the four breakpoints tokens.css names", () => {
     expect(broken((css) => [...css.matchAll(/@media[^{]*?\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => m[1])
       .filter((w) => !["480", "640", "760", "1000"].includes(w)))).toEqual([]);
-    // the script asks about the window only through lib/breakpoints.ts, at one of the same four, which the
-    // stylesheet uses too
-    const widths = [...breakpoints.matchAll(/\((?:max|min)-width:\s*(\d+)px\)/g)].map((m) => m[1]);
-    expect(widths.length).toBeGreaterThan(0);
-    for (const w of widths) expect(each.some(([, css]) => css.includes(`(max-width: ${w}px)`))).toBe(true);
-    const asking = Object.entries(SCRIPTS).filter(([p, src]) => p !== "./lib/breakpoints.ts" && /matchMedia\(\s*["'`]\((?:max|min)-width/.test(src))
+    // and the script never asks how wide the window is: the layout is the stylesheet's alone
+    const asking = Object.entries(SCRIPTS).filter(([, src]) => /matchMedia\(\s*["'`]\((?:max|min)-width/.test(src))
       .map(([p]) => p);
     expect(asking).toEqual([]);
   });
@@ -174,6 +169,31 @@ describe("theme.css", () => {
     // and in em or rem: a measure (--measure and its kin) or a layout width; a short one (a label's few words) may be typed
     expect(broken((css) => [...css.matchAll(/(?:^|[;{\s])(?:max-)?width\s*:([^;}]*)/g)]
       .flatMap((m) => (m[1].match(/(?<![\w.-])\d*\.?\d+r?em\b/g) ?? []).filter((v) => parseFloat(v) > 20)))).toEqual([]);
+  });
+});
+
+describe("the tokens", () => {
+  const value = new Map([...strip(tokens).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+  const hex = (name: string): string => {
+    const v = value.get(name) ?? "";
+    return v.startsWith("var(") ? hex(v.slice(4, -1)) : v;
+  };
+  const light = (name: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex(name).slice(i, i + 2), 16) / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+
+  it("draw the line that shows a control at 3:1 or more on every surface (WCAG 1.4.11)", () => {
+    for (const on of ["--surface", "--surface-drawer", "--surface-raised", "--surface-2"]) {
+      const [a, b] = [light("--border-control"), light(on)].sort((x, y) => y - x);
+      expect((a + 0.05) / (b + 0.05), on).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("draw the focus ring in a role, never a palette colour", () => {
+    expect(value.get("--focus-ring")).toContain("var(--text)");
+    expect(value.get("--focus-ring-inset")).toContain("var(--text)");
   });
 });
 

@@ -9,11 +9,11 @@
 // Shapes' licence asks that one not be published. Lissajous went in 0.50.3, and Hex Strands, its
 // short-lived successor, in 0.50.4.)
 import { memo, useEffect, useRef } from "react";
+import type { SkyKind } from "../lib/api";
 import { prefersReducedMotion, token } from "../lib/motion";
 import { flowLines, gardenAt, gardenNodes, paintBloom, paintField, paintGarden, paintWaves, paintWoven, seeds, SvgPen,
   weave, W, type Painter } from "../lib/skyPaint";
 
-export type SkyKind = "flow" | "field" | "waves" | "bloom" | "woven" | "garden";
 export const SKIES: { kind: SkyKind; name: string; about: string }[] = [
   { kind: "flow", name: "Flow", about: "Lines drift slowly across." },
   { kind: "field", name: "Field", about: "A ripple crosses it every few seconds." },

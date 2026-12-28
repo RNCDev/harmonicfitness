@@ -43,6 +43,10 @@ export function keptUntil(iso: string): string {
   return d ? d.toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "";
 }
 
+/** Whether the site still keeps a recording: not marked gone, and not past its time (none for a workout's). */
+export const stillKept = (a: { gone?: boolean; expires_at: string | null }) =>
+  !a.gone && !(a.expires_at !== null && new Date(a.expires_at).getTime() <= Date.now());
+
 /** "7:00 AM" in the browser's own way of writing a time. */
 export function timeOfDay(d: Date): string {
   return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });

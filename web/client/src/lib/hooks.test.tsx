@@ -20,6 +20,17 @@ describe("useAction", () => {
     expect(await ran).toBe(true);
     expect(result.current.busy).toBe(false);
 
+    // a second press while one is on its way does nothing: some of these calls spend money
+    const work = vi.fn(() => new Promise<void>((r) => { finish = r; }));
+    const { result: once } = renderHook(() => useAction(work));
+    await act(async () => {
+      const first = once.current.run();
+      expect(await once.current.run()).toBe(false);
+      finish();
+      expect(await first).toBe(true);
+    });
+    expect(work).toHaveBeenCalledTimes(1);
+
     // a refusal says the server's words, and its own when there are none
     const { result: refused, rerender } = renderHook(({ e }) => useAction(() => Promise.reject(e), { fallback: "Couldn't save." }),
       { initialProps: { e: new ApiError(409, "Someone else changed it.") as unknown } });

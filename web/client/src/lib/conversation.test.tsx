@@ -6,7 +6,7 @@ import { ApiError, type Conversation, type ErrorCode } from "./api";
 const stop = () => {};
 
 const m = vi.hoisted(() => ({
-  latest: vi.fn(), conversation: vi.fn(), start: vi.fn(), send: vi.fn(), watch: vi.fn(), halt: vi.fn(),
+  latest: vi.fn(), conversation: vi.fn(), start: vi.fn(), send: vi.fn(), watch: vi.fn(), halt: vi.fn(), schedule: vi.fn(), record: vi.fn(),
   endJob: null as null | ((state: "done" | "failed", error?: string, code?: ErrorCode) => void),
 }));
 
@@ -15,18 +15,21 @@ vi.mock("./api", async (orig) => {
   return {
     ...real,
     api: { ...real.api, latestConversation: m.latest, conversation: m.conversation, startConversation: m.start,
-      sendMessage: m.send, stop: m.halt },
-    useJob: () => {
-      const [job, setJob] = useState<{ id: number; state: string; error: string | null; stages: [] } | null>(null);
-      m.endJob = (state, error, code) => setJob((j) => (j ? { ...j, state, error: error ?? null, code: code ?? null } : j));
-      const watch = useCallback((id: number) => {
-        m.watch(id);
-        setJob({ id, state: "running", error: null, stages: [] });
-      }, []);
-      return { job, stop, watch };
-    },
+      sendMessage: m.send, stop: m.halt, schedule: m.schedule, record: m.record },
   };
 });
+
+vi.mock("./useJob", () => ({
+  useJob: () => {
+    const [job, setJob] = useState<{ id: number; state: string; error: string | null; stages: [] } | null>(null);
+    m.endJob = (state, error, code) => setJob((j) => (j ? { ...j, state, error: error ?? null, code: code ?? null } : j));
+    const watch = useCallback((id: number) => {
+      m.watch(id);
+      setJob({ id, state: "running", error: null, stages: [] });
+    }, []);
+    return { job, stop, watch };
+  },
+}));
 
 import { isHistory, LOST_TOUCH, resumable, useConversation } from "./conversation";
 
@@ -217,6 +220,29 @@ describe("useConversation", () => {
     expect(m.halt).toHaveBeenCalledWith(7);
     expect(result.current.conv).toBeNull();
     expect(result.current.working).toBe(false);
+  });
+
+  it("an approval on its way locks the page without a coach at work, and a refusal leaves it as it was", async () => {
+    const later = { at: "2099-01-01T07:00:00Z", local: "x", minutes: 25 };
+    m.latest.mockResolvedValue(conv({ later }));
+    const { result } = renderHook(() => useConversation());
+    await waitFor(() => expect(result.current.waiting?.id).toBe(7));
+    act(() => result.current.resume());
+    for (const [call, act_] of [[m.schedule, () => result.current.schedule()], [m.record, () => result.current.record()]] as const) {
+      let refuse!: (e: unknown) => void;
+      call.mockReturnValue(new Promise((_, no) => { refuse = no; }));
+      let ended!: Promise<boolean>;
+      act(() => { ended = act_(); });
+      expect(result.current.approving).toBe(true);
+      expect(result.current.working).toBe(false);   // nothing to stop: no Working line, and the card stays
+      act(() => result.current.reset());
+      expect(result.current.conv?.id).toBe(7);      // New workout waits for the answer
+      await act(async () => { refuse(new ApiError(409, "Not now.")); });
+      expect(await ended).toBe(false);
+      expect(result.current.approving).toBe(false);
+      expect(result.current.conv?.later).toEqual(later);
+      expect(result.current.error).toBe("Not now.");
+    }
   });
 
   it("a Stop that can't be sent keeps the chat open, with the error", async () => {

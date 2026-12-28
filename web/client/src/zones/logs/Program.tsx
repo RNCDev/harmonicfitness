@@ -8,6 +8,7 @@ import { onAt, program, wave, WAVE, type Exercise, type Program as Plan } from "
 import { AudioPlayer, PlayButton, type AudioHandle, type PlayerState } from "../../ui/Player";
 import { Button } from "../../ui/Button";
 import { cx } from "../../lib/cx";
+import { Note } from "../../ui/Note";
 
 /** The exercises by part, each with a mark a set: lit once it's been played. */
 function Exercises({ plan, at = 0, now, onPick }: { plan: Plan; at?: number; now?: string; onPick?: (t: number) => void }) {
@@ -85,7 +86,7 @@ export function Program({ timeline, audio }: { timeline: Timeline; audio?: Audio
             <PlayButton playing={p.playing} onClick={p.toggle} label={audio.name} large />
             <div className="prog-now">
               <p className="head">{now.name}</p>
-              <p className="prog-note">{now.note}</p>
+              <Note tone="muted">{now.note}</Note>
             </div>
             <p className="prog-time"><b>{mss(p.at)}</b> / {mss(total)}</p>
           </div>

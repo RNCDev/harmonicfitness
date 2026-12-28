@@ -7,6 +7,7 @@ import { SAID } from "../../lib/messages";
 import { useResource } from "../../lib/useResource";
 import { Button } from "../../ui/Button";
 import { Loadable } from "../../ui/Notice";
+import { Note } from "../../ui/Note";
 
 /** A line per workout that made an MP3, newest first; a click itemizes one. */
 export function Workouts({ rows }: { rows: CostRow[] }) {
@@ -65,7 +66,7 @@ function Itemized({ id }: { id: number }) {
               <tr className="strong"><th scope="row">Total</th><td colSpan={6} /><td>{cents(w.total)}</td></tr>
             </tbody>
           </table>
-          {w.not_tracked.length > 0 && <p className="bk-note">Not counted here: {w.not_tracked.join("; ")}.</p>}
+          {w.not_tracked.length > 0 && <Note size="sm" tone="muted">Not counted here: {w.not_tracked.join("; ")}.</Note>}
         </div>
       )}
     </Loadable>
