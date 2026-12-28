@@ -72,8 +72,9 @@
 }
 @media (max-width: 760px) {
   .cg { gap: var(--s-5) }
-  .cg-lines { --phone: 7.2; gap: var(--s-2) }
-  .cg-line { flex-wrap: wrap; gap: var(--s-5) .32em; padding-bottom: var(--s-5h) }
+  .cg-lines { --phone: 7.2; gap: var(--s-6) }   /* every row the same step apart, with room for the mark under a name */
+  .cg-line { flex-wrap: wrap; gap: var(--s-6) .32em; padding-bottom: 0 }
+  .cg-lines { padding-bottom: var(--s-4) }
   .cg-nm { -webkit-text-stroke-width: 1px }
   @supports (width: 1cqi) { .cg-line { font-size: calc(100cqi / var(--phone)) } }
   .cg-stage { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); min-height: 0 }

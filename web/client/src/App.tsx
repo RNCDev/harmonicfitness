@@ -198,9 +198,9 @@ function SignedIn({ me, onSignedOut }: { me: Me; onSignedOut: () => void }) {
             <header className="work-top">
               <Mark />
               <span className="top-gap" />
-              {conv && page === "chat" && <Button variant="header" className="new" onClick={reset} disabled={working || approving}>
+              {conv && page === "chat" && <Button variant="header" className="new fresh" aria-label="New workout" title="New workout" onClick={reset} disabled={working || approving}>
                 <Icon name="plus" size="md" heavy />
-                New workout
+                <span className="top-label">New workout</span>
               </Button>}
               {PAGES.filter((p) => !p.admin || me.admin).map((p) => (
                 <Button key={p.id} ref={(el) => { pageButtons.current.set(p.id, el); }} variant="header" className="new page-toggle"

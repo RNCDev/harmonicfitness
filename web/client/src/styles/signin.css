@@ -66,7 +66,6 @@
 .demo-who span { color: var(--text-2) }
 .demos .demo-req { margin: 0; font: var(--w-strong) var(--fs-request)/var(--lh-tight) var(--display); letter-spacing: var(--track-tight); text-transform: uppercase; color: var(--request-fixed); text-wrap: balance }
 .demos .demo-req-2 { margin-top: var(--s-2) }
-.demo-glue { white-space: nowrap }   /* a blank and the comma or full stop after it stay on one line */
 .demo-slide:not(.turn) .fl { animation: none }   /* the words flip in only as the ask changes, as the request's do */
 .demos .demo-note { margin: var(--s-4) 0 0; max-width: 62ch; color: var(--text-2); font-size: var(--fs-md) }
 .demo-note b { color: var(--text); font-weight: var(--w-medium) }

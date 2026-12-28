@@ -6,6 +6,10 @@
   background: linear-gradient(var(--underline-idle), var(--underline-idle)) 0 100% / 100% 2px no-repeat;
 }
 .blank.off { background-image: linear-gradient(var(--danger), var(--danger)) }
+/* a blank and the comma or full stop after it never part at a line's end; a long blank still wraps inside */
+.glue { white-space: nowrap }
+.glue > * { white-space: normal }
+.slot { text-align: left }   /* a long blank that wraps */
 .flw { white-space: nowrap }
 .fl { display: inline-block; animation: flip var(--t-flip) var(--ease-flip) both; transform-origin: 50% 60% }
 @keyframes flip { from { transform: perspective(200px) rotateX(-90deg); opacity: 0 } to { transform: none; opacity: 1 } }

@@ -77,9 +77,10 @@ export const release = (version: string) => version.replace(/\s*\([^)]*\)\s*$/, 
 /** The wordmark, with the release beside it when given. */
 export function Mark({ version }: { version?: string }) {
   return (
-    <div className="mark">
+    <div className="mark" role="img" aria-label={APP_NAME}>
+      <Meter className="mark-short" height={WORD_H} />
       <svg className="mark-name" width={(WORDMARK.width * WORD_H) / WORDMARK.height} height={WORD_H}
-        viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`} role="img" aria-label={APP_NAME}>
+        viewBox={`0 0 ${WORDMARK.width} ${WORDMARK.height}`} aria-hidden="true">
         <path d={WORDMARK.harmonic} fill="currentColor" />
         <path d={WORDMARK.fitness} fill="currentColor" opacity={FITNESS_OPACITY} />
       </svg>

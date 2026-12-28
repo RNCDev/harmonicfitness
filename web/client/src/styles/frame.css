@@ -24,7 +24,7 @@
 .top-btn.new { display: inline-flex; align-items: center; gap: var(--s-2); padding-left: var(--s-3) }
 .top-btn.icon { width: var(--control); height: var(--control); padding: 0; display: grid; place-items: center; letter-spacing: 0 }
 /* the minutes left, where the site sells them: a number to read, so brighter than a button's words and never uppercase */
-.top-btn.minutes-chip { color: var(--text); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums }
+.top-btn.minutes-chip { min-height: var(--control); color: var(--text); text-transform: none; letter-spacing: 0; font-variant-numeric: tabular-nums }
 
 .chat { flex: 1; min-height: 0; width: min(100%, var(--chat-max) + 2 * var(--gut)); display: flex; flex-direction: column; padding: 0 var(--gut) var(--s-5) }
 /* a conversation: one column in the middle; the log scrolls the full width, so its bar sits at the window's edge */
@@ -38,14 +38,27 @@
 .coachbar b { font-weight: var(--w-strong); color: var(--text-2) }
 .coachbar small { margin-left: auto; font-size: var(--fs-sm) }
 
-/* a phone: a closer header, and at its narrowest Coaches and Logs as icons, so the header keeps Settings in view */
+.mark .mark-short { display: none }
+
+/* a conversation adds New workout to the header: on a tablet the pages' buttons give up their words for it */
+@media (max-width: 1000px) {
+  .work-top:has(> :where(.fresh)) .top-btn.page-toggle { width: var(--control); height: var(--control); padding: 0; justify-content: center }
+  .work-top:has(> .fresh) .page-toggle .top-label { display: none }
+}
+
+/* a phone: a closer header, and at its narrowest every button as an icon, and in a conversation the short mark for
+   the name, so nothing in it is squeezed */
 @media (max-width: 760px) {
   .work-top { padding: var(--s-3h) var(--s-4) 0; min-height: calc(var(--control) + var(--s-4)); gap: var(--s-2) }
   .top-btn.new { font-size: var(--fs-sm); padding: var(--s-2) var(--s-2h); letter-spacing: var(--track-wide) }
   .top-btn.minutes-chip { font-size: var(--fs-sm); padding: var(--s-2) var(--s-2h) }
   .chat { padding: 0 var(--s-4) var(--s-3) }
 }
-@media (max-width: 480px) {
+@media (max-width: 640px) {
   .top-label { display: none }
-  .top-btn.page-toggle { width: var(--control); height: var(--control); padding: 0; justify-content: center }   /* as square as Settings */
+  .work-top { gap: clamp(var(--s-1), 4vw - var(--s-2h), var(--s-2)) }
+  .work-top .top-btn.page-toggle, .top-btn.fresh, .top-btn.icon { width: var(--control-sm); height: var(--control-sm); padding: 0; justify-content: center }
+  .top-btn.minutes-chip { min-height: var(--control-sm); padding: 0 var(--s-2) }
+  .work-top:has(> .fresh) .mark .mark-name { display: none }
+  .work-top:has(> .fresh) .mark .mark-short { display: block }
 }

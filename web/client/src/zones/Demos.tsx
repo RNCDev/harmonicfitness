@@ -5,7 +5,7 @@
 import { useState } from "react";
 import data from "../demos.json";
 import { listAnd as list, seconds as secs } from "../lib/format";
-import { requestParts, type Part, type RequestValues } from "../lib/request";
+import { requestParts, type RequestValues } from "../lib/request";
 import { Button } from "../ui/Button";
 import { FlipWords } from "../ui/Flap";
 import { AudioPlayer } from "../ui/Player";
@@ -28,25 +28,9 @@ function values(d: Demo): RequestValues {
     body: r.care === "easy" || r.care === "off" ? { [r.area ?? ""]: r.care } : {} };
 }
 
-/** The request's lines with the comma or full stop after a blank moved onto it, so the two never part at a line's end. */
-function glued(lines: Part[][]): { lines: Part[][]; tails: Map<Part, string> } {
-  const tails = new Map<Part, string>();
-  const out = lines.map((line) => line.map((p) => ({ ...p })));
-  for (const line of out) {
-    line.forEach((p, i) => {
-      const next = line[i + 1];
-      const m = p.blank && next?.fixed.match(/^[,.]/);
-      if (m) { tails.set(p, m[0]); next.fixed = next.fixed.slice(1); }
-    });
-  }
-  return { lines: out, tails };
-}
-
 function Request({ d }: { d: Demo }) {
-  const { lines, tails } = glued(requestParts(values(d)));
-  return <RequestLine parts={lines} className="demo-req" fixed={(t, at) => <FlipWords text={t} from={at} />}
-    blank={(p, at) => <span className="demo-glue"><span className={`blank${p.tone === "off" ? " off" : ""}`}>
-      <FlipWords text={p.blank!} from={at} /></span>{tails.get(p)}</span>} />;
+  return <RequestLine parts={requestParts(values(d))} className="demo-req" fixed={(t, at) => <FlipWords text={t} from={at} />}
+    blank={(p, at) => <span className={`blank${p.tone === "off" ? " off" : ""}`}><FlipWords text={p.blank!} from={at} /></span>} />;
 }
 
 export function Demos() {

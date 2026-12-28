@@ -192,9 +192,9 @@ export function Starter({ onStart, ask: box }: Props) {
     <section className="starter" ref={wrap} aria-label="Plan a workout" aria-busy={!info}>
       {isNew && <AboutYou name={aboutName} level={aboutLevel} home={aboutHome} service={shownCoach?.service}
         onName={setAboutName} onLevel={setAboutLevel} onHome={setAboutHome} />}
-      <p className="label eyebrow">{dayPart(new Date())}{shownCoach && <> · Coach {shownCoach.first}, voiced by {shownCoach.service_url
+      <p className="label eyebrow">{dayPart(new Date())}{shownCoach && <> · Coach {shownCoach.first}, <span className="eyebrow-by">voiced by {shownCoach.service_url
         ? <a className="eyebrow-a" href={shownCoach.service_url} target="_blank" rel="noopener noreferrer">{shownCoach.service_name}</a>
-        : shownCoach.service_name}</>}</p>
+        : shownCoach.service_name}</span></>}</p>
       <RequestLine parts={requestParts(v)} className="mad" blank={(p) => (
         <Slot k={p.key!} label={p.label!} text={p.blank!} open={open === p.key} onOpen={openSlot} tone={p.tone} />
       )} />

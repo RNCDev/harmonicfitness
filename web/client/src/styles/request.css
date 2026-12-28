@@ -4,6 +4,7 @@
 .starter { position: relative; margin: 0; padding: clamp(var(--s-2), 3vh, var(--s-6)) 0 var(--s-2); flex: 1 0 auto; display: flex; flex-direction: column }
 .eyebrow, .demo-eyebrow { font-size: var(--fs-md); font-weight: var(--w-medium) }
 .eyebrow { margin: 0 0 var(--s-4h) }
+.eyebrow-by { display: inline-block }   /* on a narrow screen it drops to a line of its own, whole */
 a.eyebrow-a { color: inherit; text-underline-offset: 0.25em }
 a.eyebrow-a:hover { color: var(--text) }
 .mad {
@@ -44,7 +45,12 @@ a.eyebrow-a:hover { color: var(--text) }
 .else-a:hover:not(:disabled) { color: var(--text-strong); background-image: linear-gradient(currentColor, currentColor) }
 /* the one to do first (setup not finished): its line in the text's full colour */
 .else-p.lead { color: var(--text) }
-@media (pointer: coarse) { .else-a { padding-block: var(--s-2h) } }   /* a fingertip's reach around each ask */
+/* a fingertip's reach around each ask, laid over the line so the words and their underlines stay close */
+@media (pointer: coarse) {
+  .else-p { line-height: var(--control) }
+  .else-a { position: relative; display: inline-block; line-height: var(--lh-ui) }
+  .else-a::after { content: ""; position: absolute; inset: -6px 0 }
+}
 .pick-h { font-size: var(--fs-d2) }
 .pick-s { margin: -6px 0 2px; font-size: var(--fs-md); color: var(--text-2) }
 /* the body chart: choose how careful, then tap round L and R buttons, head to feet; cream is go easy, dark grey keep off */
@@ -102,5 +108,7 @@ a.eyebrow-a:hover { color: var(--text) }
   .eyebrow { margin-bottom: var(--s-3h); font-size: var(--fs-sm); letter-spacing: var(--track-wide) }
   .start-row { margin-top: var(--s-5) }
   .start-ask { margin-top: var(--s-7) }
-  .else { margin-top: var(--s-6h) }
+  .start-ask .chat-form { font-size: var(--fs-body) }
+  .else { margin-top: var(--s-6) }
+  .else-p { font-size: var(--fs-lg) }
 }

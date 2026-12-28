@@ -55,6 +55,11 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
   const [shown, setShown] = useState(sections[0].id);
   const has = (id: string) => sections.some((x) => x.id === id);
   useEffect(() => { if (goTo && has(goTo.section)) setShown(goTo.section); }, [goTo]); // eslint-disable-line react-hooks/exhaustive-deps -- each new ask (goTo.n) only, not each render's sections
+  // on a phone the tabs are one row that slides: the chosen one is kept in view
+  const tabs = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) tabs.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [open, shown]);
   // a section's box mounts (and loads) the first time the open drawer shows it, then stays
   const seen = useSeen(open ? shown : null);
   return (
@@ -66,7 +71,7 @@ export function Settings({ username, version, open, onClose, onSignOut, onDelete
           <h2 className="head">Settings</h2>
           <Button variant="close" onClick={onClose}>Close</Button>
         </div>
-        <nav className="cx-tabs" aria-label="Settings sections">
+        <nav ref={tabs} className="cx-tabs" aria-label="Settings sections">
           {sections.map((s) => (
             <Button key={s.id} variant="bare" className="set-tab" aria-current={shown === s.id || undefined} onClick={() => setShown(s.id)}>
               {s.name}

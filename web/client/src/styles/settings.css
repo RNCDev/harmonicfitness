@@ -27,6 +27,18 @@
 .set-tab[aria-current="true"], .set-tab[aria-current="true"]:hover:not(:disabled) { color: var(--text); box-shadow: var(--mark-bottom) var(--accent) }
 .set-tab:focus-visible { outline: none; box-shadow: var(--focus-ring-inset) }
 
+/* narrower: one row that slides sideways under a thumb, its far end fading to say there's more; the chosen tab is
+   brought into view (Settings.tsx). The line under it is the section's own, so it never fades */
+@media (max-width: 640px) {
+  .cx-tabs {
+    flex: none; flex-wrap: nowrap; column-gap: var(--s-4h); overflow-x: auto; scrollbar-width: none; padding-right: var(--s-7); box-shadow: none;
+    -webkit-mask-image: linear-gradient(to left, transparent, currentColor var(--s-7)); mask-image: linear-gradient(to left, transparent, currentColor var(--s-7));
+  }
+  .cx-tabs::-webkit-scrollbar { display: none }
+  .set-tab { flex: none; scroll-margin-inline: var(--s-7) }
+  .cx-main { box-shadow: var(--line-top) var(--border) }
+}
+
 /* the chosen section alone; its name is the tab's, so its heading is for screen readers only */
 .cx-main { flex: 1 0 auto; padding: var(--s-6) var(--s-6h) var(--s-7) }
 .cx-sec { gap: var(--s-4); align-content: start; min-width: 0 }
@@ -80,7 +92,15 @@
 .min-pack-each em { font-style: normal; color: var(--accent); font-weight: var(--w-strong) }
 .min-pack .act { margin-top: var(--s-2h); width: 100%; justify-content: center }
 .min-pack[data-best] .act:not(:disabled) { background: var(--action); color: var(--on-action); box-shadow: none }
-@media (max-width: 640px) { .min-packs { grid-template-columns: minmax(0, 1fr) } }
+/* stacked, each pack is one short row: what it is on the left, its button (which says the price) on the right */
+@media (max-width: 640px) {
+  .min-packs { grid-template-columns: minmax(0, 1fr) }
+  .min-pack { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s-4); padding: var(--s-3h) var(--s-4) }
+  .min-pack > * { grid-column: 1 }
+  .min-pack-price { display: none }
+  .min-pack .act { grid-area: 1 / 2 / span 3; align-self: center; width: auto; min-width: 7rem; margin: 0 }
+  .min-pack[data-best] .act { margin-top: var(--s-4) }   /* clear of its tag */
+}
 .min-log { list-style: none; margin: var(--s-2) 0 0; padding: 0; box-shadow: var(--line-top) var(--border) }
 .min-h { margin: var(--s-3) 0 0 }
 .min-log li {
@@ -96,8 +116,8 @@
 .device { margin-top: var(--s-3) }
 .qr { display: block; margin: var(--s-3) 0; width: var(--qr); height: var(--qr); max-width: 100% }
 
-/* a phone: a narrower margin, and the tabs closer, so they keep to one line */
+/* a phone: a narrower margin */
 @media (max-width: 480px) {
   .ctx-top, .cx-main, .cx-foot { padding-left: var(--s-5); padding-right: var(--s-5) }
-  .cx-tabs { padding: 0 var(--s-5); column-gap: var(--s-4) }
+  .cx-tabs { padding-left: var(--s-5) }
 }

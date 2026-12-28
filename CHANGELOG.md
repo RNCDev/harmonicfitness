@@ -4,6 +4,17 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.123.1] - 2026-12-27
+
+### Changed
+- **The web app fits a phone better.** In Settings, the tabs are one row that slides sideways, and each pack of minutes is one short row, so all three show at once. The first screen's text is closer together.
+- **The header's buttons are no longer squeezed on a phone or a tablet.** In a conversation on a phone, New workout is a plus and the short H mark stands in for the name.
+
+### Fixed
+- On a narrow screen, a line of your request no longer starts with a comma, and a long limitation that wraps starts at the left.
+- On the Coaches page on a phone, "Your coach" no longer runs into the name below it.
+- With reduced motion turned on, the request's words show at once.
+
 ## [0.123.0] - 2026-12-27
 
 ### Changed
