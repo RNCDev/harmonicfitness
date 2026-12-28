@@ -156,14 +156,15 @@ def check(conn, days: int = DAYS) -> dict:
     counted_from = max(since, began) if began else None
     mismatched = []
     if counted_from is not None:   # the books' rows from before items began have none to add up
+        # each row is stored rounded to a millionth: the two sides may differ by half of one for every row summed
         for job, kind, booked, items in conn.execute("""
-                with b as (select job_id, kind, sum(usd) as usd from costs where at >= %(s)s and job_id is not null
-                           group by job_id, kind),
-                     i as (select job_id, kind, sum(usd) as usd from cost_items where at >= %(s)s
+                with b as (select job_id, kind, sum(usd) as usd, count(*) as n from costs where at >= %(s)s
+                           and job_id is not null group by job_id, kind),
+                     i as (select job_id, kind, sum(usd) as usd, count(*) as n from cost_items where at >= %(s)s
                            and job_id is not null group by job_id, kind)
                 select coalesce(b.job_id, i.job_id), coalesce(b.kind, i.kind), coalesce(b.usd, 0), coalesce(i.usd, 0)
                 from b full join i on b.job_id = i.job_id and b.kind = i.kind
-                where abs(coalesce(b.usd, 0) - coalesce(i.usd, 0)) > %(e)s
+                where abs(coalesce(b.usd, 0) - coalesce(i.usd, 0)) > %(e)s / 2 * (coalesce(b.n, 0) + coalesce(i.n, 0))
                 order by 1""", {"s": counted_from, "e": EPSILON}):
             mismatched.append({"job_id": job, "kind": kind, "books": _f(booked), "items": _f(items)})
     unreported = [{"job_id": j, "who": w, "model": m, "tokens_in": int(ti), "tokens_out": int(to),

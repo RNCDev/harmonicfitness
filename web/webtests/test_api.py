@@ -4,6 +4,7 @@ import os
 import re
 import sys
 import tempfile
+from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -1401,3 +1402,27 @@ class CoachSamples(ApiCase):
             self.assertEqual(routes.account.stock_sample_url(d, "coach-x", "heygen"),
                              "https://m.example/coaches/coach-x/sample-heygen.mp3")
             self.assertIsNone(routes.account.stock_sample_url(d, "coach-x", "qwen"))
+
+    def test_a_samples_levels_are_only_those_of_the_sample_listed_now(self):
+        # the Coaches page's letters rise with the voice: never by another take's levels, or another voice's
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "coaches"))
+            kept = Path(d, "levels.json")
+            kept.write_text(json.dumps({"rate": 30, "voices": {"heygen": {"coach-x": {"sha256": "aa", "levels": "0z"}}}}),
+                            encoding="utf-8")
+
+            def listed(sha):
+                Path(d, "coaches", "samples.json").write_text(json.dumps(
+                    {"url": "https://m.example", "samples": {"coach-x": {"sha256": sha}},
+                     "site_samples": {"heygen": {"coach-x": {"sha256": sha}}}}), encoding="utf-8")
+
+            def levels(voice):
+                return routes.account.stock_sample_levels(d, "coach-x", voice, path=kept)
+
+            listed("aa")
+            self.assertEqual(levels("heygen"), {"rate": 30, "levels": "0z"})
+            self.assertIsNone(levels("qwen"))
+            self.assertIsNone(levels("phonon"))
+            listed("bb")   # the sample was remade since it was measured
+            self.assertIsNone(levels("heygen"))
+            self.assertIsNone(routes.account.stock_sample_levels(d, "coach-x", "heygen", path=Path(d, "none.json")))

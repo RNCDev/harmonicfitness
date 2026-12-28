@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from cryptography.hazmat.primitives import hashes  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric import padding, rsa  # noqa: E402
 
-from webapp import api, billing, clerk, conversations, hosted, jobs, minutes, spend  # noqa: E402
+from webapp import api, billing, clerk, conversations, hosted, jobs, minutes, spend, store  # noqa: E402
 from webapp.agent import tools  # noqa: E402
 from webtests import test_api  # noqa: E402
 from webtests.dbcase import MASTER, DBCase, committed  # noqa: E402
@@ -155,6 +155,22 @@ class Ledger(DBCase):
         committed(minutes.release, self.conn, user_id, 4)
         self.assertEqual(minutes.owed(self.conn, user_id, other, 5), 5)
         self.conn.rollback()
+
+    def test_a_deleted_workouts_name_is_not_a_paid_script(self):
+        user_id, uk = self.make_user()
+        committed(minutes.grant, self.conn, user_id, 50, "gift")
+        stem = "2026-11-03-strength-20"
+        draft, script = f"workouts/{stem}/{stem}.draft.txt", minutes.tag(uk, stem)
+        committed(store.write_back, self.conn, uk, {draft: b"one"}, {})
+        self.assertTrue(committed(minutes.hold, self.conn, user_id, 1, 20, script))
+        committed(minutes.keep, self.conn, user_id, 1)
+        committed(store.write_back, self.conn, uk, {draft: b"one, fixed"}, {draft: 1})   # a fix keeps its free one
+        self.assertEqual(minutes.owed(self.conn, user_id, script, 20), 0)
+        self.conn.rollback()
+        committed(store.write_back, self.conn, uk, {draft: None}, {draft: 2})   # deleted: the name is free again
+        self.assertEqual(minutes.owed(self.conn, user_id, script, 20), 20)   # and whatever takes it is paid for
+        self.conn.rollback()
+        self.balanced(user_id)
 
     def test_the_sweep_hands_back_only_a_dead_turns_hold(self):
         user_id, uk = self.make_user()

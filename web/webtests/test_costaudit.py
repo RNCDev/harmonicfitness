@@ -187,6 +187,17 @@ class Audit(DBCase):
         self.assertEqual([m["job_id"] for m in got["mismatched"]], [906])
         self.assertEqual([u["job_id"] for u in got["unreported"]], [905])
 
+    def test_each_items_own_rounding_is_not_a_problem(self):
+        from pydantic_ai import Agent
+        meter = costs.Metered(_model(0.0000014))   # each item keeps 0.000001 of it, the job's total all five
+        for _ in range(5):
+            Agent(meter).run_sync("a small one")
+        self.end_job(907, meter, conversation_id=44)
+        self.assertEqual(self.check()["problems"], [])
+        self.conn.execute("update costs set usd = usd + 0.0001 where job_id = 907")   # a small request missing
+        self.conn.commit()
+        self.assertEqual([m["job_id"] for m in self.check()["mismatched"]], [907])
+
     def test_a_request_that_raised_is_listed_not_a_problem(self):
         from pydantic_ai import Agent
         broken = costs.Metered(_model(raises=RuntimeError("timeout")))

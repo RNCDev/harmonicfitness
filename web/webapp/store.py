@@ -11,10 +11,13 @@ jobs). Only the job queue's single-step units of work, the sweeps and the migrat
 import hashlib
 import hmac
 import posixpath
+import re
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from . import crypto
+from . import crypto, minutes
+
+DRAFT = re.compile(r"workouts/([^/]+)/\1\.draft\.txt")   # a workout's own draft: without it, its name is free
 
 
 @dataclass(frozen=True)
@@ -182,6 +185,8 @@ def write_back(conn, uk: UserKey, changes: dict[str, bytes | None],
             if at is not None:
                 n = conn.execute("delete from context_files where user_id = %s and path_hash = %s "
                                  "and version = %s", (uk.user_id, h, at)).rowcount
+            if n and (gone := DRAFT.fullmatch(path)):   # a workout deleted, from the Logs page or by a sync
+                minutes.forget(conn, uk, gone[1])
         else:
             sealed = crypto.seal(uk.key, body, _aad(uk, path))
             if at is None:

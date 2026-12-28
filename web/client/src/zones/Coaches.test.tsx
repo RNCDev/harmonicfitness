@@ -26,10 +26,11 @@ const page = (over: Partial<Given> = {}) => {
 
 const START: StartInfo = { coaches: [], kits: [], minutes: 25, limits: [], last: null, setup_quick: false };
 
-const tiles = () => screen.getAllByRole("listitem").map((li) => li.querySelector(".cg-tile-name")?.textContent);
+/** The names as they're drawn, line by line. */
+const lines = () => screen.getAllByRole("list").map((ul) => within(ul).getAllByRole("listitem").map((li) => li.querySelector(".cg-word")?.textContent));
 const stage = () => screen.getByRole("region", { name: /, on stage$/ });
 
-// jsdom's media elements don't play: a tap on a tile plays its sample, so this stands in
+// jsdom's media elements don't play: a tap on a name plays its sample, so this stands in
 let play: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   play?.mockRestore();
@@ -57,24 +58,26 @@ describe("the Coaches page", () => {
     expect(p.onCoach).toHaveBeenCalledWith("coach-tess-openrouter");
   });
 
-  it("one grid A to Z of the coaches that can speak, no service in the bar, and who makes the voices at the foot", () => {
+  it("the coaches that can speak in lines, the women's voices then the men's, each A to Z, and who makes the voices at the foot", () => {
     const gem = (first: string, gender: "f" | "m", current = false): StartCoach => ({
       slug: `coach-${first.toLowerCase()}-openrouter`, name: `Coach ${first}`, first, service: "openrouter",
       service_name: "OpenRouter", ready: true, own: false, current, sample: true, powered_by: "Google Gemini", gender,
       tone: `${first} talks like this.` });
-    const p = page({ coaches: [gem("Cole", "m"), gem("Ana", "f", true), gem("Ruth", "f"), gem("Ben", "m"),
-      { ...gem("Dora", "f"), ready: false }] });
-    expect(tiles()).toEqual(["Ana", "Ben", "Cole", "Ruth"]);   // one that can't speak isn't listed
-    expect(screen.getByTitle("Your coach")).toBeInTheDocument();   // the mark on the tile of the coach coaching you
-    expect(screen.getByText("Ruth talks like this.")).toBeInTheDocument();   // each tile says how the coach talks
+    const p = page({ coaches: [gem("Cole", "m"), gem("Ruth", "f"), gem("Ana", "f", true), gem("Ben", "m"),
+      { ...gem("Dora", "f"), ready: false }, { ...gem("Zed", "m"), own: true }] });
+    // the listener's own first; one that can't speak isn't listed; no line is labelled
+    expect(lines()).toEqual([["Zed"], ["Ana", "Ruth"], ["Ben", "Cole"]]);
+    expect(screen.queryByText(/^(Women|Men)$/)).toBeNull();
+    expect(screen.getByTitle("Your coach")).toBeInTheDocument();   // the mark on the name of the coach coaching you
     expect(stage()).toHaveAccessibleName("Coach Ana, on stage");
-    expect(within(stage()).getByText("Coaching you now")).toBeInTheDocument();
+    expect(within(stage()).getByText("Ana talks like this.", { exact: false })).toBeInTheDocument();   // how the coach on stage talks
+    expect(within(stage()).getByText(/Coaching you now/)).toBeInTheDocument();
     expect(within(stage()).queryByText(/OpenRouter/)).toBeNull();
     expect(screen.getByText("Voices by Google Gemini, through OpenRouter")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Hear Coach Ruth" }));
     expect(play).toHaveBeenCalled();
-    expect(tiles()).toEqual(["Ana", "Ben", "Cole", "Ruth"]);   // hearing a coach moves no tile
-    expect(within(stage()).getByText("Your coach: Ana")).toBeInTheDocument();
+    expect(lines()).toEqual([["Zed"], ["Ana", "Ruth"], ["Ben", "Cole"]]);   // hearing a coach moves no name
+    expect(within(stage()).getByText("Ruth talks like this.", { exact: false })).toBeInTheDocument();
     fireEvent.click(within(stage()).getByRole("button", { name: "Make Ruth my coach" }));
     expect(p.onCoach).toHaveBeenCalledWith("coach-ruth-openrouter");
     fireEvent.click(screen.getByRole("button", { name: "Close, back to the chat" }));

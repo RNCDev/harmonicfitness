@@ -1,59 +1,83 @@
 /* The Coaches page. Part of theme.css, which imports every part in order. */
-/* ---------- the Coaches page (beside Logs): an audition, a player bar held at the top and a grid of tiles below it, the soft blue its one colour ---------- */
-.cg { display: grid; gap: var(--s-6) }
-.cg-roster { display: grid; gap: var(--s-6); min-width: 0 }
-.cg-group { display: grid; gap: var(--s-3) }
+/* ---------- the Coaches page (beside Logs): an audition. Every coach is a name in the display face, a line of names
+   and then another, as large as the page is wide and hollow until it's heard; the name that plays fills with the soft
+   blue, the page's one colour, as high as the voice is loud. Under the lines: who it is, the sample, and the button
+   that makes them your coach ---------- */
+.cg { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-6) }
 
-/* the tiles: one grid, four across on a wide screen, every tile the same height in its row; a tile never moves */
-.cg-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-2) }
-.cg-tile { display: flex; min-width: 0 }
-.cg-tile > button {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2h); padding: var(--s-5);
-  font: inherit; color: var(--text); text-align: left; background: var(--card); border: 0; border-radius: var(--radius-sheet);
-  box-shadow: var(--ring) var(--border); cursor: pointer;
-  transition: box-shadow var(--t-fast) ease, background-color var(--t-fast) ease;
+/* the lines: one size for every name, set so the longest line spans the page. --k is that line's width in ems
+   (Coaches.tsx measures it once the face has loaded; until then, about what ten short names take) */
+.cg-lines {
+  --k: 11.5; --most: 12.5rem;
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2);
 }
-.cg-tile > button:hover:not(:disabled) { box-shadow: var(--ring) var(--border-strong); background: var(--surface-hover) }
-.cg-tile > button:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset) }
-.cg-tile-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-3); width: 100% }
-.cg-tile-name { font-size: var(--fs-d3); line-height: var(--lh-solid); letter-spacing: var(--track-head); text-transform: uppercase; overflow-wrap: anywhere }
-.cg-tile-tone { font-size: var(--fs-md); line-height: var(--lh-ui); color: var(--text-2) }
-.cg-mark { font-size: var(--fs-sm); line-height: var(--lh-solid); color: var(--sample); white-space: nowrap }
-/* the coach coaching you: the blue wash; the one in the bar: on, as every pressed tile (primitives.css) */
-.cg-tile.cur > button { background: var(--current-wash) }
-.cg-tile > button[aria-pressed="true"] .cg-tile-name { color: var(--sample-strong) }
+.cg-line {
+  list-style: none; margin: 0; padding: 0 0 var(--s-5); display: flex; align-items: flex-end; gap: 0 .2em;
+  font-family: var(--display); font-weight: var(--w-heavy); font-size: var(--fs-hero); line-height: var(--lh-solid);
+  letter-spacing: var(--track-tight); text-transform: uppercase;
+}
+@supports (width: 1cqi) { .cg-line { font-size: min(calc(100cqi / var(--k)), var(--most)) } }
+.cg-line > li { flex: none }
 
-/* the bar: who you're hearing, their sample, and the button that makes them your coach. Held at the top of the page
-   as it scrolls, and the same height whoever is in it: every slot is there, empty or not, and never wraps */
+/* a name: hollow, drawn as its outline; the coach coaching you is filled in; the one on stage is outlined in blue,
+   its letters filled from the foot as high as --lv says (1, full, unless the sample is playing) */
+.cg-nm {
+  position: relative; display: block; padding: 0 0 .14em; font: inherit; letter-spacing: inherit; text-transform: inherit;
+  white-space: nowrap; color: transparent; -webkit-text-stroke: 1.5px var(--text-muted);
+  transition: color var(--t-fast), -webkit-text-stroke-color var(--t-fast);
+}
+.cg-nm:hover:not(:disabled) { -webkit-text-stroke-color: var(--text) }
+.cg-nm:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset) }
+.cg-nm.cur { color: var(--text); -webkit-text-stroke-color: var(--text) }
+/* while a sample plays, the names that aren't it step back */
+.cg-lines.playing .cg-nm:not(.cur, [aria-pressed="true"]) { -webkit-text-stroke-color: var(--underline-idle) }
+.cg-lines.playing .cg-nm:not(.cur, [aria-pressed="true"]):hover:not(:disabled) { -webkit-text-stroke-color: var(--text) }
+.cg-nm[aria-pressed="true"], .cg-nm[aria-pressed="true"]:hover:not(:disabled) { color: transparent; -webkit-text-stroke-color: var(--sample) }
+.cg-word { display: block }
+.cg-ch { --lv: 1; display: inline-block }
+.cg-nm[aria-pressed="true"] .cg-ch {
+  background: linear-gradient(to top, var(--sample) calc(9% + var(--lv) * 85%), transparent 0);   /* a capital's foot to its head */
+  -webkit-background-clip: text; background-clip: text;
+}
+/* how far along the sample is: a line under the name on stage (--done, set as it plays) */
+.cg-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px }
+.cg-nm[aria-pressed="true"] .cg-bar { background: var(--border) }
+.cg-bar b { display: block; width: var(--done, 0%); height: 100% }
+.cg-nm[aria-pressed="true"] .cg-bar b { background: var(--sample) }
+.cg-mark {
+  position: absolute; left: 0; top: 100%; margin-top: var(--s-1h); font-family: var(--font); font-size: var(--fs-sm);
+  font-weight: var(--w-strong); line-height: var(--lh-solid); letter-spacing: 0; text-transform: none; white-space: nowrap;
+  color: var(--sample); -webkit-text-stroke: 0;
+}
+
+/* under the lines: who you're hearing and how they talk, their sample, and the button that makes them your coach.
+   The same shape whoever is in it: room for two lines on how they talk, and the button's column as wide as the
+   longest name needs */
 .cg-stage {
-  position: sticky; top: 0; z-index: var(--z-raised);
-  display: grid; grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) minmax(0, 15rem); align-items: center; gap: var(--s-6);
-  padding: var(--s-4h) var(--s-6); background: var(--surface-raised); box-shadow: var(--ring) var(--border); border-radius: var(--radius-sheet);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 20rem) 16.5rem; align-items: center; gap: var(--s-6);
+  min-height: calc(var(--s-5) + 2 * var(--lh-ui) * var(--fs-lg)); padding-top: var(--s-5); box-shadow: var(--line-top) var(--border);
 }
-.cg-who, .cg-act { display: grid; gap: var(--s-1); min-width: 0 }
-.cg-name { margin: 0; font-size: var(--fs-d3); line-height: var(--lh-solid); letter-spacing: var(--track-head); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-.cg-about, .cg-yours, .cg-note { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.cg-about { margin: 0; max-width: var(--measure); font-size: var(--fs-lg); line-height: var(--lh-ui); color: var(--text-2) }
+.cg-about b { font-weight: var(--w-strong); color: var(--text) }
+.cg-note { margin: 0; font-size: var(--fs-sm); color: var(--text-muted) }
 .cg-play { min-width: 0; min-height: var(--control-lg); display: flex; align-items: center }
 .cg-play .player { flex: 1; flex-wrap: nowrap }
-.cg-act { justify-items: end; text-align: right }
-.cg-act-main { height: var(--control-lg); display: flex; align-items: center }   /* the button or Coaching you now: one height */
-.cg-now { margin: 0; font-size: var(--fs-md); font-weight: var(--w-strong); letter-spacing: var(--track-wide); text-transform: uppercase; color: var(--sample) }
+.cg-act { min-height: var(--control-lg); display: flex; align-items: center; justify-content: flex-end }
+.cg-now { margin: 0; font-size: var(--fs-md); font-weight: var(--w-strong); letter-spacing: var(--track-wide); text-transform: uppercase; color: var(--sample); white-space: nowrap }
 .cg-foot { margin: 0; font-size: var(--fs-sm); color: var(--text-muted) }
 
-/* narrower: three across, then two; on a phone the bar stacks into three rows (who, the sample, the button) and the
-   tiles go two across */
+/* narrower: how they talk takes a row of its own, over the sample and the button; on a phone the names wrap, a few
+   to a line at a size a thumb can tap, and the sample and the button stack */
 @media (max-width: 1000px) {
-  .cg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
-  .cg-stage { gap: var(--s-4) }
+  .cg-stage { grid-template-columns: minmax(0, 1fr) 16.5rem; gap: var(--s-4) var(--s-5) }
+  .cg-about { grid-column: 1 / -1; min-height: calc(2 * var(--lh-ui) * 1em) }
 }
 @media (max-width: 760px) {
   .cg { gap: var(--s-5) }
-  .cg-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-  .cg-stage { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); padding: var(--s-3) var(--s-4) }
-  .cg-act { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); text-align: left }
-  .cg-tile > button { padding: var(--s-4) }
-  .cg-tile-name { font-size: var(--fs-d1) }
-}
-@media (max-width: 480px) {
-  .cg-tile-tone { font-size: var(--fs-sm) }
+  .cg-lines { --phone: 7.2; gap: var(--s-2) }
+  .cg-line { flex-wrap: wrap; gap: var(--s-5) .32em; padding-bottom: var(--s-5h) }
+  .cg-nm { -webkit-text-stroke-width: 1px }
+  @supports (width: 1cqi) { .cg-line { font-size: calc(100cqi / var(--phone)) } }
+  .cg-stage { grid-template-columns: minmax(0, 1fr); gap: var(--s-3); min-height: 0 }
+  .cg-act { justify-content: flex-start }
 }

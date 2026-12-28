@@ -101,7 +101,7 @@ export type StartCoach = { slug: string; name: string; first: string; service: s
   description?: string | null; tone?: string | null; sample?: boolean;
   /** Who makes the voices, where the service is a go-between: OpenRouter's "ElevenLabs". */
   powered_by?: string | null;
-  /** A stock voice heard as a woman's ("f") or a man's ("m"), where its service knows it. */
+  /** A voice heard as a woman's ("f") or a man's ("m"), where it's known: the Coaches page's lines of names. */
   gender?: "f" | "m" | null };
 /** The Admin page's books (GET /api/admin/books): dollars throughout; null where a cost isn't tracked. */
 export type BooksDay = { day: string; sales: number; refunds: number; fees: number; write: number | null;
@@ -245,6 +245,8 @@ export const api = {
   setMaxSets: (max_sets: number) => call<void>("PUT", "/api/level", { max_sets }),
   /** `day` is the listener's own date (YYYY-MM-DD), as the log's are. */
   setCoach: (slug: string, day: string) => call<void>("PUT", "/api/coach", { slug, day }),
+  /** How loud a stock coach's sample is, `rate` times a second, a base-36 digit each; a 404 where the site has none. */
+  coachLevels: (slug: string) => call<{ rate: number; levels: string }>("GET", `/api/coaches/${encodeURIComponent(slug)}/sample.levels`),
   /** `startAt` (from `withOffset`) asks for the workout at that time: the check-in now, the writing before it. */
   /** With `picks`, a workout for later that leaves nothing to ask comes back planned (`conversation`), with no job. */
   startConversation: (line: string, w: When, startAt?: string, photos?: string[], picks?: RequestPicks) =>

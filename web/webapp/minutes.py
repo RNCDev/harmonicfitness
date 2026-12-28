@@ -78,6 +78,13 @@ def tag(uk, stem: str | None) -> str | None:
     return hmac.new(uk.key, f"minutes:{stem}".encode("utf-8"), hashlib.sha256).hexdigest()[:32]
 
 
+def forget(conn, uk, stem: str) -> None:
+    """A workout was deleted: its folder's name is free for another script, so what was recorded under it no longer
+    earns a free re-recording. The rows stay, without their tag."""
+    conn.execute("update minute_ledger set tag = null where user_id = %s and kind = 'record' and tag = %s",
+                 (uk.user_id, tag(uk, stem)))
+
+
 def _lock(conn, user_id) -> None:
     """The listener's users row, locked as `update users set minutes` locks it: never stronger, so a row that
     references users (a media row just stored, the turn's job) written earlier in the transaction can't deadlock."""

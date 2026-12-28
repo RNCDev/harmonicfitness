@@ -99,8 +99,8 @@ def listing(last=None, facts=None):
     coach speaks with), default, placeholder,
     pending, shipped, speaks_here, description, tone (how the coach talks), sample (a web coach's own sample.mp3,
     or a stock coach's on the media bucket, coaches/samples.json), usd_per_workout (a web coach's, about), powered_by (who makes the voices of a
-    go-between service: OpenRouter's "ElevenLabs"), gender (a stock web voice's "f" or "m", where its service
-    knows it) (what --json prints for each), and notes (the list's remarks on it,
+    go-between service: OpenRouter's "ElevenLabs"), gender ("f" or "m": a stock web voice's, where its service
+    knows it, or a local coach's own, from its persona) (what --json prints for each), and notes (the list's remarks on it,
     such as "(a stand-in)"). `last` is the coach a build uses when none is named (default_coach). speaks_here: a
     web coach's service has a key here; a local coach renders here (never in the web client). `facts` stands in
     for the computer's, as in routes.usable."""
@@ -137,8 +137,8 @@ def listing(last=None, facts=None):
                     "site_samples": media.site_samples(p.slug, samples) if not web and p.shipped else [],
                     "usd_per_workout": _workout_usd(p) if web else None,
                     "powered_by": cloud.powered_by(p.service, _model(p)) if web and p.service in cloud.SERVICES else None,
-                    "gender": cloud.voice_gender(p.service, p.voice_id) if web and p.service in cloud.SERVICES
-                    else None,
+                    "gender": (cloud.voice_gender(p.service, p.voice_id) if p.service in cloud.SERVICES else None) if web
+                    else {"woman": "f", "man": "m"}.get(p.settings.get("gender")),
                     "notes": notes})
     return out
 

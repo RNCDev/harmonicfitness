@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 import anyio
 from fastapi import APIRouter, Body, HTTPException, Request
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, StringConstraints, model_validator
 
 from .. import APP_NAME, accounts, clerk, computers, hosted, level, prefs, refusals, start, store
@@ -61,6 +61,26 @@ def stock_sample_url(engine_root: str, slug: str, voiced: str = "phonon") -> str
     if slug not in (listed or {}) or not url.startswith("https://"):
         return None
     return f"{url}/coaches/{slug}/{name}"
+
+
+LEVELS = Path(__file__).resolve().parent.parent / "levels.json"
+
+
+def stock_sample_levels(engine_root: str, slug: str, voiced: str = "phonon", path: Path = LEVELS) -> dict | None:
+    """How loud a stock coach's sample is, `rate` times a second, one base-36 digit each (levels.json, measured by
+    tools/coachmaker/levels.py), for the Coaches page's letters: {"rate", "levels"}, or None. Only the levels of
+    the sample coaches/samples.json lists in this voice now (by its SHA-256), so a sample remade since has none,
+    never another take's."""
+    try:
+        listed = json.loads(Path(engine_root, "coaches", "samples.json").read_text(encoding="utf-8"))
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        samples = listed.get("samples") if voiced not in hosted.ROUTED else (listed.get("site_samples") or {}).get(voiced)
+        sample, mine = (samples or {}).get(slug), kept["voices"].get(voiced, {}).get(slug)
+        if not sample or not mine or mine["sha256"] != sample.get("sha256"):
+            return None
+        return {"rate": int(kept["rate"]), "levels": str(mine["levels"])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 @router.get("/api/me")
@@ -138,6 +158,21 @@ def coach_sample(st: St, uk: User, slug: str, request: Request):
     if own is not None:
         return Response(own[1], media_type="audio/mpeg", headers=headers)
     return FileResponse(path, media_type="audio/mpeg", headers=headers)
+
+
+@router.get("/api/coaches/{slug}/sample.levels")
+def coach_sample_levels(st: St, uk: User, slug: str):
+    """How loud the sample above is as it plays, for the Coaches page, where a name's letters rise with the voice:
+    a stock coach's only (a listener's own sample was never measured), a 404 otherwise, and the page fills the
+    letters plainly."""
+    if not coach_slug.fullmatch(slug):
+        raise HTTPException(404, "no such coach")
+    with read(st) as conn:
+        own = store.read_one(conn, uk, f"coaches/{slug}/sample.mp3")
+    levels = None if own is not None else stock_sample_levels(st.settings.engine_root, slug, st.settings.voice)
+    if levels is None:
+        raise HTTPException(404, "no levels for this coach's sample")
+    return JSONResponse(levels, headers={"Cache-Control": "private, max-age=300"})
 
 
 @router.get("/api/start")

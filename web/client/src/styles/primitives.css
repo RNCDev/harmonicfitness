@@ -108,13 +108,13 @@ select.input { padding-right: var(--s-2) }
 
 /* ---------- Windows' high contrast: shadows are dropped there, so lines, rings and focus come back as outlines ---------- */
 @media (forced-colors: active) {
-  .outlined, .input, .act, .level-card, .cg-tile > button, .demo-chip, .chat-form, .bk-head, .min-pack, .switch input {
+  .outlined, .input, .act, .level-card, .demo-chip, .chat-form, .bk-head, .min-pack, .switch input {
     outline: var(--hc-line); outline-offset: var(--focus-inset);
   }
   :focus-visible, .input:focus-visible, .cx-tabs button:focus-visible, .opt:focus-visible, .chat-form:focus-within {
     outline: var(--hc-focus); outline-offset: var(--focus-offset);
   }
-  .outlined[aria-pressed="true"], [role="radio"][aria-checked="true"], .cx-tabs button[aria-current="true"] {
+  .outlined[aria-pressed="true"], .cg-nm[aria-pressed="true"], [role="radio"][aria-checked="true"], .cx-tabs button[aria-current="true"] {
     outline: var(--hc-focus); outline-offset: var(--focus-inset);
   }
 }

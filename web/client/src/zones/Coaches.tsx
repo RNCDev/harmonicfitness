@@ -1,56 +1,63 @@
-// The Coaches page (beside Logs): an audition. A player bar holds the top of the page and never changes size: the
-// coach you're hearing, their sample (a ready-made coach's, or the one kept when a coach was made, one sample at a
-// time, ui/Player.tsx), and the button that makes them your coach. Below it every coach that can speak is a tile in
-// one grid, A to Z (the listener's own first): their name and how they talk; who makes the voices is a line at the
-// foot. A tap puts that coach in the bar and plays them; nothing else moves. The page's one colour, a soft blue,
-// marks what plays and who is coaching you.
-import { useEffect, useRef, useState, type Ref } from "react";
+// The Coaches page (beside Logs): an audition. Every coach that can speak is a name in the display face, as large as
+// the page is wide: a line of names, then another (the listener's own first, then the women's voices, then the men's;
+// no labels, the ear tells), each A to Z, hollow until it's heard. A tap plays that coach's sample (a ready-made
+// coach's, or the one kept when a coach was made, one sample at a time, ui/Player.tsx) and the name's letters fill
+// as high as the voice is loud, each a moment after the one before it, with a line under the name for how far along
+// it is; the coach coaching you is the name filled in. Under the lines: who you're hearing and how they talk, their
+// sample, and the button that makes them your coach; who makes the voices is a line at the foot. Nothing moves when
+// a coach is heard or chosen. The page's one colour, a soft blue, marks what plays and who is coaching you.
+import { useEffect, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import type { StartCoach } from "../lib/api";
+import { cx } from "../lib/cx";
+import { prefersReducedMotion } from "../lib/motion";
 import { useStart } from "../lib/start";
+import { levelAt, sampleLevels, type Levels } from "../lib/voiceLevels";
 import { Button } from "../ui/Button";
 import { Empty, Loadable, Notice } from "../ui/Notice";
 import { PageHeader } from "../ui/PageHeader";
 import { AudioPlayer, type AudioHandle } from "../ui/Player";
 
-/** One coach's tile: their first name, how they talk, and a mark on the one coaching you (or one of your own).
- * A tap puts them in the bar and plays their sample. */
-function Tile({ c, picked, onPick }: { c: StartCoach; picked: boolean; onPick: () => void }) {
+/** Each letter follows the voice this many seconds after the one before it, so a name ripples; and a letter of the
+ * name that plays is never quite empty. */
+const LAG = 0.06;
+const FLOOR = 0.05;
+
+/** One coach's name, a letter at a time (each fills on its own), with the line that shows how far their sample
+ * is and a mark on the one coaching you (or one of your own). A tap plays their sample. */
+function Name({ c, picked, onPick, at }: { c: StartCoach; picked: boolean; onPick: () => void; at?: Ref<HTMLButtonElement> }) {
   const active = c.current && c.ready;
   return (
-    <li className={`cg-tile${active ? " cur" : ""}`}>
-      <Button variant="tile" pressed={picked} aria-label={`Hear Coach ${c.first}`} onClick={onPick}>
-        <span className="cg-tile-top">
-          <b className="head cg-tile-name">{c.first}</b>
-          {active ? <span className="cg-mark" title="Your coach">{"\u2713"} Your coach</span>
-            : c.own && <span className="cg-mark">Yours</span>}
+    <li>
+      <Button ref={at} variant="bare" className={cx("cg-nm", active && "cur")} pressed={picked}
+        aria-label={`Hear Coach ${c.first}`} onClick={onPick}>
+        <span className="cg-word" aria-hidden="true">
+          {[...c.first].map((l, i) => <span key={i} className="cg-ch">{l === " " ? "\u00a0" : l}</span>)}
         </span>
-        {(c.tone || c.description) && <span className="cg-tile-tone">{c.tone || c.description}</span>}
+        <span className="cg-bar" aria-hidden="true"><b /></span>
+        {active ? <span className="cg-mark" title="Your coach">{"\u2713"} Your coach</span>
+          : c.own && <span className="cg-mark">Yours</span>}
       </Button>
     </li>
   );
 }
 
-/** The bar: the coach you're hearing, their sample, and the one thing to do next. Every slot is always there, so
- * the bar keeps its height whoever is in it. */
-function Stage({ c, current, player, onCoach }: { c: StartCoach; current?: StartCoach;
-  player: Ref<AudioHandle>; onCoach?: (slug: string) => void }) {
+/** Under the lines: the coach you're hearing and how they talk, their sample, and the one thing to do next. */
+function Stage({ c, player, onCoach, onPlaying }: { c: StartCoach; player: Ref<AudioHandle>;
+  onCoach?: (slug: string) => void; onPlaying: (on: boolean) => void }) {
   const active = c.current && c.ready;
+  const tone = c.tone || c.description;
   return (
     <section className="cg-stage" aria-label={`Coach ${c.first}, on stage`}>
-      <div className="cg-who">
-        <h2 className="head cg-name">Coach {c.first}</h2>
-        <p className="cg-about">{"\u00a0"}</p>
-      </div>
+      <p className="cg-about"><b>{c.first}.</b>{tone ? ` ${tone}` : ""}</p>
       <div className="cg-play">
         {c.sample
           ? <AudioPlayer ref={player} large src={`/api/coaches/${encodeURIComponent(c.slug)}/sample.mp3`}
-              label={`Coach ${c.first}'s sample`} />
+              label={`Coach ${c.first}'s sample`} onPlaying={onPlaying} />
           : <p className="cg-note">No sample yet</p>}
       </div>
       <div className="cg-act">
-        <div className="cg-act-main">{active ? <p className="cg-now">Coaching you now</p>
-          : c.ready && onCoach && <Button variant="primary" onClick={() => onCoach(c.slug)}>{`Make ${c.first} my coach`}</Button>}</div>
-        <p className="cg-yours">{!active && current ? `Your coach: ${current.first}` : "\u00a0"}</p>
+        {active ? <p className="cg-now">{"\u2713"} Coaching you now</p>
+          : c.ready && onCoach && <Button variant="primary" onClick={() => onCoach(c.slug)}>{`Make ${c.first} my coach`}</Button>}
       </div>
     </section>
   );
@@ -64,14 +71,47 @@ function credit(list: StartCoach[]): string | null {
   return c.powered_by ? `Voices by ${c.powered_by}, through ${c.service_name}` : `Voices by ${c.service_name}`;
 }
 
+/** The lines of names: the listener's own, the women's voices, the men's, then any whose voice isn't known as
+ * either; each A to Z, so a name never moves. */
+function inLines(listed: StartCoach[]): StartCoach[][] {
+  const stock = listed.filter((c) => !c.own);
+  return [listed.filter((c) => c.own), stock.filter((c) => c.gender === "f"), stock.filter((c) => c.gender === "m"),
+    stock.filter((c) => !c.gender)]
+    .filter((line) => line.length).map((line) => line.sort((a, b) => a.first.localeCompare(b.first)));
+}
+
+/** One size for every name, set so the longest line spans the page: that line's width in ems goes to the
+ * stylesheet as --k (coaches.css divides the page's width by it), measured again once the display face has loaded.
+ * A width in ems holds at any size, so a window resized needs no new measure. */
+function useFit(box: RefObject<HTMLDivElement | null>, names: string) {
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => {
+      let k = 0;
+      for (const line of el.querySelectorAll<HTMLElement>(".cg-line")) {
+        const style = getComputedStyle(line), em = parseFloat(style.fontSize), gap = parseFloat(style.columnGap) || 0;
+        const items = [...line.children];
+        const wide = items.reduce((w, li) => w + li.getBoundingClientRect().width, 0);
+        if (em > 0 && wide > 0) k = Math.max(k, (wide + gap * (items.length - 1) + 2) / em);
+      }
+      if (k) el.style.setProperty("--k", k.toFixed(3));
+    };
+    fit();
+    void (document as { fonts?: FontFaceSet }).fonts?.ready.then(fit);
+  }, [box, names]);
+}
+
 function CoachGallery({ coaches, onCoach }: { coaches: StartCoach[]; onCoach?: (slug: string) => void }) {
-  // yours first, then alphabetical, so a tile never moves: choosing one only marks it
-  const byName = (a: StartCoach, b: StartCoach) => Number(b.own) - Number(a.own) || a.first.localeCompare(b.first);
-  const listed = coaches.filter((c) => c.ready).sort(byName);
+  const listed = coaches.filter((c) => c.ready);
+  const lines = inLines(listed);
 
   const [picked, setPicked] = useState<string | null>(null);
+  const [heard, setPlaying] = useState(false);
   const current = listed.find((c) => c.current);
-  const onStage = listed.find((c) => c.slug === picked) ?? current ?? listed[0];
+  const onStage = listed.find((c) => c.slug === picked) ?? current ?? lines[0]?.[0];
+  const playing = heard && !!onStage?.sample;   // a coach with no sample has no player to say it stopped
+  const slug = onStage?.slug;
   const player = useRef<AudioHandle>(null);
   const playNext = useRef(false);
   // a tap plays the coach it put on the stage, once the stage's player holds their sample
@@ -80,24 +120,66 @@ function CoachGallery({ coaches, onCoach }: { coaches: StartCoach[]; onCoach?: (
     playNext.current = false;
     player.current?.play();
   }, [picked]);
-  const pick = (slug: string) => {
+  const pick = (to: string) => {
+    if (to === slug) {   // the name that's on: its sample pauses, or carries on
+      if (playing) player.current?.pause(); else player.current?.play();
+      return;
+    }
     playNext.current = true;
-    setPicked(slug);   // the bar stays at the top of the page, so nothing scrolls
+    setPicked(to);
   };
+
+  const box = useRef<HTMLDivElement>(null);
+  useFit(box, lines.map((line) => line.map((c) => c.first).join(" ")).join("/"));
+
+  // the name on stage moves with its sample: every frame while it plays, each letter fills to the voice's level and
+  // the line under the name grows; paused, the letters stand full. Drawn straight onto the letters, never through
+  // React's state. With less motion asked for, or no levels for this sample, the letters stay full and only the
+  // line moves.
+  const name = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = name.current;
+    if (!el || !slug) return;
+    const letters = [...el.querySelectorAll<HTMLElement>(".cg-ch")];
+    const bar = el.querySelector<HTMLElement>(".cg-bar");
+    // the name that was on stage before keeps no line
+    for (const other of box.current?.querySelectorAll<HTMLElement>(".cg-bar") ?? []) if (other !== bar) other.style.removeProperty("--done");
+    const still = prefersReducedMotion();
+    let levels: Levels | null = null;
+    let frame = 0;
+    void sampleLevels(slug).then((l) => { levels = l; });
+    const draw = () => {
+      const t = player.current?.at() ?? 0;
+      const length = player.current?.length() || (levels ? levels.at.length / levels.rate : 0);
+      const done = length && (playing || t < length - 0.05) ? Math.min(1, t / length) : 0;   // heard to its end: back at the start
+      bar?.style.setProperty("--done", `${(done * 100).toFixed(2)}%`);
+      for (const [i, letter] of letters.entries()) {
+        if (playing && levels && !still) letter.style.setProperty("--lv", (FLOOR + (1 - FLOOR) * levelAt(levels, t - i * LAG)).toFixed(3));
+        else letter.style.removeProperty("--lv");
+      }
+      if (playing) frame = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const letter of letters) letter.style.removeProperty("--lv");
+    };
+  }, [slug, playing]);
 
   if (!onStage) return <Empty>No coach can speak here just now. Try again in a little while.</Empty>;
   const foot = credit(listed);
   return (
     <div className="cg">
-      <Stage c={onStage} current={current} player={player} onCoach={onCoach} />
-      <div className="cg-roster">
-        <section className="cg-group" aria-label="Coaches">
-          <ul className="cg-grid">
-            {listed.map((c) => <Tile key={c.slug} c={c} picked={c.slug === onStage.slug} onPick={() => pick(c.slug)} />)}
+      <div ref={box} className={cx("cg-lines", playing && "playing")}>
+        {lines.map((line) => (
+          <ul key={line[0].slug} className="cg-line">
+            {line.map((c) => <Name key={c.slug} c={c} picked={c.slug === slug} at={c.slug === slug ? name : undefined}
+              onPick={() => pick(c.slug)} />)}
           </ul>
-        </section>
-        {foot && <p className="cg-foot">{foot}</p>}
+        ))}
       </div>
+      <Stage c={onStage} player={player} onCoach={onCoach} onPlaying={setPlaying} />
+      {foot && <p className="cg-foot">{foot}</p>}
     </div>
   );
 }

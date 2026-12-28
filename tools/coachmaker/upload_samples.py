@@ -1,7 +1,7 @@
 """Upload the stock coaches' samples to the media bucket and list them in coaches/samples.json (maintainer only; not a
 listener command). The samples aren't kept in git: sample.py and web_coaches.py write each one into its coach's
 folder (git-ignored there), this uploads every one it finds and records its bytes and SHA-256, and a listed sample
-with no file here is kept as listed.
+with no file here is kept as listed. Run levels.py after it, for the web app's Coaches page.
 
   .venv/bin/python tools/coachmaker/upload_samples.py            # every coaches/*/sample.mp3 on disk
   .venv/bin/python tools/coachmaker/upload_samples.py andy maya   # only those

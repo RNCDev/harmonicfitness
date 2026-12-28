@@ -99,18 +99,24 @@ class Routes(test_api.ApiCase):
         self.assertEqual(self.client.get("/api/workouts").json()["workouts"][0]["built_on"], "Kitchen Mac")
 
     def test_a_deleted_workout_takes_its_mp3_with_it(self):
-        from webapp import media
+        from webapp import media, minutes
         _, uk = self.signed_in()
         store.write_back(self.conn, uk, listener_files(), {})
         mp3 = bytes(range(256)) * 40
         mine = media.put(self.conn, uk, "Workout", mp3, build_id="ccc333")
         other = media.put(self.conn, uk, "Another", mp3, build_id="ddd444")
+        minutes.grant(self.conn, uk.user_id, 40, "gift")
+        script = minutes.tag(uk, STEM.split("/")[-1])
+        minutes.hold(self.conn, uk.user_id, 1, 15, script)
+        minutes.keep(self.conn, uk.user_id, 1)
+        self.assertEqual(minutes.owed(self.conn, uk.user_id, script, 15), 0)
         self.conn.commit()
         r = self.client.delete("/api/workouts/ccc333", headers=self.origin())
         self.assertEqual(r.status_code, 204, r.text)
         kept = media.kept_workouts(self.conn, uk)
         self.assertNotIn("ccc333", kept)
         self.assertIn("ddd444", kept)
+        self.assertEqual(minutes.owed(self.conn, uk.user_id, script, 15), 15)   # its name earns no free recording
         self.assertEqual(media.gone(self.conn, uk, [{"audio": mine}, {"audio": other}]), {mine["id"]})
         self.conn.rollback()
 

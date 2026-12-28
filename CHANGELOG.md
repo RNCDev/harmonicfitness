@@ -4,6 +4,19 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.122.0] - 2026-12-27
+
+### Changed
+- **The web app's Coaches page is now the coaches' names, written large.** Two lines of names fill the page. Tap a name to hear that coach: its letters fill with their voice as they speak, and a line under the name shows how far along the sample is. Tap it again to pause. Your own coach's name is filled in. How the coach talks, the player and the button that makes them your coach sit under the names.
+
+### Fixed
+- **A new workout under a deleted workout's name is charged as a new one.** The web app gives one free second recording of a script you've already paid for, and knew the script by its workout's name. After you deleted a workout, the next one given the same name recorded free. Deleting a workout, on the Logs page or by a sync, now ends that.
+- **The site's cost check no longer reports rounding.** `python -m webapp.costaudit check` listed workouts whose items and total differed by a millionth or two of a dollar, because each item is stored rounded. It now allows for that and still reports a real difference.
+
+### For forks
+- Nothing to migrate. If you remake a site coach's sample, run `tools/coachmaker/levels.py` after `upload_samples.py`: it measures how loud each sample is into `web/webapp/levels.json`, which the Coaches page fills the letters by. A sample it hasn't measured still plays, and its name fills plainly.
+- `coaches list --json` now gives a local coach's `gender` (`"f"` or `"m"`, from its persona), where it was null.
+
 ## [0.121.1] - 2026-12-27
 
 ### Fixed

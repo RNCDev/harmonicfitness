@@ -41,8 +41,9 @@ function PlayTime({ at, length, playing, idle = "" }: { at: number; length: numb
 /** The clip playing now, anywhere on the page. */
 let now: HTMLAudioElement | null = null;
 
-/** Play from `at` seconds (from where it is, without one). */
-export type AudioHandle = { play: (at?: number) => void };
+/** Play from `at` seconds (from where it is, without one), or pause; and where the clip is this instant, with its
+ * length (0 until it's known), for what's drawn every frame: the player's own state moves a few times a second. */
+export type AudioHandle = { play: (at?: number) => void; pause: () => void; at: () => number; length: () => number };
 
 /** What a layout of its own draws from: where the clip is, and what moves it. `length` is 0 until it's known. */
 export type PlayerState = { playing: boolean; at: number; length: number; toggle: () => void; seek: (t: number) => void };
@@ -124,6 +125,9 @@ export const AudioPlayer = forwardRef<AudioHandle, Props>(function AudioPlayer({
       const go = () => { if (t !== undefined) a.currentTime = t; start(a); };
       if (t === undefined || a.readyState >= 1) go(); else a.addEventListener("loadedmetadata", go, { once: true });
     },
+    pause: () => audio.current?.pause(),
+    at: () => audio.current?.currentTime ?? 0,
+    length: () => (Number.isFinite(audio.current?.duration) ? audio.current!.duration : 0),
   }));
   /** Where to start once the clip's length is known: a seek made before it was. */
   const pending = useRef<number | null>(null);
