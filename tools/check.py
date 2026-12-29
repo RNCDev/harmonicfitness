@@ -74,7 +74,7 @@ def _check_profile(path):
     out = [Issue(lost, 0, f"{k} is also set in {os.path.basename(won)}, which wins; keep it in one place")
            for k, won, lost in p.duplicates]
     out += [Issue(p.sources[k], 0, f"{k} belongs to this computer alone: ./harmonicfitness migrate moves it to "
-                                   "this-computer.toml, which is never synced or backed up", note=True)
+                                   "this-computer.toml, which is never synced", note=True)
             for k in sorted(COMPUTER_ONLY) if os.path.basename(p.sources.get(k, "")) == "settings.toml"
             and not any(d[0] == k for d in p.duplicates)]
     known = set(SETTING_HOMES) | {"schema"}

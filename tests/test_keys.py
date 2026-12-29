@@ -226,30 +226,16 @@ class Paste(unittest.TestCase):
         self.assertEqual(keys.get("fish", path=self.env), SECRET)
 
 
-class BackupRefusesKeys(unittest.TestCase):
-    @unittest.skipUnless(shutil.which("git"), "git not installed")
-    def test_backup_refuses_env_without_the_ignore_rule(self):
-        import backup
-        with tempfile.TemporaryDirectory() as d:
-            home = os.path.join(d, "me")
-            os.makedirs(home)
-            git(home, "init", "-q")
-            for k, v in (("user.name", "Test"), ("user.email", "test@example.com"), ("commit.gpgsign", "false")):
-                git(home, "config", k, v)
-            with open(os.path.join(home, ".gitignore"), "w", encoding="utf-8") as f:
-                f.write("*.mp3\n")
-            with open(os.path.join(home, ".env"), "w", encoding="utf-8") as f:
-                f.write(f"FISH_AUDIO_API_KEY={SECRET}\n")
-            with open(os.path.join(home, "log.md"), "w", encoding="utf-8") as f:
-                f.write("log\n")
-            out = io.StringIO()   # both streams: a refusal goes to stderr
-            with redirect_stdout(out), redirect_stderr(out):
-                code = backup.backup(home, "Workout", push=False)
-            self.assertEqual(code, 1, out.getvalue())
-            self.assertIn(".env", out.getvalue())
-            self.assertNotIn(SECRET, out.getvalue())
-            self.assertNotIn(".env", git(home, "ls-files"))
-            self.assertEqual(git(home, "diff", "--cached", "--name-only"), "")
+class Template(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("git") and os.path.isdir(os.path.join(ROOT, ".git")), "not a git checkout")
+    def test_every_template_file_is_committed(self):
+        """The template's own .gitignore must never keep the template's files out of the engine (0.101.0 shipped without
+        this-computer.toml at first)."""
+        tracked = set(git(ROOT, "ls-files", "-z", "me.example").split("\0"))
+        example = os.path.join(ROOT, "me.example")
+        on_disk = {os.path.relpath(os.path.join(r, n), ROOT).replace(os.sep, "/")
+                   for r, _, names in os.walk(example) for n in names if n != ".DS_Store"}
+        self.assertEqual(sorted(on_disk - tracked), [])
 
     def test_example_gitignore_ignores_env(self):
         with open(os.path.join(ROOT, "me.example", ".gitignore"), encoding="utf-8") as f:

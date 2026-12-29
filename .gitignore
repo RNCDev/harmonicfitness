@@ -1,5 +1,5 @@
 # Your context: profile, health, log, workouts, research, clips. Never pushed with the
-# engine; back it up as its own private repo if you like (see README).
+# engine: a linked computer syncs it with the web app (see README).
 me/
 # A renamed context folder (me.real/, me.test/ while trying the new-listener flow) is private too;
 # me.example/, the template, is part of the engine.

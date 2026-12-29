@@ -41,7 +41,7 @@ from paths import show  # noqa: E402
 
 CLIP_SECONDS = (90, 150)   # a clip's segments add up to about two minutes: shorter says too little, longer won't be heard
 # Commands a demo listener doesn't run: this one, the shell-only ones, and the ones that act on me/ as a whole.
-NOT_AS_A_DEMO = ("demos", "setup", "doctor", "test", "backup", "pull", "sync")
+NOT_AS_A_DEMO = ("demos", "setup", "doctor", "test", "pull", "sync")
 ONE_SIDE = ("left", "right")
 WEB_MODEL = "eleven_v4"   # a web demo coach (ElevenLabs's stock voices) speaks with its more natural model, never eleven_v4_turbo
 

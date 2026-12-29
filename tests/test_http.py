@@ -10,7 +10,6 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers  # noqa: E402,F401  (puts tools/ on the path)
 
-import backup  # noqa: E402
 import bucket  # noqa: E402
 import cloud  # noqa: E402
 import errors  # noqa: E402
@@ -83,11 +82,6 @@ class Redirects(ServerCase):
                 bucket.put("k.mp3", b"x")
         self.assertIs(type(cm.exception), errors.HarmonicFitnessError)
         self.assertEqual(str(cm.exception), "The bucket refused k.mp3: HTTP 302.")
-
-    def test_backup_follows_a_redirect_only_on_the_same_host(self):
-        """It carries GH_TOKEN: before 0.76.2 it followed a redirect anywhere."""
-        self.assertEqual(backup._api_visibility("o/r", api=self.base + "/repos/"), "PUBLIC")
-        self.assertIsNone(backup._api_visibility("o/r?host=localhost", api=self.base + "/repos/"))
 
 
 # each module's answer for a base address: True accepted, False refused. Before 0.76.2 only webpull took http://[::1];

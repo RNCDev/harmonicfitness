@@ -132,11 +132,11 @@ By exit code:
 A web build prints its cost before sending. A warning that a segment "holds N s of silence as rendered" isn't a stop: mention it when delivering. The MP3 goes to the profile's `deliver_to` folder (`<name>.build.json` says where); on Claude Code on the web the build makes the web copy (`<name>.player.html`, `<name>.web-1.mp3`...) in the workout's folder.
 <!-- web: end -->
 
-## 7. Deliver, log, back up
+## 7. Deliver, log, sync
 
 <!-- web: skip -->
 - Chat: the plan table, equipment, coach, route, runtime, the path to `me/workouts/<stem>/<name>.txt`, and where the MP3 went. Send the MP3 with SendUserFile (`status: "proactive"`) if available; else, if it stayed here, `./harmonicfitness show "<the MP3>"` opens its folder.
-- **On Claude Code on the web:** publish the player page with the Artifact tool, as made: `file_path` the `.player.html`, `files` mapping each part's file name to its path, `icon` "audio", a description naming the workout. Give the listener the link: they open it on their phone and press play. Without the Artifact tool, the parts reach their private repo with the backup below; send the first with SendUserFile if available. A one-time session (doctor says the folder isn't kept) says so once.
+- **On Claude Code on the web:** publish the player page with the Artifact tool, as made: `file_path` the `.player.html`, `files` mapping each part's file name to its path, `icon` "audio", a description naming the workout. Give the listener the link: they open it on their phone and press play. Without the Artifact tool, send the parts with SendUserFile if available. Say once that nothing made there is kept when the session ends.
 <!-- web: end -->
 - Log it with one command, never by hand:
   ```
@@ -149,6 +149,5 @@ A web build prints its cost before sending. A warning that a segment "holds N s 
 - After a video series part, `./harmonicfitness youtube done <id>`.
 - Feedback (too long, a topic they loved): `./harmonicfitness workouts feedback 1 "<what they said>"`.
 <!-- web: skip -->
-- Then `./harmonicfitness sync --if-linked`, which sends the workout, its log line and its MP3 to the web app and the listener's other computers (nothing on a computer that isn't linked).
-- Last, `./harmonicfitness backup -m "Workout <YYYY-MM-DD> <Focus> <N> min"` (on the web it also carries the web copy's parts to the private repo). If it couldn't confirm the remote is private, ask once (AskUserQuestion) whether it is, and on yes rerun with `--unverified` (remembered on this computer). If `me/` isn't its own repo, or the push fails, say so in one line and don't retry; run it again after any later change to `me/`. On a computer that shares the repo with others and no web account, it first brings in and merges what they pushed; if it says health.md changed here and on another computer, nothing was pushed: settle it at the next check-in (as for a sync), then `./harmonicfitness backup --settled-health`.
+- Last, `./harmonicfitness sync --if-linked`, both ways again: it sends the workout, its log line and its MP3 to the web app, and brings in what changed there meanwhile (nothing on a computer that isn't linked). Run it again after any later change to `me/`.
 <!-- web: end -->

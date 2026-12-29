@@ -28,8 +28,8 @@ SITE_VOICE = _site if WEB and _site in SITE_VOICES else ""
 
 def find_home(root, env):
     """The context folder: HARMONICFITNESS_HOME; else me/ when it holds a profile; else, on Claude Code on the
-    web, the one folder beside the engine holding a profile.md and coaches/ (personas/ before 0.15.0) (the listener's private
-    harmonicfitness-me repo, attached to the session); else me/."""
+    web, the one folder beside the engine holding a profile.md and coaches/ (personas/ before 0.15.0) (the listener's own,
+    attached to the session); else me/."""
     if env.get("HARMONICFITNESS_HOME"):
         return os.path.abspath(os.path.expanduser(env["HARMONICFITNESS_HOME"]))
     default = os.path.join(root, "me")

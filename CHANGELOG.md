@@ -4,6 +4,18 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.126.0] - 2026-12-29
+
+HarmonicFitness no longer keeps your folder on GitHub: a linked computer syncs with the web app before and after each workout, and that's the only way `me/` travels.
+
+### Removed
+- **`./harmonicfitness backup`,** and `merge-file`, the git merge driver it set up. The workout skill ends with `sync --if-linked`, and setup no longer offers a private repo.
+
+### For forks
+- **A `me/` that is its own git repo keeps its history,** and nothing here touches it, commits to it or pushes it any more. To keep computers in step, link each one: in the web app, Settings > Account > Computers, then say "link this computer".
+- **If `backup` left a `health.md` waiting to be settled** and the computer isn't linked, make `me/health.md` right, then delete `me/web/health-conflict.json`.
+- **On Claude Code on the web,** nothing written in a session is kept when it ends. Use your own computer or the web app.
+
 ## [0.125.0] - 2026-12-29
 
 A sore rib now rules out what it should, and a workout made on a computer is planned and written by the same code, guides and checks as one made on the web app.

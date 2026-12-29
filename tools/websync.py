@@ -65,13 +65,13 @@ import webpull  # noqa: E402
 import workouts  # noqa: E402
 
 # What the site never keeps (web/webapp/folder.py's SKIP, which test_websync holds in step), and what is this
-# computer's alone: auditions in progress, backups, git, me/web/ (pulls, conflicts and this record), and the backup's
-# note of which GitHub remote this computer confirmed private (tools/backup.py).
+# computer's alone: auditions in progress, backups, git, me/web/ (pulls, conflicts and this record), and the note
+# the old GitHub backup left (removed in 0.126.0).
 SKIP = (
     ".env", ".env.*", "*.env", "*.lock", "workouts/.audio-cache/",
     "*.mp3", "*.wav", "*.log", "*.log.1", ".gitignore", ".DS_Store", ".cache/",
     "this-computer.toml",   # each computer's own settings (0.101.0)
-    ".gitattributes",       # the merge rules of a repo (backup), this computer's git's own
+    ".gitattributes",       # left in a folder that was once its own git repo (before 0.126.0)
 )
 LOCAL_ONLY = ("web/", "coaches/.auditions/", ".git/", ".backup-*", "*.bundle", "workouts/.logs/backup-remote.json")
 # but a web coach's sample, which the site keeps for its Coaches page (web/webapp/folder.py's COACH_SAMPLE)
@@ -665,7 +665,7 @@ def _learned_again():
 
 
 def _ignore_web(home):
-    """me/web/ is this computer's own: add it to me/.gitignore when that lacks it, so a backup never commits it."""
+    """me/web/ is this computer's own: add it to me/.gitignore when that lacks it, for a listener who keeps the folder in git."""
     import migrate
     try:
         migrate.update_gitignore(home, migrate.GITIGNORE_ADD_WEB)

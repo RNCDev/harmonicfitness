@@ -87,7 +87,7 @@ class Run(AgentCase):
 
     def test_refuses_what_the_web_cant_do(self):
         """Commands the web can't run, a build without its coach, and paths outside the folder."""
-        rows = [["setup"], ["keys", "init", "fish"], ["keys", "open"], ["migrate"], ["backup"],
+        rows = [["setup"], ["keys", "init", "fish"], ["keys", "open"], ["migrate"],
                 ["coaches", "audition", "me/coaches/.auditions/d.md", "--play"], ["coaches", "set"],
                 ["coaches", "download"], ["coaches", "make"], ["cache", "prune"],
                 ["build", "me/workouts/a/a.draft.txt", "A", "--follow"], [], ["rm", "-rf"]]

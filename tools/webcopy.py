@@ -4,7 +4,7 @@ Claude Code on the web has no folder that syncs to a phone, so a build there mak
 mono, 48 kbps (about 360 KB a minute), in parts of at most 14 MB (about 38 minutes
 each), named <name>.web-1.mp3, <name>.web-2.mp3, ..., and <name>.player.html, a page with one player
 that plays the parts in order and a download link for each. The workout skill publishes the page as a
-private artifact, with the parts beside it, and ./harmonicfitness backup commits the parts to the private repo.
+private artifact, with the parts beside it.
 
     ./harmonicfitness build <draft> "<name>" --web     # anywhere; on by default in a Claude Code cloud session
 """
@@ -56,7 +56,7 @@ def make(mp3, name, out_dir, max_bytes=MAX_BYTES, bitrate=BITRATE):
     per_second = kbps(bitrate) * 1000 / 8
     parts = max(1, math.ceil(total * per_second * 1.05 / max_bytes))   # 5% for the frames' overhead
     length = total / parts
-    _remove_parts(out_dir, name)   # a rebuild in fewer parts leaves no stale part for the backup to commit
+    _remove_parts(out_dir, name)   # a rebuild in fewer parts leaves no stale part
     out = []
     for i in range(parts):
         path = os.path.join(out_dir, f"{name}.web-{i + 1}.mp3")

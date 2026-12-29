@@ -75,7 +75,7 @@ class Merge(unittest.TestCase):
 
 class ThisComputer(unittest.TestCase):
     """0.101.0: each computer's own settings (audio routes, delivery folders, recordings kept, the web ceiling) live in
-    this-computer.toml, which is never synced or backed up."""
+    this-computer.toml, which is never synced."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

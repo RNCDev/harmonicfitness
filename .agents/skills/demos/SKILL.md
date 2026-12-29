@@ -10,7 +10,7 @@ Seven invented listeners, each with one ask in their own words, built by the eng
 Rules for the whole run:
 - **Every command for a demo listener goes through `./harmonicfitness demos run <slug> <command> ...`.** It points the engine at the demo's own folder, `docs/demos/listeners/<slug>/`. Never read, print or copy `me/.env`, and never set `HARMONICFITNESS_HOME` or `HARMONICFITNESS_KEYS` yourself.
 - **Write only** in `docs/demos/` (and `web/client/src/demos.json`, through `demos web`); never in `me/`, which is the real listener's. Each demo listener's folder is `docs/demos/listeners/<slug>/`: its profile files, research, briefs, menus and drafts are committed with the plan; what the engine generates there (audio caches, logs, MP3s, build records) is git-ignored. The finished clips go to the Fly bucket (step 3).
-- **No `log-session` and no `backup`** for a demo: its log stays empty, so a re-made demo never looks back on the last one. `content log` is fine.
+- **No `log-session` and no `sync`** for a demo: its log stays empty, so a re-made demo never looks back on the last one. `content log` is fine.
 - **Only the clip renders.** The full draft only ever runs with `--lint-only`.
 
 ## 1. The three coaches: stock local coaches

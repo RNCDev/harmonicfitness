@@ -170,7 +170,7 @@ fi
 if [ -n "$GIT" ]; then
   [ "$INGIT" = yes ] && echo "  git:    $GIT" || echo "  git:    $GIT (this folder isn't a git checkout, so the privacy hook is skipped)"
 else
-  echo "  git:    missing; only the privacy hook and ./harmonicfitness backup need it"
+  echo "  git:    missing; only the privacy hook needs it"
 fi
 if [ -n "$FFMPEG" ]; then echo "  ffmpeg: $FFMPEG"; else
   echo "  ffmpeg: not installed; the Python environment brings its own"

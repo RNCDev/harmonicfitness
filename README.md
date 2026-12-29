@@ -37,7 +37,7 @@ Setup asks four questions (your name, experience, equipment, injuries), lets you
 - **A voice**, one of two kinds:
   - **On your own computer** (a Mac, Apple Silicon or Intel, or a Windows or Linux PC, on the processor alone): free and private, after a one-time download of about 0.75 GB (the voice, Phonon, about 65 MB, and the speech recognizer that checks every line, about 0.67 GB). A 30-minute workout renders in a few minutes on a Mac, about ten on an ordinary PC. The readiness check wants at least 6 GB free. You choose from ten coaches that ship with harmonicfitness.
   - **A web coach**, on any computer: a voice service with a pay-as-you-go key of your own, no subscription. The assistant suggests Fish Audio (about $0.30 a workout, no minimum) and walks you through getting the key.
-- **No programming, and no GitHub account** (that's only for keeping your profile in a private repo; the web app can keep it in step instead).
+- **No programming, and no GitHub account.**
 - **With ChatGPT,** turn off "Improve the model for everyone" (Settings, Data Controls) if you'd rather your health notes weren't used for training. Codex reminds you before the first workout.
 
 ## Where it runs
@@ -47,7 +47,7 @@ Setup asks four questions (your name, experience, equipment, injuries), lets you
 | Claude Code on your own computer: the Code tab of the Claude desktop app, a terminal or an editor | Yes |
 | ChatGPT's Codex on your own computer: Codex in the ChatGPT desktop app, the Codex CLI or an editor | Yes (tried end to end with the Codex the ChatGPT app ships, on the Free plan's model; the app's own prompts not yet tried by hand) |
 | Google's Antigravity on your own computer: the app or the `agy` CLI | Should, not yet tried: it reads `AGENTS.md` and `.agents/skills/`, as Codex does. Its command permissions are your own settings, not the project's, so it asks before each command until you allow `./harmonicfitness`, and nothing but the instructions keeps it out of `me/.env`. On Windows, it runs the commands from PowerShell through `harmonicfitness.cmd` (needs Git for Windows) |
-| Claude Code on the web (claude.ai/code) | Not for setting up. A listener already set up, with their private profile repo attached, can keep using web coaches there |
+| Claude Code on the web (claude.ai/code) | Not for setting up, and nothing made there is kept when the session ends. Use your own computer or the web app |
 | The HarmonicFitness web app, in a browser | Yes, with the ten stock coaches only: it's its own app ([web/README.md](web/README.md)). At [harmonicfitness.fly.dev](https://harmonicfitness.fly.dev) the ten stock coaches speak, in HeyGen's voices rather than the ones on your own computer (your script goes to HeyGen through OpenRouter, or to Alibaba Cloud when HeyGen isn't answering), and there are no keys to get: you sign up, start with 20 free minutes, and buy more in packs (120 minutes for $5, 280 for $10, 640 for $20). A workout takes its length in minutes when it's recorded |
 | A plain Claude or ChatGPT chat, or Codex cloud tasks | No: they can't run HarmonicFitness's commands on your computer |
 
@@ -87,23 +87,15 @@ Everything about you lives in `me/` (or wherever `HARMONICFITNESS_HOME` points).
 | `me/health.md` | Your injuries and your clinician's rules, followed literally |
 | `me/log.md` | Your sessions and feedback |
 | `me/settings.toml` | Your settings, the same on every computer: setup stage, speaking rate, pulse bed |
-| `me/this-computer.toml` | This computer's own settings: audio route, delivery folder, recordings kept, web spending ceiling (never synced or backed up) |
+| `me/this-computer.toml` | This computer's own settings: audio route, delivery folder, recordings kept, web spending ceiling (never synced) |
 | `me/workouts/` | Each workout's script, research and records |
-| `me/.env` | Your voice service keys: saved from your clipboard (`./harmonicfitness keys paste <service>`) or pasted in by you, never through the chat; only the engine reads them, and they're never backed up |
+| `me/.env` | Your voice service keys: saved from your clipboard (`./harmonicfitness keys paste <service>`) or pasted in by you, never through the chat; only the engine reads them, and they're never synced |
 
 `./harmonicfitness check` says what's still to fill in. When a release changes a file's format, `./harmonicfitness migrate` (or rerunning `./harmonicfitness setup`) brings `me/` up to date, backing up the originals first.
 
-**Keep it safe, and on more than one computer.** Choose one of three, and move between them any time ([docs/sync-design.md](docs/sync-design.md)):
+**Keep it safe, and on more than one computer.** Choose either, and switch any time ([docs/sync-design.md](docs/sync-design.md)):
 - **One computer, nothing else:** `me/` stays on your computer and everything works. Copy the folder somewhere private now and then (it holds your health notes).
-- **The web app as the hub:** with an account at [harmonicfitness.fly.dev](https://harmonicfitness.fly.dev), make a key in Settings > Account > Computers and say "link this computer". Each workout then syncs `me/` with the web app before the check-in and after it's logged, and every linked computer and the web app stay in step. No repo needed.
-- **Several computers, no account:** keep `me/` as its own private repo, and the workout's last step, `./harmonicfitness backup`, merges what the other computers pushed and pushes each session. With the [GitHub CLI](https://cli.github.com) logged in:
-
-  ```
-  cd me && git init && git add -A && git commit -m "My harmonicfitness" && gh repo create harmonicfitness-me --private --source . --push
-  ```
-
-  `./harmonicfitness backup` refuses a repo GitHub reports as public. Another computer joins by cloning that repo into `me/`.
-
+- **The web app as the hub:** with an account at [harmonicfitness.fly.dev](https://harmonicfitness.fly.dev), make a key in Settings > Account > Computers and say "link this computer". Each workout then syncs `me/` with the web app before the check-in and after it's logged, and every linked computer and the web app stay in step.
 ## Coaches and voices
 
 A coach is a person's name, how they talk and how they sound. Forty-three stock coaches ship with it, so you can start at once: **ten local coaches** for a voice on your computer (and the only ones on the web app) and **thirty ready-made web coaches** (twenty-four on OpenRouter, six on Gemini), each with a 45-second sample to choose by ear, and **one stock web coach each** for Fish Audio, ElevenLabs and Inworld, designed in your account the first time it's used. `./harmonicfitness coaches list` names them all. A coach of your own is a web coach, kept in `me/coaches/`; keep several if you like.

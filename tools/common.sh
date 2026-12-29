@@ -40,7 +40,7 @@ uv_install_for() {   # Astral's official installer for $1 (an OS from detect_os)
 }
 
 render_routes_from_file() {   # the render list read from a settings file itself ($1: this-computer.toml, or an older settings.toml), one route per line, for
-  # a computer with no environment yet (a me/ restored from backup); with one, ./harmonicfitness get routes is the reader
+  # a computer with no environment yet (a me/ copied from another one); with one, ./harmonicfitness get routes is the reader
   [ -f "$1" ] || return 0
   sed -n 's/^render[[:space:]]*=[[:space:]]*\[\([^]]*\)\].*$/\1/p' "$1" | head -1 | tr ',' '\n' | tr -d '" \t' | sed '/^$/d'
 }

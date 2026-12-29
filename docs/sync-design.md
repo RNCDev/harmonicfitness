@@ -9,7 +9,7 @@ it shipped; the code is the final word.
 
 A listener may make workouts on the web app, and in Claude Code, Codex or Antigravity on any number of computers. How
 do their profile, health, log, workouts and MP3s stay the same everywhere? And how does someone who never wants an
-account, on one computer or several, keep everything working?
+account keep everything working?
 
 ## What a real sync showed
 
@@ -36,9 +36,8 @@ its own right way to come together.
    except for the one safety rule below.
 2. **One hub, never a mesh.** With an account, the web app is the hub and every computer syncs only with it. The web
    app is always on, knows who the listener is, and already stores each file with a version number, accepting a write
-   only over the version the writer last saw. Without an account, the listener's own private git repo is the hub.
-   Computers never sync with each other directly.
-3. **Each kind of data has one merge rule,** written once in a table both hubs use (below). Most kinds can't
+   only over the version the writer last saw. Computers never sync with each other directly.
+3. **Each kind of data has one merge rule,** written once in a table (below). Most kinds can't
    conflict at all.
 4. **With an account, the web app wins a conflict.** When the same setting or section changed on both sides, the web
    app's copy is kept and the computer's is saved aside in `me/web/conflicts/`, where the listener can take back what
@@ -52,22 +51,23 @@ its own right way to come together.
 7. **A computer proves who it is with its own key,** made once in the web app's Settings, which only syncs and
    can be taken back at any time.
 
-## The three modes
+## The two modes
 
-| | One computer | Several computers, no account | An account, any number of computers |
-|---|---|---|---|
-| Who it's for | Anyone who wants to stay local. The default. | Someone with a laptop and a desktop who wants no account. | Someone who also uses the web app, or wants no setup across computers. |
-| The hub | None | A private git repo of their own (`./harmonicfitness backup`) | The web app (a repo, if kept too, is history only, and can be dropped) |
-| How copies come together | Nothing to bring together | git, with HarmonicFitness's merge rules installed as git merge drivers | `./harmonicfitness sync`, with the same merge rules |
-| When it runs | Never | Backup pulls, merges and pushes before the check-in and after the session is logged | Sync pulls before the check-in and pushes after the session is logged |
-| Sign-in | None | GitHub's own (an SSH key or the GitHub CLI) | A key for this computer, in `me/.env` |
-| MP3s | Delivered to its folders; as many kept here as the listener likes (`keep_mp3`) | Not in git (too large): each computer keeps its own, and delivery folders carry them | The web app keeps the newest five; each computer keeps as many as it likes, and fetches any the web app still has |
-| What leaves the computer | Nothing | The folder, to the listener's own private repo | The folder, to the listener's account, sealed with its key |
-| Moving to another mode | Add a repo (`backup`) or link an account | Link an account: the first sync brings in the whole folder | Revoke the computer's key; the account's Export gives everything back |
+| | This computer alone | An account, any number of computers |
+|---|---|---|
+| Who it's for | Anyone who wants to stay local. The default. | Someone who also uses the web app, or has more than one computer. |
+| The hub | None | The web app |
+| How copies come together | Nothing to bring together | `./harmonicfitness sync`, with the merge rules below |
+| When it runs | Never | Both ways, before the check-in and after the session is logged |
+| Sign-in | None | A key for this computer, in `me/.env` |
+| MP3s | Delivered to its folders; as many kept here as the listener likes (`keep_mp3`) | The web app keeps the newest five; each computer keeps as many as it likes, and fetches any the web app still has |
+| What leaves the computer | Nothing | The folder, to the listener's account, sealed with its key |
+| Moving to the other mode | Link an account: the first sync brings in the whole folder | Revoke the computer's key; the account's Export gives everything back |
 
-All three use the same folder layout, so a listener can move between modes at any time without converting
-anything. A local-only listener is never asked about an account. The skills ask nothing about sync unless the
-listener brings it up or a computer is already linked.
+Both use the same folder layout, so a listener can move between them at any time without converting anything. A
+local-only listener is never asked about an account. The skills ask nothing about sync unless the listener brings it
+up or a computer is already linked. A third mode, a private GitHub repo as the hub (`./harmonicfitness backup`), was
+removed in 0.126.0.
 
 ## The kinds of data, and how each comes together
 
@@ -75,14 +75,14 @@ listener brings it up or a computer is already linked.
 |---|---|---|
 | **Grows only** | `log.md` (the `## Sessions` lines, and the `## Feedback` lines), `workouts/research/told.jsonl`, `threads.jsonl`, `interests.jsonl`, `workouts/.logs/builds.jsonl`, `workouts/research/daily/`, `videos/`, `puzzles/`, `reserve/` | Every line from both sides, each once, in date order. A session line is identified by its build id (by date and name when it has none), so a line changed on one side (a rating or feedback added) replaces its own earlier copy instead of appearing twice. **Never a conflict.** |
 | **Written once** | each `workouts/<stem>/` folder: draft, brief, menu, the build's `.txt` and `.build.json`; the workout's MP3 | A folder is made by one computer and filled by its builds. Two folders of the same name with different drafts are two workouts: the one not yet sent is renamed to the next free `-N` before it goes (see below). An MP3 is identified by its build and never changes. |
-| **Edited by hand** | `profile.md`, `training.md`, `content.md` (Topics, Venues, Never bring up, Taste, feeds), `movements.toml`, `coaches/<slug>/persona.md` | Merged against the copy both sides last agreed on, setting by setting and section by section. Different settings or sections changed on each side: both kept. The same one changed on both: **the web app's wins**, and the computer's copy is saved in `me/web/conflicts/`, with sync naming the file. (0.100.1 kept the computer's.) Without an account, the copy being pulled wins the same way. |
+| **Edited by hand** | `profile.md`, `training.md`, `content.md` (Topics, Venues, Never bring up, Taste, feeds), `movements.toml`, `coaches/<slug>/persona.md` | Merged against the copy both sides last agreed on, setting by setting and section by section. Different settings or sections changed on each side: both kept. The same one changed on both: **the web app's wins**, and the computer's copy is saved in `me/web/conflicts/`, with sync naming the file. (0.100.1 kept the computer's.) |
 | **Safety: never merged** | `health.md` | Changed on one side only: that side wins, as with any file. Changed on both: **the build stops** (the brief refuses: "health.md changed here and on the web app since they last matched"), and the check-in shows both versions and asks which limits hold. No workout is planned against a health file that may be missing a limit. |
 | **Computed** | `## Learned from you` in `content.md` and `training.md`; `coaches/<slug>/pace.json` measured here; `workouts/.audio-cache/` | Never compared as text. After a sync the section is worked out again from the merged `interests.jsonl` (`./harmonicfitness interests` rewrites it), and its lines are left out when two copies are compared. A pace is measured per computer and voice and stays where it was measured, except a web coach's, which syncs. The clip cache never syncs. |
 | **This computer's own** | `render`, `deliver_to`, `keep_mp3`, `cloud_max_chars` (in `me/this-computer.toml`); `me/.env`; `me/web/`; `models/` | Never synced or committed. |
 | **Shared settings** | `setup`, `words_per_minute`, `bed` (stay in `settings.toml`) | Edited by hand, as above. |
 
-The table lives in one module, `tools/syncrules.py`, which `tools/websync.py`, `backup` and the git merge driver
-read. What never syncs is listed twice, in `tools/websync.py` and `web/webapp/folder.py`'s `SKIP`, and `test_websync`
+The table lives in one module, `tools/syncrules.py`, which `tools/websync.py`
+reads. What never syncs is listed twice, in `tools/websync.py` and `web/webapp/folder.py`'s `SKIP`, and `test_websync`
 keeps the two in step.
 
 ### Workout folders of the same name
@@ -137,7 +137,7 @@ The workout skill already has the moments:
   app can't be reached, the workout goes ahead on this computer's copy, and the check-in says once that health and
   the log are as of the last sync (with its date). An open `health.md` conflict is the one thing that stops it.
 - **After the session is logged:** the same command again, so the new workout, its log line and its MP3 reach the
-  web app and the other computers. Backup runs right after, for listeners who keep a repo.
+  web app and the other computers.
 - **By hand:** `./harmonicfitness sync`, and `--dry-run` to see what would move.
 - **A quick "anything changed?":** sync asks the web app for one fingerprint of the whole folder (the store already
   computes one: `store.fingerprint`) and compares it with the one from the last sync. When neither side has changed,
@@ -145,29 +145,6 @@ The workout skill already has the moments:
 
 The setup and coach skills sync the same way after they change the profile or a coach. `doctor` adds a line: linked
 to which account, as which computer, and when it last synced.
-
-## Several computers with no account
-
-For a listener who keeps a private repo (`./harmonicfitness backup`), the same table becomes git merge drivers:
-
-- `me/.gitattributes` names a driver for each kind: `merge=hf-lines` for the logs that only grow, `merge=hf-settings`
-  for the hand-edited files, and `-merge` for `health.md`, so git leaves both versions for the listener.
-- `backup` writes the drivers into this computer's git (`me/.git/config`); each runs
-  `./harmonicfitness merge-file <base> <ours> <theirs> <path>`, which applies `tools/syncrules.py`.
-- `backup` becomes: commit, pull with a merge (the drivers settle the logs and settings), push. A clash in
-  `health.md` stops it, and the check-in asks, as with the web app.
-- `me/this-computer.toml`, `.env`, MP3s and caches stay git-ignored, as they are now.
-
-These listeners get the same merging as account holders, with their own repo as the hub and nothing new to run.
-
-### A repo and an account together
-
-Once a computer is linked to an account, the web app is its only hub. `backup` still commits and pushes to the repo,
-but never pulls from it: the repo becomes a history of this computer's folder (an undo), not a second way for
-computers to sync. Every computer gets the other computers' changes from the web app. So there's one place where
-copies come together, and one rule for conflicts: the web app wins. A listener who links an account after using a
-repo for a while links one computer first: its first sync brings the whole folder in, and the other computers then
-sync with the web app.
 
 ## The web app
 
@@ -229,14 +206,12 @@ As the suite's rules say, these guard what must never break:
   folder rename keeps every file and record of the workout. A failed sync leaves the folder as it was.
 - **Privacy and keys:** `.env`, `this-computer.toml`, MP3s, caches and `me/web/` are never sent. A computer key
   works only on the sync routes and stops when revoked. The site keeps only its hash.
-- **The three modes:** an unlinked computer's `sync --if-linked` makes no request. The git driver and `sync` give
-  the same merge for the same three copies.
+- **The two modes:** an unlinked computer's `sync --if-linked` makes no request.
 
 ## Decided
 
 - **Logs shows where each workout was built** (`built_on`), which costing needs too.
-- **With an account, sync goes through the web app alone, and the web app wins a conflict.** A repo kept beside it
-  is pushed to as history, never pulled from. `health.md` is the one exception: it's settled by the listener.
+- **With an account, sync goes through the web app alone, and the web app wins a conflict.** `health.md` is the one exception: it's settled by the listener.
 - **Each computer keeps as many recordings as the listener likes** (`keep_mp3`, up to `"all"`). The web app keeps the
   newest five. Logs says so and offers each workout's script and MP3 to download.
 

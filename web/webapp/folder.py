@@ -18,12 +18,12 @@ SKIP = (
     ".env", ".env.*", "*.env", "*.lock", "workouts/.audio-cache/",
     "*.mp3", "*.wav", "*.log", "*.log.1", ".gitignore", ".DS_Store", ".cache/",
     "this-computer.toml",   # each computer's own settings (0.101.0)
-    ".gitattributes",       # the merge rules of a repo (backup), this computer's git's own
+    ".gitattributes",       # left in a folder that was once its own git repo (before 0.126.0)
 )
 
 # What `./harmonicfitness sync` keeps on the computer alone (tools/websync.py's LOCAL_ONLY, which test_sync holds in
 # step): it refuses a whole sync whose listing names one, so the sync routes never list or read one. A copy synced
-# before 0.71.2 still holds the backup's remote note, and listing it stopped every sync (0.77.1).
+# before 0.71.2 still holds the old GitHub backup's note, and listing it stopped every sync (0.77.1).
 LOCAL_ONLY = ("web/", "coaches/.auditions/", ".git/", ".backup-*", "*.bundle", "workouts/.logs/backup-remote.json")
 
 

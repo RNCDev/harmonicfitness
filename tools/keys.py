@@ -1,7 +1,7 @@
 """API keys for the cloud voices, kept in me/.env and nowhere else.
 
 One NAME=value per line, with each service's conventional variable name. The file is never
-committed (me/.gitignore leaves it out, and ./harmonicfitness backup refuses it anyway), and this
+committed (me/.gitignore leaves it out) or synced, and this
 module never prints a value: only whether one is set. The cloud engines call get() at the
 moment they send a request; nothing else reads a key.
 

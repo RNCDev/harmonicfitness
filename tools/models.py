@@ -1,7 +1,6 @@
 """The local voice models: list them (and the old ones no longer used), and adopt ones downloaded elsewhere.
 
-They live in models/ at the repo root (git-ignored, and outside me/, since they aren't personal and
-shouldn't go into the private backup), or wherever HARMONICFITNESS_MODELS points; tools/paths.py points
+They live in models/ at the repo root (git-ignored, and outside me/, since they aren't personal), or wherever HARMONICFITNESS_MODELS points; tools/paths.py points
 Hugging Face's cache there for every download and load. models/ may be a symlink to a shared place.
 
 `adopt` moves HarmonicFitness's pinned models out of Hugging Face's usual cache (~/.cache/huggingface/hub)

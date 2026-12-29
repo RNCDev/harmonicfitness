@@ -1,13 +1,12 @@
-# For keeping this context folder as its own private git repo, which `./harmonicfitness backup`
-# commits and pushes after each workout (README, "Your files": Back it up). Everything else is kept:
-# profile, health, log, drafts, research, and your coaches with their measured pace.
+# What stays out of git, should this folder ever be put in a repo. HarmonicFitness never does that itself: a linked
+# computer syncs with the web app (./harmonicfitness sync). It holds your health notes, so keep any repo private.
 
 # Rendered clips: large, and any build makes them again. The measured pace stays.
 workouts/.audio-cache/*
 !workouts/.audio-cache/voice-pace.json
 # MP3s go to the delivery folder; render logs are per build (builds.jsonl stays).
 *.mp3
-# A workout's web copy (Claude Code on the web) is kept: the private repo is how it reaches you.
+# A workout's web copy (Claude Code on the web) is kept.
 !*.web-*.mp3
 # Each web coach's approved sample is kept (archived ones too); auditions in progress, and a
 # make between saving a voice and writing the coach, are not.
@@ -17,9 +16,7 @@ coaches/.auditions/
 coaches/*/.made.json
 coaches/*/.made.wav
 workouts/.logs/*.log
-# This computer's note of which GitHub remote it confirmed private (./harmonicfitness backup): its own, never pushed.
-workouts/.logs/backup-remote.json
-# Stock-voice samples, and ./harmonicfitness migrate's backups (git has the history).
+# Stock-voice samples, and ./harmonicfitness migrate's backups.
 coaches/.samples/
 .backup-*/
 *.lock
@@ -28,5 +25,5 @@ coaches/.samples/
 .env
 # This computer's own: copies pulled from the web app, sync conflicts and the last sync's record.
 web/
-# This computer's own settings (audio routes, delivery folders, MP3s kept): never backed up.
+# This computer's own settings (audio routes, delivery folders, MP3s kept): never synced.
 this-computer.toml

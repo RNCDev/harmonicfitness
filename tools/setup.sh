@@ -13,8 +13,8 @@
 #
 # It starts with the readiness check (./harmonicfitness doctor), which says what this computer can do.
 # Needs uv (https://docs.astral.sh/uv/), which fetches the right Python itself. ffmpeg comes with
-# the Python environment when it isn't installed, and git is needed only for the privacy hook and
-# ./harmonicfitness backup, so a zip download sets up too.
+# the Python environment when it isn't installed, and git is needed only for the privacy hook,
+# so a zip download sets up too.
 #
 # The local voice downloads once from Hugging Face (no account or login needed) into models/ (or
 # HARMONICFITNESS_MODELS): about 0.1 GB for
@@ -78,7 +78,7 @@ case "$1" in
 esac
 # A profile whose render list leaves out "local" (cloud voices only) gets no local engine from a plain
 # run; one already installed stays. The tools read the list where an environment exists to run them; on a
-# computer with none yet (a me/ restored from backup) the list is read from the file itself: this-computer.toml,
+# computer with none yet (a me/ copied from another one) the list is read from the file itself: this-computer.toml,
 # else (a folder from before 0.101.0) settings.toml.
 PY_NOW="$(venv_python)"
 if [ -n "$PY_NOW" ]; then RENDER_LIST="$("$PY_NOW" tools/context.py get routes 2>/dev/null | tr '\n' ' ' || true)"
@@ -102,7 +102,7 @@ fi
 PY="$(venv_python)"
 "$PY" tools/ffmpeg.py | sed 's/^/   /' || true
 # The context folder as every tool finds it (tools/paths.py): HARMONICFITNESS_HOME, else me/, else (on Claude
-# Code on the web) the private repo attached beside the engine.
+# Code on the web) a context folder attached beside the engine.
 CONTEXT="$("$PY" -c "import sys; sys.path.insert(0, 'tools'); import paths; print(paths.HOME)" 2>/dev/null || echo "$CONTEXT")"
 
 echo "2. Your context folder ($CONTEXT)"
@@ -116,16 +116,11 @@ if [ -e "$CONTEXT/profile.md" ]; then
   fi
   if [ ! -e "$CONTEXT/.gitignore" ]; then
     cp "$ROOT/me.example/.gitignore" "$CONTEXT/.gitignore"
-    echo "   added .gitignore, for keeping it as its own private repo (./harmonicfitness backup)"
+    echo "   added .gitignore, which keeps your keys out of git"
   fi
   if ! grep -qxF '.env' "$CONTEXT/.gitignore"; then
     printf '%s\n' "# API keys for cloud voices (./harmonicfitness keys): never committed, never pushed." ".env" >> "$CONTEXT/.gitignore"
     echo "   .gitignore now leaves out .env, where cloud voice keys go"
-  fi
-  if ! grep -qxF 'workouts/.logs/backup-remote.json' "$CONTEXT/.gitignore"; then
-    printf '%s\n' "# This computer's note of which GitHub remote it confirmed private (./harmonicfitness backup): its own, never pushed." "workouts/.logs/backup-remote.json" >> "$CONTEXT/.gitignore"
-    git -C "$CONTEXT" rm -q --cached --ignore-unmatch workouts/.logs/backup-remote.json 2>/dev/null || true
-    echo "   .gitignore now leaves out the backup's note of your private remote"
   fi
 else
   mkdir -p "$CONTEXT"
@@ -136,10 +131,9 @@ fi
 
 echo "3. Privacy guard (a git pre-push hook that refuses to push me/ in any commit)"
 if ! command -v git >/dev/null 2>&1; then
-  echo "   skipped: git isn't installed. Only this hook and ./harmonicfitness backup need it."
+  echo "   skipped: git isn't installed. Only this hook needs it."
 elif [ "$(in_git)" != yes ]; then
   echo "   skipped: this folder isn't a git checkout (a zip download?), so there's nothing to push from it."
-  echo "   ./harmonicfitness backup needs git too."
 else
   HOOKS_NOW="$(git config --get core.hooksPath 2>/dev/null || true)"
   if [ -n "$HOOKS_NOW" ] && [ "$HOOKS_NOW" != tools/hooks ]; then

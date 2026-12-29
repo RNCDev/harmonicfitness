@@ -30,7 +30,7 @@ class SkipLists(unittest.TestCase):
 
 class Routes(test_api.ApiCase):
     def test_a_file_the_computer_keeps_to_itself_is_never_listed(self):
-        """A copy synced before 0.71.2 still holds the backup's remote note; listed, it stops every sync (0.77.1)."""
+        """A copy synced before 0.71.2 still holds the old GitHub backup's note; listed, it stops every sync (0.77.1)."""
         _, uk = self.signed_in()
         store.write_back(self.conn, uk, {"log.md": b"log", "workouts/.logs/backup-remote.json": b"{}",
                                          "web/sync-state.json": b"{}"}, {})

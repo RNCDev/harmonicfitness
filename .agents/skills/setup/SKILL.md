@@ -60,7 +60,7 @@ When the listener says "link this computer" (the web app's Settings > Account > 
 
 ## On Claude Code on the web
 
-HarmonicFitness doesn't set up a new listener on Claude Code on the web: it runs in Claude Code on their own computer. With no `me/profile.md` (or no context folder at all), say so in two plain lines: install the Claude desktop app (https://claude.com/download), open its **Code** tab, and say "Can you use https://github.com/RNCDev/harmonicfitness and set me up?"; then stop. A listener who is already set up and has attached their own private `harmonicfitness-me` repo keeps working there with their web coaches (doctor's "Claude Code on the web" section says what's set: the key as an environment setting, the hosts to allow); help with that, but never start a new setup there.
+HarmonicFitness doesn't set up a new listener on Claude Code on the web: it runs in Claude Code on their own computer. With no `me/profile.md` (or no context folder at all), say so in two plain lines: install the Claude desktop app (https://claude.com/download), open its **Code** tab, and say "Can you use https://github.com/RNCDev/harmonicfitness and set me up?"; then stop. A listener who is already set up makes workouts on their own computer or on the web app: nothing written in a session there is kept when it ends.
 
 ## Reference: how each part is written
 
@@ -117,7 +117,7 @@ Then add the key:
   - **Google Drive for desktop:** `~/Library/CloudStorage/GoogleDrive-*/My Drive/<folder>` on a Mac; usually `G:/My Drive/<folder>` on Windows.
   - **Dropbox:** `~/Library/CloudStorage/Dropbox/<folder>` on a Mac; `~/Dropbox/<folder>` on Windows.
 
-Check the folder exists with `ls` (in PowerShell, `Test-Path`), and offer to create the subfolder. It is the `deliver_to` setting in `me/this-computer.toml` (each computer's own, never synced or backed up), a folder or a list of them (each build copies to the ones that exist here); a request to change where workouts go runs this part alone.
+Check the folder exists with `ls` (in PowerShell, `Test-Path`), and offer to create the subfolder. It is the `deliver_to` setting in `me/this-computer.toml` (each computer's own, never synced), a folder or a list of them (each build copies to the ones that exist here); a request to change where workouts go runs this part alone.
 
 **Writing the files.**
 - The listener's files: fill in the placeholders the answers cover (the template is `me.example/`), and delete lines the user has nothing for (the quick start leaves the rest for later). Each Markdown file keeps its `+++` TOML block at the top, holding the settings the tools read; edit values in place, and the prose below is for Claude only. Each setting has one home:
@@ -125,7 +125,7 @@ Check the folder exists with `ls` (in PowerShell, `Test-Path`), and offer to cre
   - `me/training.md`: `likes`, `dislikes`, `max_sets` (the most sets of any one movement in a session, 1 to 3, default 3; "I only want each exercise twice" is `./harmonicfitness set max_sets 2`), one `[[kits]]` table per kit (`name`, `equipment`, and for free weights `weights` and `unit`); the Default session prose, and Equipment kits notes the settings can't hold.
   - `me/content.md`: `youtube_favorites` and `puzzles` (@handles without the @), `skip_formats`, one `[[feeds]]` table per feed (`label`, `kind`, `value`); the `## Topics` lines, `## Venues` lines (places whose upcoming shows they want to hear about), `## Never bring up` and `## Taste`. An old `[[interests]]` block (before 0.35.0) still reads as topics; `./harmonicfitness migrate` turns it into lines.
   - `me/settings.toml` (plain TOML, no prose, the same on every computer): `setup`, `words_per_minute`, `bed`.
-  - `me/this-computer.toml` (plain TOML, this computer's own: never synced or backed up): `render` (the audio routes, in order), `deliver_to`, `keep_mp3` and, with a web coach, `cloud_max_chars`.
+  - `me/this-computer.toml` (plain TOML, this computer's own: never synced): `render` (the audio routes, in order), `deliver_to`, `keep_mp3` and, with a web coach, `cloud_max_chars`.
   - `me/health.md`: the `[[limits]]` rows and the injuries' prose (Health, above).
 - **Feeds** (finish setting me up). Weather: the neighborhood's latitude and longitude, rounded to two decimals; the forecast is said in the place's own unit (Fahrenheit in the United States, Celsius elsewhere), and a third value, `celsius` or `fahrenheit`, is added only when the listener asks for the other. Teams among the topics: find each team's ESPN path (the `sport/league/team` part of its ESPN team page URL, such as `hockey/nhl/nj` or `soccer/usa.1/10739`) with a web search. Local news: one or two outlets' RSS feeds for the city. Keep the shipped science and puzzle feeds unless the user doesn't want them. YouTube handles: check each one resolves (`https://www.youtube.com/@<handle>`).
 - Then run `./harmonicfitness check`. It lists every line still showing the template's `[hint]`, any feed not filled in, a missing experience level, likes or dislikes the catalog doesn't know, kit equipment not in the catalog, a malformed `[[limits]]` row (which would apply no limit at all), an unknown rehab id or one that isn't a rehab movement, a bad `flags` value, an injury written in prose with no `[[limits]]` row, and anything the tools can't read, with line numbers; fix each issue until there are none (notes, such as no delivery folder, a stock web coach made the first time it's used, or what the quick start left for later, are fine). After filling in feeds, run `./harmonicfitness feeds` once, fix or remove any source it lists under "Couldn't fetch", and run it again.
@@ -136,7 +136,7 @@ If doctor (or `./harmonicfitness models adopt --dry-run`) found HarmonicFitness'
 
 ## Keep it safe
 
-- Ask whether they have a GitHub account. Without one, say `me/` stays on this computer and everything works; to keep a copy, they can copy the `me` folder now and then to somewhere private (it holds their health notes). With one, suggest backing up `me/` as its own private git repo: `git init` inside `me/`, commit, and push to a private remote (`gh repo create harmonicfitness-me --private --source . --push`). The engine's git ignores `me/`, so the two never mix, and the pre-push hook blocks `me/` from the public repo.
+- Say in a line that `me/` stays on this computer and holds their health notes: they can copy the folder somewhere private now and then, or link this computer to the web app (above), which keeps it in step with their account and their other computers. The pre-push hook keeps `me/` out of the public repo.
 - Summarize what was written, in a few lines, and where to change it later ("ask me to update your profile").
 
 <!-- web: skip -->

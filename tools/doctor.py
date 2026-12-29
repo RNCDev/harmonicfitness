@@ -89,12 +89,6 @@ def _models_section():
     return out
 
 
-def kept(home):
-    """True when the context folder is its own git repo with a remote, so ./harmonicfitness backup keeps it."""
-    import backup
-    return backup.own_repo(home) and bool(backup.git(home, "remote").stdout.split())
-
-
 def web_lines(home, profile=None):
     """What Claude Code on the web needs: the key as a setting, the hosts to allow, and where the profile lives."""
     import keys
@@ -116,12 +110,9 @@ def web_lines(home, profile=None):
     if not any(p.is_web for p in own) and not stock:   # local coaches can't speak here
         lines.append("  No web coach yet (a local coach can't speak here). The way out: "
                      + routes.way_out(os.path.join(home, "coaches")))
-    if kept(home):
-        lines.append(f"  Your context folder: {paths.show(home)}, its own private repo, so ./harmonicfitness backup keeps it.")
-    else:
-        lines.append(f"  Your context folder: {paths.show(home)}, not kept: this is a one-time session, and the "
-                     "profile, log and coach vanish when it ends. To keep them, attach your private harmonicfitness-me repo "
-                     "to the session (or set HARMONICFITNESS_HOME to where it's cloned).")
+    lines.append(f"  Your context folder: {paths.show(home)}, not kept: this is a one-time session, and what it writes "
+                 "(the log, the workout) is gone when it ends. Make workouts on your own computer or on the web app to "
+                 "keep them.")
     return lines
 
 
