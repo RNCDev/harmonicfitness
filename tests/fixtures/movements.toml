@@ -162,7 +162,7 @@ patterns = ["horizontal-push"]
 muscles = ["chest", "triceps", "core"]
 loads = { wrist = 2, shoulder = 2 }
 flags = ["floor"]
-limits = { fine = ["calf", "knee", "hamstring", "hip", "groin", "low-back", "rib", "elbow", "neck"], foot = { delicate = "yes", off-limits = "no" }, ankle = { delicate = "yes", off-limits = "no" }, shoulder = "no", wrist = "no" }
+limits = { fine = ["calf", "knee", "hamstring", "hip", "groin", "low-back", "elbow", "neck"], foot = { delicate = "yes", off-limits = "no" }, ankle = { delicate = "yes", off-limits = "no" }, shoulder = "no", wrist = "no", rib = { delicate = "yes", off-limits = "no" } }
 intensity = "strength"
 level = "novice"
 seconds_per_rep = 3
@@ -186,7 +186,7 @@ muscles = ["back", "lats", "biceps"]
 loads = { shoulder = 1, elbow = 1 }
 support = { low-back = 1 }
 flags = ["grip"]
-limits = { fine = ["calf", "knee", "hamstring", "hip", "groin", "rib", "wrist", "neck"], foot = { delicate = "yes", off-limits = "no" }, ankle = { delicate = "yes", off-limits = "no" }, low-back = { delicate = "yes", off-limits = "no" }, shoulder = { delicate = "yes", off-limits = "healthy-side" }, elbow = { delicate = "yes", off-limits = "healthy-side" } }
+limits = { fine = ["calf", "knee", "hamstring", "hip", "groin", "wrist", "neck"], foot = { delicate = "yes", off-limits = "no" }, ankle = { delicate = "yes", off-limits = "no" }, low-back = { delicate = "yes", off-limits = "no" }, shoulder = { delicate = "yes", off-limits = "healthy-side" }, elbow = { delicate = "yes", off-limits = "healthy-side" }, rib = { delicate = "yes", off-limits = "no" } }
 intensity = "strength"
 level = "novice"
 seconds_per_rep = 3

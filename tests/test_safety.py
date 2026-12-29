@@ -748,6 +748,7 @@ class BlockDrafts(unittest.TestCase):
     def test_its_own_set_and_the_lead_in_never_turn_to_the_other_side(self):
         turns = ("Ten each side.", "Switch arms.", "Now the left.", "Left arm, ten.", "Then ten on the left.", "Ten a side.",
                  "Left hand on the dumbbell, ten pulls.", "Now switch to the other arm.", "[setup] Ten each side. [/setup]",
+                 "Switch the weight to your left arm and row with that one.", "Pick up the dumbbell with your left hand and pull.",
                  "[story] Now switch arms while I tell you. [/story]", "Ten each [pause 1s] side.")
         self.held(True, turns, self.in_the_set)
         self.held(True, turns, self.before_it)
@@ -767,7 +768,8 @@ class BlockDrafts(unittest.TestCase):
         for found in (self.in_the_set, self.before_it):
             self.held(False, ("Single-arm rows. Left knee and left hand on the bench, pull with the right.",
                               "Left hand on the bench, ten pulls with the right.", "If the left shoulder pinches, stop.",
-                              "Stop if your left shoulder hurts.", "Let the left arm hang.", "Keep the left hand light.",
+                              "Stop if your left shoulder hurts.", "Let the left arm hang.",
+                              "Pick up the dumbbell in your right hand, left hand on your thigh.", "Keep the left hand light.",
                               "Five seconds left.", "[story] He left you with three options. [/story]"), found)
         self.held(False, ("Lie on your back. Left arm and right leg reach long, ten each side.",),
                   lambda line: self.check(("talk", "Learn the moves", line), self.DONE))

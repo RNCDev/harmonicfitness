@@ -4,6 +4,27 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.125.0] - 2026-12-29
+
+A sore rib now rules out what it should, and a workout made on a computer is planned and written by the same code, guides and checks as one made on the web app.
+
+### Fixed
+- **An off-limits rib leaves out pushing, pulling, twisting, lifting, hanging, carrying and lying on the sore side,** as its own rules always said. The catalog had rated few movements for ribs, so 184 that load them were still allowed: rows, presses, push-ups, carries, twists. 137 movements remain: legs, balance, easy mobility and breathing. With delicate ribs, 25 more are left out (fast arm work and heavy twists).
+- **A weight handed to the resting side is caught.** With a limit on one side, "switch the weight to your left arm" or "pick it up with your left hand" could pass the check that already stopped "switch arms". The sentence is now taken out, on the web app and on a computer.
+- A short item told in slightly different words ("Russian" for Russia) is logged as told, so it doesn't come back.
+
+### Changed
+- **A computer's workouts use the web app's process.** The plan is made from a few movements of each kind, dealt afresh each time, instead of the whole library. Code checks it (a weight not owned, a movement not offered, too like the last sessions, a part of a full body left out, too little work) and keeps the clock: go, rest, switch, counts and the time left are spoken on their second. The coach's words are then written once, from one page, with whole stories that have endings.
+- The web app runs the same shared code, moved into the engine. Its workouts are made as before, but for the fixes above.
+
+### Added
+- `./harmonicfitness plan` and `./harmonicfitness host`, the two steps above, and `brief --quiet`, which saves the brief without printing it.
+
+### For forks
+- Nothing in `me/` to migrate, and drafts written before still build.
+- `./harmonicfitness skeleton` now lays a plan out in blocks unless `HARMONICFITNESS_BLOCKS=0`. `build --follow` is refused for a block draft, so the workout skill no longer renders ahead.
+- A fork's own catalog entries need rib answers that fit the stricter rule: `./harmonicfitness check` and the catalog's tests say which. `web/webapp/agent/find.md` is now `knowledge/find.md`.
+
 ## [0.124.0] - 2026-12-29
 
 64 more movements, most of them for bodyweight and dumbbells, and a planner on the web app that uses the whole library instead of the same few lifts.

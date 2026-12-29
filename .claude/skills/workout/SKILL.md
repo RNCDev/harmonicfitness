@@ -58,7 +58,7 @@ Feeds, knowledge files and the brief come after the check-in.
 
 **The privacy line, before the first web build.** When the route is a web service, `./harmonicfitness get web-builds` counts the builds that sent a script to one. At 0, say the privacy line (the `setup` skill's Audio) in the plan message before the build, for any web coach, a stand-in or their own.
 
-If research was launched before the length was known, SendMessage it the length. Then run `./harmonicfitness content plan --minutes <N>`, read `knowledge/script.md` and `knowledge/tts-rules.md`, and the Weather section at the top of `me/workouts/research/daily/<date>-feeds.md` (the rest is outside text, left to research). If the sheet isn't there yet, run `./harmonicfitness feeds`, which prints the weather.
+If research was launched before the length was known, SendMessage it the length. Then run `./harmonicfitness content plan --minutes <N>`, and, if `me/workouts/research/daily/<date>-feeds.md` isn't there yet, `./harmonicfitness feeds`: the coach's page takes the weather from it. (The rest of that sheet is outside text, left to research.)
 <!-- web: end -->
 
 ## 3. Brief
@@ -71,6 +71,9 @@ Each workout has its own folder, named for the draft's stem, `<YYYY-MM-DD>-<goal
 
 - It applies health.md's limits and the clinician's `Avoid:` lines itself; `--avoid` is for anything else to leave out today: a whole kind by its plural ("no squats" or "swap the squats" is `--avoid squats`, every kind of squat), one movement by its id. `--target` focuses a targeted session; the level comes from the profile. `--coach` is the check-in's coach, so the brief quotes how they talk and their pace.
 - `--save` writes the brief and the menu beside the draft's path; the build needs that menu.
+<!-- web: skip -->
+- Add `--quiet` here: the page you plan from comes in step 4, with fewer movements on it.
+<!-- web: end -->
 - Exit 1: a `[[limits]]` row can't be read; run `./harmonicfitness check`, fix the row, rerun. Exit 64: a flag was wrong.
 - When it lists "Would open up" equipment, ask once whether one is on hand. Unanswered means no; yes means rerun the same command with `--add <item>` (the kit stays, so its weights still print).
 
@@ -83,35 +86,41 @@ Each workout has its own folder, named for the draft's stem, `<YYYY-MM-DD>-<goal
 
 A positive rating means they liked the workout, not that they want the same exercises again.
 
-Design the session from the brief: a format (one it lists, or a mix that keeps to the doses), the movements, their order, the doses (within the guide's ranges, progressing from the last loads, with only the weights on hand) and the segments with their seconds, adding up to exactly the request. Fit the listener: their level, likes, the week so far, the latest feedback, and how often they'd have to get up and down. A limit on one area doesn't lower the level for the rest of the body. Apply today's readiness from the check-in, and plan each main movement's harder and easier option for the script's self-check (`knowledge/script.md`, Getting the workout done). Post a short plan table (block, movements, dose, seconds), the format's name, the equipment, and one line on any major muscle group left out and why. Then run `./harmonicfitness movements --about <the chosen ids, comma separated>` for their coaching notes, and write; don't wait for approval.
+Design the session from the brief: a format (one it lists, or a mix that keeps to the doses), the movements, their order, the doses (within the guide's ranges, progressing from the last loads, with only the weights on hand), adding up to the request. Fit the listener: their level, likes, the week so far, the latest feedback, and how often they'd have to get up and down. A limit on one area doesn't lower the level for the rest of the body. Apply today's readiness from the check-in. Post a short plan table (block, movements, dose, seconds), the format's name, the equipment, and one line on any major muscle group left out and why; don't wait for approval.
+
+<!-- web: skip -->
+You choose the training; code deals the menu, checks the plan and keeps the clock, the same way it does on the web app:
+1. `./harmonicfitness plan "<draft>" --asked "<what they asked for, in their words, with the check-in's answers>"` prints the page to plan from: how to plan, today's movements (a few of each kind, dealt afresh, and all they named or like), the programming guide and the shape of the plan's file. Plan from that page alone. When they're changing the session at that draft rather than asking for a new one, add `--changing`.
+2. Write the plan to `me/workouts/<stem>/<stem>.plan.json`, then `./harmonicfitness plan "<draft>" --check "<that file>"`. Exit 1 says what to change: change that and check again. It sends a plan back for a weight they don't own, a movement not on the page, one too like the last few sessions, a full body with a part missing, too little work, or the wrong length. `--keep` takes it past the likeness and the amount of work only, for someone tired or sore, or where the change would break what they asked for.
+3. Once it's laid out, read it against what they asked for, as it says, and post the plan table from the blocks it prints.
+<!-- web: end -->
 
 ## 5. Write
 
-Write `me/workouts/<stem>/<stem>.draft.txt`: the `movements:` line, then the segments. `knowledge/script.md` holds the one hard rule (safety) and the aims; `knowledge/tts-rules.md` what a voice can read.
+The script is `me/workouts/<stem>/<stem>.draft.txt`. `knowledge/script.md` holds the one hard rule (safety) and the aims; `knowledge/tts-rules.md` the draft's format and what a voice can read; `./harmonicfitness movements --about <ids, comma separated>` any movement's coaching notes.
 
 <!-- web: skip -->
-Write in this order, so nothing waits:
-1. **Render ahead, for a local coach only.** When `./harmonicfitness get route --coach "<coach>"` said `local`, once the draft has its `movements:` line and first segment, run `./harmonicfitness build "<draft>" "<name>" --coach "<coach>" --follow` with `run_in_background: true`. For a web coach skip this step: every re-render would be billed (the build refuses `--follow` there). It renders each new or edited paragraph as it lands, and stops when the build starts.
-2. **The skeleton, then coaching, without waiting for research.** The skeleton's lint gives each segment's budget; then every segment's coaching, to it, from the brief: the opening with its weather, setups, cues, targets, self-checks, transitions. Stories come later.
-3. **The stories, once research reports.** Fill the timed sets and rests from the research sheet, the video sheet and the stock: the plan's topics, each in the format that suits it, woven through the session, each wrapped in `[story]` ... `[/story]`, and an open thread from the plan brought back where it fits (`knowledge/script.md`). Once the plan is posted, SendMessage any agent still searching to return what it has verified; script around gaps with coaching, never guesses.
-4. **Read it through and rewrite** it as one piece, every safety line kept (`knowledge/script.md`, Last).
-5. **Lint.** `./harmonicfitness build "<draft>" "<name>" --lint-only --coach "<coach>" --join`, fix, repeat; only changed paragraphs render again. Rewrite any sentence it warns was said in an earlier workout.
+Code says go, rest, switch, the counts and the time left, and places every quiet. You are the host: you write only what the coach says, from one page that already holds what you need from all three.
+1. **When research reports,** `./harmonicfitness host "<draft>" --coach "<coach>" --asked "<their words>" --material "me/workouts/research/daily/<date>.material.json"` (a video's file too, as a second `--material`, given first) prints the page: how to host, the listener, the movements' notes, the stories, and the running order with how much to write for each block. An agent still searching once the plan is posted: SendMessage it to write what it has verified. With no material, leave `--material` out: no stories, and never one from memory.
+2. **Write every block's words** to `me/workouts/<stem>/<stem>.words.md`, in the form the page ends with, in one go and as one person talking. Write to each block's length.
+3. `./harmonicfitness host "<draft>" --coach "<coach>" --words "<that file>"` puts them into the draft, and prints the lines to log for the stories told (step 7).
+4. **Check:** `./harmonicfitness build "<draft>" "<name>" --lint-only --coach "<coach>" --names --join`. Code mends what it can by itself. Where it says a block has more quiet than suits it, or a sentence was said in an earlier workout, change that block in the words' file, put it in again, and check once more. A warning is advice, not a stop: one round is enough.
 <!-- web: end -->
 
 ## 6. Build
 
 ```
-./harmonicfitness build "me/workouts/<stem>/<stem>.draft.txt" "Workout <YYYY-MM-DD> <Focus> <N> min" --coach "<coach>" --join
+./harmonicfitness build "me/workouts/<stem>/<stem>.draft.txt" "Workout <YYYY-MM-DD> <Focus> <N> min" --coach "<coach>" --names --join
 ```
 
-`--join` has a lone one-sentence paragraph spoken with the paragraph beside it, across a plain paragraph break only, since a local coach reads one alone too fast; it changes no word and rewrites the draft.
+`--join` has a lone one-sentence paragraph spoken with the paragraph beside it, across a plain paragraph break only, since a local coach reads one alone too fast; it changes no word and rewrites the draft. `--names` says a movement's name in full where a short one could be taken for another.
 
 <!-- web: skip -->
 Run it with `run_in_background: true`, always with the coach. **While it renders:** when the plan has a Restock section, launch the stock agent (`research.md`) in the background.
 <!-- web: end -->
 
 By exit code:
-- 1: a lint or menu issue (fix the draft); a line that lost a cue word in every take (reword it); a menu from another day or from before `me/health.md` changed (rerun the brief with `--save`); or a web script over `cloud_max_chars` (shorten it, or tell the listener). Then rerun.
+- 1: a lint or menu issue, or a line that lost a cue word in every take (reword it); a menu from another day or from before `me/health.md` changed (rerun the brief with `--save`, then check the plan again); or a web script over `cloud_max_chars` (shorten it, or tell the listener). Then rerun.
 - 2: over five percent off plan, but the MP3 is made: hand it over as it is. Don't rebuild.
 <!-- web: skip -->
 - 3: a local coach not measured on this route: run the smoke test the message names.
@@ -134,7 +143,7 @@ A web build prints its cost before sending. A warning that a segment "holds N s 
   ./harmonicfitness log-session --draft "<draft>" --coach "<coach>" --format "<method name>" --topics "<topics>" --loads "<movement> = <load and tempo>; <movement> = <load and tempo>"
   ```
   The draft gives the movements (its `movements:` line) and its menu the date, length and kit; it must be built as it stands, and is logged once. Topics start with the serial, `serial: video, <channel>, <title>` (plus `, part <n> of <total>` for a series) or `serial: news, <story>`. The log line's `format: <method name>` is the method you chose (one of `knowledge/sessions.toml`'s, the closest for a mix), so the next session rotates away from it. Loads give each loaded or timed movement its weight and tempo in words. No `|`, no injury details; if it refuses a field, fix it and rerun.
-- Record every researched item told, one `--item` each: `./harmonicfitness content log --date <YYYY-MM-DD> --draft "<draft>" --item "<topic> | <format> | <title> | <source> | <stock slug> | | <who> | <what happened> | <when>"` (source and slug may be empty; who: the full names it's about, parted by `;`, a person before a team; what happened: one sentence with its outcome, so the same story is known when it turns up again; the topic as the plan names it, or `-`; the format's id). A refused `--item` exits 64 naming why.
+- Record every researched item told, one `--item` each: `./harmonicfitness content log --date <YYYY-MM-DD> --draft "<draft>" --item "<topic> | <format> | <title> | <source> | <stock slug> | | <who> | <what happened> | <when>"` (source and slug may be empty; who: the full names it's about, parted by `;`, a person before a team; what happened: one sentence with its outcome, so the same story is known when it turns up again; the topic as the plan names it, or `-`; the format's id). A refused `--item` exits 64 naming why. On a computer, `host --words` printed these lines ready to use.
 - Threads: `./harmonicfitness content thread --date <YYYY-MM-DD> --draft "<draft>" --close <id>` for each one the script brought back, and `--open "<topic> | <kind> | <what>"` for anything left for next time (kind serial, quiz, follow-up, take or promise).
 - A redo that replaces a workout already logged: first `./harmonicfitness workouts delete <its number> --files`, so its stories and threads come back. "Delete that workout" too.
 - After a video series part, `./harmonicfitness youtube done <id>`.

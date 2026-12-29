@@ -34,7 +34,12 @@ EFFORTS = ("easy", "moderate", "hard")   # how hard a conditioning entry is; eve
 FORMAT = 4   # 4 (0.118.0): `limits`, the stored safety answers, `kinds` and `main`
 # Flags a limit rules out by default, by area and level, on top of the row's own flags: an off-limits
 # low back keeps out bending and twisting the spine (injury-playbook.md, Low back).
-AREA_FLAGS = {("low-back", "off-limits"): ("spine-flexion", "spine-twist")}
+AREA_FLAGS = {("low-back", "off-limits"): ("spine-flexion", "spine-twist"),
+              ("rib", "off-limits"): ("spine-twist", "lying-side", "hanging")}
+# Patterns a limit rules out by default, whatever the catalog rates the area: an off-limits rib has no pushing, pulling,
+# twisting or carrying (limits.toml). 184 movements were offered under one until 0.124.1, never rated for the rib.
+AREA_PATTERNS = {("rib", "off-limits"): ("horizontal-push", "vertical-push", "horizontal-pull", "vertical-pull",
+                                         "rotation", "carry")}
 # Positions a limit rules out by default: an off-limits ankle or foot keeps out anything done
 # standing, which puts weight through both feet whatever the catalog rates the ankle, and anything
 # kneeling or on all fours, where the top of the foot rests on the floor with the ankle pointed (the
@@ -615,8 +620,10 @@ def meaning(area: str, level: str, side: str = "both") -> str:
         text = f"nothing that loads {where}, and no impact work"
     else:
         text = f"light loads only on {where}, no impact work or fast work that loads it"
-    extra = AREA_FLAGS.get((area, level))
-    text += f", and no {' or '.join(f.replace('spine-', 'spine ') for f in extra)}" if extra else ""
+    if AREA_PATTERNS.get((area, level)):
+        text += ", and no pushing, pulling, carrying, twisting, hanging or lying on one side"
+    elif AREA_FLAGS.get((area, level)):
+        text += f", and no {' or '.join(f.replace('spine-', 'spine ') for f in AREA_FLAGS[(area, level)])}"
     return text + (", and nothing done standing, kneeling or on all fours" if AREA_POSITIONS.get((area, level)) else "")
 
 
@@ -625,6 +632,7 @@ def rule(m: Movement, area: str, level: str) -> Tuple[str, List[str]]:
     answers were first written from (0.118.0) and are held to (_label_problems); it decides only for a movement with
     none stored, a listener's own."""
     why = [f for f in AREA_FLAGS.get((area, level), ()) if f in m.flags]
+    why += [p for p in AREA_PATTERNS.get((area, level), ()) if p in m.patterns]
     # any limit, delicate or off limits, rules out all impact work (landing jars the whole body), and fast work that
     # loads the area at all, on either side: fast arm work in a chair is fine for a delicate foot
     chain = next((c for c in CHAINS if area in c), (area,))

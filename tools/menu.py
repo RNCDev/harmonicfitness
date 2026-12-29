@@ -876,6 +876,10 @@ def block_problems(cat: catalog.Catalog, on_menu: dict, segments) -> List[str]:
 TURN = re.compile(r"\b(?:alternat\w*|(?:switch|swap|chang)\w* (?:over|sides?|arms?|legs?|hands?|feet|to (?:the|your) "
                   r"(?:other|left|right))|switch\W*$|(?:repeat|do|on to|over to|too)\b[^,:]*\b(?:left|right|other)|"
                   r"(?:left|right|other)\b[^,:]*\btoo)\b", re.IGNORECASE)
+# a weight given to a side's hand, arm or leg ("switch the weight to your left arm", "pick it up with the left hand")
+HANDED = re.compile(r"\b(?:switch|swap|chang|mov|pass|tak|pick|put|hold(?! it\b)|grab|transfer)\w*\b[^,:]*?\b(?:it|(?:weight|dumbbell|kettlebell|bell|"
+                    r"band|handle)s?)\b[^,:]*?\b(?:to|into|in|with|over to) (?:the|your|that) (left|right|other|opposite) "
+                    r"(?:hand|arm|leg|side)\b(?! of)", re.IGNORECASE)
 A_SIDE = re.compile(r"\b(?:left|right|other|opposite|both|each|every|per|either)\b", re.IGNORECASE)
 # a hand or a knee that only holds them up: "left knee and left hand on the bench"
 PROP = re.compile(r"\b(?:on|against|off) (?:the|your|a|that) (?!dumbbell|kettlebell|handle|band|other|left|right)|"
@@ -894,6 +898,8 @@ def _turns(cat: catalog.Catalog, sentence: str, side: str, told: bool = False) -
     if turn_to(sentence, side) not in (None, "the other", "the other one"):
         return True
     if TURN.search(sentence) and _other_side(cat, sentence, side)[0]:
+        return True
+    if any(to.lower() != side for to in HANDED.findall(sentence)):
         return True
     if _phrase(sentence, HARD) and COUNT.search(sentence):
         return True

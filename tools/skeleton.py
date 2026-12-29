@@ -6,7 +6,7 @@ up, a movement off the menu, a rest folded into a set). It prints the skeleton: 
 for the opening, each set (its go, its reps or its story's place, the other side for a one-sided movement, its rest
 cue), each rest on its own (where the stories go), and the close, its seconds settled to the request.
 
-With HARMONICFITNESS_BLOCKS=1 the skeleton is a block draft instead (lay_out_blocks, docs/script-clock-design.md):
+The skeleton is a block draft (lay_out_blocks, docs/script-clock-design.md) unless HARMONICFITNESS_BLOCKS=0:
 the welcome, each rest (which leads into a set, and is at least as long as that set's setup takes this listener), each
 set's work, the change between its sides, and the close, every block a fixed length. Settling then moves talk and
 lengthens rests, never work. A part with `"fixed": true` has rests that are its method's dose, kept as planned, so
@@ -575,6 +575,18 @@ def _listed(segs, words=None):
                                            for row, (least, most, closing) in zip(rows, words)]
 
 
+def block_rows(text, coach):
+    """A block draft's blocks, each with the words to write for it at `coach`'s pace (hosting.read_blocks)."""
+    segs = draft.parse(text)
+    return _listed(segs, _word_ranges(segs, coach))
+
+
+def blocks_on() -> bool:
+    """Whether a plan is laid out as blocks: always, but with HARMONICFITNESS_BLOCKS=0 (the site's way back to its older
+    writers' room, which reads the older skeleton)."""
+    return os.environ.get("HARMONICFITNESS_BLOCKS", "1") == "1"
+
+
 def _word_ranges(segs, name):
     """Each block's (least, most, closing) words at coach `name`'s own pace. A made web coach's estimate, from its sample, counts as its
     pace, as in a build; one not made yet has none, and is refused as anywhere else. A local coach not measured yet
@@ -645,7 +657,7 @@ def main(argv=None):
         import content
         recipe = content.recipe()
         in_work = content.band(recipe, max(round(seconds / 60), 1)).in_work
-    clocked = os.environ.get("HARMONICFITNESS_BLOCKS") == "1"
+    clocked = blocks_on()
     text = (lay_out_blocks if clocked else lay_out)(plan, menu, catalog.default(), seconds, in_work)
     wanted = clocked and args.coach is not None
     segs = draft.parse(text) if args.json or wanted else []

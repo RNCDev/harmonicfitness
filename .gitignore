@@ -43,5 +43,6 @@ docs/demos/listeners/*/workouts/.logs/
 docs/demos/listeners/*/workouts/*/Demo *
 docs/demos/listeners/*/workouts/*/Ready-made *
 docs/demos/listeners/**/*.lock
+docs/demos/listeners/**/*.hand.json
 docs/demos/listeners/**/*.mp3
 docs/demos/clips/

@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 
 from webapp import agent  # noqa: E402
 from webapp.agent import blockwriter, tools, writers  # noqa: E402
+from webapp.agent.shared import hosting, planning  # noqa: E402,F401
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
@@ -414,8 +415,8 @@ class BlockWriter(unittest.TestCase):
 
     def test_a_limit_from_the_check_in_is_checked_like_any_other(self):
         row = self.LIMIT.replace("side**:", "side** (today only, from the check-in):")
-        self.assertEqual(blockwriter.todays_limits(row), blockwriter.todays_limits(self.LIMIT))
-        self.assertEqual(len(blockwriter.todays_limits(row)), 1)
+        self.assertEqual(hosting.todays_limits(row), hosting.todays_limits(self.LIMIT))
+        self.assertEqual(len(hosting.todays_limits(row)), 1)
 
     def test_every_story_has_the_room_and_no_counted_or_hard_set_has_one(self):
         rows = [("talk", 90, "", 0, "", 0, "", 200), ("rest", 30, "march", 1, "", 0, "", 55), ("work", 45, "march", 1, "", 0, "easy", 70)]
@@ -425,39 +426,39 @@ class BlockWriter(unittest.TestCase):
                 long = r > 1 and move == "squat"
                 rows += [("rest", 92 if long else 40, move, r, "", 0, "", 180 if long else 60), ("work", 60, move, r, "", reps, work, 75)]
         rows += [("rest", 30, "stretch", 1, "", 0, "", 55), ("work", 60, "stretch", 1, "", 0, "easy", 75), ("talk", 90, "", 0, "", 0, "", 200)]
-        blocks = [blockwriter.Block(n, kind, secs, "", move, r, side, reps, 40, most, 0, work)
+        blocks = [hosting.Block(n, kind, secs, "", move, r, side, reps, 40, most, 0, work)
                   for n, (kind, secs, move, r, side, reps, work, most) in enumerate(rows, 1)]
-        places = blockwriter.story_places(blocks)
+        places = hosting.story_places(blocks)
         self.assertEqual([[b.kind for b in run] for run in places], [["rest"], ["rest"], ["rest", "work", "rest"]])
         for run in places:
-            self.assertGreaterEqual(sum(b.room for b in run), blockwriter.STORY_ROOM)
+            self.assertGreaterEqual(sum(b.room for b in run), hosting.STORY_ROOM)
             self.assertFalse(any(b.reps or b.work == "hard" or b.set < 2 for b in run))
         short = [replace(b, most=min(b.most, 45)) for b in blocks]
-        self.assertEqual(blockwriter.story_places(short), [])   # a gap, sooner than a squeezed story
+        self.assertEqual(hosting.story_places(short), [])   # a gap, sooner than a squeezed story
 
     def test_the_last_story_ends_in_the_cool_down(self):
         rows = [("rest", 60, "squat", 2, "", "", 130), ("work", 45, "squat", 2, "", "steady", 80), ("rest", 20, "row", 2, "", "", 30),
                 ("work", 45, "row", 2, "", "steady", 80), ("work", 45, "climber", 2, "", "hard", 60), ("rest", 25, "fold", 1, "", "", 40),
                 ("work", 30, "fold", 1, "Cool-down: Fold", "easy", 48), ("work", 60, "breath", 1, "Cool-down: Breath", "breathing", 80)]
-        blocks = [blockwriter.Block(n, kind, secs, label, move, r, "", 0, 20, most, 0, work)
+        blocks = [hosting.Block(n, kind, secs, label, move, r, "", 0, 20, most, 0, work)
                   for n, (kind, secs, move, r, label, work, most) in enumerate(rows, 1)]
         numbers = lambda places: [[b.number for b in run] for run in places]   # noqa: E731
-        self.assertEqual(numbers(blockwriter.with_closing(blocks, [])), [[1, 2, 3, 4, 7]])   # none in a hard set, a lesson or breathing
-        self.assertEqual(numbers(blockwriter.with_closing(blocks, [blocks[:2]])), [[1, 2], [3, 4, 7]])
-        self.assertEqual(numbers(blockwriter.with_closing(blocks, [blocks[:4]])), [[1, 2, 3, 4, 7]])   # too little left: carried on
-        self.assertEqual(numbers(blockwriter.with_closing(blocks[:6], [blocks[:2]])), [[1, 2, 3, 4]])   # nothing held: the last sets
+        self.assertEqual(numbers(hosting.with_closing(blocks, [])), [[1, 2, 3, 4, 7]])   # none in a hard set, a lesson or breathing
+        self.assertEqual(numbers(hosting.with_closing(blocks, [blocks[:2]])), [[1, 2], [3, 4, 7]])
+        self.assertEqual(numbers(hosting.with_closing(blocks, [blocks[:4]])), [[1, 2, 3, 4, 7]])   # too little left: carried on
+        self.assertEqual(numbers(hosting.with_closing(blocks[:6], [blocks[:2]])), [[1, 2, 3, 4]])   # nothing held: the last sets
 
     def test_a_story_opens_a_session_whose_first_comes_late(self):
         rows = [("talk", 60, "", 0, "Welcome", "", 200), ("rest", 20, "roll", 1, "", "", 40), ("work", 40, "roll", 1, "Warm-up: Roll", "easy", 90),
                 ("rest", 20, "march", 1, "", "", 40), ("work", 40, "march", 1, "Warm-up: March", "easy", 90),
                 ("work", 200, "squat", 1, "Squat", "steady", 400), ("rest", 60, "squat", 2, "", "", 180)]
-        blocks = [blockwriter.Block(n, kind, secs, label, move, r, "", 0, 20, most, 0, work)
+        blocks = [hosting.Block(n, kind, secs, label, move, r, "", 0, 20, most, 0, work)
                   for n, (kind, secs, move, r, label, work, most) in enumerate(rows, 1)]
         late = [[blocks[6]]]
-        self.assertEqual([[b.number for b in run] for run in blockwriter.with_opening(blocks, late)], [[3, 5], [7]])
-        self.assertEqual(blockwriter.with_opening(blocks, [[blocks[2]]]), [[blocks[2]]])   # one is told early already
+        self.assertEqual([[b.number for b in run] for run in hosting.with_opening(blocks, late)], [[3, 5], [7]])
+        self.assertEqual(hosting.with_opening(blocks, [[blocks[2]]]), [[blocks[2]]])   # one is told early already
         hard = [replace(b, work="hard") if b.work == "easy" else b for b in blocks]
-        self.assertEqual(blockwriter.with_opening(hard, late), late)
+        self.assertEqual(hosting.with_opening(hard, late), late)
 
     def test_a_storys_ending_left_out_is_taken_from_its_own_words(self):
         """Four whole stories were thrown away for an empty field (2026-12-27), and one nobody would retell is told last."""
@@ -484,9 +485,9 @@ class BlockWriter(unittest.TestCase):
     def test_a_light_warm_up_set_is_not_counted_as_one_of_its_sets(self):
         rows = [("talk", "", 0, "Welcome")] + [(kind, "press", r, label) for r, label in enumerate(
             ("Warm-up: Press, 8 reps", "Press set 1", "Press set 2"), 1) for kind in ("rest", "work")] + [("talk", "", 0, "Goodbye")]
-        blocks = [blockwriter.Block(n, kind, 45, label, move, r, "", 0, 20, 80)
+        blocks = [hosting.Block(n, kind, 45, label, move, r, "", 0, 20, 80)
                   for n, (kind, move, r, label) in enumerate(rows, 1)]
-        order = blockwriter.running_order(blocks, {}, {}, set(), [])
+        order = hosting.running_order(blocks, {}, {}, set(), [])
         self.assertIn("press, its light warm-up set", order[2])
         self.assertIn("press, set 1 of 2", order[4])
         self.assertIn("press, set 2 of 2", order[6])
@@ -494,16 +495,16 @@ class BlockWriter(unittest.TestCase):
     def test_a_repeated_movement_keeps_its_notes_and_its_limit(self):
         menu = "- **goblet squat** (`goblet-squat`, liked, in the last session, and 2 of the last 4): standing; load on today's limits: low-back 1; LIGHT ONLY today."
         self.assertIn("LIGHT ONLY", writers._menu_entries("### squat\n" + menu, ["goblet-squat"]))
-        self.assertIn("touches today's limit", blockwriter.notes("", menu, {}, "novice", {"goblet-squat"}))
+        self.assertIn("touches today's limit", hosting.notes("", menu, {}, "novice", {"goblet-squat"}))
 
     def test_last_time_is_set_beside_today_for_a_kept_movement(self):
-        block = blockwriter.Block(1, "work", 45, "Overhead press set 1, 45 seconds, 50 lb pair, slow lowering", "overhead-press", 1, "", 0, 20, 80)
+        block = hosting.Block(1, "work", 45, "Overhead press set 1, 45 seconds, 50 lb pair, slow lowering", "overhead-press", 1, "", 0, 20, 80)
         brief = ("# B\n\n## Today in the week\n- Last session: 2026-12-25, 2 days ago, 20 min.\n- Last loads (for a movement you keep): "
                  "overhead press: 50 lb pair, aim for ten (2026-12-25); goblet squat: 15 lb (2026-12-25).\n")
-        got = blockwriter.since_last(brief, [block], {"overhead-press": "overhead press"})
+        got = hosting.since_last(brief, [block], {"overhead-press": "overhead press"})
         self.assertIn("overhead press: last time 50 lb pair, aim for ten; today Overhead press set 1", got)
         self.assertNotIn("goblet", got)
-        self.assertEqual(blockwriter.since_last("# B\n\n## Today in the week\n- No sessions logged yet.\n", [block], {}), "")
+        self.assertEqual(hosting.since_last("# B\n\n## Today in the week\n- No sessions logged yet.\n", [block], {}), "")
 
     def test_a_story_without_its_ending_is_never_started(self):
         from unittest import mock
@@ -525,7 +526,7 @@ class BlockWriter(unittest.TestCase):
 
     def test_a_spare_in_the_welcome_that_holds_its_safety_is_always_heard(self):
         told = [("story", "Collins had chest pain."), ("extra", self.AI), ("", "Sharp pain means stop.")]
-        self.assertIn(("safety", self.AI), blockwriter.with_safety(told, [], True))
+        self.assertIn(("safety", self.AI), hosting.with_safety(told, [], True))
 
     def test_a_block_returned_twice_keeps_both(self):
         twice = self.script()
@@ -538,7 +539,7 @@ class BlockWriter(unittest.TestCase):
         for said, kept in (("In. [pause three seconds] Out.", "In. Out."), ("In now [pause 4 seconds] out now", "In now [pause 4s] out now"),
                            ("In] and [out", "In and out"), ("In [pause a while] out [bell]", "In out"),
                            ("[story]\nDr. Erd\u0151s sat.\n[extra]\nHe stood.", "[story]\nDoctor Erdos sat.\n[/story]\n\n[extra]\nHe stood.\n[/extra]")):
-            self.assertEqual(blockwriter.draft_text(blockwriter.paragraphs(said)), kept)
+            self.assertEqual(hosting.draft_text(hosting.paragraphs(said)), kept)
 
     def test_a_story_nobody_researched_is_taken_out(self):
         draft, prompts, _ = self.write([self.script()], [(0, self.CLEAN)], tales=False)
@@ -588,11 +589,11 @@ class BlockWriter(unittest.TestCase):
     def test_a_storys_opening_line_is_never_cut_from_a_full_rest(self):
         """The writer named her in an 18-second rest, the check cut that line to fit, and the set went on about "she"
         (2026-12-27): a rest too full gives its story's line to the set that goes on with it."""
-        rest = blockwriter.Block(1, "rest", 18, "Rest", "goblet-squat", 2, "", 0, 5, 12)
-        work = blockwriter.Block(2, "work", 45, "Squat", "goblet-squat", 2, "", 0, 60, 90)
+        rest = hosting.Block(1, "rest", 18, "Rest", "goblet-squat", 2, "", 0, 5, 12)
+        work = hosting.Block(2, "work", 45, "Squat", "goblet-squat", 2, "", 0, 60, 90)
         opening = "[story]\nAda Quill spent seventeen years on one idea.\n[/story]\n\nSquats next, {}."
         for setup, moved in (("set two, with the forty pound bell", True), ("set two", False)):
-            said = blockwriter.written([rest, work], [
+            said = hosting.written([rest, work], [
                 blockwriter.BlockTalk(number=1, text=opening.format(setup)),
                 blockwriter.BlockTalk(number=2, text="[story]\nShe never gave up.\n[/story]")], [], [mock.Mock()])
             self.assertEqual(["Ada" in para for _, para in said[2]], [True, False] if moved else [False], setup)
@@ -603,17 +604,17 @@ class BlockWriter(unittest.TestCase):
         for long, short in (("I am Ada. We are here, and it is not far.", "I'm Ada. We're here, and it isn't far."),
                             ("Let us begin. Do not rush; you will not need to.", "Let's begin. Don't rush; you won't need to."),
                             ("He cannot stay.", "He can't stay.")):
-            self.assertEqual(blockwriter.contracted(long), short)
+            self.assertEqual(hosting.contracted(long), short)
         for same in ("Stay where you are.", "That's what it is about.", "He let us go home.", 'She said "I am not done" and ran.',
                      "As strong as you are today.", "See how far you are from it.", "Whatever it is that hurts.", "Let us know."):
-            self.assertEqual(blockwriter.contracted(same), same)
+            self.assertEqual(hosting.contracted(same), same)
 
     def test_an_item_cut_from_the_script_isnt_logged_as_told(self):
         talk, chip = (blockwriter.Tale(number=n, topic=k, title=k, source="-", material=m) for n, k, m in (
             (1, "on", "A talk at Marlowe House on Thursday."), (2, "news", "A new chip, the Vanguard, is due.")))
         self.assertEqual((talk.kind, talk.topic, chip.kind), ("on", "-", "news"))   # a kind given as its topic
         script = "clock: blocks\n\n@@ 20 | rest | Rest\nThere's a chip coming called Vanguard.\n"
-        self.assertEqual(list(blockwriter.told_in(script, [talk, chip], [1, 2])), [2])
+        self.assertEqual(list(hosting.told_in(script, [talk, chip], [1, 2])), [2])
 
     def test_a_block_that_needs_no_words_holds_nothing_back(self):
         draft, _, _ = self.write([self.script()], [(0, self.CLEAN)])

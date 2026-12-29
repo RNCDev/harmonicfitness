@@ -27,6 +27,8 @@ COMMANDS = {
     "coverage":    ("coverage", None, "movement patterns the last sessions left out, last format and loads"),
     "brief":       ("brief", None, "today's ingredients: the listener, limits, safe menu, programming guide (--save writes the menu the build checks)"),
     "skeleton":    ("skeleton", None, "lay out a plan (JSON: parts, rounds, movements from the menu, doses, rests) as a skeleton draft on the clock"),
+    "plan":        ("planning", None, "the page to plan a session from (the day's menu, dealt and sorted), then the plan checked and laid out on the clock"),
+    "host":        ("hosting", None, "the page the coach's words are written from, then the words put into the draft"),
     "movements":   ("movements", None, "the movements a kit allows, by movement pattern, and --about for coaching notes"),
     "content":     ("content", None, "the topics due, the formats, what's been told, the stock, and what's trending"),
     "topics":      ("topics", None, "the topics and venues; add one at once, its feed found (a site, newsletter, blog or podcast)"),

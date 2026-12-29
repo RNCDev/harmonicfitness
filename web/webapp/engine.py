@@ -70,6 +70,7 @@ def _env(home: str, extra_env: Mapping[str, str]) -> dict[str, str]:
         if name in extra_env:
             raise ValueError(f"extra_env may not set {name}")
     env = {k: os.environ[k] for k in ALLOWED if k in os.environ}
+    env.setdefault("HARMONICFITNESS_BLOCKS", "0")   # the engine lays out blocks unless told not to; here the switch says (agent.BLOCKS)
     env.update(HOME=home, HARMONICFITNESS_HOME=home, HARMONICFITNESS_WEB="1")
     job = log.current("job")
     if job is not None:   # the voice client sends it on as X-Request-ID "job-<id>" (log.py)

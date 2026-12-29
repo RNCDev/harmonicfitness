@@ -1,6 +1,8 @@
 # Code runs the clock, the host talks
 
-Status: approved and built on the script-clock branch (2026-12-26), not released.
+Status: on the web app since 0.118.0 (2026-12-27). On a computer, steps 2 and 3 of the order of work built 2026-12-29: both run
+`knowledge/planner.md`, `host.md` and `find.md` through `tools/planning.py` and `tools/hosting.py`. Still to do from step 3: taking out the
+older writers' room and layout (`HARMONICFITNESS_BLOCKS=0`).
 
 Marks: **[decided]** the maintainer chose it; **[call]** proposed here, open to correction; **[builder]** left to whoever builds it.
 
@@ -135,7 +137,7 @@ Unchanged: the screen, today's menu, the re-screen at build, the opening's rules
 | Research | one model call | one background agent, returning the same notes for the same places |
 | Host | one model call | the assistant itself, from the same guide and sheets |
 
-The workout skill stops laying out seconds by hand and stops the separate coaching, stories and rewrite passes. Rendering ahead (`--follow`) stays for local coaches.
+The workout skill stops laying out seconds by hand and stops the separate coaching, stories and rewrite passes. Rendering ahead (`--follow`) stays for local coaches. *(As built: it's refused for a block draft, whose lines are settled only at the build; a local coach renders a 30-minute workout in about two minutes.)*
 
 ## What goes, what stays
 

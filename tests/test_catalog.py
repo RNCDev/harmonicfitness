@@ -34,6 +34,15 @@ def by_rule(cat):
 
 
 class CatalogFormat(unittest.TestCase):
+    def test_an_off_limits_rib_leaves_out_pushing_pulling_twisting_and_lifting(self):
+        shipped = catalog.load(extra=[]).movements
+        held = {"dumbbells", "kettlebell", "barbell", "smith-machine", "trap-bar", "medicine-ball", "slam-ball", "weight-vest", "cable"}
+        for m in shipped.values():
+            strains = (set(m.patterns) & {"horizontal-push", "vertical-push", "horizontal-pull", "vertical-pull", "rotation", "carry"}
+                       or set(m.flags) & {"spine-twist", "lying-side", "hanging"} or any(set(n.split("|")) & held for n in m.needs))
+            if strains:
+                self.assertEqual(catalog.answer(m, "rib", "off-limits"), catalog.NO, m.id)
+
     def test_loads_and_resolves_the_fixture(self):
         cat = catalog.load(FIXTURE)
         self.assertEqual(catalog.problems(cat), [])

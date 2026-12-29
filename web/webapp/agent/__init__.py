@@ -26,6 +26,7 @@ from pydantic_ai.usage import RunUsage
 from .. import config, later as scheduling, turns
 from . import blockwriter, planner, tools, writers
 from .tools import Deps, ToolResult
+from .shared import hosting, planning
 from .writers import thinking_settings, web_copy
 
 __all__ = ["AGENT", "Deps", "LIMITS", "audition_open", "prefetch", "wants_coach", "start_feeds", "NOT_OPEN", "STOPPED", "TIMED_OUT", "TURN_SECONDS", "TurnError", "TurnOutcome",
@@ -818,7 +819,7 @@ def run(ctx: RunContext[Deps], args: list[str]) -> ToolResult:
                 planned = _planned(ctx, args)
                 if planned is not None:
                     return planned
-                return result.model_copy(update={"output": blockwriter.for_planner(result.output)})
+                return result.model_copy(update={"output": planning.for_planner(result.output)})
     elif first == "coaches" and len(rest) > 1 and rest[1] == "audition":
         deps.phase = "audition"
     elif first == "coaches" and len(rest) > 1 and rest[1] in ("make", "keep"):
@@ -853,7 +854,7 @@ def _start_stories(ctx: RunContext[Deps], args: list[str]) -> None:
         deps.asks_job = asyncio.run_coroutine_threadsafe(planner.asks(deps, model, ctx.usage, draft), deps.loop)
     search = [NativeTool(replace(t, max_uses=writers.SEARCHES) if clocked else t) for t in native_tools(model)]   # OpenRouter holds it
     deps.content_job = asyncio.run_coroutine_threadsafe(
-        blockwriter._tales(deps, model, ctx.usage, draft, search, int(minutes), *blockwriter.expected(int(minutes)),
+        blockwriter._tales(deps, model, ctx.usage, draft, search, int(minutes), *hosting.expected(int(minutes)),
                            deps.asks_job) if clocked else
         writers.stories(deps, model, ctx.usage, draft, int(minutes), search), deps.loop)
 

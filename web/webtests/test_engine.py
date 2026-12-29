@@ -46,7 +46,7 @@ class Engine(unittest.TestCase):
                                           "SESSION_SECRET": "s", "SOMETHING_ELSE": "y",
                                           "TZ": "UTC"}):
             want = {k for k in engine.ALLOWED if k in os.environ} | {"HOME", "HARMONICFITNESS_HOME",
-                                                                     "HARMONICFITNESS_WEB"}
+                                                                     "HARMONICFITNESS_WEB", "HARMONICFITNESS_BLOCKS"}
             r = engine.run(root, home, [])
         self.assertEqual(r.code, 0)
         got = dict(line.split("=", 1) for line in r.stdout.splitlines())

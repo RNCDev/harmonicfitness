@@ -25,8 +25,13 @@ from pydantic_ai.messages import NativeToolCallPart, RetryPromptPart
 
 from .. import costs
 from . import tools
+from .shared import pagetext
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# a draft, a brief and a menu as text, read as the engine reads them
+PLACE, SEGMENT, MENU_ENTRY, ABOUT_HEAD = pagetext.PLACE, pagetext.SEGMENT, pagetext.MENU_ENTRY, pagetext.ABOUT_HEAD
+sections, split, coach_brief = pagetext.sections, pagetext.split, pagetext.coach_brief
+_plain, _section, _menu_entries = pagetext.plain, pagetext.section, pagetext.menu_entries
 # Of a rest's words, about the story's: a rest whose share is under SMALLEST_STORY carries none. Raised from 0.7 and
 # 0.55 in 0.82.0: the listener asked for half the session to be stories (content.toml's story_share), and their
 # sessions measured 28 to 30 percent; COACHING_FLOOR still keeps a short slot's breath, setup and cues whole.
@@ -50,7 +55,6 @@ STORY_WORDS = 140      # what a story is asked to run to, before the skeleton sa
 # A model measured on its own gets its own share, by a part of its id ("claude-haiku": 0.8), ahead of its family's.
 AIMS = {"gemini": 0.7, "other": 0.85}
 SILENCE = 8.0          # draft.MAX_SILENCE: a fixed hold or pause past it is refused, so the coach talks through it
-PLACE = re.compile(r"[ \t]*\[story\]\s*\[/story\]", re.IGNORECASE)   # a skeleton's mark for a piece told during the work
 STORY_REST = re.compile(r"\b(rest|transition|recover\w*)\b", re.IGNORECASE)
 NOT_STORY = re.compile(r"\b(welcome|close|cool[- ]?down|warm[- ]?up)\b", re.IGNORECASE)
 # a set's changeover as a skeleton names it in the set's label ("Seated twist, 30 seconds, then 10 seconds' rest"):
@@ -63,7 +67,6 @@ def rest_label(label: str) -> bool:
     """A label naming a rest or transition segment, not a set with its changeover."""
     return bool(STORY_REST.search(CHANGEOVER.sub("", label)))
 ROW = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$", re.MULTILINE)
-SEGMENT = re.compile(r"^@@\s*(\d+)\s*\|\s*(.*?)\s*$")
 TIMED = re.compile(r"\[(?:hold|pause) (\d+(?:\.\d+)?)s\]")
 TOLD = re.compile(r"^- (?:\d{4}-\d{2}-\d{2} )?[^/\n]+/ [a-z_]+: (.+)$", re.MULTILINE)
 # a stock piece in the content plan, as tools.run hands it on: its path is me/... by then (0.76.0; the absolute path
@@ -238,15 +241,6 @@ class NotReady(Exception):
     """write_script can't run on this draft yet: the message says what to do first."""
 
 
-def sections(text: str) -> dict[str, str]:
-    """A Markdown file's `## ` sections, by heading."""
-    out = {}
-    for part in re.split(r"^## ", text, flags=re.MULTILINE)[1:]:
-        head, _, body = part.partition("\n")
-        out[head.strip()] = body.strip()
-    return out
-
-
 def bullets(section: str, *titles: str) -> str:
     """The bullets of `section` whose bold title starts with one of `titles`, in that order."""
     found = []
@@ -295,7 +289,7 @@ def guides(engine_root: str) -> dict[str, str]:
                        f"## Keeping them engaged\n{engaged}" + "\n" + bullets(safety, "Never invent facts")
                        + voice(*(h for h in tts if h != "The draft")))
     out["top-up"] = out["research"]
-    out["find"] = task("find.md")   # and its researcher's
+    out["find"] = _read(os.path.join(engine_root, "knowledge", "find.md")).strip()   # and its researcher's
     planning = sections(_read(os.path.join(engine_root, "knowledge", "planner.md")))   # and its planner's (planner.py)
     out.update({"asks": planning["Asks"], "plan": planning["Plan"], "check-plan": planning["Check"], "fit": planning["Fit"],
                 "same": planning["Same"], "describe": planning["Describe"]})
@@ -306,20 +300,6 @@ def guides(engine_root: str) -> dict[str, str]:
 def budgets(report: str) -> dict[int, int]:
     """A lint report's word budgets (a skeleton's) by segment number."""
     return {int(m.group(1)): int(m.group(3)) for m in ROW.finditer(report)}
-
-
-def split(text: str) -> tuple[list[str], list[tuple[str, str, int, list[str]]]]:
-    """A draft as (its lines before the first segment, its segments as (the @@ line, label, seconds, body lines))."""
-    head, segs = [], []
-    for line in text.split("\n"):
-        m = SEGMENT.match(line)
-        if m:
-            segs.append((line, m.group(2), int(m.group(1)), []))
-        elif segs:
-            segs[-1][3].append(line)
-        else:
-            head.append(line)
-    return head, segs
 
 
 def steady(segs: list) -> set[int]:
@@ -343,65 +323,6 @@ def slots(segs: list, budget: dict[int, int]) -> dict[int, tuple[int, int]]:
         if story >= SMALLEST_STORY:
             out[n] = (whole - story, story)
     return out
-
-
-def coach_brief(brief: str, ids: list[str]) -> str:
-    """The brief as the trainer needs it: all but the safe menu, whose entries it keeps only for the plan's
-    movements, and only the Counts and Voice lines of Writing it."""
-    parts, menu = [], ""
-    for head, body in sections(brief).items():
-        if head == "Safe menu":
-            body = _menu_entries(body, ids)
-            menu = " ".join(ln.split("; ")[1] for ln in body.split("\n") if ln.startswith("- **") and ln.count("; ") > 1).lower()
-        elif head == "Equipment notes":   # the kit's own note, and those for equipment the plan uses
-            notes = [p for p in re.split(r"\n(?=\*\*)", body) if p.strip()]
-            body = "\n".join(p for i, p in enumerate(notes) if i == 0 or any(
-                w.rstrip("s") in menu for w in re.findall(r"[a-z]{4,}", p.split("**")[1].lower() if "**" in p else "")))
-        elif head == "Writing it":
-            body = "\n".join(ln for ln in body.split("\n") if ln.startswith(("- Counts:", "- Voice:")))
-        parts.append(f"## {head}\n{body}")
-    return brief.split("\n## ", 1)[0].strip() + "\n\n" + "\n\n".join(parts)
-
-
-def _plain(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
-
-
-# a movement's line, whatever the brief tags it with after its id ("liked", "in the last session"): read without the tags,
-# a repeated movement reached the writers with no notes, no side and no limit
-MENU_ENTRY = re.compile(r"^- \*\*(.+?)\*\* \(`([^`]+)`(?:, [^)]*)?\)")
-
-
-def _menu_entries(menu: str, ids: list[str]) -> str:
-    """The safe menu's entries for the plan's movements, each named on the movements: line by its id or its name
-    ("wall-slide" or "wall slide": the agent writes either, and the build reads both)."""
-    keep, group, entry, side_note = [], "", [], ""
-    lines = menu.split("\n")
-    wanted = {_plain(i) for i in ids}
-
-    def flush():
-        m = MENU_ENTRY.match(entry[0]) if entry else None
-        if m and (_plain(m.group(1)) in wanted or _plain(m.group(2)) in wanted):
-            keep.extend(entry)
-    for i, ln in enumerate(lines):
-        if ln.startswith("### "):
-            flush()
-            entry = []
-            group = ln[4:].strip()
-            if group == "Healthy side only" and i + 1 < len(lines) and not lines[i + 1].startswith("- "):
-                side_note = lines[i + 1]
-        elif ln.startswith("- **"):
-            flush()
-            entry = [ln + (" (healthy side only)" if group == "Healthy side only" else "")]
-        elif ln.startswith("  ") and entry:
-            entry.append(ln)
-        elif "LIGHT ONLY" in ln and not entry:
-            keep.insert(0, ln)
-    flush()
-    return "\n".join(keep + ([side_note] if side_note and any("healthy side only" in k for k in keep) else []))
-
-
-ABOUT_HEAD = re.compile(r"^  (\S[^\n]*?) \([^)\n]*\):$", re.MULTILINE)
 
 
 def sheets(segs: list, about: str, menu: str) -> dict[int, str]:
@@ -447,11 +368,6 @@ def sheets(segs: list, about: str, menu: str) -> dict[int, str]:
             lines.append(f"Next: {segs[n][1]}.")
         out[n] = "\n".join(lines)
     return out
-
-
-def _section(sheet: str, start: str) -> str:
-    m = re.search(rf"^## {re.escape(start)}.*?(?=^## |\Z)", sheet, re.MULTILINE | re.DOTALL)
-    return m.group(0).strip() if m else ""
 
 
 def told_titles(plan: str) -> list[str]:
@@ -856,19 +772,8 @@ def _home_text(deps, rel: str) -> str:
 
 
 def never_said(deps) -> str:
-    """The listener's Never bring up lines as a section for the writers who speak (the host and the review): the
-    researcher reads them with the rest of content.md, but the host is handed the date and the weather beside them,
-    and named the weekday to a listener whose list rules it out (2026-11-22). Template hints and "nothing" left
-    out, as interests.never reads them; "" when there are none."""
-    lines = []
-    for ln in _section(_home_text(deps, "content.md"), "Never bring up").split("\n")[1:]:
-        text = ln.strip().lstrip("-* ").strip()
-        if text and not text.startswith("[") and text.casefold() not in ("nothing", "none"):
-            lines.append(f"- {text}")
-    if not lines:
-        return ""
-    return ("# Never bring up\n\nThe listener's own list: none of it is said anywhere in the script, in a story or "
-            "a line of coaching, whatever the notes, the time or the weather here give.\n" + "\n".join(lines) + "\n\n")
+    """The listener's Never bring up lines as a section for the writers who speak (the host and the review)."""
+    return pagetext.never_said(_home_text(deps, "content.md"))
 
 
 def _stock(deps, plan: str) -> str:

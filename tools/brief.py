@@ -114,11 +114,6 @@ def rep_seconds(m: catalog.Movement, pace: float = 1.0) -> float:
     return max(round(m.seconds_per_rep * pace * 4) / 4, 1.0)
 
 
-def _blocks_on() -> bool:
-    """Whether a plan is laid out as blocks today (tools/skeleton.py's lay_out_blocks)."""
-    return os.environ.get("HARMONICFITNESS_BLOCKS") == "1"
-
-
 def _timing(m: catalog.Movement, pace: float = 1.0, first: Optional[int] = None) -> str:
     each = (f"{rep_seconds(m, pace):g} s a rep" if m.measure == "reps" else f"timed, {m.hold_seconds} s a hold")
     if first is not None:
@@ -180,7 +175,7 @@ def menu_lines(cat: catalog.Catalog, scr, sides: Dict[str, str], likes, last_ids
     def entry(m, side=None):
         where = f"{side} side only" if side else ("one side at a time" if m.sided else "")
         first = None
-        if _blocks_on():   # what the skeleton lays out before this movement's first go, at least
+        if skeleton.blocks_on():   # what the skeleton lays out before this movement's first go, at least
             first = skeleton.setup_seconds(m, scr.level, 1, skeleton.limited(m, {x.area for x in scr.limits}, side))
         facts = [m.position + (f", {where}" if where else ""), _needs(m), _timing(m, pace, first),
                  f"{_kind(m)}, {m.level}", ", ".join(m.muscles)]
@@ -404,7 +399,7 @@ PAIRED = 78   # seconds a paired or looped 45-second set takes with its rests, a
 def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_sets: int = context.MOST_SETS) -> List[str]:
     goal, minutes = request["goal"], request["minutes"]
     total = minutes * 60
-    share = sessions.moving(sess, goal, scr.level) if _blocks_on() else None
+    share = sessions.moving(sess, goal, scr.level) if skeleton.blocks_on() else None
     heavy = share and sessions.MOVING[goal] == "heavy"
     out = ["Guidance, not a plan: choose a shape inside it that suits this listener today. Where a dose "
            "range and a rule below disagree, the range is the level's and the rule says where in it to land.", "",
@@ -481,7 +476,7 @@ def _programming_lines(sess: sessions.Sessions, request: dict, scr, log, most_se
             + ("" if share else "A set with its rest takes about two minutes, about a minute and a quarter when paired (the "
                "switch between the halves, the rest after the pair). ")
             + "Plan from the lint's spoken column, not from the word guess."]
-    if _blocks_on():
+    if skeleton.blocks_on():
         later = sess.setup_seconds[scr.level]
         out += ["", "Blocks: code lays each rest, set and side as its own block of fixed length and never moves a "
                 "set's work, so count the setups in the plan. Each movement's first set has at least the seconds the "
@@ -794,12 +789,16 @@ def main(argv=None):
     ap.add_argument("--full", action="store_true",
                     help="print every movement's coaching notes in the menu (by default only those that touch "
                          "today's limits or work one side; movements --about prints the rest)")
+    ap.add_argument("--quiet", action="store_true", help="with --save: print only where it was saved, and what other equipment would open up "
+                                                          "(./harmonicfitness plan prints the page a session is planned from)")
     ap.add_argument("--log", help="the log to read (default: the context folder's)")
     cli.today_arg(ap)
     ap.add_argument("--coach", dest="voice",
                     help="the coach the script is written for: how they talk, and their words a minute "
                          "(default: the one used last)")
     args = ap.parse_args(argv)
+    if args.quiet and not args.save:
+        ap.error("--quiet goes with --save")
 
     # The files first: a damaged catalog, session rules or profile is that file's problem (exit 1 through cli.run),
     # never "the command was wrong". Then every flag is checked (exit 64) before anything is computed.
@@ -816,7 +815,7 @@ def main(argv=None):
                           context.feedback(args.log), voice=args.voice, compact=not args.full,
                           now=None if args.today else datetime.datetime.now())
     text = "\n".join(lines) + "\n"
-    print(text, end="")
+    print("\n".join(x for x in lines if x.startswith("- Would open up")) + "\n" if args.quiet else text, end="")
     if save:
         brief, menu_file = draft.brief_path(save), draft.menu_path(save)
         fileio.atomic_write(brief, text)

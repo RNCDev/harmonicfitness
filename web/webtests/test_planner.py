@@ -13,6 +13,7 @@ from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, Tool
 
 from webapp import agent  # noqa: E402
 from webapp.agent import blockwriter, planner, tools, writers  # noqa: E402
+from webapp.agent.shared import hosting, planning  # noqa: E402,F401
 
 BRIEF = ("# Today's brief: strength, 30 minutes\n\n## The listener\n- Level: experienced, in their words.\n\n"
          "## Safe menu\n### squat\n"
@@ -46,7 +47,7 @@ class Planner(unittest.TestCase):
             return type("R", (), {"output": out, "all_messages": lambda self: []})()
         deps = tools.Deps(engine_root=".", home=".", keys={}, today="2026-12-27", now="2026-12-27 Sunday 08:00")
         with mock.patch.object(planner, "_asked", asked), mock.patch.object(planner, "_brief", lambda *a: BRIEF), \
-                mock.patch.object(blockwriter, "saved_menu", lambda *a: MENU), \
+                mock.patch.object(planning, "saved_menu", lambda *a: MENU), \
                 mock.patch.object(tools, "plan_skeleton", lambda *a: tools.ToolResult(code=0, output=SKELETON)):
             return asyncio.run(planner.plan(deps, None, None, "me/x.draft.txt", [])), prompts
 
@@ -70,7 +71,7 @@ class Planner(unittest.TestCase):
         self.assertIsNone(got)
 
     def test_sorting_the_menu_loses_no_movement_side_or_rule(self):
-        page = planner.sorted_menu(BRIEF, MENU)
+        page = planning.sorted_menu(BRIEF, MENU)
         for once in ("`goblet-squat`", "`knee-circles`", "`odd-one`", "`step-up`", "right side only", "LIGHT ONLY today",
                      "Only the named side works", "Loads on hand: dumbbells 20, 35, 70 lb"):
             self.assertEqual(page.count(once), 1, once)
@@ -85,7 +86,7 @@ class Varied(unittest.TestCase):
             {"id": i, "name": i.replace("-", " "), "aliases": [], "level": "novice", "main": ["strength"], "loaded": True, "easy": False,
              "patterns": [p], "used": uses.get(i, 0)} for i, p in patterns.items()]}
         items = [{"movement": i, "seconds": 45} for i in chosen]
-        return planner.samey(menu, [tools.PlanPart.model_validate({"name": "Main", "items": items})], asked)
+        return planning.samey(menu, [tools.PlanPart.model_validate({"name": "Main", "items": items})], asked)
 
     ALL = ["goblet-squat", "deadlift", "floor-press", "bent-over-row", "woodchop"]
 
@@ -100,11 +101,11 @@ class Varied(unittest.TestCase):
         menu = {"request": {"goal": "general", "level": "novice"}, "movements": [
             {"id": f"squat-{i}", "name": f"drill number{i}", "level": "novice", "main": ["strength"], "loaded": True, "easy": False,
              "patterns": ["squat"], "used": 0} for i in range(20)]}
-        hands = {frozenset(planner.deal("", menu, "a full body with number7")) for _ in range(20)}
+        hands = {frozenset(planning.deal("", menu, "a full body with number7")) for _ in range(20)}
         self.assertGreater(len(hands), 5)
         for out in hands:
             self.assertNotIn("squat-7", out)
-            self.assertIn(20 - len(out), (planner.HAND, planner.HAND + 1))
+            self.assertIn(20 - len(out), (planning.HAND, planning.HAND + 1))
 
     def test_a_plan_from_outside_its_hand_is_sent_back(self):
         menu = {**MENU, "movements": [{**e, "patterns": ["squat"]} for e in MENU["movements"]]}
@@ -116,7 +117,7 @@ class Varied(unittest.TestCase):
             return type("R", (), {"output": answers.pop(0), "all_messages": lambda self: []})()
         deps = tools.Deps(engine_root=".", home=".", keys={}, today="2026-12-29", now="2026-12-29 Tuesday 08:00")
         with mock.patch.object(planner, "_asked", asked), mock.patch.object(planner, "_brief", lambda *a: BRIEF), \
-                mock.patch.object(blockwriter, "saved_menu", lambda *a: menu), mock.patch.object(planner, "deal", lambda *a: {"goblet-squat"}), \
+                mock.patch.object(planning, "saved_menu", lambda *a: menu), mock.patch.object(planning, "deal", lambda *a: {"goblet-squat"}), \
                 mock.patch.object(tools, "plan_skeleton", lambda *a: tools.ToolResult(code=0, output=SKELETON)):
             _, made = asyncio.run(planner.plan(deps, None, None, "me/x.draft.txt", []))
         self.assertIs(made.parts[0], step)
@@ -182,7 +183,7 @@ class BlockModels(unittest.TestCase):
         tale = blockwriter.Tale(number=1, topic="-", title="T", source="-", material="When it rained, nobody came. After that, They left "
                                 "for Boston with Marlowe.")
         def told(line, used=()):
-            return list(blockwriter.told_in(f"clock: blocks\n@@ 60 | talk | Welcome\n{line}\n", [tale], list(used)))
+            return list(hosting.told_in(f"clock: blocks\n@@ 60 | talk | Welcome\n{line}\n", [tale], list(used)))
         self.assertEqual(told("When you wake. After that, They say hello."), [])
         self.assertEqual(told("So Marlowe went to Boston."), [1])
         self.assertEqual(told("Hello.", [1]), [1])
