@@ -4,6 +4,31 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.124.0] - 2026-12-29
+
+64 more movements, most of them for bodyweight and dumbbells, and a planner on the web app that uses the whole library instead of the same few lifts.
+
+### Changed
+- **The web app's plans differ from one another.** Over 30 separate plans for a full-body dumbbell or free-weight session (three invented listeners, no history), the goblet squat was in 25, and any two of one listener's plans shared 45 to 49 percent of their main movements. Now code deals each plan a few movements of each kind at random, keeping any the listener asked for by name or marked as liked, and up to two from recent sessions to progress. Over 30 more plans they share 6 to 21 percent (the most for a novice, whose menu is smallest), and use 62 different main movements where they used 27.
+- **A full body trains all of it:** a squat or lunge, a hinge, a push, a pull and trunk work. Code sends back a plan that leaves one out when the menu has it.
+- **A main movement in two of the last four sessions rests,** where another trains the same thing and the listener didn't ask for it. A workout built on a computer reads the same rule in its brief.
+
+### Added
+- **64 movements** (346 to 410), where bodyweight and dumbbells had the fewest. With dumbbells, a mat, a chair and a towel, rotation goes from 1 to 13, vertical push from 5 to 11, horizontal pull from 9 to 15, horizontal push from 12 to 20, carries from 4 to 9 and arms from 13 to 19. Vertical pull gains only one: there are few honest ones without a bar.
+  - Rotation: seated and standing torso rotations, a dumbbell woodchop and its half-kneeling lift, a half get-up, a Russian twist and others.
+  - Pushes: a push-up from the knees, which the catalog had only with handles, five harder push-ups, a push press, a see-saw press, a Z press.
+  - Pulls: gorilla, dead-stop, rear-delt and bird dog rows, and two towel holds that need no weight.
+  - Carries on the spot, for a small room: suitcase, farmer, goblet and overhead marches.
+  - Legs, hips and arms: suitcase, front and skater squats, a curtsy lunge, bridges and reverse planks, four curls, a side-lying external rotation.
+- Existing movements they connect to gained easier and harder links to them; nothing else about the older movements changed.
+- Their safety answers are worked out from their joint ratings, none by hand. The sources, and what was left out, are in `knowledge/research/2026-12-29-movement-library-3.md`: exercise libraries and trainers' pages rather than trials.
+
+### Fixed
+- The web app's planner read the menu in the catalog's order, so the movements recent sessions hadn't used no longer came first (since 0.118.0).
+
+### For forks
+- Nothing to migrate. The saved menu's movements now also carry `patterns` and `used`. A fork's own catalog entries must not take the new names or aliases (the catalog's check says which).
+
 ## [0.123.1] - 2026-12-27
 
 ### Changed

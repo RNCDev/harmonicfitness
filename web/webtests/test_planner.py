@@ -76,6 +76,58 @@ class Planner(unittest.TestCase):
             self.assertEqual(page.count(once), 1, once)
 
 
+class Varied(unittest.TestCase):
+    """A plan isn't the last few over again, and a full body trains all of it, where the menu allows."""
+    def said(self, uses: dict, chosen: list[str], asked="a full body workout", goal="general"):
+        patterns = {"goblet-squat": "squat", "front-squat": "squat", "deadlift": "hinge", "floor-press": "horizontal-push",
+                    "bent-over-row": "horizontal-pull", "woodchop": "rotation"}
+        menu = {"request": {"goal": goal, "level": "novice"}, "movements": [
+            {"id": i, "name": i.replace("-", " "), "aliases": [], "level": "novice", "main": ["strength"], "loaded": True, "easy": False,
+             "patterns": [p], "used": uses.get(i, 0)} for i, p in patterns.items()]}
+        items = [{"movement": i, "seconds": 45} for i in chosen]
+        return planner.samey(menu, [tools.PlanPart.model_validate({"name": "Main", "items": items})], asked)
+
+    ALL = ["goblet-squat", "deadlift", "floor-press", "bent-over-row", "woodchop"]
+
+    def test_a_movement_done_again_and_again_rests_where_another_can_stand_in(self):
+        said = self.said({"goblet-squat": 2, "deadlift": 4}, self.ALL)
+        self.assertEqual(len(said), 1)   # the deadlift has no other hinge here
+        self.assertIn("front-squat", said[0])
+        self.assertEqual(self.said({"goblet-squat": 1}, self.ALL), [])
+        self.assertEqual(self.said({"goblet-squat": 4}, self.ALL, asked="full body, heavy squats"), [])
+
+    def test_a_hand_is_dealt_afresh_and_holds_what_they_asked_for(self):
+        menu = {"request": {"goal": "general", "level": "novice"}, "movements": [
+            {"id": f"squat-{i}", "name": f"drill number{i}", "level": "novice", "main": ["strength"], "loaded": True, "easy": False,
+             "patterns": ["squat"], "used": 0} for i in range(20)]}
+        hands = {frozenset(planner.deal("", menu, "a full body with number7")) for _ in range(20)}
+        self.assertGreater(len(hands), 5)
+        for out in hands:
+            self.assertNotIn("squat-7", out)
+            self.assertIn(20 - len(out), (planner.HAND, planner.HAND + 1))
+
+    def test_a_plan_from_outside_its_hand_is_sent_back(self):
+        menu = {**MENU, "movements": [{**e, "patterns": ["squat"]} for e in MENU["movements"]]}
+        prompts, step = [], tools.PlanPart.model_validate({"name": "Main", "items": [{"movement": "step-up", "seconds": 60}]})
+        answers = [planner.Plan(thinking="", format="strength", parts=[p]) for p in (part("70 lb"), step)] + [planner.Misses(misses=[])]
+
+        async def asked(deps, who, agent, model, prompt, usage, history=None):
+            prompts.append(prompt)
+            return type("R", (), {"output": answers.pop(0), "all_messages": lambda self: []})()
+        deps = tools.Deps(engine_root=".", home=".", keys={}, today="2026-12-29", now="2026-12-29 Tuesday 08:00")
+        with mock.patch.object(planner, "_asked", asked), mock.patch.object(planner, "_brief", lambda *a: BRIEF), \
+                mock.patch.object(blockwriter, "saved_menu", lambda *a: menu), mock.patch.object(planner, "deal", lambda *a: {"goblet-squat"}), \
+                mock.patch.object(tools, "plan_skeleton", lambda *a: tools.ToolResult(code=0, output=SKELETON)):
+            _, made = asyncio.run(planner.plan(deps, None, None, "me/x.draft.txt", []))
+        self.assertIs(made.parts[0], step)
+        self.assertNotIn("`goblet-squat`", prompts[0])
+        self.assertIn("goblet-squat: not on the menu", prompts[1])
+
+    def test_a_full_body_leaves_nothing_out(self):
+        self.assertIn("woodchop", self.said({}, self.ALL[:-1])[0])
+        self.assertEqual(self.said({}, self.ALL[:-1], goal="strength"), [])
+
+
 class Asked(unittest.TestCase):
     """What those who plan and write are told the listener asked for."""
     def test_the_request_outlives_the_check_in(self):

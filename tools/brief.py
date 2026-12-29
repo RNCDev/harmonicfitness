@@ -247,7 +247,8 @@ def _week_lines(cat: catalog.Catalog, log, today: datetime.date, feedback: List[
         n = min(len(log), RECENT)
         out.append(f"- Variety: the last {n} sessions used {len(uses)} different movements, and kept coming back to "
                    + ", ".join(f"{cat.movements[i].name} ({k} of {n})" for k, i in often[:10])
-                   + ". Keep one or two main movements from the last two sessions, to progress them; the rest of "
+                   + ". Keep one or two main movements from the last two sessions, to progress them, but rest any the "
+                   "last four used twice or more; the rest of "
                    "today, warm-up and cool-down included, comes from movements the menu shows untagged (listed first "
                    "in each group), unless the listener asked for one again or the menu has no other suitable choice. "
                    "A harder version of one done before counts as new. Say what's new today.")
@@ -769,7 +770,7 @@ def build(request: dict, cat: catalog.Catalog, sess: sessions.Sessions, profile,
                          light={m.id for m in scr.sel.allowed + scr.sel.healthy_side_only
                                 if _limited(m, scr.limits, sides.get(m.id, ""))},
                          weights={"unit": weights[0], **{e: ws for e, ws in weights[1].items() if e in scr.equipment}}
-                         if loads else None)
+                         if loads else None, uses=recent_uses(cat, log))
     return out, record
 
 
