@@ -852,7 +852,7 @@ def _start_stories(ctx: RunContext[Deps], args: list[str]) -> None:
     deps.content_for = draft
     if clocked:
         deps.asks_job = asyncio.run_coroutine_threadsafe(planner.asks(deps, model, ctx.usage, draft), deps.loop)
-    search = [NativeTool(replace(t, max_uses=writers.SEARCHES) if clocked else t) for t in native_tools(model)]   # OpenRouter holds it
+    search = room_search(model)
     deps.content_job = asyncio.run_coroutine_threadsafe(
         blockwriter._tales(deps, model, ctx.usage, draft, search, int(minutes), *hosting.expected(int(minutes)),
                            deps.asks_job) if clocked else
@@ -1107,8 +1107,7 @@ async def _fill(ctx: RunContext[Deps], path: str, build_name: str | None, coach:
     model = getattr(ctx.model, "wrapped", ctx.model)   # the turn's model, without the narration
     began = time.monotonic()
     try:
-        draft, note = await writers.write(deps, model, ctx.usage, path, [NativeTool(t) for t in native_tools(model)],
-                                          build_name, coach)
+        draft, note = await writers.write(deps, model, ctx.usage, path, room_search(model), build_name, coach)
     except writers.NotReady as e:
         _say(deps, WRITING_STEP, "write_script", 0, n)
         return tools._refuse(str(e))
@@ -1557,6 +1556,12 @@ def native_tools(model) -> list:
     except (AttributeError, NotImplementedError):
         return []
     return [SEARCH] if WebSearchTool in supported else []
+
+
+def room_search(model) -> list:
+    """The researcher's web search, held to writers.SEARCHES a request however the draft was planned (OpenRouter holds
+    Muse Ember to it: 3 of the 7 it asked for, 2026-12-29)."""
+    return [NativeTool(replace(t, max_uses=writers.SEARCHES)) for t in native_tools(model)]
 
 
 def listener_lines(prompt: str | None, history=None) -> list[str]:

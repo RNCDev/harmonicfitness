@@ -4,6 +4,11 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.126.1] - 2026-12-29
+
+### Fixed
+- **The web app's story research makes at most three web searches a request, however the workout was planned.** When code planned the session it was already held to three. When the agent planned it, the limit was still eight, at about 0.7 cents a search.
+
 ## [0.126.0] - 2026-12-29
 
 HarmonicFitness no longer keeps your folder on GitHub: a linked computer syncs with the web app before and after each workout, and that's the only way `me/` travels.
