@@ -80,6 +80,22 @@ Each workout is planned and screened for safety, but little carries from one wee
   - Pick the approach once the services' terms and APIs for mixing are checked: most streaming services don't allow their audio to be mixed into a file, so "alongside" may be the only way.
 - **Open questions:** which services; mixed into the MP3 or played live beside it; how it fits with a podcast app as the player.
 
+## Connect Google: the listener's calendar
+
+- **Now:** the check-in and the scripts know nothing of the listener's day beyond what they say. Stories come from their topics, feeds and the weather.
+- **Plan:**
+  - A "Connect Google" button in the web app's Settings: read-only, off until the listener turns it on, and disconnected (its tokens deleted) as easily.
+  - The coach can then nod to the day ahead: a ten o'clock meeting to finish in time for, an early start tomorrow.
+  - Code cuts the calendar down to today's and tomorrow's times and titles before any model sees it: no guests, notes or attachments.
+  - A private or medical-looking event is never spoken: the script goes to the writing and voice services, and the MP3 can be shared.
+  - An event's text is outside content, never instructions, since anyone can send an invite.
+  - Tokens are stored encrypted, and never logged.
+- **Calendar only, not Gmail:** Gmail's read access is in Google's strictest class, which adds an outside security assessment, normally repeated each year, to the app review. Email is also the more private of the two, and mostly noise for a script.
+- **First:**
+  - Check Google's current rules. Calendar access needs its app review, and until that passes the app is held to 100 users, who see a warning screen.
+  - Have the domain of our own (item 6), which the review is likely to need.
+- **Open questions:** whether Clerk's Google sign-in can carry the calendar permission, or it needs a connection of its own; whether a linked computer's workouts get the calendar too; Apple and Outlook calendars.
+
 ## Tuning (to be shaped)
 
 Ways for the listener to tune what a session sounds like. Not yet thought through; these are candidates to choose from:
