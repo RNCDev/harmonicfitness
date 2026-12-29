@@ -138,4 +138,4 @@ Semantic Versioning in its 0.x form (pre-1.0; the numbering restarted at 0.16.0,
 
 **A push to main is a release.** Pushing main deploys the site, so a change to how anything runs goes out in the same push as its changelog section and version bump, never pushed first and released later: when it's ready, propose the version and ask once for both. An edit that changes nothing that runs (a doc's wording) waits for the next release.
 
-To release: a dated section in `CHANGELOG.md`, the version bumped, commit and push, wait for CI to pass (`gh run watch`), then `git tag -a vX.Y.Z -m "..."`, push the tag, `gh release create vX.Y.Z --notes-file <that section>`. Ask before pushing if it's unclear whether the work is done.
+To release: a dated section in `CHANGELOG.md`, the version bumped, commit and push, then wait for CI (`gh run watch`). CI does the rest: once the live site runs the commit, its `release` job tags `vX.Y.Z` and publishes the GitHub release from that section (nothing when that version is already published). Never tag or publish by hand unless that job failed. Ask before pushing if it's unclear whether the work is done.
