@@ -12,7 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, computed_field, model_validator
 from pydantic_ai import Agent, ModelRetry
 
-from . import tools, writers
+from . import judge, tools, writers
 from .shared import hosting, planning
 
 
@@ -73,6 +73,8 @@ UNTOLD = "the coach's own talk"   # a session's topics in the log code writes, u
 TELLER = Agent(output_type=Tales, retries=2)
 
 STORIES = 3        # the stories find.md asks for
+SPARES = 2         # and those asked for past a session's places, so the best are told: the searches are the cost, and five
+                   # stories came from the three that found three (2.5 cents both ways, 12 asks each, 2026-12-30)
 
 
 
@@ -103,18 +105,26 @@ class Fit(BaseModel):
 FIT = Agent(output_type=Fit, retries=2)
 
 
-def teller(deps, model, usage, count: int, wanted=None, flat: set[str] | None = None) -> Agent:
+def teller(deps, model, usage, count: int, wanted=None, flat: set[str] | None = None, short: int = 0) -> Agent:
     """The researcher, its answer held to its shape by code: whole stories, enough of them, each with its ending (a small
     model told the ending in the material and left the field empty, so every story it found was dropped, 2026-12-27),
     and, by a fresh read of each answer, on what they asked to hear (`wanted`, a future of planner.asks) and worth
-    retelling: the titles that aren't go in `flat`, to be told last. Sent back twice at most: what's still short then is
-    used as it is."""
+    retelling: the titles that aren't go in `flat`, to be told last. With `count` stories whole and worth telling, a
+    spare with something wrong is dropped, never sent back for. Nor is a list without its short items (`short` were asked
+    for) let through at once. Sent back twice at most: what's still short then is used as it is."""
     agent, tries = Agent(output_type=Tales, retries=3), []
     flat = set() if flat is None else flat
 
+    def faults(s: Tale) -> list[str]:
+        """What a story still lacks."""
+        words = len(s.material.split())
+        return ([f'story {s.number} "{s.title}": `ending` is empty. Say how it came out, from your results.'] * (len(s.ending.split()) < ENDING)
+                + [f'story {s.number} "{s.title}": only {words} words of material; it needs 250 to 350, '
+                   "with the names, numbers and turns your results give."] * (words < WHOLE))
+
     async def read(got: Tales) -> list[str]:
         try:
-            talk = [a.want for a in await asyncio.wrap_future(wanted) if a.about == "talk"]
+            talk = await wants(wanted)
             found = "\n\n".join(f"{s.number} ({s.kind}) {s.title}: " + (f"{s.material}\nHow it ends: {s.ending or 'not given'}" if s.kind == "story" else s.material)
                                 for s in got.stories)
             r = (await writers._ask(deps, "research", FIT, model, "What they want to hear:\n" + ("\n".join(f"- {x}" for x in talk) or "- nothing named")
@@ -126,9 +136,10 @@ def teller(deps, model, usage, count: int, wanted=None, flat: set[str] | None = 
             dull = [s for s in got.stories if s.kind == "story" and s.number in r.flat]
             flat.clear()
             flat.update(s.title for s in dull)
+            enough = len([s for s in got.stories if s.kind == "story" and s not in dull and not faults(s)]) >= count
             return ([f"they asked to hear this and nothing here answers it: {x}" for x in (r.missing[:3] if talk else [])]
                     + [f'story {s.number} "{s.title}" is news, not a story: nobody wants something, meets trouble and comes out changed. Bring '
-                       "another in its place." for s in dull])
+                       "another in its place." for s in dull if not enough])
         except Exception as e:  # noqa: BLE001 - a second look only: without it the stories stand
             writers.logline(deps, f"research not read back ({type(e).__name__})")
             return []
@@ -140,14 +151,16 @@ def teller(deps, model, usage, count: int, wanted=None, flat: set[str] | None = 
                 s.kind = "fact"
         wrong = await read(got) if wanted is not None else []
         stories = [s for s in got.stories if s.kind == "story"]
-        for s in stories:
-            if len(s.ending.split()) < ENDING:
-                wrong.append(f'story {s.number} "{s.title}": `ending` is empty. Say how it came out, from your results.')
-            if len(s.material.split()) < WHOLE:
-                wrong.append(f'story {s.number} "{s.title}": only {len(s.material.split())} words of material; it needs 250 to 350, '
-                             "with the names, numbers and turns your results give.")
+        lacking = [s for s in stories if faults(s)]
+        if len([s for s in stories if s not in lacking and s.title not in flat]) >= count:
+            got.stories = [s for s in got.stories if s not in lacking]
+        else:
+            wrong += [x for s in lacking for x in faults(s)]
         if len(stories) < count:
             wrong.append(f"only {len(stories)} whole stories; this session needs {count}.")
+        items = len(got.stories) - len([s for s in got.stories if s.kind == "story"])
+        if items < short // 2:   # five stories crowded them out of two lists in twelve
+            wrong.append(f"only {items} short items; this session needs {short}, from what you've already found.")
         tries.append(len(wrong))
         if wrong and len(tries) < 3:
             writers.logline(deps, f"research sent back: {len(wrong)} to put right")
@@ -157,6 +170,14 @@ def teller(deps, model, usage, count: int, wanted=None, flat: set[str] | None = 
     return agent
 
 
+async def wants(wanted) -> list[str]:
+    """What they asked to hear, from planner.asks (a future of it, or None); none when that failed."""
+    try:
+        return [a.want for a in await asyncio.wrap_future(wanted) if a.about == "talk"] if wanted is not None else []
+    except Exception:  # noqa: BLE001 - it only says which story goes first; asks has logged why
+        return []
+
+
 async def _tales(deps, model, usage, path: str, search, minutes: int,
                  count: int, short: int, wanted=None) -> list[Tale]:
     """The researcher's stories and short items; none when it failed twice, and the session is the coach's talk."""
@@ -164,22 +185,23 @@ async def _tales(deps, model, usage, path: str, search, minutes: int,
     left_out = re.search(r"^skip_formats\s*=\s*\[([^\]]*)\]", writers._home_text(deps, "content.md"), re.MULTILINE)
     never = [kind for kind in ("on", "news") if left_out and f'"{FORMATS[kind]}"' in left_out.group(1)]
     asked = deps.asked
-    ask = writers.Brief(agent=TELLER, guide="find", count=count + 2, ask=(   # one a place: a repeat is written again
+    ask = writers.Brief(agent=TELLER, guide="find", count=count + 2, enough=count, ask=(   # one a place: a repeat is written again
         (f"# What they asked for today, in their words\n\n\"{asked}\"\n\nIf that names something to hear (a story, a subject, a kind of news), "
          "it comes before everything below: search for it first, and again another way if the first search misses. Bring it as story 1, on "
          "that subject and not a neighbor of it (a Tudor story happens in Tudor times), and a spare on it too. Something small they asked "
          "for (an artist, a result) is a short item, with the name or the number that makes it worth hearing.\n\n" if asked else "") +
-        "# What to find\n\n" + (f"This session has {count} place{'s' * (count > 1)} for a story: find {count}, not three. " if count != STORIES else "")
+        f"# What to find\n\nThis session has {count} place{'s' * (count > 1)} for a story, and the best of what you bring are told: "
+        f"find {count + SPARES}, not three. "
         + f"And {short} short items, " + ("of these kinds only: " + ", ".join(k for k in ("on", "news", "fact") if k not in never)) + ". "
         + f"Number everything in one run, the stories first. Search the web at most {writers.SEARCHES} times in all."))
     for again in (False, True):
         one, flat = model if again else aide, set()   # the turn's own model when the small one couldn't
         try:
             found = await writers.stories(deps, one, usage, path, minutes, search,
-                                          brief_for=replace(ask, agent=teller(deps, one, usage, count, wanted, flat)))
+                                          brief_for=replace(ask, agent=teller(deps, one, usage, count, wanted, flat, short)))
             # a story whose ending the searches didn't give is never started: "my notes don't say" cost a listener's trust
             kept = [one for one in found if one.kind not in never and (one.kind != "story" or one.ending.strip())]
-            return sorted(kept, key=lambda one: one.title in flat)   # the session takes as many as it has places, in order
+            return await judge.best(deps, model, kept, judge.subjects(await wants(wanted)), flat)   # the session takes as many as it has places, in order
         except Exception as e:  # noqa: BLE001 - narrowed below, as writers.placed_stories does
             if not writers.stands_in(e, one, model):
                 raise
@@ -243,6 +265,7 @@ async def write(deps, model, usage, path: str, search=(), name: str | None = Non
 
     names = hosting._names(writers._menu_entries(writers.sections(brief).get("Safe menu", ""), ids))
     said = hosting.with_gaps(hosting.written(blocks, hosted.output.blocks, limits, stories), blocks, names)
+    await judge.missed(deps, model, said, full)   # which of a story's sentences the build may take out, where it must
     check = await writers._lint(deps, plain, path, full, name, coach, writers.apply_edits(hosting.with_places(skeleton, set()), edits(said)),
                                 blocks=True)   # its story marks out first: one left in a block with no words reads as unwritten
     text = writers._read(full)

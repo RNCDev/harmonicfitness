@@ -146,6 +146,21 @@ class Metered(WrapperModel):
             if line is not None:
                 root.items.append(line)
 
+    def decided(self, who: str, model: str, seconds: float, usage: dict, error: str | None = None) -> None:
+        """A decision model's request (agent/judge.py), which no pydantic-ai model makes, in the same sum and items."""
+        try:
+            usd = max(Decimal(0), Decimal(str(usage.get("cost") or 0)))
+        except ArithmeticError:
+            usd = Decimal(0)
+        line = {"kind": "write", "who": who, "phase": self._label()[1], "model": model, "seconds": round(seconds, 2),
+                "tokens_in": _int(usage.get("input_tokens")), "tokens_cached": 0, "tokens_cache_write": 0,
+                "tokens_out": _int(usage.get("output_tokens")), "tokens_thinking": 0, "searches": 0, "usd": usd,
+                "reported": "cost" in usage, "error": error}
+        root = self._root()
+        with root._lock:
+            root._usd += usd
+            root.items.append(line)
+
     async def request(self, messages, model_settings, model_request_parameters):
         began = time.monotonic()
         try:

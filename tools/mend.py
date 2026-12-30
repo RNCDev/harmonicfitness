@@ -9,6 +9,7 @@ words, two things are held, by taking a sentence out rather than refusing the sc
 And a welcome that leaves out who made the session, when to stop or today's limits is given that line. The rest is what
 a voice can read: figures in words, symbols and marks written plainly, passages short enough for one clip.
 """
+import json
 import re
 import unicodedata
 
@@ -208,11 +209,30 @@ def _unsafe(cat, on_menu, declared, segments, i, role, sentence, said=()):
 
 # --- the clock
 
-def _cuts(paras, welcome):
+VITAL = 2.5   # a judged story sentence's place among the cuts (_cuts: 1 and its score) from which the story is lost without it
+
+
+def missed_path(draft_path):
+    """Where a script's story sentences are kept with how much each would be missed (missed), beside its draft."""
+    return draft_path.removesuffix(".draft.txt") + ".missed.json"
+
+
+def missed(path):
+    """{a story's sentence: how much it would be missed, 0 (not at all) to 2 (the story is lost without it)}, as the web app
+    judged it (webapp/agent/judge.py) beside this draft; {} where nobody did."""
+    try:
+        with open(missed_path(path), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {k: min(max(v, 0), 2) for k, v in got.items() if isinstance(v, (int, float))} if isinstance(got, dict) else {}
+
+
+def _cuts(paras, welcome, judged=None):
     """[(how much it would be missed, paragraph, sentence)] for every sentence that could go: talk from its end, then
-    the middle of a story, then how to set up, and a warning (WARNS) after all of them; never the welcome's safety, nor a
-    block's only sentence. The welcome's safety is what it says of an AI, of pain, and of care or a side of the body, in
-    whatever paragraph the writer put it."""
+    the middle of a story (or, `judged`, the sentence it needs least), then how to set up, and a warning (WARNS) after all
+    of them; never the welcome's safety, nor a block's only sentence. The welcome's safety is what it says of an AI, of
+    pain, and of care or a side of the body, in whatever paragraph the writer put it."""
     import menu as gate
 
     def owed(x):
@@ -230,7 +250,8 @@ def _cuts(paras, welcome):
             elif role in ("cue", "after") and (last or WARNS.search(said[-1])):
                 out.append((0, p, s))
             elif role == "story":
-                out.append((1 if (p, s) not in (told[0], told[-1]) else 3, p, s))
+                known = (judged or {}).get(said[s])
+                out.append(((1 if (p, s) not in (told[0], told[-1]) else 3) if known is None else 1 + round(known, 1), p, s))
             elif role == "setup":
                 out.append((4 if last else 2, p, s))
             elif role == "safety" and (s or last) and not welcome:
@@ -238,16 +259,31 @@ def _cuts(paras, welcome):
     return out if sum(len(SENTENCES.split(text)) for role, text in paras if role != "extra") > 1 else []
 
 
-def trimmed(seg, before, after, length, limit, may_lose=None):
+def trimmed(seg, before, after, length, limit, may_lose=None, judged=None):
     """(the block with no more talk than its time holds, the sentences taken out): the shortest one that makes it fit,
     of those least missed, else the longest of them and look again. `may_lose` is how many cues may be left out whole
-    (blocks.place), None for any number."""
+    (blocks.place), None for any number; `judged` how much each story sentence would be missed (missed): one a story is
+    lost without goes only where the smaller things together don't make room, however well it would fit alone."""
+    if judged:
+        spared = _trimmed(seg, before, after, length, limit, may_lose, judged, VITAL)
+        if spared:
+            return spared
+    return _trimmed(seg, before, after, length, limit, may_lose, judged)
+
+
+def _trimmed(seg, before, after, length, limit, may_lose, judged, under=None):
+    """trimmed, taking only what would be missed less than `under`; None where that isn't enough."""
     paras, gone = _paras(seg), []
 
     def misses(some):
         one = blocks.place(_with(seg, some), before, after, length, limit)
         return bool(one.over) or may_lose is not None and len(one.dropped) > may_lose
-    while misses(paras) and (cuts := _cuts(paras, before is None)):
+    while misses(paras):
+        cuts = [c for c in _cuts(paras, before is None, judged) if under is None or c[0] < under]
+        if not cuts:
+            if under is not None:
+                return None
+            break
         def words(cut):
             return len(SENTENCES.split(paras[cut[1]][1])[cut[2]])
         fits = next((cut for cut in sorted(cuts, key=lambda c: (c[0], words(c))) if not misses(_without(paras, *cut[1:]))), None)
@@ -272,9 +308,10 @@ def fit(segments, placed, length, limit):
 
 # --- the whole draft
 
-def mend(text, cat, menu, voice, bed):
+def mend(text, cat, menu, voice, bed, judged=None):
     """(a block draft's text ready to record, what was done, a line each). A block with no words yet is left alone, and
-    so is `text` where nothing needs doing. `menu` is today's, or {} where there's none to hold the words to."""
+    so is `text` where nothing needs doing. `menu` is today's, or {} where there's none to hold the words to; `judged` is
+    missed()'s."""
     import catalog
     import retime
     segments = draft.parse(text)
@@ -307,7 +344,7 @@ def mend(text, cat, menu, voice, bed):
             done += [f'said for the coach (#1): "{line}"' for line in owed]
         after = segments[i + 1] if i + 1 < len(segments) else None
         before = segments[i - 1] if i else None
-        new, gone = trimmed(_with(seg, paras), before, after, length, limit, blocks.MAY_LOSE)
+        new, gone = trimmed(_with(seg, paras), before, after, length, limit, blocks.MAY_LOSE, judged)
         done += [f'taken out to fit its time (#{i + 1}): "{x}"' for x in gone]
         if welcome and blocks.place(new, before, after, length, limit).over:   # its own safety is too long to fit
             new = _with(seg, _spoken([["safety", line] for line in _owed([], menu)], voice))

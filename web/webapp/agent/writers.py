@@ -235,6 +235,7 @@ class Brief:
     guide: str
     ask: str
     count: int
+    enough: int = 0   # the stories it can do with: with these new, one told before is dropped, and no other is asked for
 
 
 class NotReady(Exception):
@@ -514,10 +515,21 @@ async def retellings(deps, model, usage, found: list, index: ToldIndex) -> dict[
     """{a story's number: the told title it repeats}. Code settles the same article and the same title; a story that
     shares a name with one told is compared with it by a small model, in one request for them all, by who, what and when
     (0.120.0: before, by the words they shared, and "team" and "year" made a player's story a year-end round-up). One
-    it's unsure of, and all of them when it doesn't answer, are new: a repeat costs less than a good story lost."""
+    it's unsure of, and all of them when it doesn't answer, are new: a repeat costs less than a good story lost. A decision
+    model compares them first, a pair at a time (judge.retold), and the small model only where that doesn't answer."""
+    from . import judge   # it reads this module
     out = {s.number: t for s in found if (t := told_same(s, index))}
     maybe = {s.number: (s, hits) for s in found if s.number not in out and (hits := near(s, index))}
     if not maybe:
+        return out
+    pairs = [(n, s, t) for n, (s, hits) in maybe.items() for t in hits]
+    again = await judge.retold(deps, model, [
+        (_print_line(t.get("who"), t.get("what") or "", t.get("when") or "", t["title"]),
+         _print_line(getattr(s, "who", None), s.what, s.when, s.title)) for _, s, t in pairs])
+    if again is not None:
+        for (n, _, t), yes in zip(pairs, again):
+            if yes:
+                out.setdefault(n, t["title"])
         return out
     told = list({id(t): t for _, hits in maybe.values() for t in hits}.values())
     ref = {id(t): n for n, t in enumerate(told, 1)}
@@ -1046,6 +1058,9 @@ async def stories(deps, model, usage, draft: str, minutes: int, search=(),
     places = getattr(deps, "places", None) if isinstance(getattr(deps, "places", None), int) else None
     if brief_for:   # a short item told before is dropped, never worth a request; a story is written again, one a place
         found, repeats = ({n: x for n, x in had.items() if n not in small} for had in (found, repeats))
+        if repeats and sum(getattr(x, "kind", "story") == "story" for n, x in found.items() if n not in repeats) >= brief_for.enough > 0:
+            logline(deps, f"research: {len(repeats)} told before, dropped for spares")
+            return [found[n] for n in sorted(found) if n not in repeats]
     kept = None if brief_for else without_retold(found, repeats, count if places is None else places + 2)
     if kept is not None:
         logline(deps, f"research: {len(repeats)} told before, dropped for spares")

@@ -22,6 +22,7 @@ kill_timeout = 300
   # the block writers write every script (docs/script-clock-design.md). A secret of the same name wins over this line:
   # `fly secrets set HARMONICFITNESS_BLOCKS=0` goes back to the older writers' room with no deploy, and
   # HARMONICFITNESS_WRITER=sonnet has Claude Sonnet write in place of Gemini Helium, for more than twice the cost
+  # HARMONICFITNESS_JUDGE=0 writes without the decision model (webapp/agent/judge.py)
   HARMONICFITNESS_BLOCKS = "1"
   # who speaks the coaches: "heygen" (and Qwen for a recording HeyGen fails), "qwen", or "phonon" (the voice service
   # below). A secret of the same name wins over this line, so `fly secrets set HARMONICFITNESS_SITE_VOICE=qwen` switches

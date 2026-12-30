@@ -4,6 +4,18 @@ All notable changes to HarmonicFitness (called sweatcast through 0.19.0). The fo
 
 ## [Unreleased]
 
+## [0.127.0] - 2026-12-30
+
+On the web app, a story is less likely to lose a sentence it depends on, the best of what was found is told, and one told before is caught more often. A small decision model (Jev, by TypeSafe, through OpenRouter) answers three narrow questions for about a fortieth of a cent a script; code decides what to do with the answers. A script costs what it did, about 8 cents.
+
+### Changed
+- **When a story runs over its time, the sentence taken out is the one it needs least.** Before, code went by where a sentence stood, and often took the one naming who the story was about: it broke 22 of 51 test passages chosen to have a harmless cut, against 8 now. In whole scripts the gain is smaller, since a block often has only one sentence long enough to help: over 24, about 5 stories still lose something they need, against 7. A sentence the story is lost without goes only when the smaller ones together don't make room.
+- **The researcher brings up to five stories instead of three, from the same three searches,** and the best are told. A list with enough good ones is no longer sent back for the weak ones.
+- **A story told before is checked by the same small model,** one pair at a time. Of 96 test pairs it missed 1 of 17 repeats and dropped no new story; the check before it, run three times, missed 2 to 4 and dropped up to 2. That check still runs when the new one doesn't answer.
+
+### For forks
+- Nothing to migrate. `HARMONICFITNESS_JUDGE=0` turns the decision model off; the site then works as before, but for the five stories. Its requests carry `data_collection: deny` and `zdr`, so they go only to a host that keeps nothing: the stories found and as told, the ones told before, and the subjects they asked to hear about, never their request itself, which can name an injury. A computer's workouts don't use it.
+
 ## [0.126.1] - 2026-12-29
 
 ### Fixed

@@ -515,7 +515,8 @@ def tidied(b, text, voice):
     import catalog
     import mend
     new, line = blocks.tidy(text)
-    new, done = mend.mend(new, catalog.default(), _readable_menu(b.opts.draft), voice, profile_bed())
+    new, done = mend.mend(new, catalog.default(), _readable_menu(b.opts.draft), voice, profile_bed(),
+                          mend.missed(b.opts.draft))
     line = "\n".join(filter(None, [line, "Mended: " + "; ".join(done) + "." if done else ""]))
     if new != text:
         fileio.atomic_write(b.opts.draft, new)
